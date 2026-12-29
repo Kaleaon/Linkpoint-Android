@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -346,9 +348,71 @@ internal fun OfflineCompanionHubScreen(
                     )
                 }
             }
+            val movableLandmarksTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineLandmarksTab(
+                        host = host,
+                        account = account,
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
+            val movableOutfitsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineOutfitsTab(
+                        host = host,
+                        account = account,
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
+            val movableInventoryTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineInventoryTab(
+                        host = host,
+                        account = account,
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
+            val movableJournalTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineTravelJournalTab(
+                        host = host,
+                        account = account,
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
+            val movableOutboxTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineOutboxTab(
+                        host = host,
+                        account = account,
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
 
-            if (useCompactUnifiedHubScroll && selectedTab == OfflineHubTab.CHAT_LOGS && accountOptions.isNotEmpty() && selectedAccount != null) {
-                movableChatLogsTab(hubHeader)
+            if (useCompactUnifiedHubScroll && accountOptions.isNotEmpty() && selectedAccount != null) {
+                when (selectedTab) {
+                    OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(hubHeader)
+                    OfflineHubTab.LANDMARKS -> movableLandmarksTab(hubHeader)
+                    OfflineHubTab.OUTFITS -> movableOutfitsTab(hubHeader)
+                    OfflineHubTab.INVENTORY -> movableInventoryTab(hubHeader)
+                    OfflineHubTab.JOURNAL -> movableJournalTab(hubHeader)
+                    OfflineHubTab.OUTBOX -> movableOutboxTab(hubHeader)
+                    OfflineHubTab.BUILD_STUDIO -> Unit
+                }
             } else if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
                 Column(
                     modifier = Modifier
@@ -412,41 +476,11 @@ internal fun OfflineCompanionHubScreen(
                         } else {
                             when (selectedTab) {
                                 OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(null)
-
-                                OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                    onConnectAndTeleport = { item ->
-                                        onConnectAndTeleport(selectedAccount, item)
-                                    },
-                                )
-
-                                OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                )
-
-                                OfflineHubTab.INVENTORY -> OfflineInventoryTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                    onConnectAndTeleport = { item ->
-                                        onConnectAndTeleport(selectedAccount, item)
-                                    },
-                                )
-
-                                OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                    onConnectAndTeleport = { item ->
-                                        onConnectAndTeleport(selectedAccount, item)
-                                    },
-                                )
-
-                                OfflineHubTab.OUTBOX -> OfflineOutboxTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                )
-
+                                OfflineHubTab.LANDMARKS -> movableLandmarksTab(null)
+                                OfflineHubTab.OUTFITS -> movableOutfitsTab(null)
+                                OfflineHubTab.INVENTORY -> movableInventoryTab(null)
+                                OfflineHubTab.JOURNAL -> movableJournalTab(null)
+                                OfflineHubTab.OUTBOX -> movableOutboxTab(null)
                                 OfflineHubTab.BUILD_STUDIO -> Unit
                             }
                         }
@@ -1027,6 +1061,7 @@ private fun OfflineLandmarksTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
@@ -1035,6 +1070,7 @@ private fun OfflineLandmarksTab(
 
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var statusMessage by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
+    val listState = key(account.canonicalScope) { rememberLazyListState() }
 
     val loadedData by produceState<Pair<List<OfflineLandmarkItem>, List<OfflineLandmarkItem>>?>(
         initialValue = null,
@@ -1060,155 +1096,242 @@ private fun OfflineLandmarksTab(
         OfflineCompanionHubLogic.filterLandmarks(loadedData?.second.orEmpty(), searchQuery)
     }
     val totalUnfiltered = (loadedData?.first?.size ?: 0) + (loadedData?.second?.size ?: 0)
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("offline_hub_landmarks_tab"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_landmarks_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_landmarks_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_landmarks_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(R.string.offline_hub_landmarks_clear_search_cd),
-                        )
+    val controlsContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.offline_hub_landmarks_search_label)) },
+                placeholder = { Text(stringResource(R.string.offline_hub_landmarks_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_landmarks_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.offline_hub_landmarks_clear_search_cd),
+                            )
+                        }
                     }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_landmarks_search_input"),
-        )
-
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
+                } else {
+                    null
+                },
+                singleLine = true,
                 modifier = Modifier
-                    .linkpointPoliteStatus(msg)
-                    .testTag("offline_hub_landmarks_status"),
+                    .fillMaxWidth()
+                    .testTag("offline_hub_landmarks_search_input"),
             )
-        }
 
-        if (loadedData == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.TopStart,
-            ) {
-                SkeletonCardList(modifier = Modifier.fillMaxWidth())
-            }
-        } else if (favorites.isEmpty() && recents.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("offline_hub_landmarks_empty"),
-                contentAlignment = Alignment.Center,
-            ) {
+            statusMessage?.let { msg ->
                 Text(
-                    text = stringResource(
-                        if (totalUnfiltered == 0) {
-                            R.string.offline_hub_landmarks_empty
-                        } else {
-                            R.string.offline_hub_landmarks_empty_search
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(msg)
+                        .testTag("offline_hub_landmarks_status"),
                 )
             }
-        } else {
-            val look = LocalLinkpointLook.current
-            val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+        }
+    }
+
+    val landmarkItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (favorites.isNotEmpty()) {
+            item(key = "favorites_header") {
+                ThemedSectionTitle(
+                    title = stringResource(R.string.offline_hub_landmarks_favorites_header),
+                    fillMaxWidth = true,
+                    modifier = Modifier
+                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
+                        .testTag("offline_hub_favorites_header"),
+                )
+            }
+            items(
+                items = favorites,
+                key = { item -> "fav_${item.title}_${item.startLocationUri}" },
+            ) { item ->
+                OfflineLandmarkCard(
+                    item = item,
+                    onCopySlurl = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("SLURL", item.slurl).toClipEntry(),
+                            )
+                            statusMessage = slurlCopiedMsg
+                        }
+                    },
+                    onConnectAndTeleport = { onConnectAndTeleport(item) },
+                    testTagPrefix = "offline_hub_favorite_${item.regionName}",
+                )
+            }
+        }
+        if (recents.isNotEmpty()) {
+            item(key = "recents_header") {
+                ThemedSectionTitle(
+                    title = stringResource(R.string.offline_hub_landmarks_recents_header),
+                    fillMaxWidth = true,
+                    colorOverride = cs.secondary,
+                    modifier = Modifier
+                        .padding(
+                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            bottom = headerExtraBottomSpace,
+                        )
+                        .testTag("offline_hub_recents_header"),
+                )
+            }
+            items(
+                items = recents,
+                key = { item -> "recent_${item.startLocationUri}" },
+            ) { item ->
+                OfflineLandmarkCard(
+                    item = item,
+                    onCopySlurl = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("SLURL", item.slurl).toClipEntry(),
+                            )
+                            statusMessage = slurlCopiedMsg
+                        }
+                    },
+                    onConnectAndTeleport = { onConnectAndTeleport(item) },
+                    testTagPrefix = "offline_hub_recent_${item.regionName}",
+                )
+            }
+        }
+    }
+
+    if (useUnifiedScroll) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_landmarks_tab"),
+        ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                    .fillMaxSize()
                     .testTag("offline_hub_landmarks_list"),
                 verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
-                if (favorites.isNotEmpty()) {
-                    item(key = "favorites_header") {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.offline_hub_landmarks_favorites_header),
-                            fillMaxWidth = true,
+                if (hubHeaderContent != null) {
+                    item(key = "offline_hub_header") {
+                        Box(
                             modifier = Modifier
-                                .padding(top = 4.dp, bottom = headerExtraBottomSpace)
-                                .testTag("offline_hub_favorites_header"),
-                        )
-                    }
-                    items(
-                        items = favorites,
-                        key = { item -> "fav_${item.title}_${item.startLocationUri}" },
-                    ) { item ->
-                        OfflineLandmarkCard(
-                            item = item,
-                            onCopySlurl = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipData.newPlainText("SLURL", item.slurl).toClipEntry(),
-                                    )
-                                    statusMessage = slurlCopiedMsg
-                                }
-                            },
-                            onConnectAndTeleport = { onConnectAndTeleport(item) },
-                            testTagPrefix = "offline_hub_favorite_${item.regionName}",
-                        )
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            hubHeaderContent()
+                        }
                     }
                 }
-                if (recents.isNotEmpty()) {
-                    item(key = "recents_header") {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.offline_hub_landmarks_recents_header),
-                            fillMaxWidth = true,
-                            colorOverride = cs.secondary,
+                item(key = "offline_hub_landmarks_controls") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        controlsContent()
+                    }
+                }
+                if (loadedData == null) {
+                    item(key = "offline_hub_landmarks_loading") {
+                        SkeletonCardList(
                             modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                        )
+                    }
+                } else if (favorites.isEmpty() && recents.isEmpty()) {
+                    item(key = "offline_hub_landmarks_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .padding(
-                                    top = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                    bottom = headerExtraBottomSpace,
+                                    vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
                                 )
-                                .testTag("offline_hub_recents_header"),
-                        )
+                                .testTag("offline_hub_landmarks_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (totalUnfiltered == 0) {
+                                        R.string.offline_hub_landmarks_empty
+                                    } else {
+                                        R.string.offline_hub_landmarks_empty_search
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
-                    items(
-                        items = recents,
-                        key = { item -> "recent_${item.startLocationUri}" },
-                    ) { item ->
-                        OfflineLandmarkCard(
-                            item = item,
-                            onCopySlurl = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipData.newPlainText("SLURL", item.slurl).toClipEntry(),
-                                    )
-                                    statusMessage = slurlCopiedMsg
-                                }
-                            },
-                            onConnectAndTeleport = { onConnectAndTeleport(item) },
-                            testTagPrefix = "offline_hub_recent_${item.regionName}",
-                        )
-                    }
+                } else {
+                    landmarkItems()
                 }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_landmarks_tab"),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            controlsContent()
+
+            if (loadedData == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                }
+            } else if (favorites.isEmpty() && recents.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("offline_hub_landmarks_empty"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (totalUnfiltered == 0) {
+                                R.string.offline_hub_landmarks_empty
+                            } else {
+                                R.string.offline_hub_landmarks_empty_search
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("offline_hub_landmarks_list"),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                    content = landmarkItems,
+                )
             }
         }
     }
@@ -1290,6 +1413,7 @@ private fun OfflineLandmarkCard(
 private fun OfflineOutfitsTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -1301,6 +1425,7 @@ private fun OfflineOutfitsTab(
     var outfitStatus by remember(account.canonicalScope) { mutableStateOf<OfflineChatStatus?>(null) }
     var selectedDressingRoomOutfit by remember(account.canonicalScope) { mutableStateOf<OfflineOutfitEntry?>(null) }
     var lookbookRefreshRevision by remember(account.canonicalScope) { mutableIntStateOf(0) }
+    val gridState = key(account.canonicalScope) { rememberLazyGridState() }
 
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
@@ -1354,188 +1479,277 @@ private fun OfflineOutfitsTab(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("offline_hub_outfits_tab"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_outfits_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_outfits_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_outfits_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(R.string.offline_hub_outfits_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_outfits_search_input"),
-        )
-
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .selectableGroup()
-                .testTag("offline_hub_outfits_filters"),
-            horizontalSpacing = 8.dp,
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val outfitsControls: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
-            ThemedChip(
-                label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
-                selected = !pinnedOnly,
-                role = Role.Tab,
-                onClick = { pinnedOnly = false },
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.offline_hub_outfits_search_label)) },
+                placeholder = { Text(stringResource(R.string.offline_hub_outfits_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_outfits_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.offline_hub_outfits_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_outfits_filter_all"),
+                    .fillMaxWidth()
+                    .testTag("offline_hub_outfits_search_input"),
             )
-            ThemedChip(
-                label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
-                selected = pinnedOnly,
-                role = Role.Tab,
-                onClick = { pinnedOnly = true },
+
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_outfits_filter_pinned"),
-            )
-        }
-
-        OutfitColorSwatchFilterBar(
-            selectedColorArgb = selectedColorArgb,
-            onSelectColorArgb = { selectedColorArgb = it },
-            testTagPrefix = "offline_hub_outfits",
-            onMatchColorClick = null,
-        )
-
-        OutfitTagFilterChipsRow(
-            availableTags = availableTags,
-            selectedTag = effectiveSelectedTag,
-            onSelectTag = { selectedTag = it },
-            testTagPrefix = "offline_hub_outfits",
-        )
-
-        outfitStatus?.let { currentStatus ->
-            if (currentStatus.isError) {
-                ThemedInlineStatusBanner(
-                    message = currentStatus.message,
-                    tone = StatusBadgeTone.ERROR,
-                    icon = LinkpointIcons.Status.ErrorOutline,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("offline_hub_outfits_status"),
-                )
-            } else {
-                Text(
-                    text = currentStatus.message,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    .selectableGroup()
+                    .testTag("offline_hub_outfits_filters"),
+                horizontalSpacing = 8.dp,
+            ) {
+                ThemedChip(
+                    label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
+                    selected = !pinnedOnly,
+                    role = Role.Tab,
+                    onClick = { pinnedOnly = false },
                     modifier = Modifier
-                        .linkpointPoliteStatus(currentStatus.message)
-                        .testTag("offline_hub_outfits_status"),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_outfits_filter_all"),
+                )
+                ThemedChip(
+                    label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
+                    selected = pinnedOnly,
+                    role = Role.Tab,
+                    onClick = { pinnedOnly = true },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_outfits_filter_pinned"),
                 )
             }
-        }
 
-        when {
-            outfits == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
-                }
-            }
+            OutfitColorSwatchFilterBar(
+                selectedColorArgb = selectedColorArgb,
+                onSelectColorArgb = { selectedColorArgb = it },
+                testTagPrefix = "offline_hub_outfits",
+                onMatchColorClick = null,
+            )
 
-            filteredOutfits.isEmpty() -> {
-                val emptyTextRes = when {
-                    allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
-                    selectedColorArgb != null -> R.string.outfits_color_filter_empty
-                    searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
-                    pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
-                    else -> R.string.offline_hub_outfits_empty
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("offline_hub_outfits_empty"),
-                    contentAlignment = Alignment.Center,
-                ) {
+            OutfitTagFilterChipsRow(
+                availableTags = availableTags,
+                selectedTag = effectiveSelectedTag,
+                onSelectTag = { selectedTag = it },
+                testTagPrefix = "offline_hub_outfits",
+            )
+
+            outfitStatus?.let { currentStatus ->
+                if (currentStatus.isError) {
+                    ThemedInlineStatusBanner(
+                        message = currentStatus.message,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.ErrorOutline,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.testTag("offline_hub_outfits_status"),
+                    )
+                } else {
                     Text(
-                        text = stringResource(emptyTextRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        text = currentStatus.message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus(currentStatus.message)
+                            .testTag("offline_hub_outfits_status"),
                     )
                 }
             }
+        }
+    }
 
-            else -> {
-                ResponsiveLazyTileGrid(
-                    minColumnWidth = 156.dp,
-                    maxColumns = 4,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+    val emptyOutfitsTextRes = when {
+        allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
+        selectedColorArgb != null -> R.string.outfits_color_filter_empty
+        searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
+        pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
+        else -> R.string.offline_hub_outfits_empty
+    }
+
+    val renderOutfitGridItems: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
+        items(filteredOutfits, key = { it.folderId }) { entry ->
+            val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
+            OfflineOutfitCard(
+                host = host,
+                accountScope = account.canonicalScope,
+                entry = entry,
+                fallbackTitle = fallbackTitle,
+                thumbnailRevision = lookbookRefreshRevision,
+                targetColorArgb = selectedColorArgb,
+                isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
+                onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
+                onWearOnNextLogin = {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            host.offlineOutboxStore.enqueueOutfitEquip(
+                                accountScope = account.canonicalScope,
+                                folderId = entry.folderId,
+                                outfitTitle = outfitTitle,
+                                replace = true,
+                            )
+                        }
+                        outfitStatus = when (result) {
+                            is OfflineOutboxResult.Ok -> OfflineChatStatus(
+                                message = context.getString(
+                                    R.string.offline_outbox_outfit_queued_status,
+                                    outfitTitle,
+                                ),
+                                isError = false,
+                            )
+
+                            is OfflineOutboxResult.Error -> OfflineChatStatus(
+                                message = formatOfflineOutboxError(context, result.code, result.detail),
+                                isError = true,
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    if (useUnifiedScroll) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_outfits_tab"),
+        ) {
+            ResponsiveLazyTileGrid(
+                minColumnWidth = 156.dp,
+                maxColumns = 4,
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+            ) {
+                if (hubHeaderContent != null) {
+                    item(
+                        key = "offline_hub_header",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        hubHeaderContent()
+                    }
+                }
+                item(
+                    key = "offline_hub_outfits_controls",
+                    span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    items(filteredOutfits, key = { it.folderId }) { entry ->
-                        val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
-                        OfflineOutfitCard(
-                            host = host,
-                            accountScope = account.canonicalScope,
-                            entry = entry,
-                            fallbackTitle = fallbackTitle,
-                            thumbnailRevision = lookbookRefreshRevision,
-                            targetColorArgb = selectedColorArgb,
-                            isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
-                            onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
-                            onWearOnNextLogin = {
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        host.offlineOutboxStore.enqueueOutfitEquip(
-                                            accountScope = account.canonicalScope,
-                                            folderId = entry.folderId,
-                                            outfitTitle = outfitTitle,
-                                            replace = true,
-                                        )
-                                    }
-                                    outfitStatus = when (result) {
-                                        is OfflineOutboxResult.Ok -> OfflineChatStatus(
-                                            message = context.getString(
-                                                R.string.offline_outbox_outfit_queued_status,
-                                                outfitTitle,
-                                            ),
-                                            isError = false,
-                                        )
+                    outfitsControls()
+                }
+                when {
+                    outfits == null -> {
+                        item(
+                            key = "offline_hub_outfits_loading",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            SkeletonCardList(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                            )
+                        }
+                    }
 
-                                        is OfflineOutboxResult.Error -> OfflineChatStatus(
-                                            message = formatOfflineOutboxError(context, result.code, result.detail),
-                                            isError = true,
-                                        )
-                                    }
-                                }
-                            },
+                    filteredOutfits.isEmpty() -> {
+                        item(
+                            key = "offline_hub_outfits_empty",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    )
+                                    .testTag("offline_hub_outfits_empty"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(emptyOutfitsTextRes),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    else -> renderOutfitGridItems()
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_outfits_tab"),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
+        ) {
+            outfitsControls()
+
+            when {
+                outfits == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                filteredOutfits.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_hub_outfits_empty"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(emptyOutfitsTextRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
                         )
                     }
+                }
+
+                else -> {
+                    ResponsiveLazyTileGrid(
+                        minColumnWidth = 156.dp,
+                        maxColumns = 4,
+                        state = gridState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
+                        horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        content = renderOutfitGridItems,
+                    )
                 }
             }
         }

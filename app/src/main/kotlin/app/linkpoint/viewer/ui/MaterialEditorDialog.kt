@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1046,148 +1046,153 @@ private fun MaterialStudioPreviewCard(
     val metallic = draft.metallicFactor.coerceIn(0f, 1f)
     val roughness = draft.roughnessFactor.coerceIn(0.05f, 1f)
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainerLowest,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 10f)
-            .testTag("material_editor_preview_card"),
+    ViewportBoundedPreviewContainer(
+        aspectRatio = 16f / 10f,
+        compactHeightFraction = 0.50f,
+        minHeight = 140.dp,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // Studio backdrop gradient
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(cs.surfaceContainerLowest, cs.surfaceContainerLow, cs.surfaceContainer),
-                    ),
-                )
-                // Subtle floor reflection
-                val center = Offset(size.width * 0.5f, size.height * 0.48f)
-                val radius = minOf(size.width, size.height) * 0.30f
-                drawOval(
-                    brush = Brush.radialGradient(
-                        colors = listOf(cs.scrim.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(center.x, center.y + radius * 1.18f),
-                        radius = radius * 0.9f,
-                    ),
-                    topLeft = Offset(center.x - radius * 0.85f, center.y + radius * 1.02f),
-                    size = androidx.compose.ui.geometry.Size(radius * 1.7f, radius * 0.32f),
-                )
-                // Main PBR-shaded sphere
-                val lightCenter = Offset(center.x - radius * 0.32f, center.y - radius * 0.34f)
-                val darkShade = Color(
-                    red = (baseColor.red * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
-                    green = (baseColor.green * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
-                    blue = (baseColor.blue * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
-                    alpha = alpha,
-                )
-                val midShade = baseColor.copy(alpha = alpha)
-                val highlightTint = Color(
-                    red = (baseColor.red * metallic + (1f - metallic)).coerceIn(0f, 1f),
-                    green = (baseColor.green * metallic + (1f - metallic)).coerceIn(0f, 1f),
-                    blue = (baseColor.blue * metallic + (1f - metallic)).coerceIn(0f, 1f),
-                    alpha = (0.35f + (1f - roughness) * 0.65f) * alpha,
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0.0f to highlightTint,
-                            (0.32f + roughness * 0.28f) to midShade,
-                            1.0f to darkShade,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerLowest,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("material_editor_preview_card"),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Studio backdrop gradient
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(cs.surfaceContainerLowest, cs.surfaceContainerLow, cs.surfaceContainer),
                         ),
-                        center = lightCenter,
-                        radius = radius * 1.45f,
-                    ),
-                    radius = radius,
-                    center = center,
-                )
-                // Emissive glow overlay
-                if (draft.emissiveR > 0.01f || draft.emissiveG > 0.01f || draft.emissiveB > 0.01f) {
+                    )
+                    // Subtle floor reflection
+                    val center = Offset(size.width * 0.5f, size.height * 0.48f)
+                    val radius = minOf(size.width, size.height) * 0.30f
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(cs.scrim.copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(center.x, center.y + radius * 1.18f),
+                            radius = radius * 0.9f,
+                        ),
+                        topLeft = Offset(center.x - radius * 0.85f, center.y + radius * 1.02f),
+                        size = androidx.compose.ui.geometry.Size(radius * 1.7f, radius * 0.32f),
+                    )
+                    // Main PBR-shaded sphere
+                    val lightCenter = Offset(center.x - radius * 0.32f, center.y - radius * 0.34f)
+                    val darkShade = Color(
+                        red = (baseColor.red * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
+                        green = (baseColor.green * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
+                        blue = (baseColor.blue * (0.18f + 0.15f * (1f - metallic))).coerceIn(0f, 1f),
+                        alpha = alpha,
+                    )
+                    val midShade = baseColor.copy(alpha = alpha)
+                    val highlightTint = Color(
+                        red = (baseColor.red * metallic + (1f - metallic)).coerceIn(0f, 1f),
+                        green = (baseColor.green * metallic + (1f - metallic)).coerceIn(0f, 1f),
+                        blue = (baseColor.blue * metallic + (1f - metallic)).coerceIn(0f, 1f),
+                        alpha = (0.35f + (1f - roughness) * 0.65f) * alpha,
+                    )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(emissiveColor.copy(alpha = 0.55f), Color.Transparent),
-                            center = center,
-                            radius = radius * 1.25f,
+                            colorStops = arrayOf(
+                                0.0f to highlightTint,
+                                (0.32f + roughness * 0.28f) to midShade,
+                                1.0f to darkShade,
+                            ),
+                            center = lightCenter,
+                            radius = radius * 1.45f,
                         ),
-                        radius = radius * 1.25f,
+                        radius = radius,
                         center = center,
                     )
-                }
-                // Crisp specular hotspot for low roughness
-                val specRadius = radius * (0.18f + roughness * 0.38f)
-                val specAlpha = ((1f - roughness) * (0.45f + 0.45f * metallic) * alpha).coerceIn(0f, 0.9f)
-                if (specAlpha > 0.02f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(look.specularHighlight.copy(alpha = specAlpha), Color.Transparent),
-                            center = lightCenter,
+                    // Emissive glow overlay
+                    if (draft.emissiveR > 0.01f || draft.emissiveG > 0.01f || draft.emissiveB > 0.01f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(emissiveColor.copy(alpha = 0.55f), Color.Transparent),
+                                center = center,
+                                radius = radius * 1.25f,
+                            ),
+                            radius = radius * 1.25f,
+                            center = center,
+                        )
+                    }
+                    // Crisp specular hotspot for low roughness
+                    val specRadius = radius * (0.18f + roughness * 0.38f)
+                    val specAlpha = ((1f - roughness) * (0.45f + 0.45f * metallic) * alpha).coerceIn(0f, 0.9f)
+                    if (specAlpha > 0.02f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(look.specularHighlight.copy(alpha = specAlpha), Color.Transparent),
+                                center = lightCenter,
+                                radius = specRadius,
+                            ),
                             radius = specRadius,
-                        ),
-                        radius = specRadius,
-                        center = lightCenter,
-                    )
+                            center = lightCenter,
+                        )
+                    }
                 }
-            }
 
-            // Top-left "glTF 2.0 Preview" pill
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.badgeShape,
-                containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(density.cardPadding)
-                    .testTag("material_editor_preview_badge"),
-            ) {
-                Text(
-                    text = stringResource(R.string.material_editor_badge_preview),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
-                )
-            }
-
-            // Top-right status pill ("Modified" or "Read-only")
-            if (!isEditable) {
+                // Top-left "glTF 2.0 Preview" pill
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.secondaryContainer),
-                    borderColor = cs.outline,
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
+                        .align(Alignment.TopStart)
                         .padding(density.cardPadding)
-                        .testTag("material_editor_readonly_badge"),
+                        .testTag("material_editor_preview_badge"),
                 ) {
                     Text(
-                        text = stringResource(R.string.material_editor_badge_read_only),
+                        text = stringResource(R.string.material_editor_badge_preview),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSecondaryContainer,
+                        color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
-            } else if (isDirty) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.badgeShape,
-                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.primaryContainer),
-                    contentColor = cs.onPrimaryContainer,
-                    borderColor = cs.primary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(density.cardPadding)
-                        .testTag("material_editor_modified_badge"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.material_editor_badge_modified),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
-                    )
+
+                // Top-right status pill ("Modified" or "Read-only")
+                if (!isEditable) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.hudOverlaySurface(look, baseColor = cs.secondaryContainer),
+                        borderColor = cs.outline,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(density.cardPadding)
+                            .testTag("material_editor_readonly_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.material_editor_badge_read_only),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
+                        )
+                    }
+                } else if (isDirty) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.hudOverlaySurface(look, baseColor = cs.primaryContainer),
+                        contentColor = cs.onPrimaryContainer,
+                        borderColor = cs.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(density.cardPadding)
+                            .testTag("material_editor_modified_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.material_editor_badge_modified),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
+                        )
+                    }
                 }
             }
         }
