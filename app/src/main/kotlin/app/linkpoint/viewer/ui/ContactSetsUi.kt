@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +73,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -99,6 +102,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
 import java.util.UUID
 
@@ -1150,6 +1154,7 @@ internal fun ContactSetsManagerContent(
                     ) {
                         items(sortedFriends, key = { it.id }) { friend ->
                             val isMember = friend.id in selectedIds
+                            val rowInteractionSource = remember(friend.id) { MutableInteractionSource() }
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
@@ -1168,11 +1173,10 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointFocusRingIndicator(rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
+                                    .themedInteractiveState(interactionSource = rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
                                     .semantics { selected = isMember }
-                                    .audioToggleable(
-                                        value = isMember,
-                                        role = Role.Checkbox,
-                                    ) { next ->
+                                    .audioToggleable(value = isMember, interactionSource = rowInteractionSource, indication = LocalIndication.current, role = Role.Checkbox) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
                                     .testTagForPersonId("contact_set_member_toggle", friend.id),

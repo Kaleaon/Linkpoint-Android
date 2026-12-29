@@ -27,7 +27,6 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,15 +98,15 @@ internal fun WornAttachmentActionSheet(
                         tint = if (canActInScene) cs.primary else LocalContentColor.current,
                     )
                 },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
                     }
-                    .audioClickable(enabled = canActInScene, role = Role.Button) {
-                        liveLocalId?.let(onTouch)
-                    }
                     .testTag("worn_attachment_action_touch"),
+                role = Role.Button,
+                onClick = {
+                    liveLocalId?.let(onTouch)
+                },
             )
             SafeListItem(
                 enabled = canActInScene,
@@ -128,15 +127,15 @@ internal fun WornAttachmentActionSheet(
                         tint = if (canActInScene) cs.primary else LocalContentColor.current,
                     )
                 },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, entry.name)
                     }
-                    .audioClickable(enabled = canActInScene, role = Role.Button) {
-                        liveLocalId?.let(onEditInBuildStudio)
-                    }
                     .testTag("worn_attachment_action_edit"),
+                role = Role.Button,
+                onClick = {
+                    liveLocalId?.let(onEditInBuildStudio)
+                },
             )
             if (inventoryItem != null) {
                 val canAttachTo = canMutate && attachToBlockReason == null
@@ -156,16 +155,16 @@ internal fun WornAttachmentActionSheet(
                             tint = if (!canMutate) LocalContentColor.current else cs.onSurfaceVariant,
                         )
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
                         }
-                        .audioClickable(enabled = canAttachTo, role = Role.Button) {
-                            onAttachTo(inventoryItem)
-                        }
                         .testTag("worn_attachment_action_attach_to"),
+                    role = Role.Button,
+                    onClick = {
+                        onAttachTo(inventoryItem)
+                    },
                 )
             }
             if (revealItemId != null) {
@@ -181,16 +180,16 @@ internal fun WornAttachmentActionSheet(
                             tint = cs.onSurfaceVariant,
                         )
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(findOriginalLabel, entry.name)
                         }
-                        .audioClickable(role = Role.Button) {
-                            onFindOriginal(revealItemId)
-                        }
                         .testTag("cof_find_original_${entry.testTagId}"),
+                    role = Role.Button,
+                    onClick = {
+                        onFindOriginal(revealItemId)
+                    },
                 )
             }
             if (onDrop != null && !entry.isTemporary) {
@@ -214,13 +213,13 @@ internal fun WornAttachmentActionSheet(
                             tint = if (canDrop) cs.primary else LocalContentColor.current,
                         )
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
                         }
-                        .audioClickable(enabled = canDrop, role = Role.Button, onClick = onDrop)
                         .testTag("worn_attachment_action_drop"),
+                    role = Role.Button,
+                    onClick = onDrop,
                 )
             }
             SafeListItem(
@@ -241,13 +240,13 @@ internal fun WornAttachmentActionSheet(
                         tint = if (canDetach) cs.error else LocalContentColor.current,
                     )
                 },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
                     }
-                    .audioClickable(enabled = canDetach, role = Role.Button, onClick = onTakeOff)
                     .testTag("worn_attachment_action_take_off"),
+                role = Role.Button,
+                onClick = onTakeOff,
             )
         }
     }

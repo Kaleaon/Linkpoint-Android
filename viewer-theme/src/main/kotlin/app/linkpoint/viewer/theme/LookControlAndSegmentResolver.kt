@@ -70,6 +70,7 @@ fun resolveControlAndSegmentTokens(
         CardStyle.CAP -> colorScheme.surfaceContainerHigh
         CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
         CardStyle.CRT -> colorScheme.background
+        CardStyle.TONAL -> colorScheme.surfaceContainerHighest
         else -> colorScheme.surfaceContainerHigh
     }
     val frostedChipInactiveEnvelope = if (isFrosted) {

@@ -589,6 +589,7 @@ internal fun resolveGlesEs2TerrainLayers(
     outFallbacks: Array<FloatArray>,
     outBaseColorFactors: Array<FloatArray>,
     outEmissiveFactors: Array<FloatArray>,
+    rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
 ) {
     for (i in 0..3) {
         val matId = if (pbrEnabled) {
@@ -646,6 +647,11 @@ internal fun resolveGlesEs2TerrainLayers(
             outBaseColorFactors[i][2] = 1f
             outEmissiveFactors[i].fill(0f)
         }
+        val rawDetailId = outDetailIds[i].takeUnless { it == FaceAppearance.NULL_ID }
+        outDetailIds[i] = app.linkpoint.viewer.world.resolveRlvaTerrainDetailTextureId(
+            baseTextureId = rawDetailId,
+            override = rlvaCameraTextureOverride,
+        ) ?: FaceAppearance.NULL_ID
     }
 }
 
