@@ -1,17 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,7 +27,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 
@@ -33,9 +37,13 @@ import java.util.TimeZone
 object OverlayFormFactorMatrixSpec {
     const val CONFIG_PHONE_320DP = "overlay_matrix_phone_320dp"
     const val CONFIG_FLIP_PHONE_320DP = "overlay_matrix_flip_phone_sc3218_320dp"
+    const val CONFIG_FONT_SCALE_1_5X_320DP_IME_OPEN = "overlay_matrix_font_scale_1.5x_320dp_ime_open"
+    const val CONFIG_FONT_SCALE_2_0X_320DP_IME_OPEN = "overlay_matrix_font_scale_2.0x_320dp_ime_open"
     const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
     const val CONFIG_PHONE_360DP_IME_OPEN = "overlay_matrix_phone_360dp_ime_open"
+    const val CONFIG_PHONE_412DP = "overlay_matrix_phone_412dp"
     const val CONFIG_LANDSCAPE_640X360DP = "overlay_matrix_landscape_640x360dp"
+    const val CONFIG_LANDSCAPE_640X360DP_IME_OPEN = "overlay_matrix_landscape_640x360dp_ime_open"
     const val CONFIG_TABLET_768DP = "overlay_matrix_tablet_768dp"
     const val CONFIG_TABLET_PORTRAIT_840DP = "overlay_matrix_tablet_portrait_840dp"
     const val CONFIG_TABLET_1024DP = "overlay_matrix_tablet_1024dp"
@@ -54,9 +62,13 @@ object OverlayFormFactorMatrixSpec {
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
         CONFIG_PHONE_320DP,
         CONFIG_FLIP_PHONE_320DP,
+        CONFIG_FONT_SCALE_1_5X_320DP_IME_OPEN,
+        CONFIG_FONT_SCALE_2_0X_320DP_IME_OPEN,
         CONFIG_PHONE_360DP,
         CONFIG_PHONE_360DP_IME_OPEN,
+        CONFIG_PHONE_412DP,
         CONFIG_LANDSCAPE_640X360DP,
+        CONFIG_LANDSCAPE_640X360DP_IME_OPEN,
         CONFIG_TABLET_768DP,
         CONFIG_TABLET_PORTRAIT_840DP,
         CONFIG_TABLET_1024DP,
@@ -176,13 +188,7 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                         layoutDirection = config.layoutDirection,
                     )
                     composeRule.runOnUiThread {
-                        for (dialog in ShadowDialog.getShownDialogs()) {
-                            if (dialog.isShowing) {
-                                dialog.window?.decorView?.let { decor ->
-                                    val _ = ViewCompat.dispatchApplyWindowInsets(decor, dialogInsets)
-                                }
-                            }
-                        }
+                        dispatchOverlayWindowInsetsToShownDialogs(dialogInsets)
                     }
                     advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
                 }
@@ -250,6 +256,34 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dpAtFontScale1_5xImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_1_5X_320DP_IME_OPEN,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 1.5f,
+                imeBottomDp = 220f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dpAtFontScale2_0xImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_2_0X_320DP_IME_OPEN,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 2.0f,
+                imeBottomDp = 220f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dp() {
         assertAllConcreteOverlaysPassInvariants(
@@ -271,6 +305,76 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportHeightDp = 800f,
                 imeBottomDp = 280f,
             ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone412dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_412DP,
+                viewportWidthDp = 412f,
+                viewportHeightDp = 915f,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun overlayMatrixHostPropagatesImeInsetsToSeparateDialogAndModalBottomSheetWindows() {
+        var showSheet by mutableStateOf(false)
+        var dialogImeBottomPx = 0
+        var sheetImeBottomPx = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "ime_modal_propagation_probe",
+                config = OverlayMatrixConfig(
+                    name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_IME_OPEN,
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                    imeBottomDp = 280f,
+                ),
+            ) {
+                if (!showSheet) {
+                    ThemedDialog(
+                        title = "IME Probe Dialog",
+                        onDismissRequest = {},
+                    ) {
+                        val density = LocalDensity.current
+                        dialogImeBottomPx = WindowInsets.ime.getBottom(density)
+                        Text("Dialog body")
+                    }
+                } else {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        sheetState = sheetState,
+                        title = "IME Probe Sheet",
+                    ) {
+                        val density = LocalDensity.current
+                        sheetImeBottomPx = WindowInsets.ime.getBottom(density)
+                        Text("Sheet body")
+                    }
+                }
+            }
+        }
+        advanceDeterministicFrames()
+        assertTrue(
+            "Expected OverlayMatrixHost to propagate synthetic IME bottom insets to ThemedDialog window, got ${dialogImeBottomPx}px",
+            dialogImeBottomPx > 0,
+        )
+
+        composeRule.runOnUiThread {
+            showSheet = true
+        }
+        advanceDeterministicFrames()
+        assertTrue(
+            "Expected OverlayMatrixHost to propagate synthetic IME bottom insets to ThemedBottomSheet window, got ${sheetImeBottomPx}px",
+            sheetImeBottomPx > 0,
         )
     }
 
@@ -310,6 +414,19 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_LANDSCAPE_640X360DP,
                 viewportWidthDp = 640f,
                 viewportHeightDp = 360f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnCompactLandscape640x360dpImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_LANDSCAPE_640X360DP_IME_OPEN,
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+                imeBottomDp = 160f,
             ),
         )
     }

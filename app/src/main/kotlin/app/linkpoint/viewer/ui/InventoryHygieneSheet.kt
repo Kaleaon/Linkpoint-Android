@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -183,7 +185,8 @@ internal fun InventoryHygieneSheet(
             HygieneFindingsBadge(findingsCount = findingsCount)
         },
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactBodyHeaderReserve = 180.dp,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("inventory_hygiene_sheet"),
     ) {
@@ -394,6 +397,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -429,6 +433,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -508,6 +513,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -520,7 +526,8 @@ internal fun InventoryHygieneSheetContent(
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        val isCompactHeight = constraints.hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val isCompactHeight = unifiedScroll || (constraints.hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp)
         val embedChromeInList = isCompactHeight && currentReport != null
 
         Column(
@@ -579,9 +586,8 @@ internal fun InventoryHygieneSheetContent(
             // Main scrollable content area
             if (isScanning && currentReport == null) {
                 Box(
-                    modifier = Modifier
+                    modifier = (if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true))
                         .fillMaxWidth()
-                        .weight(1f, fill = true)
                         .padding(vertical = density.sectionSpacing),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -604,9 +610,8 @@ internal fun InventoryHygieneSheetContent(
                 }
             } else if (currentReport != null) {
                 LazyColumn(
-                    modifier = Modifier
+                    modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = true))
                         .fillMaxWidth()
-                        .weight(1f, fill = true)
                         .testTag("inventory_hygiene_list"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 ) {

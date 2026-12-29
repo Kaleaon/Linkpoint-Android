@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -38,6 +36,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
@@ -281,8 +280,9 @@ internal fun InventoryActionBottomSheet(
         closeTestTag = "inventory_action_sheet_close",
         closeContentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
         sheetState = sheetState,
+        compactBodyHeaderReserve = 120.dp,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -306,7 +306,7 @@ internal fun InventoryActionBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(),
             ) {
                 // Folder shopping & authoring actions
                 if (target is InventoryTarget.Folder) {

@@ -578,6 +578,7 @@ class CatalogScreenMatrixCompletenessTest {
 
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
             "ChatScreenTopBanners.kt",
+            "InventoryScreenActionRunners.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "MoreScreenResolvers.kt",

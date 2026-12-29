@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -114,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1001,7 +1003,7 @@ fun ChatLogHistorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.social_presence_and_logs_chat_im_logs),
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1145,7 +1147,9 @@ fun ChatLogHistorySheet(
             body = { listModifier ->
                 val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
-                    modifier = listModifier.testTag("chat_logs_body_list"),
+                    modifier = listModifier
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 620.dp) else Modifier)
+                        .testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
                 ) {
                     item(key = "chat_logs_controls") {

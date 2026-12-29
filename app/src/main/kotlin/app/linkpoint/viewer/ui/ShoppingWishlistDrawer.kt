@@ -176,6 +176,7 @@ private fun ShoppingWishlistOpenDrawerHost(
         },
         closeTestTag = "shopping_wishlist_close",
         closeContentDescription = stringResource(R.string.commerce_wishlist_close_cd),
+        compactBodyHeaderReserve = 140.dp,
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("shopping_wishlist_drawer"),

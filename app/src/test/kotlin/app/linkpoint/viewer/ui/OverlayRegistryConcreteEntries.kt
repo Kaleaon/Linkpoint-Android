@@ -11,6 +11,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -38,18 +40,34 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GridSearchEventDateMode
+import app.linkpoint.core.model.GridSearchLandType
+import app.linkpoint.core.model.GridSearchSortOrder
+import app.linkpoint.core.model.GridSearchState
+import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
 import app.linkpoint.core.model.RegionDebugConsoleState
+import app.linkpoint.core.model.RegionRestartState
+import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
@@ -85,7 +103,10 @@ import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.PreTeleportRequest
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -103,6 +124,7 @@ import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -122,6 +144,7 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import kotlinx.coroutines.Dispatchers
 import java.util.UUID
 
 private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): ConcreteOverlayEntry = ConcreteOverlayEntry(
@@ -3454,6 +3477,313 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     host = host,
                     url = "https://example.invalid/parcel-stream.mp4",
                     volume = 0.75f,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 147. GridSearchInspectorSheets.kt
+        ConcreteOverlayEntry(
+            surfaceId = "grid_search_inspector_sheets",
+            displayName = "Grid Search Region Inspector Dialog",
+            relativeFilePath = "GridSearchInspectorSheets.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "grid_search_region_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val queryState = remember { mutableStateOf("") }
+                val filtersExpandedState = remember { mutableStateOf(false) }
+                val includeGeneralState = remember { mutableStateOf(true) }
+                val includeModerateState = remember { mutableStateOf(true) }
+                val includeAdultState = remember { mutableStateOf(false) }
+                val placeCategoryState = remember { mutableIntStateOf(0) }
+                val eventCategoryState = remember { mutableIntStateOf(0) }
+                val eventDateModeState = remember { mutableStateOf(GridSearchEventDateMode.UPCOMING) }
+                val eventDayOffsetState = remember { mutableIntStateOf(0) }
+                val classifiedCategoryState = remember { mutableIntStateOf(0) }
+                val landTypeState = remember { mutableStateOf(GridSearchLandType.ALL) }
+                val maxPriceTextState = remember { mutableStateOf("") }
+                val minAreaTextState = remember { mutableStateOf("") }
+                val sortOrderState = remember { mutableStateOf(GridSearchSortOrder.DEFAULT) }
+                val regionFilterState = remember { mutableStateOf("Ahern") }
+                val regionDraftState = remember { mutableStateOf("Ahern") }
+                val state = remember(host, context, scope) {
+                    GridSearchScreenState(
+                        host = host,
+                        ctx = context,
+                        scope = scope,
+                        queryState = queryState,
+                        filtersExpandedState = filtersExpandedState,
+                        includeGeneralState = includeGeneralState,
+                        includeModerateState = includeModerateState,
+                        includeAdultState = includeAdultState,
+                        placeCategoryState = placeCategoryState,
+                        eventCategoryState = eventCategoryState,
+                        eventDateModeState = eventDateModeState,
+                        eventDayOffsetState = eventDayOffsetState,
+                        classifiedCategoryState = classifiedCategoryState,
+                        landTypeState = landTypeState,
+                        maxPriceTextState = maxPriceTextState,
+                        minAreaTextState = minAreaTextState,
+                        sortOrderState = sortOrderState,
+                        regionFilterState = regionFilterState,
+                        regionDraftState = regionDraftState,
+                        initialTab = GridSearchTab.PLACES,
+                    ).apply {
+                        regionDialogOpen = true
+                    }
+                }
+                state.RegionAndPlaceInspectorSheets(
+                    isConnected = true,
+                    searchState = GridSearchState(),
+                    parcelFallbackLabel = "Parcel",
+                    teleportLabel = "Teleport",
+                )
+            },
+        ),
+        // 148. GroupRoleAndBanDialogs.kt#RoleEditorDialog
+        ConcreteOverlayEntry(
+            surfaceId = "group_role_and_ban_dialogs",
+            displayName = "Group Role Editor Dialog",
+            relativeFilePath = "GroupRoleAndBanDialogs.kt",
+            composableSymbol = "RoleEditorDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                RoleEditorDialog(
+                    host = host,
+                    groupId = OverlayFixtureFactory.GROUP_ID,
+                    existingRole = null,
+                    isOwnersRole = false,
+                    effectivePowers = GroupPowers.ROLE_PROPERTIES or GroupPowers.ROLE_CHANGE_ACTIONS,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 149. GroupSettingsDialogs.kt#EditGroupInfoDialog
+        ConcreteOverlayEntry(
+            surfaceId = "group_settings_dialogs",
+            displayName = "Edit Group Info Dialog",
+            relativeFilePath = "GroupSettingsDialogs.kt",
+            composableSymbol = "EditGroupInfoDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                EditGroupInfoDialog(
+                    host = host,
+                    group = GroupInfo(
+                        id = OverlayFixtureFactory.GROUP_ID,
+                        name = "Linkpoint Builders",
+                        acceptNotices = true,
+                    ),
+                    profile = null,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 150. InventoryLinkManagerPickerSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_link_manager_picker_sheet",
+            displayName = "Inventory Link Manager Picker Sheet",
+            relativeFilePath = "InventoryLinkManagerPickerSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                val folder = InventoryFolder(
+                    id = OverlayFixtureFactory.OUTFIT_FOLDER_ID,
+                    parentId = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                    name = "Outfits",
+                    typeDefault = -1,
+                    version = 1,
+                )
+                val inv = InventoryState(
+                    rootId = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                    folders = mapOf(folder.id to folder),
+                    items = mapOf(
+                        folder.id to listOf(
+                            InventoryItem(
+                                id = OverlayFixtureFactory.NOTECARD_ITEM_ID,
+                                parentId = folder.id,
+                                name = "Outfit Style Guide",
+                                assetType = 7,
+                                invType = 7,
+                                assetId = OverlayFixtureFactory.NOTECARD_ITEM_ID,
+                                description = "Style notes",
+                                ownerMask = InventoryPermissions.PERM_ALL,
+                                nextOwnerMask = InventoryPermissions.PERM_COPY,
+                            ),
+                            InventoryItem(
+                                id = OverlayFixtureFactory.LANDMARK_ITEM_ID,
+                                parentId = folder.id,
+                                name = "Home Studio Landmark",
+                                assetType = 3,
+                                invType = 3,
+                                assetId = OverlayFixtureFactory.LANDMARK_ITEM_ID,
+                                description = "Studio landmark",
+                                ownerMask = InventoryPermissions.PERM_ALL,
+                                nextOwnerMask = InventoryPermissions.PERM_COPY,
+                            ),
+                        ),
+                    ),
+                    loaded = setOf(OverlayFixtureFactory.ROOT_FOLDER_ID, folder.id),
+                )
+                LinkManagerItemPickerSheet(
+                    inv = inv,
+                    title = "Pick Source Item",
+                    allowLinks = false,
+                    excludeItemId = null,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    onSelect = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 151. SystemDialogOfferAndPermissionSheets.kt
+        ConcreteOverlayEntry(
+            surfaceId = "system_dialog_offer_and_permission_sheets",
+            displayName = "System Dialog Offer Sheet",
+            relativeFilePath = "SystemDialogOfferAndPermissionSheets.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "pending_offers_banner",
+            content = { host ->
+                OfferSheetContent(
+                    host = host,
+                    offer = PendingOffer.Friend(
+                        id = OverlayFixtureFactory.OBJECT_ID,
+                        fromName = "Ariane Resident",
+                        text = "Would you like to be friends?",
+                        fromAgentId = OverlayFixtureFactory.PARTNER_ID,
+                    ),
+                    queueSize = 1,
+                    isConnected = true,
+                    disconnectedMsg = "Disconnected",
+                    reconnectingNotice = null,
+                    onDisconnected = {},
+                )
+            },
+        ),
+        // 152. SystemDialogRestartAndAlertSheets.kt
+        ConcreteOverlayEntry(
+            surfaceId = "system_dialog_restart_and_alert_sheets",
+            displayName = "Region Restart Evacuation Sheet",
+            relativeFilePath = "SystemDialogRestartAndAlertSheets.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "region_restart_sheet",
+            content = { _ ->
+                RegionRestartEvacuationSheet(
+                    record = NotificationRecord(
+                        id = "restart_1",
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = "Region Restart",
+                        body = "Ahern will restart in 5 minutes.",
+                        timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                    ),
+                    restartState = RegionRestartState(
+                        regionName = "Ahern",
+                        restartAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 300_000L,
+                        rawMessage = "Ahern will restart in 5 minutes.",
+                        notificationId = "restart_1",
+                        updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                    ),
+                    landmarks = emptyList(),
+                    onTeleportToLandmark = {},
+                    onTeleportHome = {},
+                    onStay = {},
+                    onDismiss = {},
+                    nowMsProvider = { OverlayFixtureFactory.BASE_EPOCH_MS },
+                )
+            },
+        ),
+        // 153. SystemDialogScriptSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "system_dialog_script_sheet",
+            displayName = "System Dialog Script Sheet",
+            relativeFilePath = "SystemDialogScriptSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "script_dialog_card",
+            content = { host ->
+                ScriptDialogSheetContent(
+                    host = host,
+                    dialog = ScriptDialog(
+                        objectId = OverlayFixtureFactory.OBJECT_ID,
+                        objectName = "Ahern Teleporter",
+                        ownerName = "Ariane Resident",
+                        message = "Select a destination floor:",
+                        channel = -42,
+                        imageId = UUID(0, 0),
+                        buttons = listOf("Lobby", "Sky Deck", "Gallery"),
+                        ownerId = OverlayFixtureFactory.PARTNER_ID,
+                        receivedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
+                    ),
+                    queueSize = 1,
+                    isConnected = true,
+                    disconnectedMsg = "Disconnected",
+                    reconnectingNotice = null,
+                    onDisconnected = {},
+                )
+            },
+        ),
+        // 154. components/BedtimeWindDownSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "bedtime_wind_down_sheet",
+            displayName = "Bedtime Wind-Down Sheet",
+            relativeFilePath = "components/BedtimeWindDownSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "bedtime_wind_down_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                BedtimeWindDownSheet(
+                    sleepTimerState = SleepTimerState(
+                        isActive = true,
+                        remainingMs = 30 * 60_000L,
+                        totalDurationMs = 30 * 60_000L,
+                        fadeDurationMs = 30_000L,
+                    ),
+                    audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f),
+                    onStartPreset = {},
+                    onFadeSecondsChange = {},
+                    onPostFadeActionChange = {},
+                    onExtend15m = {},
+                    onCancelTimer = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 155. TransactionsComponents.kt#LindeXBuyPackageDialog
+        ConcreteOverlayEntry(
+            surfaceId = "lindex_buy_package_dialog",
+            displayName = "LindeX Buy Package Dialog",
+            relativeFilePath = "TransactionsComponents.kt",
+            composableSymbol = "LindeXBuyPackageDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "transactions_buy_linden_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                LindeXBuyPackageDialog(
+                    onSelectPackage = {},
+                    onSelectCustomAmount = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 156. GroupNotificationRulesSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "group_notification_rules_sheet",
+            displayName = "Group Notification Rules Sheet",
+            relativeFilePath = "GroupNotificationRulesSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "group_notif_rules_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                GroupNotificationRulesSheet(
+                    groupName = "Linkpoint Builders",
+                    initialRule = GroupNotificationRule(),
+                    activeSilenceRule = null,
+                    onSaveRule = {},
+                    onQuickSnooze = {},
+                    onUnmute = {},
                     onDismiss = {},
                 )
             },
