@@ -52,12 +52,13 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -189,10 +190,10 @@ internal fun GroupInlineLoaderStateView(
                 .testTag(errorTestTag),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedInlineStatusText(
-                text = state.errorMessage.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = state.errorMessage.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("${errorTestTag}_message"),
             )
@@ -574,10 +575,10 @@ internal fun LazyListScope.groupBansTabContent(
     val combinedError = actionError ?: banListState.error
     if (combinedError != null) {
         item(key = "grp_bans_error") {
-            ThemedInlineStatusText(
-                text = combinedError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = combinedError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_bans_error"),
             )
