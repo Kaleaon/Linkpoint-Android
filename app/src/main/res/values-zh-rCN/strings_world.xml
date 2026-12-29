@@ -4254,6 +4254,10 @@
     <string name="world_object_trait_particles">粒子</string>
     <string name="world_object_trait_root">根对象</string>
     <string name="world_object_trait_shared_media">共享媒体</string>
+    <string name="world_object_updates_legend_full">完整</string>
+    <string name="world_object_updates_legend_kill">销毁</string>
+    <string name="world_object_updates_legend_material">材质</string>
+    <string name="world_object_updates_legend_terse">简略</string>
     <string name="world_object_weights_download">下载</string>
     <string name="world_object_weights_error">无法加载物体权重（%1$s）。</string>
     <string name="world_object_weights_land_impact">土地影响</string>
@@ -5201,6 +5205,8 @@
     <string name="world_shared_media_url_placeholder">输入媒体 URL</string>
     <string name="world_shared_media_video_cd">共享媒体视频播放器</string>
     <string name="world_shared_media_webview_cd">共享媒体网页</string>
+    <string name="world_show_object_updates_summary">为简略、完整、销毁和材质更新闪烁上升的 3D 标记</string>
+    <string name="world_show_object_updates_title">显示对象更新</string>
     <string name="world_slider_milestone_cd">刻度 %1$s</string>
     <string name="world_snapshot_360_capturing">正在捕获 6 个立方体贴图面…</string>
     <string name="world_snapshot_360_interrupted">360° 拍摄已中断</string>

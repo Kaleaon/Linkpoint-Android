@@ -1020,6 +1020,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
 
             syncCategoryBeacons(renderDebugFilter, now)
+            syncObjectUpdateBlips(renderDebugFilter, now)
             physicsOverlayRenderer.sync(
                 engine = engine,
                 scene = scene,
@@ -1320,6 +1321,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                 }
             }
         }
+    }
+
+    fun destroyObjectUpdateBlipResources() {
+        host.destroyObjectUpdateBlipResourcesImpl()
     }
 
     /**

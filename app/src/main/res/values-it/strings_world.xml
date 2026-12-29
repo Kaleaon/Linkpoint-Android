@@ -4626,6 +4626,10 @@
     <string name="world_object_trait_particles">Particelle</string>
     <string name="world_object_trait_root">Radice</string>
     <string name="world_object_trait_shared_media">Media condivisi</string>
+    <string name="world_object_updates_legend_full">Completo</string>
+    <string name="world_object_updates_legend_kill">Rimozione</string>
+    <string name="world_object_updates_legend_material">Materiale</string>
+    <string name="world_object_updates_legend_terse">Breve</string>
     <string name="world_object_weights_download">Scaricamento</string>
     <string name="world_object_weights_error">Impossibile caricare i pesi dell\'oggetto (%1$s).</string>
     <string name="world_object_weights_land_impact">Impatto sul terreno</string>
@@ -5623,6 +5627,8 @@
     <string name="world_shared_media_url_placeholder">Inserisci URL media</string>
     <string name="world_shared_media_video_cd">Lettore video media condivisi</string>
     <string name="world_shared_media_webview_cd">Pagina web media condivisi</string>
+    <string name="world_show_object_updates_summary">Mostra segnali 3D ascendenti per aggiornamenti brevi, completi, rimozioni e materiali</string>
+    <string name="world_show_object_updates_title">Mostra aggiornamenti oggetti</string>
     <string name="world_slider_milestone_cd">Soglia %1$s</string>
     <string name="world_snapshot_360_capturing">Acquisizione di 6 facce della cubemap…</string>
     <string name="world_snapshot_360_interrupted">Acquisizione 360° interrotta</string>

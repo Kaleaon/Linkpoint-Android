@@ -5184,6 +5184,10 @@
     <string name="world_object_trait_particles">الجسيمات</string>
     <string name="world_object_trait_root">الجذر</string>
     <string name="world_object_trait_shared_media">وسائط مشتركة</string>
+    <string name="world_object_updates_legend_full">كامل</string>
+    <string name="world_object_updates_legend_kill">حذف</string>
+    <string name="world_object_updates_legend_material">مادة</string>
+    <string name="world_object_updates_legend_terse">موجز</string>
     <string name="world_object_weights_download">التنزيل</string>
     <string name="world_object_weights_error">تعذر تحميل أوزان الكائن (%1$s).</string>
     <string name="world_object_weights_land_impact">تأثير الأرض</string>
@@ -6256,6 +6260,8 @@
     <string name="world_shared_media_url_placeholder">أدخل رابط الوسائط</string>
     <string name="world_shared_media_video_cd">مشغل فيديو الوسائط المشتركة</string>
     <string name="world_shared_media_webview_cd">صفحة ويب للوسائط المشتركة</string>
+    <string name="world_show_object_updates_summary">إظهار ومضات ثلاثية الأبعاد صاعدة لتحديثات العناصر الموجزة والكاملة والحذف والمواد</string>
+    <string name="world_show_object_updates_title">إظهار تحديثات العناصر</string>
     <string name="world_slider_milestone_cd">نقطة مرجعية %1$s</string>
     <string name="world_snapshot_360_capturing">جارٍ التقاط 6 أوجه للخريطة المكعبة…</string>
     <string name="world_snapshot_360_interrupted">توقف التصوير بزاوية 360°</string>
