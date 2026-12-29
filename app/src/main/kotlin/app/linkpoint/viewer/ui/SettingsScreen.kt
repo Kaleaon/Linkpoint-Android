@@ -275,6 +275,25 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
+        titleRes = R.string.settings_voice_shortcuts_panel_title,
+        keywordsRes = R.string.settings_search_keywords_voice_shortcuts,
+        keywords = listOf(
+            "voice",
+            "shortcuts",
+            "assistant",
+            "google",
+            "gemini",
+            "app actions",
+            "hands-free",
+            "routine",
+            "landmark",
+            "mute",
+        ),
+        category = SettingsPanelCategory.AUDIO_AND_VOICE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
         titleRes = R.string.settings_graphics_panel_title,
         keywordsRes = R.string.settings_search_keywords_graphics,
@@ -445,6 +464,9 @@ internal fun SettingsScreen(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
+    val colorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
@@ -744,6 +766,8 @@ internal fun SettingsScreen(
                                             largeTypeEnabled = largeTypeEnabled,
                                             desktopFloatersEnabled = desktopFloatersEnabled,
                                             reduceMotionEnabled = reduceMotionEnabled,
+                                            colorVisionMode = colorVisionMode,
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
                                         ),
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -807,6 +831,14 @@ internal fun SettingsScreen(
                                             checked = reduceMotionEnabled,
                                             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                                        )
+                                        DisplayAccessibilityColorVisionSection(
+                                            colorVisionMode = colorVisionMode,
+                                            onSelectMode = { mode -> host.setColorVisionModeKey(mode.storageKey) },
+                                        )
+                                        DisplayAccessibilityDyslexiaSection(
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                                            onToggle = { enabled -> host.setDyslexiaReadingModeEnabled(enabled) },
                                         )
                                         VisualComfortSettingsSection(host = host)
                                     }
@@ -992,6 +1024,17 @@ internal fun SettingsScreen(
                                         host = host,
                                         presetGroup = activeGroup,
                                         onOpenSoundMixer = onOpenSoundMixer,
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
+                                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY -> item(key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY) {
+                                    VoiceShortcutsSettingsPanel(
+                                        host = host,
+                                        presetGroup = activeGroup,
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,

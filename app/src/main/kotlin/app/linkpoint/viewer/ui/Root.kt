@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -112,6 +113,7 @@ import kotlinx.coroutines.delay
 fun LinkpointApp(
     host: ViewerHost,
     onInitialContentReady: () -> Unit = {},
+    onWorldViewportBoundsChanged: (PictureInPicturePolicy.PipViewportBounds?) -> Unit = {},
 ) {
     val hostActivity = LocalActivity.current
     LaunchedEffect(host, hostActivity) {
@@ -133,6 +135,11 @@ fun LinkpointApp(
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
+    val colorVisionMode = remember(colorVisionModeKey) {
+        app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
+    }
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val customTheme by host.customTheme.collectAsStateWithLifecycle()
     val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
@@ -181,6 +188,7 @@ fun LinkpointApp(
         LocalKeypadMode provides keypadMode,
         LocalSoftKeyRegistry provides host.softKeyHost,
         LocalWorldInputController provides host.worldInput,
+        LocalPipViewportBoundsReporter provides onWorldViewportBoundsChanged,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -192,6 +200,8 @@ fun LinkpointApp(
             largeTypeEnabled = largeTypeEnabled,
             compactDensityEnabled = compactDensityEnabled,
             uiEffectsState = uiEffects,
+            colorVisionMode = colorVisionMode,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
         ) {
             ThemedSurface(
                 modifier = Modifier

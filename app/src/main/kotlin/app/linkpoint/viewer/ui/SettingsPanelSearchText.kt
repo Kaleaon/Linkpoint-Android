@@ -34,6 +34,11 @@ internal fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY to listOf(
             stringResource(R.string.settings_display_accessibility_subtitle_default),
+            stringResource(R.string.settings_color_vision_section_title),
+            stringResource(R.string.settings_color_vision_mode_protanopia),
+            stringResource(R.string.settings_color_vision_mode_deuteranopia),
+            stringResource(R.string.settings_color_vision_mode_tritanopia),
+            stringResource(R.string.settings_dyslexia_reading_mode_title),
             stringResource(R.string.settings_compact_density_title),
             stringResource(R.string.settings_large_type_title),
             stringResource(R.string.settings_desktop_floaters_title),
@@ -55,6 +60,7 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_chat_behavior_subtitle_dictation),
             stringResource(R.string.settings_chat_display_section_title),
             stringResource(R.string.settings_chat_font_size_label),
+            stringResource(R.string.settings_chat_dyslexia_shortcut_title),
             stringResource(R.string.settings_show_chat_timestamps_title),
             stringResource(R.string.settings_show_chat_timestamp_seconds_title),
             stringResource(R.string.settings_anti_spam_section_title),
@@ -85,6 +91,13 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_audio_voice_subtitle_active, 0),
             stringResource(R.string.settings_audio_voice_subtitle_spatial_off, 0),
             stringResource(R.string.settings_audio_voice_subtitle_muted),
+        ).joinToString(" "),
+        SETTINGS_VOICE_SHORTCUTS_PANEL_KEY to listOf(
+            stringResource(R.string.settings_voice_shortcuts_subtitle_synced, 0),
+            stringResource(R.string.settings_voice_shortcuts_subtitle_ready),
+            stringResource(R.string.settings_voice_shortcuts_subtitle_paused),
+            stringResource(R.string.settings_voice_shortcuts_sync_dynamic_title),
+            stringResource(R.string.settings_voice_shortcuts_confirm_routines_title),
         ).joinToString(" "),
         SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
         SETTINGS_CONTROLS_PANEL_KEY to listOf(

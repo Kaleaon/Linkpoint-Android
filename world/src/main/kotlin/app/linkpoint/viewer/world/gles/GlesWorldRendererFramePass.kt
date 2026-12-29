@@ -639,13 +639,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
                 val dofGrade = if (grade.dofEnabled) grade else (resolvedGrade.referenceGrade ?: grade)
-                val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
-                    pose = lastCameraPose,
-                    fallbackMeters = dofGrade.dofFocusDistanceMeters,
-                )
-                val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
+                val resolvedDistance = resolveLiveDofFocusDistanceForFrame(
                     grade = dofGrade,
-                    cameraTargetDistanceMeters = cameraTargetDistance,
+                    nowNanos = animNowNanos,
                 )
                 if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
                     appliedDofFocusDistanceMeters = resolvedDistance

@@ -53,10 +53,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -455,22 +457,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
 
                 if (!canManage && activeTab != ParcelAdminTab.GENERAL && activeTab != ParcelAdminTab.MEDIA) {
-                    ThemedSurface(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                        useDefaultBorder = false,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_parcel_admin_readonly_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                        )
-                    }
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.settings_parcel_admin_readonly_notice),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        icon = null,
+                        liveRegionMode = null,
+                        modifier = Modifier.testTag("parcel_readonly_banner"),
+                    )
                 }
 
                 val pendingSwitch = activeDraft.pendingParcelSwitch

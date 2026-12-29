@@ -448,10 +448,35 @@ internal fun ViewerSession.inventoryRepository(): InventoryRepository {
             udpDataSource = udpInventoryDataSource,
             onUdpFolderMutated = ::incrementInventoryFolderVersion,
             mutationGate = createInventoryMutationGate(),
+            folderReconciler = createFolderReconciler(),
         )
         cachedInventoryRepo = repo
         cachedInventoryAisUrl = aisUrl
         return repo
+    }
+}
+
+private fun ViewerSession.createFolderReconciler(): app.linkpoint.core.inventory.FolderReconciler = object : app.linkpoint.core.inventory.FolderReconciler {
+    override fun snapshotFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
+        val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
+        val state = _inventory.value
+        return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+            folders = state.folders.values.filter { it.parentId == folderUuid },
+            items = state.items[folderUuid].orEmpty(),
+        )
+    }
+
+    override suspend fun refreshFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
+        val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
+        fetchInventoryFolder(folderUuid, force = true)
+        val state = _inventory.value
+        if (folderUuid !in state.loaded) {
+            return null
+        }
+        return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+            folders = state.folders.values.filter { it.parentId == folderUuid },
+            items = state.items[folderUuid].orEmpty(),
+        )
     }
 }
 
@@ -517,6 +542,21 @@ internal fun ViewerSession.requireMutableFolder(folderId: UUID): InventoryFolder
             ),
         )
         throw IllegalArgumentException(msg)
+    }
+    val protectedAncestor = state.firstProtectedAncestor(folderId)
+    if (protectedAncestor != null) {
+        val msg = "Folder \"${existing.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be renamed, moved, deleted, or shared. Unprotect \"${protectedAncestor.name}\" first."
+        val typedReason = SessionNoticeReason.FolderInsideProtectedAncestor(
+            folderName = existing.name,
+            protectedAncestorName = protectedAncestor.name,
+        )
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = typedReason,
+            ),
+        )
+        throw InventoryGuardException(typedReason, msg)
     }
     val protectedDescendant = state.firstProtectedDescendant(folderId)
     if (protectedDescendant != null) {

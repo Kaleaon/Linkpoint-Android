@@ -550,4 +550,229 @@ class ScriptAssistantAndLinterTest {
         assertNull(sluaFormatted.matchedSnippetId)
         assertEquals("touch start", sluaFormatted.textToInsert)
     }
+
+    @Test
+    fun linterDetectsLslLagBudgetWarningsAndProvidesVerifiedQuickFixes() {
+        val riskyLsl = """
+            list gLog = [];
+            default
+            {
+                state_entry()
+                {
+                    llListen(0, "", NULL_KEY, "");
+                    llSetTimerEvent(0.1);
+                    llSensorRepeat("", NULL_KEY, AGENT, 20.0, PI, 0.5);
+                }
+
+                listen(integer ch, string name, key id, string msg)
+                {
+                    gLog += [msg];
+                    integer i;
+                    for (i = 0; i < 5; i++)
+                    {
+                        llSleep(0.1);
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val diags = ScriptOfflineLinter.lint(riskyLsl, ScriptLanguage.LSL)
+        assertTrue("Expected zero ERROR diagnostics, got $diags", diags.none { it.severity == ScriptLintSeverity.ERROR })
+
+        val listenWarn = requireNotNull(diags.firstOrNull { it.reason == ScriptLintReason.OpenPublicChannelListener }) {
+            "Expected OpenPublicChannelListener warning, got $diags"
+        }
+        assertEquals(ScriptLintSeverity.WARNING, listenWarn.severity)
+        assertEquals(6, listenWarn.line)
+        val listenFix = requireNotNull(listenWarn.quickFix)
+        assertEquals(ScriptLintQuickFixKind.FILTER_LISTENER_TO_OWNER, listenFix.kind)
+        assertEquals("NULL_KEY", riskyLsl.substring(listenFix.startOffset, listenFix.endOffset))
+        assertEquals("llGetOwner()", listenFix.replacement)
+
+        val timerWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.FastTimerInterval }) {
+            "Expected FastTimerInterval warning, got $diags"
+        }
+        assertEquals(ScriptLintSeverity.WARNING, timerWarn.severity)
+        assertEquals(7, timerWarn.line)
+        assertEquals("0.1", (timerWarn.reason as ScriptLintReason.FastTimerInterval).intervalSeconds)
+        val timerFix = requireNotNull(timerWarn.quickFix)
+        assertEquals(ScriptLintQuickFixKind.SET_TIMER_INTERVAL_ONE_SECOND, timerFix.kind)
+        assertEquals("0.1", riskyLsl.substring(timerFix.startOffset, timerFix.endOffset))
+        assertEquals("1.0", timerFix.replacement)
+
+        val sensorWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.FastSensorRepeatInterval }) {
+            "Expected FastSensorRepeatInterval warning, got $diags"
+        }
+        assertEquals(ScriptLintSeverity.WARNING, sensorWarn.severity)
+        assertEquals(8, sensorWarn.line)
+        val sensorFix = requireNotNull(sensorWarn.quickFix)
+        assertEquals(ScriptLintQuickFixKind.SET_SENSOR_INTERVAL_TWO_SECONDS, sensorFix.kind)
+        assertEquals("0.5", riskyLsl.substring(sensorFix.startOffset, sensorFix.endOffset))
+        assertEquals("2.0", sensorFix.replacement)
+
+        val listWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.UnguardedListGrowth }) {
+            "Expected UnguardedListGrowth warning, got $diags"
+        }
+        assertEquals(ScriptLintSeverity.WARNING, listWarn.severity)
+        assertEquals(13, listWarn.line)
+        assertEquals("gLog", (listWarn.reason as ScriptLintReason.UnguardedListGrowth).variableName)
+
+        val sleepWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.TightSleepInLoop }) {
+            "Expected TightSleepInLoop warning, got $diags"
+        }
+        assertEquals(ScriptLintSeverity.WARNING, sleepWarn.severity)
+        assertEquals(17, sleepWarn.line)
+        assertEquals("llSleep", (sleepWarn.reason as ScriptLintReason.TightSleepInLoop).functionName)
+
+        // Applying quick fixes sequentially removes each warning cleanly
+        val afterListenFix = requireNotNull(ScriptOfflineLinter.applyQuickFix(riskyLsl, listenFix))
+        assertTrue(afterListenFix.contains("llListen(0, \"\", llGetOwner(), \"\");"))
+        assertTrue(
+            ScriptOfflineLinter.lint(afterListenFix, ScriptLanguage.LSL)
+                .none { it.reason == ScriptLintReason.OpenPublicChannelListener },
+        )
+
+        val timerAfterListen = ScriptOfflineLinter.lint(afterListenFix, ScriptLanguage.LSL)
+            .first { it.reason is ScriptLintReason.FastTimerInterval }
+        val afterTimerFix = requireNotNull(
+            ScriptOfflineLinter.applyQuickFix(afterListenFix, requireNotNull(timerAfterListen.quickFix)),
+        )
+        assertTrue(afterTimerFix.contains("llSetTimerEvent(1.0);"))
+        assertTrue(
+            ScriptOfflineLinter.lint(afterTimerFix, ScriptLanguage.LSL)
+                .none { it.reason is ScriptLintReason.FastTimerInterval },
+        )
+
+        val sensorAfterTimer = ScriptOfflineLinter.lint(afterTimerFix, ScriptLanguage.LSL)
+            .first { it.reason is ScriptLintReason.FastSensorRepeatInterval }
+        val afterSensorFix = requireNotNull(
+            ScriptOfflineLinter.applyQuickFix(afterTimerFix, requireNotNull(sensorAfterTimer.quickFix)),
+        )
+        assertTrue(afterSensorFix.contains("llSensorRepeat(\"\", NULL_KEY, AGENT, 20.0, PI, 2.0);"))
+        assertTrue(
+            ScriptOfflineLinter.lint(afterSensorFix, ScriptLanguage.LSL)
+                .none { it.reason is ScriptLintReason.FastSensorRepeatInterval },
+        )
+    }
+
+    @Test
+    fun linterDetectsSluaLagBudgetWarningsAndProvidesVerifiedQuickFixes() {
+        val riskySlua = """
+            local items = {}
+            ll.Listen(0, "", NULL_KEY, "")
+            LLTimers.every(0.25, function()
+                table.insert(items, "tick")
+            end)
+            ll.SensorRepeat("", NULL_KEY, AGENT, 10.0, PI, 1.0)
+            for i = 1, 5 do
+                ll.Sleep(0.1)
+            end
+        """.trimIndent()
+
+        val diags = ScriptOfflineLinter.lint(riskySlua, ScriptLanguage.SLUA)
+        assertTrue("Expected zero ERROR diagnostics, got $diags", diags.none { it.severity == ScriptLintSeverity.ERROR })
+
+        val listenWarn = requireNotNull(diags.firstOrNull { it.reason == ScriptLintReason.OpenPublicChannelListener }) {
+            "Expected SLua OpenPublicChannelListener, got $diags"
+        }
+        assertEquals(2, listenWarn.line)
+        val listenFix = requireNotNull(listenWarn.quickFix)
+        assertEquals("ll.GetOwner()", listenFix.replacement)
+
+        val timerWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.FastTimerInterval }) {
+            "Expected SLua FastTimerInterval, got $diags"
+        }
+        assertEquals(3, timerWarn.line)
+        assertEquals("LLTimers.every", (timerWarn.reason as ScriptLintReason.FastTimerInterval).functionName)
+        assertEquals("1.0", requireNotNull(timerWarn.quickFix).replacement)
+
+        val listWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.UnguardedListGrowth }) {
+            "Expected SLua UnguardedListGrowth, got $diags"
+        }
+        assertEquals(4, listWarn.line)
+        assertEquals("items", (listWarn.reason as ScriptLintReason.UnguardedListGrowth).variableName)
+
+        val sensorWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.FastSensorRepeatInterval }) {
+            "Expected SLua FastSensorRepeatInterval, got $diags"
+        }
+        assertEquals(6, sensorWarn.line)
+        assertEquals("2.0", requireNotNull(sensorWarn.quickFix).replacement)
+
+        val sleepWarn = requireNotNull(diags.firstOrNull { it.reason is ScriptLintReason.TightSleepInLoop }) {
+            "Expected SLua TightSleepInLoop, got $diags"
+        }
+        assertEquals(8, sleepWarn.line)
+        assertEquals("ll.Sleep", (sleepWarn.reason as ScriptLintReason.TightSleepInLoop).functionName)
+
+        val patchedListen = requireNotNull(ScriptOfflineLinter.applyQuickFix(riskySlua, listenFix))
+        assertTrue(patchedListen.contains("ll.Listen(0, \"\", ll.GetOwner(), \"\")"))
+        assertTrue(
+            ScriptOfflineLinter.lint(patchedListen, ScriptLanguage.SLUA)
+                .none { it.reason == ScriptLintReason.OpenPublicChannelListener },
+        )
+    }
+
+    @Test
+    fun linterEmitsZeroPerformanceWarningsForFilteredListenersSafeTimersAndGuardedLists() {
+        val safeLsl = """
+            list gLog = [];
+            default
+            {
+                state_entry()
+                {
+                    llListen(0, "", llGetOwner(), "");
+                    llListen(-42, "", NULL_KEY, "");
+                    llListen(0, "", NULL_KEY, "open");
+                    llSetTimerEvent(1.0);
+                    llSetTimerEvent(0.0);
+                    llSensorRepeat("", NULL_KEY, AGENT, 20.0, PI, 2.0);
+                    llSleep(0.5);
+                }
+
+                listen(integer ch, string name, key id, string msg)
+                {
+                    if (llGetListLength(gLog) < 20)
+                    {
+                        gLog = gLog + [msg];
+                    }
+                }
+            }
+        """.trimIndent()
+        assertEquals(emptyList<ScriptLintDiagnostic>(), ScriptOfflineLinter.lint(safeLsl, ScriptLanguage.LSL))
+
+        val safeSlua = """
+            local items = {}
+            ll.Listen(0, "", ll.GetOwner(), "")
+            ll.Listen(-99, "", NULL_KEY, "")
+            LLTimers.every(1.0, function()
+                if #items < 20 then
+                    table.insert(items, "ok")
+                end
+            end)
+            ll.SensorRepeat("", NULL_KEY, AGENT, 20.0, PI, 2.0)
+            ll.Sleep(0.5)
+        """.trimIndent()
+        assertEquals(emptyList<ScriptLintDiagnostic>(), ScriptOfflineLinter.lint(safeSlua, ScriptLanguage.SLUA))
+    }
+
+    @Test
+    fun dictationListenCallInsertsOwnerFilteredListenerByDefault() {
+        val lslResult = ScriptDictationFormatter.format(
+            source = "",
+            cursorOffset = 0,
+            transcript = "listen call",
+            language = ScriptLanguage.LSL,
+        )
+        assertEquals("listen_call", lslResult.matchedSnippetId)
+        assertEquals("llListen(0, \"\", llGetOwner(), \"\");", lslResult.textToInsert)
+
+        val sluaResult = ScriptDictationFormatter.format(
+            source = "",
+            cursorOffset = 0,
+            transcript = "start listening",
+            language = ScriptLanguage.SLUA,
+        )
+        assertEquals("listen_call", sluaResult.matchedSnippetId)
+        assertEquals("ll.Listen(0, \"\", ll.GetOwner(), \"\")", sluaResult.textToInsert)
+    }
 }

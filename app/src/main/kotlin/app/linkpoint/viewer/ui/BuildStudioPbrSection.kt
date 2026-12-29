@@ -48,11 +48,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -69,20 +71,13 @@ import kotlin.math.roundToInt
 
 @Composable
 private fun BuildStudioPbrCapabilityBanner(message: String) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.errorContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onErrorContainer,
-            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing).linkpointPoliteStatus(),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.testTag("build_pbr_cap_unavailable"),
+    )
 }
 
 @Composable
@@ -97,6 +92,7 @@ internal fun BuildStudioPbrSection(
     isConnected: Boolean = backend.canMutate,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)? = null,
     onRecordPbrMaterialEdit: (
         prevPbr: BuildPbrMaterialSnapshot,
         nextPbr: BuildPbrMaterialSnapshot,
@@ -767,11 +763,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texBaseColorStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.BaseColorTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_BASE_COLOR,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -794,11 +796,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texMetallicRoughnessStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_METALLIC_ROUGHNESS,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -821,11 +829,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texNormalStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.NormalTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_NORMAL,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -848,11 +862,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texEmissiveStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.EmissiveTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_EMISSIVE,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic

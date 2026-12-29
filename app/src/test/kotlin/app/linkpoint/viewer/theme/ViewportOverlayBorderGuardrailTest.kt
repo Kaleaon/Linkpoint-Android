@@ -133,6 +133,17 @@ class ViewportOverlayBorderGuardrailTest {
                 containerColor = recessedColors.surface,
                 borderColor = recessedColors.border,
             ),
+            // 10. WorldMapCanvasAndTiles floating HUD overlays (standard outline + semantic error)
+            OverlayStyleCase(
+                name = "WorldMapCanvasAndTiles.hudOverlay(outline)",
+                containerColor = bannerSurface,
+                borderColor = cs.outlineVariant,
+            ),
+            OverlayStyleCase(
+                name = "WorldMapCanvasAndTiles.map_search_error",
+                containerColor = bannerSurface,
+                borderColor = cs.error,
+            ),
         )
     }
 
@@ -544,6 +555,21 @@ class ViewportOverlayBorderGuardrailTest {
                 rawContentColor = secondaryBanner.content,
                 borderColor = null,
                 checkTokens = listOf("contentColor"),
+            ),
+            // 13. WorldMapCanvasAndTiles floating HUD overlays (standard outline + semantic error)
+            FrostedOverlayContrastCase(
+                name = "WorldMapCanvasAndTiles.hudOverlay(outline)",
+                containerColor = hudSurface,
+                rawContentColor = cs.onSurface,
+                borderColor = cs.outlineVariant,
+                checkTokens = listOf("contentColor", "primary", "onSurface", "onSurfaceVariant"),
+            ),
+            FrostedOverlayContrastCase(
+                name = "WorldMapCanvasAndTiles.map_search_error",
+                containerColor = hudSurface,
+                rawContentColor = cs.onSurface,
+                borderColor = cs.error,
+                checkTokens = listOf("error"),
             ),
         )
     }

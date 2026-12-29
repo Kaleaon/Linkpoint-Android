@@ -148,7 +148,6 @@ internal class ViewerSessionInventoryDelegate(
     override fun unpinLandmarkFromFavorites(itemId: UUID) = with(session) { unpinLandmarkFromFavoritesImpl(itemId) }
     override fun defaultFolderForAssetType(assetType: Int): UUID = with(session) { defaultFolderForAssetTypeImpl(assetType) }
     override suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int): UUID = with(session) { createInventoryFolderAsyncImpl(parentId, name, folderType) }
-    override fun createInventoryFolder(parentId: UUID, name: String): UUID = with(session) { createInventoryFolderImpl(parentId, name) }
     override suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = with(session) { renameInventoryFolderAsyncImpl(folderId, newName) }
     override suspend fun updateInventoryFolderThumbnailAsync(
         folderId: UUID,
@@ -469,4 +468,22 @@ internal class ViewerSessionInventoryDelegate(
         position: Vec3,
         rlvaEnabled: Boolean,
     ): RlvaTouchReach = with(session) { queryRlvaTouchReachImpl(localId, position, rlvaEnabled) }
+
+    override fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long,
+        objectId: UUID?,
+        position: Vec3,
+        isFirstClickMedia: Boolean,
+        rlvaEnabled: Boolean,
+    ): RlvaClickActionDecision = with(session) {
+        worldInteractionRlvaGate.queryClickAction(
+            clickAction = clickAction,
+            localId = localId,
+            objectId = objectId,
+            position = position,
+            isFirstClickMedia = isFirstClickMedia,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
 }

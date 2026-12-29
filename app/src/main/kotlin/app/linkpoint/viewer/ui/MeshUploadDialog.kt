@@ -32,10 +32,8 @@ import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -51,7 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.CancellationException
@@ -420,40 +417,14 @@ internal fun UploadStudioHeaderBalancePill(
 
 @Composable
 internal fun LocalTexturePromotionBanner(localName: String) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("upload_local_texture_promoted_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Inventory.Texture,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.upload_local_texture_promoted_banner, localName),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-        }
-    }
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.upload_local_texture_promoted_banner, localName),
+        tone = StatusBadgeTone.NEUTRAL,
+        icon = LinkpointIcons.Inventory.Texture,
+        textStyle = MaterialTheme.typography.labelMedium,
+        liveRegionMode = null,
+        modifier = Modifier.testTag("upload_local_texture_promoted_banner"),
+    )
 }
 
 @Composable
@@ -461,7 +432,6 @@ internal fun UploadStudioSharedSourceBanner(
     bannerKind: UploadAssetKind,
     sharedSourceLabel: String?,
 ) {
-    val cs = MaterialTheme.colorScheme
     val bannerLabel = when (bannerKind) {
         UploadAssetKind.TEXT -> stringResource(R.string.inbound_share_text_banner)
 
@@ -469,43 +439,18 @@ internal fun UploadStudioSharedSourceBanner(
             stringResource(R.string.inbound_share_banner_from_app, appLabel)
         } ?: stringResource(R.string.inbound_share_banner_generic)
     }
-    ThemedSurface(
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("upload_shared_source_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = if (bannerKind == UploadAssetKind.TEXT) {
-                    LinkpointIcons.Inventory.Notecard
-                } else {
-                    LinkpointIcons.Inventory.Texture
-                },
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = bannerLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    ThemedInlineStatusBanner(
+        message = bannerLabel,
+        tone = StatusBadgeTone.PRIMARY,
+        icon = if (bannerKind == UploadAssetKind.TEXT) {
+            LinkpointIcons.Inventory.Notecard
+        } else {
+            LinkpointIcons.Inventory.Texture
+        },
+        textStyle = MaterialTheme.typography.labelMedium,
+        liveRegionMode = null,
+        modifier = Modifier.testTag("upload_shared_source_banner"),
+    )
 }
 
 internal data class SoundTranscodeOutcome(

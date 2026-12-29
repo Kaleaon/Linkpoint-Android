@@ -532,7 +532,8 @@ internal suspend fun ViewerSession.restoreFolderFromTrashAsyncImpl(folderId: UUI
 
 internal suspend fun ViewerSession.removeInventoryItemAsyncImpl(itemId: UUID) {
     requireConnected()
-    val source = _inventory.value.findItem(itemId)
+    val state = _inventory.value
+    val source = state.findItem(itemId)
     source?.let {
         requireNotLibraryItem(
             it,
@@ -544,6 +545,21 @@ internal suspend fun ViewerSession.removeInventoryItemAsyncImpl(itemId: UUID) {
             "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
             SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.DELETE),
         )
+        val protectingFolder = state.protectingUserFolder(it.parentId)
+        if (protectingFolder != null) {
+            val msg = "Item \"${it.name}\" is inside protected folder \"${protectingFolder.name}\" and cannot be deleted. Unprotect \"${protectingFolder.name}\" first."
+            val typedReason = SessionNoticeReason.ItemInsideProtectedFolder(
+                itemName = it.name,
+                protectedFolderName = protectingFolder.name,
+            )
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = typedReason,
+                ),
+            )
+            throw InventoryGuardException(typedReason, msg)
+        }
     }
     requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.DELETE)
     requireRlvaItemMutationAllowed(itemId, source, InventoryRlvaGuard.ItemMutationAction.DELETE)
@@ -776,6 +792,21 @@ internal suspend fun ViewerSession.trashInventoryTargetsBulkAsyncImpl(
                         ),
                     )
                     throw IllegalArgumentException(msg)
+                }
+                val protectedAncestor = state.firstProtectedAncestor(folderId)
+                if (protectedAncestor != null) {
+                    val msg = "Folder \"${folder.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be moved to Trash. Unprotect \"${protectedAncestor.name}\" first."
+                    val typedReason = SessionNoticeReason.FolderInsideProtectedAncestor(
+                        folderName = folder.name,
+                        protectedAncestorName = protectedAncestor.name,
+                    )
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = msg,
+                            typedReason = typedReason,
+                        ),
+                    )
+                    throw InventoryGuardException(typedReason, msg)
                 }
                 val protectedDescendant = state.firstProtectedDescendant(folderId)
                 if (protectedDescendant != null) {
@@ -1288,6 +1319,21 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UserFolderCannotEmpty(existing.name)))
         throw IllegalArgumentException(msg)
     }
+    val protectedAncestor = state.firstProtectedAncestor(folderId)
+    if (protectedAncestor != null) {
+        val msg = "Folder \"${existing.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be emptied. Unprotect \"${protectedAncestor.name}\" first."
+        val typedReason = SessionNoticeReason.FolderInsideProtectedAncestor(
+            folderName = existing.name,
+            protectedAncestorName = protectedAncestor.name,
+        )
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = typedReason,
+            ),
+        )
+        throw InventoryGuardException(typedReason, msg)
+    }
     val protectedDescendant = state.firstProtectedDescendant(folderId)
     if (protectedDescendant != null) {
         val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be emptied."
@@ -1303,7 +1349,15 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         throw IllegalArgumentException(msg)
     }
     requireFolderHasNoWornDescendant(existing, wornAction)
-    requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.PURGE)
+    val rlvaAction = when (wornAction) {
+        WornItemBlockedAction.DELETE -> InventoryRlvaGuard.FolderMutationAction.DELETE
+
+        WornItemBlockedAction.EMPTY,
+        WornItemBlockedAction.TRASH,
+        WornItemBlockedAction.SHARE,
+        -> InventoryRlvaGuard.FolderMutationAction.PURGE
+    }
+    requireRlvaFolderMutationAllowed(folderId, rlvaAction)
     val prePurgeDescendantIds = _inventory.value.subtreeFolderIds(folderId) - folderId
     inventoryRepository().purgeFolder(folderId.toString())
     var descendantFolderIds: Set<UUID> = emptySet()

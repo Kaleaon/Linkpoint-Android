@@ -569,9 +569,7 @@ private fun OfflineSpatialPinCard(
             .testTag("offline_hub_field_note_card_${pin.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(

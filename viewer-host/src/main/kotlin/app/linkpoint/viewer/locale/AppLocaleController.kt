@@ -131,6 +131,7 @@ object AppLocaleController {
     fun readInitialTag(
         context: Context,
         prefs: Prefs,
+        onImmediateRefreshRequired: () -> Unit = {},
     ): String {
         val storedTag = readStoredTag(prefs)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -143,17 +144,38 @@ object AppLocaleController {
                     platformTag = platformTag,
                     storedTag = storedTag,
                 )
+                var immediateRefreshRequired = false
                 if (decision.shouldWritePlatformLocale) {
+                    val refreshMode = resolvePlatformRefreshMode(context, manager, decision.effectiveTag)
                     val migratedOk = runCatching {
                         manager.applicationLocales = LocaleList.forLanguageTags(decision.effectiveTag)
                     }.isSuccess
-                    if (migratedOk && decision.markMigrated) {
-                        prefs.appLocaleMigratedToPlatform = true
+                    if (migratedOk) {
+                        if (decision.markMigrated) {
+                            prefs.appLocaleMigratedToPlatform = true
+                        }
+                        when (refreshMode) {
+                            LocaleRefreshMode.DEFER_UNTIL_CONFIG_CHANGED -> {
+                                pendingConfigRefresh = true
+                            }
+
+                            LocaleRefreshMode.IMMEDIATE_WITH_TARGET_CONTEXT -> {
+                                pendingConfigRefresh = false
+                                immediateRefreshRequired = true
+                            }
+
+                            LocaleRefreshMode.IMMEDIATE_LEGACY -> {
+                                pendingConfigRefresh = false
+                            }
+                        }
                     }
                 } else if (decision.markMigrated) {
                     prefs.appLocaleMigratedToPlatform = true
                 }
                 val _ = writeStoredTag(prefs, decision.effectiveTag)
+                if (immediateRefreshRequired) {
+                    onImmediateRefreshRequired()
+                }
                 return decision.effectiveTag
             }
         }
@@ -487,22 +509,9 @@ object AppLocaleController {
                 } else {
                     LocaleList.forLanguageTags(normalized)
                 }
-                val currentConfigLocale = runCatching {
-                    val locales = context.resources?.configuration?.locales
-                    if (locales != null && !locales.isEmpty) locales[0] else null
-                }.getOrNull()
-                val targetEffectiveLocale = resolveTargetEffectiveLocale(manager, normalized)
-                val willConfigChange = shouldDeferRefreshForConfigChange(
-                    sdkInt = Build.VERSION.SDK_INT,
-                    currentConfigLocale = currentConfigLocale,
-                    targetEffectiveLocale = targetEffectiveLocale,
-                )
+                val refreshMode = resolvePlatformRefreshMode(context, manager, normalized)
                 val _ = runCatching { manager.applicationLocales = targetList }
-                return if (willConfigChange) {
-                    LocaleRefreshMode.DEFER_UNTIL_CONFIG_CHANGED
-                } else {
-                    LocaleRefreshMode.IMMEDIATE_WITH_TARGET_CONTEXT
-                }
+                return refreshMode
             }
         }
         val targetLocale = if (normalized.isEmpty()) {
@@ -512,6 +521,28 @@ object AppLocaleController {
         }
         Locale.setDefault(targetLocale)
         return LocaleRefreshMode.IMMEDIATE_LEGACY
+    }
+
+    private fun resolvePlatformRefreshMode(
+        context: Context,
+        manager: LocaleManager,
+        normalizedTag: String,
+    ): LocaleRefreshMode {
+        val currentConfigLocale = runCatching {
+            val locales = context.resources?.configuration?.locales
+            if (locales != null && !locales.isEmpty) locales[0] else null
+        }.getOrNull()
+        val targetEffectiveLocale = resolveTargetEffectiveLocale(manager, normalizedTag)
+        val willConfigChange = shouldDeferRefreshForConfigChange(
+            sdkInt = Build.VERSION.SDK_INT,
+            currentConfigLocale = currentConfigLocale,
+            targetEffectiveLocale = targetEffectiveLocale,
+        )
+        return if (willConfigChange) {
+            LocaleRefreshMode.DEFER_UNTIL_CONFIG_CHANGED
+        } else {
+            LocaleRefreshMode.IMMEDIATE_WITH_TARGET_CONTEXT
+        }
     }
 
     fun shouldDeferRefreshForConfigChange(

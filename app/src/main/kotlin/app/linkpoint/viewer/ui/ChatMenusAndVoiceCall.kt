@@ -314,12 +314,25 @@ internal fun GroupMuteOptionsMenu(
     hasActiveRule: Boolean,
     onUnmute: () -> Unit,
     onSilence: (GroupSilenceDuration) -> Unit,
+    onOpenNotificationRules: (() -> Unit)? = null,
 ) {
     ThemedDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("group_mute_options_menu"),
     ) {
+        if (onOpenNotificationRules != null) {
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_notif_rules_title)) },
+                onClick = {
+                    onDismiss()
+                    onOpenNotificationRules()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_rules"),
+            )
+        }
         if (hasActiveRule) {
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_unmute)) },
@@ -397,10 +410,6 @@ internal fun rememberChatVoiceCallController(
     val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
     val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
     val callFailedMsg = stringResource(R.string.voice_call_start_failed)
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
     fun launchCall() {
         val targetSessionId = sessionId ?: return
         val _ = host.voiceActionCoordinator.tryLaunch(
@@ -418,17 +427,20 @@ internal fun rememberChatVoiceCallController(
             )
         }
     }
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+        onGranted = { launchCall() },
+        onDenied = {
+            host.session.voice.setMicrophoneMuted(true)
+            launchCall()
+        },
+    )
     return ChatVoiceCallController(
         isBusy = callActionState.isBusy,
         feedback = callActionState.feedbackForScope(scopeKey),
         requestAndStart = {
-            micPermRequester.request(
-                onGranted = { launchCall() },
-                onDenied = {
-                    host.session.voice.setMicrophoneMuted(true)
-                    launchCall()
-                },
-            )
+            micPermRequester.request()
         },
         retry = { launchCall() },
         dismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, scopeKey) },

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -95,22 +95,24 @@ internal fun SoundScreenTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
-    ThemedSegmentedSelector(
-        options = SoundScreenTab.entries.map { tab ->
-            ThemedSegmentedOption(
-                value = tab,
-                label = stringResource(tab.labelRes),
-                testTag = "sound_screen_tab_${tab.name.lowercase()}",
-            )
-        },
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        role = Role.Tab,
-        compact = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-    )
+    ResponsiveReadingChromeContainer(modifier = modifier) {
+        ThemedSegmentedSelector(
+            options = SoundScreenTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
+                    label = stringResource(tab.labelRes),
+                    testTag = "sound_screen_tab_${tab.name.lowercase()}",
+                )
+            },
+            selectedValue = selectedTab,
+            onSelect = onSelectTab,
+            role = Role.Tab,
+            compact = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+        )
+    }
 }
 
 @StringRes
@@ -245,7 +247,6 @@ internal fun SoundUiSoundsTabContent(
                         text = stringResource(R.string.sound_ui_filter_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
                     )
                 }
             }
@@ -323,7 +324,6 @@ internal fun MoneyThresholdCard(
             .testTag("sound_ui_money_threshold_card"),
     ) {
         AdaptiveContentActionRow(
-            modifier = Modifier.padding(density.cardPadding),
             horizontalSpacing = density.listSpacing,
             content = {
                 Column(
@@ -441,9 +441,7 @@ private fun UiSoundEventCard(
             .testTag("sound_ui_event_card_$tagSuffix"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -728,9 +726,9 @@ internal fun UiSoundInventoryPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 360.dp)
                             .testTag("sound_ui_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
                     ) {
                         items(
                             items = currentFilteredSounds,
@@ -744,7 +742,6 @@ internal fun UiSoundInventoryPickerDialog(
                                     .testTag("sound_ui_picker_item_$assetId"),
                             ) {
                                 AdaptiveContentActionRow(
-                                    modifier = Modifier.padding(density.compactSpacing),
                                     horizontalSpacing = density.compactSpacing,
                                     content = {
                                         Column(

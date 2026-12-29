@@ -32,7 +32,6 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -61,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -397,26 +395,12 @@ internal fun GesturesScreenContent(
                             }
 
                             if (!gesturesEnabled) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.CARD,
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("gestures_disabled_banner"),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.world_gestures_disabled_banner),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
-                                        )
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.world_gestures_disabled_banner),
+                                    tone = StatusBadgeTone.NEUTRAL,
+                                    icon = null,
+                                    modifier = Modifier.testTag("gestures_disabled_banner"),
+                                    bottomAction = {
                                         ThemedButton(
                                             onClick = { onSetGesturesEnabled(true) },
                                             variant = ThemedButtonVariant.PRIMARY,
@@ -426,8 +410,8 @@ internal fun GesturesScreenContent(
                                         ) {
                                             Text(stringResource(R.string.world_gestures_enable_action))
                                         }
-                                    }
-                                }
+                                    },
+                                )
                             }
 
                             GesturesSearchAndFilterBar(

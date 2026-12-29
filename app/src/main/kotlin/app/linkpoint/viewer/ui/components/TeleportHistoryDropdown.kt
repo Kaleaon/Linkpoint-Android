@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +56,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.adaptiveViewportMaxHeight
 
 internal fun resolveTeleportHistoryTriggerBorder(
     look: ResolvedLook,
@@ -410,8 +408,11 @@ fun SearchableTeleportHistoryDropdown(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 216.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .adaptiveViewportMaxHeight(
+                                        viewportFraction = 0.35f,
+                                        fallbackMaxHeight = 216.dp,
+                                    )
+                                    .compactChromeAdaptiveVerticalScroll(),
                             ) {
                                 filteredEntries.forEachIndexed { idx, entry ->
                                     if (idx > 0) {

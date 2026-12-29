@@ -31,8 +31,11 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -543,10 +546,15 @@ internal fun GroupDetailView(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
+                                val detailHeaderIsEditorial = LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL
+                                val detailHeaderTitleStyle = if (detailHeaderIsEditorial) {
+                                    LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                                } else {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                }
                                 Text(
                                     text = groupHeaderTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    style = detailHeaderTitleStyle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

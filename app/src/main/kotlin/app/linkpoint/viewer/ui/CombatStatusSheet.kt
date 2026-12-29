@@ -45,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -144,7 +145,7 @@ internal fun CombatStatusSheet(
         damageAlertSoundOn = audioSettings.damageAlertSoundOn,
         healthReductionThreshold = audioSettings.effectiveHealthReductionThreshold.roundToInt(),
         onToggleDamageAlertSound = { enabled ->
-            host.setAudio { it.copy(damageAlertSoundOn = enabled) }
+            host.setAudio { it.withEffectMuted(UiSoundEffect.HEALTH_REDUCTION, !enabled) }
         },
         onSelectThreshold = { thresholdPercent ->
             host.setAudio { it.copy(healthReductionThreshold = thresholdPercent.toFloat()) }

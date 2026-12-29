@@ -557,7 +557,9 @@
     <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
     <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
     <string name="commerce_wishlist_today_spent">本日: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">スキップしたデモ %1$d 件をゴミ箱へ移動しました</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="other">スキップしたデモ %1$d 件をゴミ箱へ移動しました</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">ゴミ箱へ移動できる未装着のスキップ済みデモはありません。</string>
     <string name="commerce_wishlist_trash_skipped">スキップを削除 (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">デモを着用</string>

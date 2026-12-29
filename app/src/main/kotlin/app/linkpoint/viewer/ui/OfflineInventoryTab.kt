@@ -43,6 +43,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -548,14 +549,11 @@ private fun OfflineInventoryFolderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedCard(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = folder.name,
-                onClick = onClick,
-            )
+            .semantics { onClick(label = folder.name, action = null) }
             .testTag("offline_hub_inventory_folder_${folder.id}"),
     ) {
         Row(
@@ -602,14 +600,11 @@ private fun OfflineInventoryItemRow(
     }
 
     ThemedCard(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = item.name,
-                onClick = onClick,
-            )
+            .semantics { onClick(label = item.name, action = null) }
             .testTag("offline_hub_inventory_item_${item.id}"),
     ) {
         Row(

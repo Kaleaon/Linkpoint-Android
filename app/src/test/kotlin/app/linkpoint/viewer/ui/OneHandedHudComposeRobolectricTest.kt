@@ -44,6 +44,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -947,10 +948,7 @@ class OneHandedHudComposeRobolectricTest {
                 widthDp = viewportWidth,
                 heightDp = viewportHeight,
                 layoutSettings = settings,
-                hudVisibility = app.linkpoint.viewer.data.HudClusterVisibility.DEFAULT.copy(
-                    showTopEssentialsBar = showTopEssentials,
-                ),
-                zenMode = zenModeActive,
+                hudAdjustActive = !zenModeActive,
                 bannerActive = !zenModeActive,
                 bannerHeightDp = 56.dp,
             )
@@ -963,7 +961,7 @@ class OneHandedHudComposeRobolectricTest {
                 )
                 state.mcpKillSwitchEngaged = true
                 state.zenMode = zenModeActive
-                state.hudVisibility = app.linkpoint.viewer.data.HudClusterVisibility.DEFAULT.copy(
+                state.hudVisibility = HudClusterVisibilitySettings.DEFAULT.copy(
                     showTopEssentialsBar = showTopEssentials,
                 )
                 Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {

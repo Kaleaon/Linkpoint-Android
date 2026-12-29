@@ -29,6 +29,8 @@ sealed interface TriggerSource {
 
     data object Nfc : TriggerSource
 
+    data object VoiceAssistant : TriggerSource
+
     data class Qr(
         val title: String? = null,
     ) : TriggerSource
