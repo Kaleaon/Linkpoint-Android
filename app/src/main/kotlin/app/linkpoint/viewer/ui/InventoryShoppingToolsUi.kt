@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -972,13 +975,12 @@ fun InventoryTexturePreviewDialog(
                         modifier = Modifier.testTag("texture_preview_export_progress"),
                     )
                 } else if (exportStatus != null) {
-                    Text(
-                        text = exportStatus!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (exportStatusIsError) cs.error else cs.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("texture_preview_export_status"),
+                    ThemedInlineStatusBanner(
+                        message = exportStatus!!,
+                        tone = if (exportStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("texture_preview_export_status"),
                     )
                 }
             }
@@ -1483,26 +1485,25 @@ fun NotecardEditorDialog(
             }
             if (isOverLimit) {
                 val excessBytes = byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
-                Text(
-                    text = pluralStringResource(
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
                         R.plurals.commerce_notecard_body_too_large,
                         excessBytes,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                         excessBytes,
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("notecard_editor_size_error"),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("notecard_editor_size_error"),
                 )
             }
             error?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                ThemedInlineStatusBanner(
+                    message = err,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
                 )
             }
         }

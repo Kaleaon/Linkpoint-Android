@@ -922,7 +922,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         jobs = wf["jobs"]
         expected = {
             "build-instrumentation-apks": (
-                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}",
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
@@ -930,7 +930,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 ],
             ),
             "build-benchmark-apks": (
-                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}",
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",

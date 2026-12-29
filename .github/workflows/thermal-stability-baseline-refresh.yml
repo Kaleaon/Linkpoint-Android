@@ -115,20 +115,7 @@ jobs:
           }
 
           wipe_and_reinstall_gmd() {
-            local sdk_dir="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-            local image_dir="${sdk_dir}/system-images/android-34/aosp_atd/x86_64"
-            local avd_dir="${HOME}/.android/avd/gradle-managed"
-            local sdkmanager
-            sdkmanager="$(find "$sdk_dir/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)"
-            echo "[thermal-stability] :app:pixel6Api34AtdSetup failed; wiping GMD image/AVD state and reinstalling fresh via sdkmanager..." >&2
-            if command -v sudo >/dev/null 2>&1; then
-              sudo rm -rf "$image_dir" "$sdk_dir/.temp" "$avd_dir" 2>/dev/null || rm -rf "$image_dir" "$sdk_dir/.temp" "$avd_dir" 2>/dev/null || true
-            else
-              rm -rf "$image_dir" "$sdk_dir/.temp" "$avd_dir" 2>/dev/null || true
-            fi
-            mkdir -p "$avd_dir"
-            yes | "$sdkmanager" --sdk_root="$sdk_dir" --licenses > /dev/null 2>&1 || true
-            "$sdkmanager" --sdk_root="$sdk_dir" "system-images;android-34;aosp_atd;x86_64"
+            ./tools/ci/reinstall_gmd_system_image.sh "thermal-stability"
           }
 
           preserve_slice_outputs() {
