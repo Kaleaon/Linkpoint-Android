@@ -1,7 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -490,8 +490,13 @@ fun WearCompanionScreen(
             }
 
             // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
-            BackHandler(enabled = showTeleportConfirm) {
-                showTeleportConfirm = false
+            PredictiveBackHandler(enabled = showTeleportConfirm) { progressFlow ->
+                try {
+                    progressFlow.collect {}
+                    showTeleportConfirm = false
+                } catch (e: CancellationException) {
+                    throw e
+                }
             }
 
             WearAudioAlertDialog(
