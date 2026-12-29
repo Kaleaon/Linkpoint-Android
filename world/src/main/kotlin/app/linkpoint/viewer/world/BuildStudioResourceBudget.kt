@@ -223,7 +223,12 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.ANISOTROPY,
         -> if (extendedEnabled) TextureColorSpace.LINEAR else null
 
-        TextureSlot.SPECULAR -> null
+        TextureSlot.SPECULAR,
+        TextureSlot.IRIDESCENCE,
+        TextureSlot.IRIDESCENCE_THICKNESS,
+        TextureSlot.DIFFUSE_TRANSMISSION,
+        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+        -> null
     }
 }
 
@@ -242,6 +247,10 @@ private fun isBuildStudioBasePbrSlot(slot: TextureSlot): Boolean = when (slot) {
     TextureSlot.SHEEN_COLOR,
     TextureSlot.SHEEN_ROUGHNESS,
     TextureSlot.ANISOTROPY,
+    TextureSlot.IRIDESCENCE,
+    TextureSlot.IRIDESCENCE_THICKNESS,
+    TextureSlot.DIFFUSE_TRANSMISSION,
+    TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
     -> false
 }
 

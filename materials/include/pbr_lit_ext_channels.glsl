@@ -58,6 +58,22 @@
                     specColorFactor *= specTex.rgb;
                 }
             }
+            float iridFactor = clamp(materialParams.uIridescenceFactor, 0.0, 1.0);
+            float iridThickness = max(materialParams.uIridescenceThickness, 0.0);
+            if (iridFactor > 0.001 && iridThickness > 0.0) {
+                vec3 iridN = getWorldNormalVector();
+                vec3 iridV = normalize(getWorldCameraPosition() - getWorldPosition());
+                float iridCosTheta = clamp(abs(dot(iridN, iridV)), 0.0, 1.0);
+                vec3 iridFresnel = evalThinFilmIridescenceFresnel(
+                    materialParams.uIridescenceIor,
+                    iridThickness,
+                    clampedIor,
+                    iridCosTheta
+                );
+                float iridBaseF0 = max(iorRatio * iorRatio, 0.04);
+                vec3 iridF0Scale = clamp(iridFresnel / iridBaseF0, vec3(0.0), vec3(1.0 / iridBaseF0));
+                specColorFactor = mix(specColorFactor, iridF0Scale, iridFactor);
+            }
             material.specularFactor = specFactor;
             material.specularColorFactor = specColorFactor;
             // KHR_materials_clearcoat: bit 0 = R -> clearCoat, bit 1 = G -> clearCoatRoughness.

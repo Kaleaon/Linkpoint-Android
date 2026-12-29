@@ -1086,4 +1086,150 @@ class GltfMaterialTest {
         assertEquals(2.5f, roundTripped.attenuationDistance, 1e-5f)
         assertArrayEquals(floatArrayOf(0.3f, 0.6f, 0.9f), roundTripped.attenuationColor, 1e-5f)
     }
+
+    @Test
+    fun iridescenceDiffuseTransmissionAndDispersionRoundTripLosslessly() {
+        val iridTex = UUID.fromString("cccccccc-0001-4000-8000-000000000001")
+        val iridThickTex = UUID.fromString("cccccccc-0002-4000-8000-000000000002")
+        val dtTex = UUID.fromString("cccccccc-0003-4000-8000-000000000003")
+        val dtColorTex = UUID.fromString("cccccccc-0004-4000-8000-000000000004")
+        val iridXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+        val iridThickXform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 0.5f, rotation = 0.5f)
+        val dtXform = TextureTransform(offsetU = 0.05f, offsetV = 0.15f, scaleU = 4f, scaleV = 2f, rotation = 0.75f)
+        val dtColorXform = TextureTransform(offsetU = 0.2f, offsetV = 0.35f, scaleU = 0.5f, scaleV = 1.25f, rotation = 1.0f)
+
+        val original = GltfMaterial(
+            baseColor = floatArrayOf(0.9f, 0.85f, 0.8f, 1f),
+            metallicFactor = 0.1f,
+            roughnessFactor = 0.2f,
+            textures = linkedMapOf(
+                TextureSlot.BASE_COLOR to baseUuid,
+                TextureSlot.IRIDESCENCE to iridTex,
+                TextureSlot.IRIDESCENCE_THICKNESS to iridThickTex,
+                TextureSlot.DIFFUSE_TRANSMISSION to dtTex,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.IRIDESCENCE to iridXform,
+                TextureSlot.IRIDESCENCE_THICKNESS to iridThickXform,
+                TextureSlot.DIFFUSE_TRANSMISSION to dtXform,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorXform,
+            ),
+            iridescenceFactor = 0.85f,
+            iridescenceIor = 1.45f,
+            iridescenceThicknessMinimum = 150f,
+            iridescenceThicknessMaximum = 550f,
+            diffuseTransmissionFactor = 0.65f,
+            diffuseTransmissionColorFactor = floatArrayOf(0.35f, 0.8f, 0.25f),
+            dispersion = 0.75f,
+        )
+
+        assertEquals(
+            listOf(baseUuid, iridTex, iridThickTex, dtTex, dtColorTex),
+            original.referencedTextureIds(),
+        )
+
+        // JSON round-trip.
+        val json = original.toGltfJson()
+        assertTrue(json.contains("KHR_materials_iridescence"))
+        assertTrue(json.contains("KHR_materials_diffuse_transmission"))
+        assertTrue(json.contains("KHR_materials_dispersion"))
+        val parsed = GltfMaterial.parseGltf(json)
+        assertEquals(0.85f, parsed.iridescenceFactor, 1e-5f)
+        assertEquals(1.45f, parsed.iridescenceIor, 1e-5f)
+        assertEquals(150f, parsed.iridescenceThicknessMinimum, 1e-5f)
+        assertEquals(550f, parsed.iridescenceThicknessMaximum, 1e-5f)
+        assertEquals(iridTex, parsed.textures[TextureSlot.IRIDESCENCE])
+        assertEquals(iridXform, parsed.transforms[TextureSlot.IRIDESCENCE])
+        assertEquals(iridThickTex, parsed.textures[TextureSlot.IRIDESCENCE_THICKNESS])
+        assertEquals(iridThickXform, parsed.transforms[TextureSlot.IRIDESCENCE_THICKNESS])
+        assertEquals(0.65f, parsed.diffuseTransmissionFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.35f, 0.8f, 0.25f), parsed.diffuseTransmissionColorFactor, 1e-5f)
+        assertEquals(dtTex, parsed.textures[TextureSlot.DIFFUSE_TRANSMISSION])
+        assertEquals(dtXform, parsed.transforms[TextureSlot.DIFFUSE_TRANSMISSION])
+        assertEquals(dtColorTex, parsed.textures[TextureSlot.DIFFUSE_TRANSMISSION_COLOR])
+        assertEquals(dtColorXform, parsed.transforms[TextureSlot.DIFFUSE_TRANSMISSION_COLOR])
+        assertEquals(0.75f, parsed.dispersion, 1e-5f)
+
+        // Binary LLSD asset envelope round-trip (encodeAsset -> parseAsset).
+        val assetRoundTripped = GltfMaterial.parseAsset(original.encodeAsset())
+        assertEquals(0.85f, assetRoundTripped.iridescenceFactor, 1e-5f)
+        assertEquals(1.45f, assetRoundTripped.iridescenceIor, 1e-5f)
+        assertEquals(150f, assetRoundTripped.iridescenceThicknessMinimum, 1e-5f)
+        assertEquals(550f, assetRoundTripped.iridescenceThicknessMaximum, 1e-5f)
+        assertEquals(iridTex, assetRoundTripped.textures[TextureSlot.IRIDESCENCE])
+        assertEquals(iridThickTex, assetRoundTripped.textures[TextureSlot.IRIDESCENCE_THICKNESS])
+        assertEquals(0.65f, assetRoundTripped.diffuseTransmissionFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.35f, 0.8f, 0.25f), assetRoundTripped.diffuseTransmissionColorFactor, 1e-5f)
+        assertEquals(dtTex, assetRoundTripped.textures[TextureSlot.DIFFUSE_TRANSMISSION])
+        assertEquals(dtColorTex, assetRoundTripped.textures[TextureSlot.DIFFUSE_TRANSMISSION_COLOR])
+        assertEquals(0.75f, assetRoundTripped.dispersion, 1e-5f)
+
+        // ResolvedPbr projection + fingerprint sensitivity + FL1 extended-PBR flag stays false.
+        val resolved = ResolvedPbr.resolve(original, null)
+        assertFalse(resolved.hasExtendedPbrTextures)
+        val projected = resolved.toGltfMaterial()
+        assertEquals(0.85f, projected.iridescenceFactor, 1e-5f)
+        assertEquals(0.65f, projected.diffuseTransmissionFactor, 1e-5f)
+        assertEquals(0.75f, projected.dispersion, 1e-5f)
+
+        val defaultResolved = ResolvedPbr.resolve(GltfMaterial(), null)
+        assertNotEquals(defaultResolved.fingerprint(), ResolvedPbr.resolve(GltfMaterial(iridescenceFactor = 0.5f), null).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), ResolvedPbr.resolve(GltfMaterial(iridescenceIor = 1.6f), null).fingerprint())
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(iridescenceThicknessMinimum = 200f), null).fingerprint(),
+        )
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(iridescenceThicknessMaximum = 600f), null).fingerprint(),
+        )
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.4f), null).fingerprint(),
+        )
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.4f)), null).fingerprint(),
+        )
+        assertNotEquals(defaultResolved.fingerprint(), ResolvedPbr.resolve(GltfMaterial(dispersion = 0.5f), null).fingerprint())
+    }
+
+    @Test
+    fun iridescenceDiffuseTransmissionAndDispersionClampAndOmitDefaults() {
+        val defaultJson = GltfMaterial().toGltfJson()
+        assertFalse(defaultJson.contains("KHR_materials_iridescence"))
+        assertFalse(defaultJson.contains("KHR_materials_diffuse_transmission"))
+        assertFalse(defaultJson.contains("KHR_materials_dispersion"))
+
+        val clamped = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"extensions":{
+                |  "KHR_materials_iridescence":{
+                |    "iridescenceFactor":2.5,
+                |    "iridescenceIor":0.5,
+                |    "iridescenceThicknessMinimum":-50.0,
+                |    "iridescenceThicknessMaximum":-10.0
+                |  },
+                |  "KHR_materials_diffuse_transmission":{
+                |    "diffuseTransmissionFactor":1.8,
+                |    "diffuseTransmissionColorFactor":[-0.2,0.5,1.7]
+                |  },
+                |  "KHR_materials_dispersion":{
+                |    "dispersion":-0.4
+                |  }
+                |}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(1f, clamped.iridescenceFactor, 0f)
+        assertEquals(1f, clamped.iridescenceIor, 0f)
+        assertEquals(0f, clamped.iridescenceThicknessMinimum, 0f)
+        assertEquals(0f, clamped.iridescenceThicknessMaximum, 0f)
+        assertEquals(1f, clamped.diffuseTransmissionFactor, 0f)
+        assertArrayEquals(floatArrayOf(0f, 0.5f, 1f), clamped.diffuseTransmissionColorFactor, 1e-5f)
+        assertEquals(0f, clamped.dispersion, 0f)
+    }
 }

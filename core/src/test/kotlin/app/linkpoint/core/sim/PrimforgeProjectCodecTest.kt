@@ -1365,6 +1365,63 @@ class PrimforgeProjectCodecTest {
         assertEquals(null, PrimforgeProjectCodec.read(ByteArrayInputStream(zeroBudgetZip)).project.workspaceSettings?.targetParcelBudget)
     }
 
+    @Test
+    fun roundTripPreservesIridescenceDiffuseTransmissionAndDispersionMaterials() {
+        val matId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val iridTexId = UUID.fromString("eeeeeeee-0002-4000-8000-000000000002")
+        val dtColorTexId = UUID.fromString("eeeeeeee-0003-4000-8000-000000000003")
+        val iridXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.4f)
+        val material = GltfMaterial(
+            baseColor = floatArrayOf(0.75f, 0.85f, 0.95f, 1f),
+            metallicFactor = 0f,
+            roughnessFactor = 0.12f,
+            textures = linkedMapOf(
+                TextureSlot.IRIDESCENCE to iridTexId,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorTexId,
+            ),
+            transforms = mapOf(TextureSlot.IRIDESCENCE to iridXform),
+            iridescenceFactor = 0.9f,
+            iridescenceIor = 1.4f,
+            iridescenceThicknessMinimum = 180f,
+            iridescenceThicknessMaximum = 520f,
+            diffuseTransmissionFactor = 0.7f,
+            diffuseTransmissionColorFactor = floatArrayOf(0.25f, 0.85f, 0.35f),
+            dispersion = 0.8f,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Modern PBR Extensions"),
+            regionName = "PBR Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PrismLeaf",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to material),
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val loaded = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray())).project.pbrMaterials[matId]
+        assertTrue(
+            "Expected iridescence, diffuse transmission, and dispersion fields to survive PFS round-trip",
+            loaded != null && PrimforgeProjectCodec.materialsEqual(
+                material.copy(
+                    transforms = TextureSlot.entries.associateWith { slot ->
+                        material.transforms[slot] ?: TextureTransform()
+                    },
+                ),
+                loaded,
+            ),
+        )
+    }
+
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

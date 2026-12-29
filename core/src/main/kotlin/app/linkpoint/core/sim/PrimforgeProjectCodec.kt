@@ -1268,7 +1268,14 @@ object PrimforgeProjectCodec {
         a.transforms == b.transforms &&
         a.normalScale == b.normalScale &&
         a.occlusionStrength == b.occlusionStrength &&
-        a.emissiveStrength == b.emissiveStrength
+        a.emissiveStrength == b.emissiveStrength &&
+        a.iridescenceFactor == b.iridescenceFactor &&
+        a.iridescenceIor == b.iridescenceIor &&
+        a.iridescenceThicknessMinimum == b.iridescenceThicknessMinimum &&
+        a.iridescenceThicknessMaximum == b.iridescenceThicknessMaximum &&
+        a.diffuseTransmissionFactor == b.diffuseTransmissionFactor &&
+        a.diffuseTransmissionColorFactor.contentEquals(b.diffuseTransmissionColorFactor) &&
+        a.dispersion == b.dispersion
 }
 
 @Serializable

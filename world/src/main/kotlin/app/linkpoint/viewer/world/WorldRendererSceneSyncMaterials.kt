@@ -700,12 +700,18 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             fullbright = app.fullbright,
             shininess = app.shininess,
         )
+        val usePbrDiffuseTransmissionSubsurface = isPbrDiffuseTransmissionSubsurfaceFace(
+            pbr = resolved,
+            hud = hud,
+            fullbright = app.fullbright,
+        )
+        val useSubsurface = useBomSkinSubsurface || usePbrDiffuseTransmissionSubsurface
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 hiddenFaceMaterial() to "hidden"
 
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
                     materials.faceAvatarSkinSubsurfaceMasked(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,
@@ -781,7 +787,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                         isolationKey = isolationKey,
                     ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
-                } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                } else if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
                     materials.faceAvatarSkinSubsurface(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,

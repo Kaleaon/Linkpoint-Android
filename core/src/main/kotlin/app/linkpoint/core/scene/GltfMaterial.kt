@@ -98,6 +98,10 @@ enum class TextureSlot {
     SHEEN_COLOR,
     SHEEN_ROUGHNESS,
     ANISOTROPY,
+    IRIDESCENCE,
+    IRIDESCENCE_THICKNESS,
+    DIFFUSE_TRANSMISSION,
+    DIFFUSE_TRANSMISSION_COLOR,
 }
 
 /**
@@ -207,10 +211,18 @@ data class GltfMaterial(
     val thicknessTextureTransform: TextureTransform = TextureTransform(),
     val attenuationDistance: Float = Float.POSITIVE_INFINITY,
     val attenuationColor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val iridescenceFactor: Float = 0f,
+    val iridescenceIor: Float = DEFAULT_IRIDESCENCE_IOR,
+    val iridescenceThicknessMinimum: Float = DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM,
+    val iridescenceThicknessMaximum: Float = DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM,
+    val diffuseTransmissionFactor: Float = 0f,
+    val diffuseTransmissionColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val dispersion: Float = 0f,
 ) {
     /**
      * Returns all distinct non-null texture UUIDs referenced by this material across
-     * [textures], [specularTextureId], [specularColorTextureId], [transmissionTextureId],
+     * [textures] (including iridescence and diffuse transmission slots),
+     * [specularTextureId], [specularColorTextureId], [transmissionTextureId],
      * and [thicknessTextureId].
      */
     fun referencedTextureIds(): List<UUID> {
@@ -284,6 +296,22 @@ data class GltfMaterial(
                     val shIdx = textureIndex[TextureSlot.SHEEN_COLOR]
                     if (shId != null && shId == id && shIdx != null) {
                         textureIndex[TextureSlot.SHEEN_ROUGHNESS] = shIdx
+                        continue
+                    }
+                }
+                if (slot == TextureSlot.IRIDESCENCE_THICKNESS) {
+                    val irId = textures[TextureSlot.IRIDESCENCE]
+                    val irIdx = textureIndex[TextureSlot.IRIDESCENCE]
+                    if (irId != null && irId == id && irIdx != null) {
+                        textureIndex[TextureSlot.IRIDESCENCE_THICKNESS] = irIdx
+                        continue
+                    }
+                }
+                if (slot == TextureSlot.DIFFUSE_TRANSMISSION_COLOR) {
+                    val dtId = textures[TextureSlot.DIFFUSE_TRANSMISSION]
+                    val dtIdx = textureIndex[TextureSlot.DIFFUSE_TRANSMISSION]
+                    if (dtId != null && dtId == id && dtIdx != null) {
+                        textureIndex[TextureSlot.DIFFUSE_TRANSMISSION_COLOR] = dtIdx
                         continue
                     }
                 }
@@ -391,6 +419,33 @@ data class GltfMaterial(
         val hasNonDefaultAttenuationColor = outAttenuationColorR != 1f || outAttenuationColorG != 1f || outAttenuationColorB != 1f
         val hasVolumeExt = outThicknessFactor != 0f || thicknessTexIdx != null ||
             outAttenuationDistance != null || hasNonDefaultAttenuationColor
+        val outIridescenceFactor = iridescenceFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outIridescenceIor = iridescenceIor.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: DEFAULT_IRIDESCENCE_IOR
+        val outIridescenceThicknessMin =
+            iridescenceThicknessMinimum.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+        val outIridescenceThicknessMax =
+            iridescenceThicknessMaximum.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
+        val hasIridescenceExt = outIridescenceFactor != 0f ||
+            outIridescenceIor != DEFAULT_IRIDESCENCE_IOR ||
+            outIridescenceThicknessMin != DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM ||
+            outIridescenceThicknessMax != DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM ||
+            TextureSlot.IRIDESCENCE in textureIndex ||
+            TextureSlot.IRIDESCENCE_THICKNESS in textureIndex
+        val outDiffuseTransmissionFactor = diffuseTransmissionFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outDiffuseTransmissionColorR =
+            diffuseTransmissionColorFactor.getOrElse(0) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val outDiffuseTransmissionColorG =
+            diffuseTransmissionColorFactor.getOrElse(1) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val outDiffuseTransmissionColorB =
+            diffuseTransmissionColorFactor.getOrElse(2) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val hasNonDefaultDiffuseTransmissionColor =
+            outDiffuseTransmissionColorR != 1f || outDiffuseTransmissionColorG != 1f || outDiffuseTransmissionColorB != 1f
+        val hasDiffuseTransmissionExt = outDiffuseTransmissionFactor != 0f ||
+            hasNonDefaultDiffuseTransmissionColor ||
+            TextureSlot.DIFFUSE_TRANSMISSION in textureIndex ||
+            TextureSlot.DIFFUSE_TRANSMISSION_COLOR in textureIndex
+        val outDispersion = dispersion.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val hasDispersionExt = outDispersion != 0f
         return buildJsonObject {
             putJsonObject("asset") {
                 put("version", JsonPrimitive("2.0"))
@@ -423,7 +478,8 @@ data class GltfMaterial(
                     if (alphaCutoff != 0.5f) put("alphaCutoff", JsonPrimitive(alphaCutoff))
                     if (doubleSided) put("doubleSided", JsonPrimitive(true))
                     if (hasEmissiveStrength || hasIor || hasSpecularExt || hasClearcoatExt || hasSheenExt ||
-                        hasAnisotropyExt || hasUnlitExt || hasTransmissionExt || hasVolumeExt
+                        hasAnisotropyExt || hasUnlitExt || hasTransmissionExt || hasVolumeExt ||
+                        hasIridescenceExt || hasDiffuseTransmissionExt || hasDispersionExt
                     ) {
                         putJsonObject("extensions") {
                             if (hasEmissiveStrength) {
@@ -533,6 +589,45 @@ data class GltfMaterial(
                                     }
                                 }
                             }
+                            if (hasIridescenceExt) {
+                                putJsonObject("KHR_materials_iridescence") {
+                                    if (outIridescenceFactor != 0f) {
+                                        put("iridescenceFactor", JsonPrimitive(outIridescenceFactor))
+                                    }
+                                    textureInfo(TextureSlot.IRIDESCENCE, "iridescenceTexture")
+                                    if (outIridescenceIor != DEFAULT_IRIDESCENCE_IOR) {
+                                        put("iridescenceIor", JsonPrimitive(outIridescenceIor))
+                                    }
+                                    if (outIridescenceThicknessMin != DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM) {
+                                        put("iridescenceThicknessMinimum", JsonPrimitive(outIridescenceThicknessMin))
+                                    }
+                                    if (outIridescenceThicknessMax != DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM) {
+                                        put("iridescenceThicknessMaximum", JsonPrimitive(outIridescenceThicknessMax))
+                                    }
+                                    textureInfo(TextureSlot.IRIDESCENCE_THICKNESS, "iridescenceThicknessTexture")
+                                }
+                            }
+                            if (hasDiffuseTransmissionExt) {
+                                putJsonObject("KHR_materials_diffuse_transmission") {
+                                    if (outDiffuseTransmissionFactor != 0f) {
+                                        put("diffuseTransmissionFactor", JsonPrimitive(outDiffuseTransmissionFactor))
+                                    }
+                                    textureInfo(TextureSlot.DIFFUSE_TRANSMISSION, "diffuseTransmissionTexture")
+                                    if (hasNonDefaultDiffuseTransmissionColor) {
+                                        putJsonArray("diffuseTransmissionColorFactor") {
+                                            add(JsonPrimitive(outDiffuseTransmissionColorR))
+                                            add(JsonPrimitive(outDiffuseTransmissionColorG))
+                                            add(JsonPrimitive(outDiffuseTransmissionColorB))
+                                        }
+                                    }
+                                    textureInfo(TextureSlot.DIFFUSE_TRANSMISSION_COLOR, "diffuseTransmissionColorTexture")
+                                }
+                            }
+                            if (hasDispersionExt) {
+                                putJsonObject("KHR_materials_dispersion") {
+                                    put("dispersion", JsonPrimitive(outDispersion))
+                                }
+                            }
                         }
                     }
                 }
@@ -563,6 +658,9 @@ data class GltfMaterial(
         const val ASSET_VERSION = "1.1"
         const val ASSET_TYPE = "GLTF 2.0"
         const val DEFAULT_IOR = 1.5f
+        const val DEFAULT_IRIDESCENCE_IOR = 1.3f
+        const val DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM = 100f
+        const val DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM = 400f
         val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")
 
         /**
@@ -632,6 +730,9 @@ data class GltfMaterial(
             val unlit = matExtensions?.get("KHR_materials_unlit") is JsonObject
             val transmissionExt = matExtensions?.get("KHR_materials_transmission") as? JsonObject
             val volumeExt = matExtensions?.get("KHR_materials_volume") as? JsonObject
+            val iridescenceExt = matExtensions?.get("KHR_materials_iridescence") as? JsonObject
+            val diffuseTransmissionExt = matExtensions?.get("KHR_materials_diffuse_transmission") as? JsonObject
+            val dispersionExt = matExtensions?.get("KHR_materials_dispersion") as? JsonObject
             val (baseTex, baseXform) = textureSlot(TextureSlot.BASE_COLOR, pbr["baseColorTexture"] as? JsonObject)
             val (mrTex, mrXform) = textureSlot(TextureSlot.METALLIC_ROUGHNESS, pbr["metallicRoughnessTexture"] as? JsonObject)
             val (normalTex, normalXform) = textureSlot(TextureSlot.NORMAL, normalInfo)
@@ -654,6 +755,22 @@ data class GltfMaterial(
             val (anisotropyTex, anisotropyXform) = textureSlot(TextureSlot.ANISOTROPY, anisotropyExt?.get("anisotropyTexture") as? JsonObject)
             val (transmissionTex, transmissionXform) = textureSlot(TextureSlot.BASE_COLOR, transmissionExt?.get("transmissionTexture") as? JsonObject)
             val (thicknessTex, thicknessXform) = textureSlot(TextureSlot.BASE_COLOR, volumeExt?.get("thicknessTexture") as? JsonObject)
+            val (iridescenceTex, iridescenceXform) = textureSlot(
+                TextureSlot.IRIDESCENCE,
+                iridescenceExt?.get("iridescenceTexture") as? JsonObject,
+            )
+            val (iridescenceThicknessTex, iridescenceThicknessXform) = textureSlot(
+                TextureSlot.IRIDESCENCE_THICKNESS,
+                iridescenceExt?.get("iridescenceThicknessTexture") as? JsonObject,
+            )
+            val (diffuseTransmissionTex, diffuseTransmissionXform) = textureSlot(
+                TextureSlot.DIFFUSE_TRANSMISSION,
+                diffuseTransmissionExt?.get("diffuseTransmissionTexture") as? JsonObject,
+            )
+            val (diffuseTransmissionColorTex, diffuseTransmissionColorXform) = textureSlot(
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+                diffuseTransmissionExt?.get("diffuseTransmissionColorTexture") as? JsonObject,
+            )
             val primarySpecTex = specColorTex ?: specTex
             val primarySpecXform = if (specColorTex != null) specColorXform else specXform
 
@@ -757,6 +874,48 @@ data class GltfMaterial(
             } else {
                 floatArrayOf(1f, 1f, 1f)
             }
+            val iridescenceFactor = (iridescenceExt?.get("iridescenceFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val iridescenceIor = (iridescenceExt?.get("iridescenceIor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(1f)
+                ?: DEFAULT_IRIDESCENCE_IOR
+            val iridescenceThicknessMinimum = (iridescenceExt?.get("iridescenceThicknessMinimum") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(0f)
+                ?: DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+            val iridescenceThicknessMaximum = (iridescenceExt?.get("iridescenceThicknessMaximum") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(0f)
+                ?: DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
+            val diffuseTransmissionFactor = (diffuseTransmissionExt?.get("diffuseTransmissionFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val rawDiffuseTransmissionColor =
+                (diffuseTransmissionExt?.get("diffuseTransmissionColorFactor") as? JsonArray)?.floatArray(3)
+            val diffuseTransmissionColorFactor =
+                if (rawDiffuseTransmissionColor != null && rawDiffuseTransmissionColor.all { it.isFinite() }) {
+                    floatArrayOf(
+                        rawDiffuseTransmissionColor[0].coerceIn(0f, 1f),
+                        rawDiffuseTransmissionColor[1].coerceIn(0f, 1f),
+                        rawDiffuseTransmissionColor[2].coerceIn(0f, 1f),
+                    )
+                } else {
+                    floatArrayOf(1f, 1f, 1f)
+                }
+            val dispersion = (dispersionExt?.get("dispersion") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(0f)
+                ?: 0f
 
             return GltfMaterial(
                 baseColor = pbr["baseColorFactor"]?.jsonArray?.floatArray(4) ?: floatArrayOf(1f, 1f, 1f, 1f),
@@ -783,6 +942,10 @@ data class GltfMaterial(
                     TextureSlot.SHEEN_COLOR to sheenColorTex,
                     TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessTex,
                     TextureSlot.ANISOTROPY to anisotropyTex,
+                    TextureSlot.IRIDESCENCE to iridescenceTex,
+                    TextureSlot.IRIDESCENCE_THICKNESS to iridescenceThicknessTex,
+                    TextureSlot.DIFFUSE_TRANSMISSION to diffuseTransmissionTex,
+                    TextureSlot.DIFFUSE_TRANSMISSION_COLOR to diffuseTransmissionColorTex,
                 ),
                 transforms = mapOf(
                     TextureSlot.BASE_COLOR to baseXform,
@@ -797,6 +960,10 @@ data class GltfMaterial(
                     TextureSlot.SHEEN_COLOR to sheenColorXform,
                     TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessXform,
                     TextureSlot.ANISOTROPY to anisotropyXform,
+                    TextureSlot.IRIDESCENCE to iridescenceXform,
+                    TextureSlot.IRIDESCENCE_THICKNESS to iridescenceThicknessXform,
+                    TextureSlot.DIFFUSE_TRANSMISSION to diffuseTransmissionXform,
+                    TextureSlot.DIFFUSE_TRANSMISSION_COLOR to diffuseTransmissionColorXform,
                 ),
                 normalScale = normalScale,
                 occlusionStrength = occlusionStrength,
@@ -824,6 +991,13 @@ data class GltfMaterial(
                 thicknessTextureTransform = thicknessXform,
                 attenuationDistance = attenuationDistance,
                 attenuationColor = attenuationColor,
+                iridescenceFactor = iridescenceFactor,
+                iridescenceIor = iridescenceIor,
+                iridescenceThicknessMinimum = iridescenceThicknessMinimum,
+                iridescenceThicknessMaximum = iridescenceThicknessMaximum,
+                diffuseTransmissionFactor = diffuseTransmissionFactor,
+                diffuseTransmissionColorFactor = diffuseTransmissionColorFactor,
+                dispersion = dispersion,
             )
         }
 
@@ -1113,6 +1287,13 @@ data class ResolvedPbr(
     val thicknessTextureTransform: TextureTransform = TextureTransform(),
     val attenuationDistance: Float = Float.POSITIVE_INFINITY,
     val attenuationColor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val iridescenceFactor: Float = 0f,
+    val iridescenceIor: Float = GltfMaterial.DEFAULT_IRIDESCENCE_IOR,
+    val iridescenceThicknessMinimum: Float = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM,
+    val iridescenceThicknessMaximum: Float = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM,
+    val diffuseTransmissionFactor: Float = 0f,
+    val diffuseTransmissionColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val dispersion: Float = 0f,
 ) {
     /** True when any extended PBR texture slot (clearcoat, sheen, or anisotropy) is present. */
     val hasExtendedPbrTextures: Boolean
@@ -1171,6 +1352,13 @@ data class ResolvedPbr(
         thicknessTextureTransform = thicknessTextureTransform,
         attenuationDistance = attenuationDistance,
         attenuationColor = attenuationColor.copyOf(),
+        iridescenceFactor = iridescenceFactor,
+        iridescenceIor = iridescenceIor,
+        iridescenceThicknessMinimum = iridescenceThicknessMinimum,
+        iridescenceThicknessMaximum = iridescenceThicknessMaximum,
+        diffuseTransmissionFactor = diffuseTransmissionFactor,
+        diffuseTransmissionColorFactor = diffuseTransmissionColorFactor.copyOf(),
+        dispersion = dispersion,
     )
 
     companion object {
@@ -1359,6 +1547,43 @@ data class ResolvedPbr(
             } else {
                 floatArrayOf(1f, 1f, 1f)
             }
+            val resolvedIridescenceFactor = (base?.iridescenceFactor ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val resolvedIridescenceIor = (base?.iridescenceIor ?: GltfMaterial.DEFAULT_IRIDESCENCE_IOR)
+                .takeIf { it.isFinite() }
+                ?.coerceAtLeast(1f)
+                ?: GltfMaterial.DEFAULT_IRIDESCENCE_IOR
+            val resolvedIridescenceThicknessMinimum =
+                (base?.iridescenceThicknessMinimum ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM)
+                    .takeIf { it.isFinite() }
+                    ?.coerceAtLeast(0f)
+                    ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+            val resolvedIridescenceThicknessMaximum =
+                (base?.iridescenceThicknessMaximum ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM)
+                    .takeIf { it.isFinite() }
+                    ?.coerceAtLeast(0f)
+                    ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
+            val resolvedDiffuseTransmissionFactor = (base?.diffuseTransmissionFactor ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val rawDiffuseTransmissionColor = base?.diffuseTransmissionColorFactor
+            val resolvedDiffuseTransmissionColorFactor = if (rawDiffuseTransmissionColor != null) {
+                FloatArray(3) { idx ->
+                    rawDiffuseTransmissionColor.getOrElse(idx) { 1f }
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, 1f)
+                        ?: 1f
+                }
+            } else {
+                floatArrayOf(1f, 1f, 1f)
+            }
+            val resolvedDispersion = (base?.dispersion ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceAtLeast(0f)
+                ?: 0f
             return ResolvedPbr(
                 baseColor = o?.baseColor ?: base?.baseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
                 metallic = (o?.metallicFactor ?: base?.metallicFactor ?: 1f).coerceIn(0f, 1f),
@@ -1396,6 +1621,13 @@ data class ResolvedPbr(
                 thicknessTextureTransform = base?.thicknessTextureTransform ?: TextureTransform(),
                 attenuationDistance = resolvedAttenuationDistance,
                 attenuationColor = resolvedAttenuationColor,
+                iridescenceFactor = resolvedIridescenceFactor,
+                iridescenceIor = resolvedIridescenceIor,
+                iridescenceThicknessMinimum = resolvedIridescenceThicknessMinimum,
+                iridescenceThicknessMaximum = resolvedIridescenceThicknessMaximum,
+                diffuseTransmissionFactor = resolvedDiffuseTransmissionFactor,
+                diffuseTransmissionColorFactor = resolvedDiffuseTransmissionColorFactor,
+                dispersion = resolvedDispersion,
             )
         }
     }
@@ -1445,6 +1677,13 @@ data class ResolvedPbr(
         h = 31 * h + thicknessTextureTransform.hashCode()
         h = 31 * h + attenuationDistance.hashCode()
         h = 31 * h + attenuationColor.contentHashCode()
+        h = 31 * h + iridescenceFactor.hashCode()
+        h = 31 * h + iridescenceIor.hashCode()
+        h = 31 * h + iridescenceThicknessMinimum.hashCode()
+        h = 31 * h + iridescenceThicknessMaximum.hashCode()
+        h = 31 * h + diffuseTransmissionFactor.hashCode()
+        h = 31 * h + diffuseTransmissionColorFactor.contentHashCode()
+        h = 31 * h + dispersion.hashCode()
         return h
     }
 }

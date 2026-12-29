@@ -148,6 +148,22 @@ internal fun isNonPbrBomSkinFace(
     legacyMaterial == null &&
     (shininess and FaceAppearance.TEM_SHINY_MASK) == 0
 
+/**
+ * Returns `true` for explicit glTF 2.0 PBR faces authoring `KHR_materials_diffuse_transmission`
+ * (`diffuseTransmissionFactor > 0`) that should route through Filament's `subsurface` shading
+ * model (`avatar_skin_sss` / `avatar_skin_sss_mask`) when rendered on opaque or masked lit paths.
+ */
+internal fun isPbrDiffuseTransmissionSubsurfaceFace(
+    pbr: ResolvedPbr?,
+    hud: Boolean = false,
+    fullbright: Boolean = false,
+): Boolean = !hud &&
+    !fullbright &&
+    pbr != null &&
+    !pbr.unlit &&
+    pbr.diffuseTransmissionFactor.isFinite() &&
+    pbr.diffuseTransmissionFactor > 0f
+
 private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
     AvatarTextureSlots.HEAD_BAKED,
     AvatarTextureSlots.UPPER_BAKED,

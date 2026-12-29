@@ -23,6 +23,7 @@ material {
         { type : float,  name : uTransmission },
         { type : float,  name : uThickness },
         { type : float3, name : uAbsorption },
+        { type : float,  name : uDispersion, default : 0.0 },
         // Channel-masked linear RG transmission/thickness map:
         // bit 0 (1.0) = R -> material.transmission, bit 1 (2.0) = G -> material.thickness.
         { type : float,  name : uUseTransmissionThicknessMap },
@@ -77,6 +78,7 @@ fragment {
         material.transmission = clamp(transmission, 0.0, 1.0);
         material.thickness = max(thickness, 0.0);
         material.absorption = max(materialParams.uAbsorption, vec3(0.0));
+        material.dispersion = max(materialParams.uDispersion, 0.0);
         emissive += c.rgb * materialParams.uGlow;
         if (materialParams.uEmissiveMask > 0.5) {
             emissive += c.rgb * tex.a;
