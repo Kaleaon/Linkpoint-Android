@@ -1790,6 +1790,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/TelemetryVerbositySettingsCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
