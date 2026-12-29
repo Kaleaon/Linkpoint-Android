@@ -1815,6 +1815,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-build)
@@ -1856,7 +1857,6 @@ jobs:
             --dependency-verification=strict \
             --continue \
             --build-cache \
-            --no-daemon \
             --stacktrace || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -1881,8 +1881,11 @@ jobs:
             --dependency-verification=strict \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
-            --no-daemon \
             --dry-run
+
+      - name: Stop Gradle daemon (app-build)
+        if: always()
+        run: ./gradlew --stop || true
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
