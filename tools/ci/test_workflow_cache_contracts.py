@@ -273,7 +273,7 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
         if uses == "./.github/actions/setup-gradle-config-cache":
             with_cfg = candidate.get("with") or {}
             scope = str(with_cfg.get("scope") or "").strip()
-            key_version = str(with_cfg.get("key-version") or "v4").strip()
+            key_version = str(with_cfg.get("key-version") or "v5").strip()
             key_suffix = str(with_cfg.get("key-suffix") or "").strip()
             include_import = str(
                 with_cfg.get("include-import-build-scripts") or "false"
@@ -824,18 +824,18 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         config_cache_count += 1
                         with self.subTest(workflow=wf_name, job=job_id):
                             self.assertEqual(
-                                str(with_cfg.get("key-version") or "v4").strip(),
-                                "v4",
+                                str(with_cfg.get("key-version") or "v5").strip(),
+                                "v5",
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
                                 "${{ github.run_id }}-${{ github.run_attempt }}",
-                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v4 miss-aware config-cache refresh",
+                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v5 miss-aware config-cache refresh",
                             )
                             task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(
                                 task_signature,
-                                f"{wf_name}:{job_id} must set a non-empty task-signature for v4 config-cache hashing",
+                                f"{wf_name}:{job_id} must set a non-empty task-signature for v5 config-cache hashing",
                             )
                             sig_tokens = set(task_signature.split())
                             for job_step in job.get("steps") or []:
@@ -860,6 +860,13 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                 path_entries = [
                                     line.strip() for line in raw_path.splitlines() if line.strip()
                                 ]
+                                self.assertTrue(
+                                    any(
+                                        p == "build-logic/.gradle" or p.endswith("/build-logic/.gradle")
+                                        for p in path_entries
+                                    ),
+                                    f"{wf_name}:{job_id} config-cache restore path must include build-logic/.gradle",
+                                )
                                 self.assertTrue(
                                     any(
                                         p == "build-logic/build" or p.endswith("/build-logic/build")

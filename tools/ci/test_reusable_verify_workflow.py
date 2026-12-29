@@ -47,6 +47,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "core",
         ["core-"],
     ),
+    "android-spotless": (
+        "android-spotless",
+        ["android-spotless-", "core-"],
+    ),
     "app-compile-debug": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
@@ -126,6 +130,7 @@ EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-k
 EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
 EXPECTED_DEPENDENCIES_ACCESSORS_PATH = "~/.gradle/caches/*/dependencies-accessors"
+EXPECTED_BUILD_LOGIC_GRADLE_PATH = "build-logic/.gradle"
 EXPECTED_BUILD_LOGIC_BUILD_PATH = "build-logic/build"
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
@@ -137,12 +142,17 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
     "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-4",
+    "wear-test-and-lint": "wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}",
 }
 
 EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
     "core-and-mockgrid": (
         "github.event_name != 'pull_request' || "
         "needs.detect-changes.outputs.spotless != 'true' || "
+        "needs.detect-changes.outputs.spotless_full == 'true'"
+    ),
+    "android-spotless": (
+        "github.event_name != 'pull_request' || "
         "needs.detect-changes.outputs.spotless_full == 'true'"
     ),
 }
@@ -154,6 +164,7 @@ CONFIG_CACHE_DISABLED_JOBS = {
 
 EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "core-and-mockgrid": "steps.core-mockgrid-tests.outputs.save_config_cache == 'true'",
+    "android-spotless": "steps.android-spotless.outputs.save_config_cache == 'true'",
     "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
     "app-unit-tests": "steps.app-unit-tests.outputs.save_config_cache == 'true'",
@@ -409,7 +420,7 @@ def _composite_config_cache_identity(step: dict) -> tuple[str, str, list[str]]:
     """Return (scope, canonical_key, prefix_fallbacks) for a setup-gradle-config-cache step."""
     with_cfg = step.get("with", {}) if isinstance(step.get("with"), dict) else {}
     scope = str(with_cfg.get("scope") or "").strip()
-    key_version = str(with_cfg.get("key-version") or "v4").strip() or "v4"
+    key_version = str(with_cfg.get("key-version") or "v5").strip() or "v5"
     include_import = str(with_cfg.get("include-import-build-scripts") or "false").strip()
     task_signature = str(with_cfg.get("task-signature") or "").strip()
     key_suffix = str(with_cfg.get("key-suffix") or "").strip()
@@ -793,6 +804,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     if job_id == "import-build-compile"
                     else ".gradle/configuration-cache"
                 )
+                expected_build_logic_gradle_path = (
+                    "${{ runner.temp }}/import-build-verify/import-build/build-logic/.gradle"
+                    if job_id == "import-build-compile"
+                    else EXPECTED_BUILD_LOGIC_GRADLE_PATH
+                )
                 expected_build_logic_path = (
                     "${{ runner.temp }}/import-build-verify/import-build/build-logic/build"
                     if job_id == "import-build-compile"
@@ -800,6 +816,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 expected_config_paths = [
                     expected_config_path,
+                    expected_build_logic_gradle_path,
                     expected_build_logic_path,
                     EXPECTED_DEPENDENCIES_ACCESSORS_PATH,
                 ]
@@ -886,15 +903,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 restore_with = config_restores[0].get("with", {})
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(restore_with.get("scope"), expected_scope)
-                self.assertEqual(restore_with.get("key-version"), "v4")
+                self.assertEqual(restore_with.get("key-version"), "v5")
                 self.assertEqual(
                     str(restore_with.get("key-suffix") or "").strip(),
                     EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-                    f"{job_id}: v4 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+                    f"{job_id}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
                 )
                 self.assertTrue(
                     str(restore_with.get("task-signature") or "").strip(),
-                    f"{job_id}: v4 config-cache restore must pass a non-empty task-signature",
+                    f"{job_id}: v5 config-cache restore must pass a non-empty task-signature",
                 )
                 if job_id == "import-build-compile":
                     self.assertEqual(str(restore_with.get("include-import-build-scripts")), "true")
@@ -906,11 +923,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     for line in str(restore_with.get("extra-restore-keys") or "").splitlines()
                     if line.strip()
                 ]
-                expected_extra_fallbacks = (
-                    ["gradle-config-cache-v4-${{ runner.os }}-core-and-mockgrid-"]
-                    if job_id == "core-and-mockgrid"
-                    else []
-                )
+                if job_id == "core-and-mockgrid":
+                    expected_extra_fallbacks = [
+                        "gradle-config-cache-v5-${{ runner.os }}-core-and-mockgrid-"
+                    ]
+                elif job_id == "wear-test-and-lint":
+                    expected_extra_fallbacks = [
+                        "gradle-config-cache-v5-${{ runner.os }}-wear-test-and-lint-"
+                    ]
+                else:
+                    expected_extra_fallbacks = []
                 self.assertEqual(
                     actual_extra_fallbacks,
                     expected_extra_fallbacks,
@@ -1244,6 +1266,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         expected_config_paths = [
             ".gradle/configuration-cache",
+            EXPECTED_BUILD_LOGIC_GRADLE_PATH,
             EXPECTED_BUILD_LOGIC_BUILD_PATH,
             "~/.gradle/caches/*/dependencies-accessors",
         ]
@@ -1338,15 +1361,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         restore_with = config_restore.get("with", {})
         self.assertEqual(config_restore.get("id"), "restore-config-cache")
         self.assertEqual(restore_with.get("scope"), config_scope)
-        self.assertEqual(restore_with.get("key-version"), "v4")
+        self.assertEqual(restore_with.get("key-version"), "v5")
         self.assertEqual(
             str(restore_with.get("key-suffix") or "").strip(),
             EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-            f"{job_label}: v4 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+            f"{job_label}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
         )
         self.assertTrue(
             str(restore_with.get("task-signature") or "").strip(),
-            f"{job_label}: v4 config-cache restore must pass a non-empty task-signature",
+            f"{job_label}: v5 config-cache restore must pass a non-empty task-signature",
         )
         self.assertEqual(
             _cache_paths(config_restore),
@@ -3157,7 +3180,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         inputs = action.get("inputs", {})
         self.assertTrue(inputs["scope"]["required"])
-        self.assertEqual(inputs["key-version"]["default"], "v4")
+        self.assertEqual(inputs["key-version"]["default"], "v5")
         self.assertEqual(
             [
                 line.strip()
@@ -3166,6 +3189,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ],
             [
                 ".gradle/configuration-cache",
+                "build-logic/.gradle",
                 "build-logic/build",
                 "~/.gradle/caches/*/dependencies-accessors",
             ],
@@ -3173,11 +3197,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(inputs["include-import-build-scripts"]["default"], "false")
         self.assertEqual(inputs["task-signature"]["default"], "")
         self.assertEqual(inputs["key-suffix"]["default"], "")
+        self.assertEqual(inputs["encryption-key"]["default"], "")
 
         outputs = action.get("outputs", {})
         self.assertEqual(
             outputs["cache-hit"]["value"],
             "${{ steps.restore-config-cache.outputs.cache-hit }}",
+        )
+        self.assertEqual(
+            outputs["cache-matched-key"]["value"],
+            "${{ steps.restore-config-cache.outputs.cache-matched-key }}",
         )
         self.assertEqual(
             outputs["cache-key"]["value"],
@@ -3196,7 +3225,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         compute_run = str(compute_step.get("run") or "")
         self.assertIn("INPUT_TASK_SIGNATURE", compute_run)
         self.assertIn("TASK_SIGNATURE_HASH", compute_run)
-        self.assertIn("v2|v3|v4", compute_run)
+        self.assertIn("v2|v3|v4|v5", compute_run)
+        self.assertIn("GRADLE_ENCRYPTION_KEY", compute_run)
+        self.assertIn('>> "$GITHUB_ENV"', compute_run)
+
+        diagnostics_step = next(
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("id") == "report-config-cache-diagnostics"
+        )
+        diagnostics_run = str(diagnostics_step.get("run") or "")
+        self.assertIn("GITHUB_STEP_SUMMARY", diagnostics_run)
+        self.assertIn("CACHE_MATCHED_KEY", diagnostics_run)
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
         self.assertEqual(base_hash_expr, f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
@@ -3958,6 +3998,7 @@ fi
         self.assertNotIn("-Plinkpoint.ccachePath=", sync_gradle_run)
         expected_sync_config_paths = [
             "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
+            "${{ runner.temp }}/sync-verify-staging/import-build/build-logic/.gradle",
             "${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build",
             "~/.gradle/caches/*/dependencies-accessors",
         ]
@@ -3988,7 +4029,7 @@ fi
         self.assertGreater(sync_config_save_idx, sync_gradle_idx)
         self.assertEqual(sync_config_restores[0].get("id"), "restore-config-cache")
         self.assertEqual(sync_config_restores[0]["with"]["scope"], "import-build-sync")
-        self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v4")
+        self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v5")
         self.assertEqual(
             str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
             EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
@@ -5193,6 +5234,10 @@ fi
         self.assertIn("-Plinkpoint.skipNativeBuild=true", android_spotless_run)
         self.assertIn("--dependency-verification=strict", android_spotless_run)
         self.assertNotIn("-Plinkpoint.enableSpotless=false", android_spotless_run)
+        self.assertNotIn("ISOLATED_CACHE_DIR", android_spotless_run)
+        self.assertNotIn("--project-cache-dir", android_spotless_run)
+        self.assertIn('[ "${RATCHET_FROM}" = "none" ]', android_spotless_run)
+        self.assertIn("save_config_cache=true", android_spotless_run)
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("android-spotless", verify_gate.get("needs") or [])

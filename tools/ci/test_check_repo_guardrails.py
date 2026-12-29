@@ -6991,18 +6991,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("must define a non-empty task-signature", missing_sig_result.stderr)
         self.assertIn("app-roborazzi", missing_sig_result.stderr)
 
-        # Restore task-signature, but omit build-logic/build from restore and save paths.
+        # Restore task-signature, but omit build-logic/build or build-logic/.gradle from restore paths.
         target_block = (
             "      - name: Restore Gradle configuration cache (app-roborazzi)\n"
             "        id: restore-config-cache\n"
             "        uses: ./.github/actions/setup-gradle-config-cache\n"
             "        with:\n"
             "          scope: app-roborazzi\n"
-            "          key-version: v4\n"
+            "          key-version: v5\n"
             "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
             '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
+            "            build-logic/.gradle\n"
             "            build-logic/build\n"
             "            ~/.gradle/caches/*/dependencies-accessors\n"
         )
@@ -7015,6 +7016,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(missing_path_result.returncode, 0)
         self.assertIn("path must include build-logic/build", missing_path_result.stderr)
         self.assertIn("app-roborazzi", missing_path_result.stderr)
+
+        reusable.write_text(
+            original.replace(target_block, target_block.replace("            build-logic/.gradle\n", ""), 1),
+            encoding="utf-8",
+        )
+        missing_gradle_path_result = self._run_guardrails(fixture)
+        self.assertNotEqual(missing_gradle_path_result.returncode, 0)
+        self.assertIn("path must include build-logic/.gradle", missing_gradle_path_result.stderr)
+        self.assertIn("app-roborazzi", missing_gradle_path_result.stderr)
 
     def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

@@ -6,9 +6,9 @@ Prunes superseded caches so active repository cache usage stays well below the
 
 1. ``gradle-build-cache-v2-``:
    - on ``refs/heads/main``, retain only the newest entry per canonical scope
-     (``core``, ``app-debug``, ``app-lint-debug``, ``lib-lint-debug``,
-     ``app-lint-release``, ``app-build``, ``wear-test``) and delete all
-     legacy/non-canonical scopes;
+     (``core``, ``android-spotless``, ``app-debug``, ``app-lint-debug``,
+     ``lib-lint-debug``, ``app-lint-release``, ``app-build``, ``wear-test``)
+     and delete all legacy/non-canonical scopes;
    - on non-PR feature branches (``refs/heads/*`` where ``ref != refs/heads/main``),
      delete unconditionally so stray branch build caches do not linger.
 2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
@@ -35,18 +35,20 @@ Prunes superseded caches so active repository cache usage stays well below the
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
 5. Gradle configuration caches:
-   - Run-suffixed ``gradle-config-cache-v4-Linux-<scope>-<hash>-<run_id>-<attempt>``
-     and unsuffixed ``gradle-config-cache-v4-Linux-<scope>-<hash>`` caches on
+   - Run-suffixed ``gradle-config-cache-v5-Linux-<scope>-<hash>-<run_id>-<attempt>``
+     and unsuffixed ``gradle-config-cache-v5-Linux-<scope>-<hash>`` caches on
      ``refs/heads/main``: group by ``<scope>``, retain only the newest entry per
      scope, and delete older entries.
-   - PR-branch ``gradle-config-cache-v4-Linux-<scope>-*`` and legacy
+   - PR-branch ``gradle-config-cache-v5-Linux-<scope>-*``, legacy
+     ``gradle-config-cache-v4-Linux-<scope>-*``, and legacy
      ``gradle-config-cache-v3-Linux-<scope>-*`` caches on ``refs/pull/*/merge``:
      delete unconditionally now that all configuration-cache saves are
      restricted to non-PR runs.
-   - Legacy ``gradle-config-cache-v3-Linux-*`` and ``gradle-config-cache-v2-Linux-*``
-     entries on ``refs/heads/main``: delete unconditionally (all workflows now
-     use ``v4`` caches with co-packaged ``build-logic/build`` and task-signature
-     hashes).
+   - Legacy ``gradle-config-cache-v4-Linux-*``, ``gradle-config-cache-v3-Linux-*``,
+     and ``gradle-config-cache-v2-Linux-*`` entries on ``refs/heads/main``:
+     delete unconditionally (all workflows now use ``v5`` caches with
+     co-packaged ``build-logic/.gradle``, ``build-logic/build``,
+     ``GRADLE_ENCRYPTION_KEY`` alignment, and task-signature hashes).
 6. Shared tool caches (``android-sdk-linux-*``, ``filament-matc-linux-*``,
    ``firestore-emulator-*``, ``ccache-bin-*``, and ``android-gmd-*``):
    - for ``android-sdk-linux-*`` on ``refs/heads/main``, retain the newest
@@ -119,6 +121,7 @@ BYTES_PER_MIB = 1024 * 1024
 BUILD_CACHE_V2_PREFIX = "gradle-build-cache-v2-"
 CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-core-": "core",
+    "gradle-build-cache-v2-Linux-android-spotless-": "android-spotless",
     "gradle-build-cache-v2-Linux-app-debug-": "app-debug",
     "gradle-build-cache-v2-Linux-app-lint-debug-": "app-lint-debug",
     "gradle-build-cache-v2-Linux-lib-lint-debug-": "lib-lint-debug",
@@ -150,6 +153,7 @@ ANDROID_GMD_PREFIX = "android-gmd-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 CONFIG_CACHE_V4_PREFIX = "gradle-config-cache-v4-Linux-"
+CONFIG_CACHE_V5_PREFIX = "gradle-config-cache-v5-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
 TEMURIN_GRADLE_MARKER = "-temurin-gradle-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
@@ -399,6 +403,10 @@ def _extract_v4_config_cache_scope(key: str) -> str | None:
     return _extract_versioned_config_cache_scope(key, CONFIG_CACHE_V4_PREFIX)
 
 
+def _extract_v5_config_cache_scope(key: str) -> str | None:
+    return _extract_versioned_config_cache_scope(key, CONFIG_CACHE_V5_PREFIX)
+
+
 def _extract_ccache_v2_scope(key: str) -> str | None:
     if not key.startswith(CCACHE_V2_PREFIX):
         return None
@@ -585,27 +593,33 @@ def select_caches_to_delete(
             mark(entry, "non-main-opensim-big-oar")
 
     # 5. Configuration caches:
-    #    - main v4 scopes: group by scope, keep newest entry per scope, prune older entries.
-    #    - PR merge ref v4 & legacy v3 scopes: delete unconditionally now that config-cache saves are non-PR only.
-    #    - all main legacy v3 & v2 entries: delete unconditionally.
-    v4_configs_by_scope: dict[str, list[CacheEntry]] = {}
+    #    - main v5 scopes: group by scope, keep newest entry per scope, prune older entries.
+    #    - PR merge ref v5 & legacy v4/v3 scopes: delete unconditionally now that config-cache saves are non-PR only.
+    #    - all main legacy v4, v3 & v2 entries: delete unconditionally.
+    v5_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
         if entry.key.startswith(CONFIG_CACHE_V2_PREFIX):
             mark(entry, "legacy-gradle-config-cache-v2")
         elif entry.key.startswith(CONFIG_CACHE_V3_PREFIX):
             mark(entry, "legacy-gradle-config-cache-v3")
+        elif entry.key.startswith(CONFIG_CACHE_V4_PREFIX):
+            mark(entry, "legacy-gradle-config-cache-v4")
         else:
-            scope_v4 = _extract_v4_config_cache_scope(entry.key)
-            if scope_v4 is not None:
-                v4_configs_by_scope.setdefault(scope_v4, []).append(entry)
+            scope_v5 = _extract_v5_config_cache_scope(entry.key)
+            if scope_v5 is not None:
+                v5_configs_by_scope.setdefault(scope_v5, []).append(entry)
 
-    for scope, scoped_entries in v4_configs_by_scope.items():
-        ordered_v4 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_v4[:-1]:
-            mark(entry, f"superseded-gradle-config-cache-v4:{scope}")
+    for scope, scoped_entries in v5_configs_by_scope.items():
+        ordered_v5 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_v5[:-1]:
+            mark(entry, f"superseded-gradle-config-cache-v5:{scope}")
 
     for entry in entries:
         if not PR_MERGE_REF_RE.match(entry.ref):
+            continue
+        scope_v5 = _extract_v5_config_cache_scope(entry.key)
+        if scope_v5 is not None:
+            mark(entry, f"pr-gradle-config-cache-v5:{scope_v5}")
             continue
         scope_v4 = _extract_v4_config_cache_scope(entry.key)
         if scope_v4 is not None:
