@@ -690,11 +690,13 @@ internal fun FavoriteWearablesTab(
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        statusMessage = e.message?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(
+                                        statusMessage = e.toUserFacingError(
+                                            ctx,
+                                            fallbackMessage = ctx.getString(
                                                 R.string.outfits_favorites_remove_failed,
                                                 entry.displayName,
-                                            )
+                                            ),
+                                        )
                                         statusIsError = true
                                     } finally {
                                         removingLinkIds = removingLinkIds - entry.linkItem.id
@@ -761,8 +763,10 @@ internal fun FavoriteWearablesTab(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                createFolderError = e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.outfits_favorites_create_folder_failed)
+                                createFolderError = e.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.outfits_favorites_create_folder_failed,
+                                )
                             } finally {
                                 creatingFolder = false
                             }
