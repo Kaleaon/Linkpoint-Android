@@ -7451,6 +7451,85 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun planAssetUploadsResolvesReferencedAssetOnlyAndPrefersProjectPbrMaterialInOrder() {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val assetOnlyTexId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val assetOnlySpecularColorTexId = UUID.fromString("eeeeeeee-0002-4000-8000-000000000002")
+        val pbrPreferredTexId = UUID.fromString("eeeeeeee-0003-4000-8000-000000000003")
+        val shadowedAssetTexId = UUID.fromString("eeeeeeee-0004-4000-8000-000000000004")
+        val unreferencedAssetMatTexId = UUID.fromString("eeeeeeee-0005-4000-8000-000000000005")
+        val assetOnlyMatId = UUID.fromString("eeeeeeee-0006-4000-8000-000000000006")
+        val dualMatId = UUID.fromString("eeeeeeee-0007-4000-8000-000000000007")
+        val unreferencedAssetMatId = UUID.fromString("eeeeeeee-0008-4000-8000-000000000008")
+
+        val assetOnlyMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to assetOnlyTexId),
+            specularColorTextureId = assetOnlySpecularColorTexId,
+        )
+        val pbrPreferredMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to pbrPreferredTexId),
+        )
+        val shadowedAssetMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to shadowedAssetTexId),
+        )
+        val unreferencedAssetMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to unreferencedAssetMatTexId),
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-asset-only-pbr", projectName = "Asset-Only PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "FirstPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(assetOnlyMatId, Llsd.NIL_UUID, dualMatId, assetOnlyMatId),
+                ),
+            ),
+            pbrMaterials = linkedMapOf(dualMatId to pbrPreferredMat),
+            assets = linkedMapOf(
+                assetOnlyTexId to PfsBundledAsset(assetOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlySpecularColorTexId to PfsBundledAsset(assetOnlySpecularColorTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                pbrPreferredTexId to PfsBundledAsset(pbrPreferredTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                shadowedAssetTexId to PfsBundledAsset(shadowedAssetTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                unreferencedAssetMatTexId to PfsBundledAsset(unreferencedAssetMatTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlyMatId to PfsBundledAsset(
+                    id = assetOnlyMatId,
+                    extension = "gltf",
+                    bytes = assetOnlyMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                dualMatId to PfsBundledAsset(
+                    id = dualMatId,
+                    extension = "gltf",
+                    bytes = shadowedAssetMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                unreferencedAssetMatId to PfsBundledAsset(
+                    id = unreferencedAssetMatId,
+                    extension = "gltf",
+                    bytes = unreferencedAssetMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertEquals(listOf(assetOnlyMatId, dualMatId), plan.materialIds)
+        assertEquals(listOf(assetOnlyMatId, dualMatId), plan.resolvedPbrMaterials.keys.toList())
+        assertEquals(pbrPreferredMat, plan.resolvedPbrMaterials[dualMatId])
+        assertEquals(
+            listOf(assetOnlyTexId, assetOnlySpecularColorTexId, pbrPreferredTexId),
+            plan.textureIds,
+        )
+    }
+
+    @Test
     fun bundledPngTextureIsTranscodedToValidJ2cWithTopDownRowOrientation() = runTest {
         val session = FakeStudioPlanRezSession()
         val uploadedBytes = ArrayList<ByteArray>()
