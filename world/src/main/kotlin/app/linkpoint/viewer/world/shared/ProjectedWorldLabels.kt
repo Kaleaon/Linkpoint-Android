@@ -287,6 +287,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
         renderMetadataMask: Int = 0,
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -346,6 +347,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs = briefRevealTimestampsMs,
         renderMetadataMask = renderMetadataMask,
         renderMetadataRangeMeters = renderMetadataRangeMeters,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
     )
 
     /**
@@ -403,6 +405,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
         renderMetadataMask: Int = 0,
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedWorldLabel> {
         val effectiveNameplateMode = if (!showAvatarNameplates) AvatarNameplateMode.OFF else avatarNameplateConfig.mode
         val includeNameplates = (effectiveNameplateMode.isEnabled && allowAvatarNames) || showComplexityXRay
@@ -440,6 +443,7 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
@@ -466,6 +470,7 @@ object WorldLabelProjector {
                 val dz = wt.first.z - pose.eye.z
                 val distSq = dx * dx + dy * dy + dz * dz
                 if (distSq > maxDistSq) continue
+                if (!isSelf && distSq > maxAvatarDistSq) continue
 
                 val distMeters = sqrt(distSq)
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
@@ -692,6 +697,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
 
@@ -760,6 +767,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -825,6 +834,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -1156,6 +1167,7 @@ object WorldLabelProjector {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -1167,6 +1179,7 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedScriptErrorBadge>(groups.size.coerceAtMost(maxBadges))
@@ -1193,6 +1206,8 @@ object WorldLabelProjector {
                 mouselookSelfVisibility = mouselookSelfVisibility,
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                eye = pose.eye,
+                maxAvatarDistSq = maxAvatarDistSq,
             ) ?: continue
             val worldPos = resolved.worldPos
 
@@ -1246,6 +1261,12 @@ object WorldLabelProjector {
         val halfHeight: Float,
     )
 
+    private fun resolveMaxAvatarDistSq(maxAvatarDistanceMeters: Float?): Float = if (maxAvatarDistanceMeters != null && maxAvatarDistanceMeters.isFinite() && maxAvatarDistanceMeters >= 0f) {
+        maxAvatarDistanceMeters * maxAvatarDistanceMeters
+    } else {
+        Float.POSITIVE_INFINITY
+    }
+
     private fun resolveObjectLabelAnchor(
         obj: SimObject,
         attachRoot: SimObject?,
@@ -1259,6 +1280,8 @@ object WorldLabelProjector {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot?,
         isRiggedProvider: (SimObject) -> Boolean,
         riggedHalfExtentsProvider: (SimObject) -> Vec3?,
+        eye: Vec3,
+        maxAvatarDistSq: Float,
     ): ObjectLabelAnchor? {
         val animeshRoot = scene.animeshRoot(obj)
         if (attachRoot != null) {
@@ -1278,6 +1301,14 @@ object WorldLabelProjector {
                     return null
                 }
                 val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: return null
+                if (!isSelfOwner && maxAvatarDistSq.isFinite()) {
+                    val avDx = avPos.x - eye.x
+                    val avDy = avPos.y - eye.y
+                    val avDz = avPos.z - eye.z
+                    if (avDx * avDx + avDy * avDy + avDz * avDz > maxAvatarDistSq) {
+                        return null
+                    }
+                }
                 val isRigged = isRiggedProvider(obj)
                 if (isRigged && animeshRoot == null) {
                     val halfHeight = (

@@ -31,7 +31,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.WornWearablesStore
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -72,6 +71,19 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AlphaBodyMapSheetComposeRobolectricTest {
+
+    private fun testUploadQuote(uploadPrice: Int): AssetUploadQuote = AssetUploadQuote(
+        assetType = "texture",
+        inventoryType = "texture",
+        assetTypeCode = 0,
+        invTypeCode = 0,
+        folderId = UUID(0L, 0L),
+        name = "Alpha Mask",
+        description = "",
+        nextOwnerMask = 0,
+        uploaderUrl = "https://example.invalid/upload",
+        uploadPrice = uploadPrice,
+    )
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -139,8 +151,11 @@ class AlphaBodyMapSheetComposeRobolectricTest {
 
         val wornStoreField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
         wornStoreField.isAccessible = true
-        val store = wornStoreField.get(session) as WornWearablesStore
-        val _ = store.replaceFromServer(
+        val store = wornStoreField.get(session)!!
+        val replaceMethod = store.javaClass.getDeclaredMethod("replaceFromServer", Map::class.java)
+            .apply { isAccessible = true }
+        val _ = replaceMethod.invoke(
+            store,
             mapOf(
                 WearableType.ALPHA to listOf(
                     WornWearable(
@@ -275,14 +290,14 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                     previewDispatcher = Dispatchers.Unconfined,
                     onPushAlphaPreviewMasks = {},
                     onClearAlphaPreviewMasks = {},
-                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
                     fetchWornWearableAction = { itemId ->
                         callOrder += "fetch:$itemId"
                         existingWearable
                     },
                     uploadTextureAction = { name, _ ->
                         callOrder += "upload:$name"
-                        UploadedAssetResult(assetId = uploadedLowerUuid, itemId = UUID.randomUUID())
+                        UploadedAssetResult(assetId = uploadedLowerUuid, inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
                     },
                     saveWearableInPlaceAction = { wearable, itemId ->
                         callOrder += "saveInPlace:$itemId"
@@ -343,11 +358,11 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                     previewDispatcher = Dispatchers.Unconfined,
                     onPushAlphaPreviewMasks = {},
                     onClearAlphaPreviewMasks = {},
-                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
                     fetchWornWearableAction = { null },
                     uploadTextureAction = { _, _ ->
                         val _ = uploadCount.incrementAndGet()
-                        UploadedAssetResult(assetId = UUID.randomUUID(), itemId = UUID.randomUUID())
+                        UploadedAssetResult(assetId = UUID.randomUUID(), inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
                     },
                     saveWearableInPlaceAction = { _, _ ->
                         val _ = saveInPlaceCount.incrementAndGet()
@@ -394,7 +409,7 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                     previewDispatcher = Dispatchers.Unconfined,
                     onPushAlphaPreviewMasks = {},
                     onClearAlphaPreviewMasks = {},
-                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
                     uploadTextureAction = { name, _ ->
                         uploadedNames += name
                         if (name.endsWith("_lower") && failLowerOnce) {
@@ -402,7 +417,7 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                             throw IOException("Simulated lower channel upload failure")
                         }
                         val assetId = if (name.endsWith("_upper")) upperUploadedAssetId else lowerUploadedAssetId
-                        UploadedAssetResult(assetId = assetId, itemId = UUID.randomUUID())
+                        UploadedAssetResult(assetId = assetId, inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
                     },
                     saveWearableAsCopyAction = { wearable, newName, replaceExistingLayer ->
                         capturedWearable = wearable
@@ -478,10 +493,10 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                     previewDispatcher = Dispatchers.Unconfined,
                     onPushAlphaPreviewMasks = {},
                     onClearAlphaPreviewMasks = {},
-                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
                     uploadTextureAction = { _, _ ->
                         val _ = uploadCount.incrementAndGet()
-                        UploadedAssetResult(assetId = lowerAssetId, itemId = UUID.randomUUID())
+                        UploadedAssetResult(assetId = lowerAssetId, inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
                     },
                     saveWearableAsCopyAction = { wearable, newName, _ ->
                         if (failSaveOnce) {
@@ -539,10 +554,10 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                     previewDispatcher = Dispatchers.Unconfined,
                     onPushAlphaPreviewMasks = {},
                     onClearAlphaPreviewMasks = {},
-                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
                     uploadTextureAction = { name, _ ->
                         uploadedNames += name
-                        UploadedAssetResult(assetId = UUID.randomUUID(), itemId = UUID.randomUUID())
+                        UploadedAssetResult(assetId = UUID.randomUUID(), inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
                     },
                     saveWearableAsCopyAction = { _, newName, _ ->
                         if (failSaveOnce) {

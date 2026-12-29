@@ -116,7 +116,7 @@ object HudTapMacroResolver {
         ownLocalId: Long,
         knownName: (UUID) -> String?,
         canShowHud: () -> Boolean,
-        canTouchHud: (UUID?) -> Boolean,
+        canTouchHud: (childId: UUID?, rootId: UUID?) -> Boolean,
         transformToleranceMeters: Float = DEFAULT_TRANSFORM_MATCH_TOLERANCE_M,
     ): HudTapMacroResolution {
         if (!canShowHud()) {
@@ -125,10 +125,6 @@ object HudTapMacroResolver {
         val wornRoots = scene.wornHudCandidates(ownLocalId)
         val root = wornRoots.firstOrNull { candidate -> matchesHudKey(candidate, macro.hudKey) }
             ?: return HudTapMacroResolution.HudNotWorn(macro.hudLabel)
-
-        if (!canTouchHud(root.fullId)) {
-            return HudTapMacroResolution.BlockedByRlva(hudHidden = false)
-        }
 
         val membersWithTransform = scene.members(root).mapNotNull { member ->
             val rel = scene.relativeTransform(member, root) ?: return@mapNotNull null
@@ -140,58 +136,54 @@ object HudTapMacroResolver {
 
         // 1. Match by child fullId first.
         val wantedFullId = macro.childFullId?.takeIf { it != ZERO_UUID }
-        if (wantedFullId != null) {
-            val byFullId = membersWithTransform.firstOrNull { (member, _, _) -> member.fullId == wantedFullId }
-            if (byFullId != null) {
-                return buildResolved(
-                    root = root,
-                    target = byFullId.first,
-                    macro = macro,
-                    strategy = HudTapMacroResolution.MatchStrategy.CHILD_FULL_ID,
-                )
+        val matched: Pair<SimObject, HudTapMacroResolution.MatchStrategy>? = when {
+            wantedFullId != null -> {
+                membersWithTransform.firstOrNull { (member, _, _) -> member.fullId == wantedFullId }
+                    ?.let { it.first to HudTapMacroResolution.MatchStrategy.CHILD_FULL_ID }
             }
-        }
 
-        // 2. Fall back to child prim name (tie-broken by nearest linkset-relative position).
-        val wantedName = macro.childName?.trim()?.takeIf { it.isNotEmpty() }
-        if (wantedName != null) {
-            val byName = membersWithTransform
-                .filter { (member, _, _) ->
-                    val memberName = member.fullId?.let(knownName)?.trim()
-                    memberName != null && memberName.equals(wantedName, ignoreCase = true)
+            else -> null
+        } ?: run {
+            // 2. Fall back to child prim name (tie-broken by nearest linkset-relative position).
+            val wantedName = macro.childName?.trim()?.takeIf { it.isNotEmpty() }
+            if (wantedName != null) {
+                membersWithTransform
+                    .filter { (member, _, _) ->
+                        val memberName = member.fullId?.let(knownName)?.trim()
+                        memberName != null && memberName.equals(wantedName, ignoreCase = true)
+                    }
+                    .minByOrNull { (_, pos, rot) -> transformDistanceScore(pos, rot, macro.relativePosition, macro.relativeRotation) }
+                    ?.let { it.first to HudTapMacroResolution.MatchStrategy.CHILD_NAME }
+            } else {
+                null
+            }
+        } ?: run {
+            // 3. Fall back to nearest linkset-relative transform within tolerance.
+            val safeTolerance = transformToleranceMeters.coerceAtLeast(0.001f)
+            membersWithTransform
+                .map { entry ->
+                    val posDist = positionDistance(entry.second, macro.relativePosition)
+                    val score = transformDistanceScore(entry.second, entry.third, macro.relativePosition, macro.relativeRotation)
+                    Triple(entry.first, posDist, score)
                 }
-                .minByOrNull { (_, pos, rot) -> transformDistanceScore(pos, rot, macro.relativePosition, macro.relativeRotation) }
-            if (byName != null) {
-                return buildResolved(
-                    root = root,
-                    target = byName.first,
-                    macro = macro,
-                    strategy = HudTapMacroResolution.MatchStrategy.CHILD_NAME,
-                )
-            }
+                .filter { (_, posDist, _) -> posDist <= safeTolerance }
+                .minByOrNull { (_, _, score) -> score }
+                ?.let { it.first to HudTapMacroResolution.MatchStrategy.RELATIVE_TRANSFORM }
         }
 
-        // 3. Fall back to nearest linkset-relative transform within tolerance.
-        val safeTolerance = transformToleranceMeters.coerceAtLeast(0.001f)
-        val bestByTransform = membersWithTransform
-            .map { entry ->
-                val posDist = positionDistance(entry.second, macro.relativePosition)
-                val score = transformDistanceScore(entry.second, entry.third, macro.relativePosition, macro.relativeRotation)
-                Triple(entry.first, posDist, score)
-            }
-            .filter { (_, posDist, _) -> posDist <= safeTolerance }
-            .minByOrNull { (_, _, score) -> score }
-
-        if (bestByTransform != null) {
-            return buildResolved(
-                root = root,
-                target = bestByTransform.first,
-                macro = macro,
-                strategy = HudTapMacroResolution.MatchStrategy.RELATIVE_TRANSFORM,
-            )
+        if (matched == null) {
+            return HudTapMacroResolution.ChildPrimNotFound(macro.label)
         }
-
-        return HudTapMacroResolution.ChildPrimNotFound(macro.label)
+        val (target, strategy) = matched
+        if (!canTouchHud(target.fullId, root.fullId)) {
+            return HudTapMacroResolution.BlockedByRlva(hudHidden = false)
+        }
+        return buildResolved(
+            root = root,
+            target = target,
+            macro = macro,
+            strategy = strategy,
+        )
     }
 
     private fun matchesHudKey(candidate: SimObject, key: HudStableKey): Boolean = when (key) {

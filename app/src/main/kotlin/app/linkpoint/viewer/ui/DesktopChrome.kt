@@ -1608,6 +1608,7 @@ internal fun DesktopTaskbar(
                         fontScale = fontScale,
                         itemSpacing = density.listSpacing,
                         lcarsLeadingCapWidth = lcarsLeadingCapWidth,
+                        hasWin95StartBadge = state.badgeCount(NavDestination.MORE) > 0,
                     )
                     val widthCaps = resolveDesktopTaskbarWidthCaps(
                         taskbarWidth = maxWidth,
@@ -1647,6 +1648,7 @@ internal fun DesktopTaskbar(
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
+                                badgeCount = state.badgeCount(NavDestination.MORE),
                                 highContrast = state.look.highContrast,
                                 minRimRatio = state.look.chromeFloor,
                             )
@@ -1685,7 +1687,7 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
+                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = cs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
@@ -1694,6 +1696,7 @@ internal fun DesktopTaskbar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                ShellTabBadge(count = state.badgeCount(NavDestination.MORE), destination = NavDestination.MORE, active = startSelected)
                             }
                         } else if (lcarsSweepColors != null && lcarsLeadingCapWidth > 0.dp) {
                             LcarsPillCap(

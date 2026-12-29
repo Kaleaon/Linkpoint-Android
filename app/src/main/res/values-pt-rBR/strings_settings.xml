@@ -2292,6 +2292,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Espaços da barra compacta</string>
     <string name="settings_nav_layout_description">Reordene, troque ou oculte destinos de navegação. Mundo 3D e Mais (Configurações) permanecem acessíveis para recuperação.</string>
+    <string name="settings_nav_layout_desktop_notice_body">O modo janelas flutuantes de desktop usa a barra de menus e a barra de tarefas. As alterações aqui são salvas para os layouts móvel e de trilho.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Espaço de trabalho de desktop ativo</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Mover %1$s para baixo</string>
@@ -2313,6 +2315,7 @@
     <string name="settings_nav_layout_reset_action">Restaurar padrão</string>
     <string name="settings_nav_layout_reset_undo">Layout de navegação restaurado para o padrão</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Prévia do layout salvo não desktop</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
@@ -2321,6 +2324,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Salvo · compacto e trilho</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
@@ -3276,8 +3282,10 @@
     <string name="sound_ui_copy_uuid_cd">Copiar UUID do som</string>
     <string name="sound_ui_event_alert">Alerta do mundo</string>
     <string name="sound_ui_event_chat_message">Mensagem de chat</string>
+    <string name="sound_ui_event_conference_chat_message">Chat de conferência</string>
     <string name="sound_ui_event_friend_offline">Amigo offline</string>
     <string name="sound_ui_event_friend_online">Amigo online</string>
+    <string name="sound_ui_event_group_chat_message">Chat de grupo</string>
     <string name="sound_ui_event_group_notice">Aviso de grupo</string>
     <string name="sound_ui_event_im_received">Mensagem instantânea</string>
     <string name="sound_ui_event_inventory_unpacked">Inventário desempacotado</string>
@@ -3288,6 +3296,7 @@
     <string name="sound_ui_event_preview_cd">Prévia de %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">Obturador de foto</string>
     <string name="sound_ui_event_teleport">Teleporte</string>
+    <string name="sound_ui_event_vip_friend_im">IM de amigo VIP</string>
     <string name="sound_ui_filter_clear">Limpar filtro</string>
     <string name="sound_ui_filter_empty">Nenhum som da interface corresponde ao filtro.</string>
     <string name="sound_ui_filter_placeholder">Filtrar sons da interface</string>
@@ -3315,11 +3324,13 @@
     <string name="sound_ui_preview_teleport">Teleporte</string>
     <string name="sound_ui_reset_button">Redefinir</string>
     <string name="sound_ui_source_android_tone">Toque do Android</string>
+    <string name="sound_ui_source_android_tone_silent">Toque do Android · Silencioso</string>
     <string name="sound_ui_source_custom">Som SL personalizado</string>
     <string name="sound_ui_source_custom_named">Som SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Som padrão</string>
     <string name="sound_ui_source_muted">Silenciado</string>
     <string name="sound_ui_source_parent_muted">Silenciado pela categoria</string>
+    <string name="sound_ui_source_silent_notification_tone">Toque de notificação silencioso</string>
     <string name="sound_ui_uuid_error_malformed">Informe um UUID válido de 36 caracteres</string>
     <string name="sound_ui_uuid_error_sentinel">UUIDs nulos ou reservados não podem ser usados como sons da interface</string>
     <string name="sound_ui_uuid_field_label">UUID do ativo de som</string>

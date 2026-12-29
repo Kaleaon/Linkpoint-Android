@@ -627,4 +627,331 @@ class RlvaSharedFolderParityAndHardeningTest {
             }
         }
     }
+
+    @Test
+    fun `scripted shared attach blocks moving locked worn attachment via AT_LINK while allowing same-point attach`(): Unit = runBlocking {
+        val cofId = UUID(0, 400)
+        val rlvRootId = UUID(0, 401)
+        val lockedCollarFolderId = UUID(0, 402)
+        val unlockedMoveFolderId = UUID(0, 403)
+        val unlockedSameFolderId = UUID(0, 404)
+
+        val collarItemId = UUID(301, 1)
+        val collarAssetId = UUID(302, 1)
+        val collarLinkMoveId = UUID(301, 2)
+        val collarLinkSameId = UUID(301, 3)
+
+        val chatReplies = MutableStateFlow<List<Pair<Int, String>>>(emptyList())
+        val rezAttachments = MutableStateFlow<List<Pair<UUID, Int>>>(emptyList())
+
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.ChatFromViewer -> chatReplies.update { it + decodeChatFromViewer(pkt.body) }
+                    Msg.RezSingleAttachmentFromInv -> rezAttachments.update { it + decodeRezSingleAttachment(pkt.body) }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedCollarFolderId, rlvRootId, "LockedCollar", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedMoveFolderId, rlvRootId, "UnlockedMove (chest)", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedSameFolderId, rlvRootId, "UnlockedSame (neck)", typeDefault = -1),
+            )
+            extraFolderItems[lockedCollarFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = collarItemId,
+                    parentId = lockedCollarFolderId,
+                    name = "Gold Collar",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = collarAssetId,
+                ),
+            )
+            extraFolderItems[unlockedMoveFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = collarLinkMoveId,
+                    parentId = unlockedMoveFolderId,
+                    name = "Gold Collar",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = collarItemId,
+                ),
+            )
+            extraFolderItems[unlockedSameFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = collarLinkSameId,
+                    parentId = unlockedSameFolderId,
+                    name = "Gold Collar",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = collarItemId,
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-point-move-test"),
+                )
+                session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
+                session.setRlvaEnabled(true)
+
+                val neckPt = WornAttachmentTracker.pointIdForName("neck")!!
+                val selfLocalId = session.scene.findByFullId(session.agentId)?.localId ?: 91_000L.also {
+                    session.scene.putForTest(SimObject(localId = it, fullId = session.agentId, pcode = 47))
+                }
+                val collarSceneFullId = UUID.randomUUID()
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 91_001L,
+                        fullId = collarSceneFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = neckPt,
+                        attachItemId = collarItemId,
+                    ),
+                )
+
+                val controllerId = UUID.randomUUID()
+                // Lock collar with @detach=n and attempt to relocate it to chest via AT_LINK folder.
+                val _ = session.rlva.processCommand(collarSceneFullId, "Gold Collar", "@detach=n")
+                val moveSelfLockedEffects = session.rlva.processCommand(
+                    controllerId,
+                    "Wardrobe",
+                    "@attach:UnlockedMove (chest)=force,getinv=910",
+                )
+                session.dispatchRlvaEffects(moveSelfLockedEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=910") { list ->
+                    list.firstOrNull { it.first == 910 }?.second
+                }
+                assertTrue(
+                    "Expected @detach=n to block relocating worn collar via UnlockedMove (chest)",
+                    rezAttachments.value.none { it.first == collarItemId },
+                )
+
+                // Same-point re-attach via UnlockedSame (neck) must still succeed under @detach=n.
+                val samePointEffects = session.rlva.processCommand(
+                    controllerId,
+                    "Wardrobe",
+                    "@attach:UnlockedSame (neck)=force",
+                )
+                session.dispatchRlvaEffects(samePointEffects)
+                val samePointRez = rezAttachments.awaitStateValue(timeoutMs = 5_000L, what = "same-point collar rez") { list ->
+                    list.firstOrNull { it.first == collarItemId }
+                }
+                assertEquals(neckPt, samePointRez.second and 0x7F)
+
+                // Release @detach=n, apply point lock @detach:neck=n, and verify relocation to chest is still blocked.
+                rezAttachments.value = emptyList()
+                val _ = session.rlva.processCommand(collarSceneFullId, "Gold Collar", "@clear")
+                val _ = session.rlva.processCommand(controllerId, "PointLock", "@detach:neck=n")
+                val movePointLockedEffects = session.rlva.processCommand(
+                    controllerId,
+                    "Wardrobe",
+                    "@attach:UnlockedMove (chest)=force,getinv=911",
+                )
+                session.dispatchRlvaEffects(movePointLockedEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=911") { list ->
+                    list.firstOrNull { it.first == 911 }?.second
+                }
+                assertTrue(
+                    "Expected @detach:neck=n to block relocating worn collar via UnlockedMove (chest)",
+                    rezAttachments.value.none { it.first == collarItemId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `scripted shared detach preserves worn wearable and COF link when locked in another RLV folder`(): Unit = runBlocking {
+        val cofId = UUID(0, 500)
+        val rlvRootId = UUID(0, 501)
+        val lockedOutfitId = UUID(0, 502)
+        val unlockedFolderId = UUID(0, 503)
+
+        val shapeId = UUID(401, 1)
+        val shapeAssetId = UUID(402, 1)
+        val lockedShirtId = UUID(401, 2)
+        val lockedShirtAssetId = UUID(402, 2)
+        val unlockedShirtLinkId = UUID(401, 3)
+        val cofShirtLinkId = UUID(401, 4)
+        val cofOnlyPantsId = UUID(401, 5)
+        val cofOnlyPantsAssetId = UUID(402, 5)
+        val unlockedPantsLinkId = UUID(401, 6)
+        val cofPantsLinkId = UUID(401, 7)
+
+        val chatReplies = MutableStateFlow<List<Pair<Int, String>>>(emptyList())
+        val removedInventoryPackets = MutableStateFlow<List<Int>>(emptyList())
+
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.ChatFromViewer -> chatReplies.update { it + decodeChatFromViewer(pkt.body) }
+
+                    Msg.RemoveInventoryItem -> {
+                        removedInventoryPackets.update { it + pkt.messageId }
+                    }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedOutfitId, rlvRootId, "LockedOutfit", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedFolderId, rlvRootId, "UnlockedFolder", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = cofShirtLinkId,
+                    parentId = cofId,
+                    name = "Locked Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = lockedShirtId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = cofPantsLinkId,
+                    parentId = cofId,
+                    name = "Locked Pants",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = cofOnlyPantsId,
+                    flags = WearableType.PANTS.code,
+                ),
+            )
+            extraFolderItems[lockedOutfitId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = lockedShirtId,
+                    parentId = lockedOutfitId,
+                    name = "Locked Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = lockedShirtAssetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = cofOnlyPantsId,
+                    parentId = lockedOutfitId,
+                    name = "Locked Pants",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = cofOnlyPantsAssetId,
+                    flags = WearableType.PANTS.code,
+                ),
+            )
+            extraFolderItems[unlockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = unlockedShirtLinkId,
+                    parentId = unlockedFolderId,
+                    name = "Locked Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = lockedShirtId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = unlockedPantsLinkId,
+                    parentId = unlockedFolderId,
+                    name = "Locked Pants",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = cofOnlyPantsId,
+                    flags = WearableType.PANTS.code,
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-wearable-lock-test"),
+                )
+                session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                        WornWearable(WearableType.SHIRT, lockedShirtId, lockedShirtAssetId, "Locked Shirt"),
+                    ),
+                    serial = 10L,
+                )
+                val _ = session.wornWearables.awaitState(timeoutMs = 5_000L, what = "wearables synced") {
+                    WearableType.SHIRT in it
+                }
+                // Load COF and LockedOutfit so inventory index knows both the COF links and the locked folder.
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(lockedOutfitId)
+                val _ = session.inventory.awaitState(timeoutMs = 5_000L, what = "COF and LockedOutfit loaded") { inv ->
+                    cofId in inv.loaded && lockedOutfitId in inv.loaded
+                }
+                session.setRlvaEnabled(true)
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "OutfitLock", "@detach:LockedOutfit=n")
+                val detachEffects = session.rlva.processCommand(
+                    controllerId,
+                    "Wardrobe",
+                    "@detach:UnlockedFolder=force,getinv=920",
+                )
+                session.dispatchRlvaEffects(detachEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=920") { list ->
+                    list.firstOrNull { it.first == 920 }?.second
+                }
+
+                // Both the active worn shirt and the COF links (for active shirt and COF-only pants) must remain intact.
+                assertEquals(
+                    listOf(lockedShirtId),
+                    session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId },
+                )
+                assertTrue(
+                    "Expected no COF link removal packets while wearables are locked in LockedOutfit",
+                    removedInventoryPackets.value.isEmpty(),
+                )
+                assertTrue(
+                    "Expected COF shirt link to remain in Current Outfit",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == cofShirtLinkId },
+                )
+                assertTrue(
+                    "Expected COF pants link to remain in Current Outfit",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == cofPantsLinkId },
+                )
+
+                // Once LockedOutfit is unlocked, @detach:UnlockedFolder=force strips the shirt and cleans up COF links.
+                val _ = session.rlva.processCommand(controllerId, "OutfitLock", "@detach:LockedOutfit=y")
+                val unlockDetachEffects = session.rlva.processCommand(
+                    controllerId,
+                    "Wardrobe",
+                    "@detach:UnlockedFolder=force,getinv=921",
+                )
+                session.dispatchRlvaEffects(unlockDetachEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=921") { list ->
+                    list.firstOrNull { it.first == 921 }?.second
+                }
+                assertTrue(
+                    "Expected unlocked shirt to be removed from wornWearables",
+                    session.wornWearables.value[WearableType.SHIRT].orEmpty().isEmpty(),
+                )
+                assertTrue(
+                    "Expected COF link removal after unlocking LockedOutfit",
+                    removedInventoryPackets.value.isNotEmpty(),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

@@ -411,6 +411,7 @@ internal fun RootDestinationBody(
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
+    destinationBadges: Map<NavDestination, Int> = emptyMap(),
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -602,6 +603,7 @@ internal fun RootDestinationBody(
                     onReturnToDestination = onReturnToDestination,
                     visibleNavDestinations = visibleNavDestinations,
                     onSelectNavDestination = onSelectDestination,
+                    destinationBadges = destinationBadges,
                 )
             }
         }

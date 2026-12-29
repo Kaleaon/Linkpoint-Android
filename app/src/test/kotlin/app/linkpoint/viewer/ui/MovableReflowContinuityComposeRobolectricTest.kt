@@ -43,9 +43,13 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRailAnchorPose
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
@@ -436,7 +440,7 @@ class MovableReflowContinuityComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_inspector_scroll")
-            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 240f) }
+            .performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, 240f) }
         composeRule.waitForIdle()
 
         val initialOffset = composeRule.onNodeWithTag("map_inspector_scroll")
@@ -466,7 +470,17 @@ class MovableReflowContinuityComposeRobolectricTest {
     fun contactSheetStudioSheet_preservesGridPreviewAcrossTwoColumnToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val angles = TurnaroundPreset.LOOKBOOK_4.angles()
+        val angles = TurnaroundCapture.buildPlan(
+            preset = TurnaroundPreset.LOOKBOOK_4,
+            anchor = CameraRailAnchorPose(
+                mode = CameraMode.ORBIT,
+                yaw = 0f,
+                pitch = CameraRig.DEFAULT_PITCH,
+                distance = CameraRig.DEFAULT_DISTANCE,
+                fovDegrees = 60f,
+                rollDegrees = 0f,
+            ),
+        ).angles
         val initialTiles = angles.mapIndexed { idx, angle ->
             val bmp = createBitmap(80, 100, Bitmap.Config.ARGB_8888)
             bmp.eraseColor(Color.rgb(200 + idx * 10, 210, 220))

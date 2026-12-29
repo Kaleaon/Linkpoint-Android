@@ -798,22 +798,22 @@ class OverlayMatrixCompletenessTest {
                 "Tab root composable with inline wearable action ThemedDialog; covered via OutfitsAppearanceScreen.",
             "GraphicsSettingsSection.kt#GraphicsSettingsPanel" to
                 "Settings section panel composable with inline graphics preset ThemedDialog.",
-            "GroupAdminPanels.kt#AssignMemberRolesDialog" to
-                "Inline group member role-assignment dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#BanConfirmDialog" to
-                "Inline group ban confirmation dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#BanResidentDialog" to
-                "Inline group resident ban dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#CreateGroupDialog" to
-                "Inline create-group dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#DeleteRoleConfirmDialog" to
-                "Inline delete-role confirmation dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#EditGroupInfoDialog" to
-                "Inline edit group info dialog helper scoped to GroupAdminPanels.",
-            "GroupAdminPanels.kt#RoleEditorDialog" to
-                "Inline group role editor dialog helper scoped to GroupAdminPanels.",
             "GroupChatPanels.kt#LiveGroupRosterPanel" to
                 "Group chat roster panel composable with inline moderation ThemedDialog.",
+            "GroupRoleAndBanDialogs.kt#AssignMemberRolesDialog" to
+                "Inline group member role-assignment dialog helper scoped to GroupRoleAndBanDialogs.",
+            "GroupRoleAndBanDialogs.kt#BanConfirmDialog" to
+                "Inline group ban confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
+            "GroupRoleAndBanDialogs.kt#BanResidentDialog" to
+                "Inline group resident ban dialog helper scoped to GroupRoleAndBanDialogs.",
+            "GroupRoleAndBanDialogs.kt#DeleteRoleConfirmDialog" to
+                "Inline delete-role confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
+            "GroupRoleAndBanDialogs.kt#RoleEditorDialog" to
+                "Inline group role editor dialog helper scoped to GroupRoleAndBanDialogs.",
+            "GroupSettingsDialogs.kt#CreateGroupDialog" to
+                "Inline create-group dialog helper scoped to GroupSettingsDialogs.",
+            "GroupSettingsDialogs.kt#EditGroupInfoDialog" to
+                "Inline edit group info dialog helper scoped to GroupSettingsDialogs.",
             "InventoryShoppingToolsUi.kt#InventoryUnpackStatusBanner" to
                 "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
             "McpControlCenterScreen.kt#McpControlCenterScreen" to
