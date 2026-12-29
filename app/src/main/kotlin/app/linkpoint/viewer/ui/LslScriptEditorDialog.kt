@@ -1767,11 +1767,8 @@ private fun LslScriptEditorDialogContent(
                             .verticalScroll(rememberScrollState())
                             .background(
                                 when {
-                                    hasErrorStatus -> cs.errorContainer.copy(alpha = 0.4f)
-
-                                    // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
+                                    hasErrorStatus -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
                                     showingLocalLint -> cs.surfaceContainerHigh
-
                                     else -> cs.surfaceContainerLow
                                 },
                             )

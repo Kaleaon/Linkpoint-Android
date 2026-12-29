@@ -351,10 +351,15 @@ internal fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val contentWidthPolicy = if (gridViewMode) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+        maxWidth = contentWidthPolicy.defaultMaxWidth,
         lookMeasure = look.measure,
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+        widthPolicy = contentWidthPolicy,
     )
     PredictiveBackContentHost(
         enabled = currentCategoryId != null,
