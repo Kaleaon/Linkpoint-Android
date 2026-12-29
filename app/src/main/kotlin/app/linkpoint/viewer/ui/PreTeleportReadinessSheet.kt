@@ -197,7 +197,6 @@ internal fun PreTeleportReadinessSheetContent(
                     role = ThemedSurfaceRole.CARD,
                     shape = look.tileShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant),
                     modifier = Modifier.testTag("pre_teleport_readiness_maturity_badge"),
                 ) {
                     Text(
@@ -253,7 +252,6 @@ internal fun PreTeleportReadinessSheetContent(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("pre_teleport_readiness_protections_card"),

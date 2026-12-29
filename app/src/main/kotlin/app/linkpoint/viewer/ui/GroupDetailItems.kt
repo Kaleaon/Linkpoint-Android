@@ -612,12 +612,12 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         }
                     },
                     role = ThemedSurfaceRole.CARD,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {
                         cs.primary
                     } else {
-                        cs.outlineVariant
+                        null
                     },
                     modifier = Modifier
                         .fillMaxWidth()

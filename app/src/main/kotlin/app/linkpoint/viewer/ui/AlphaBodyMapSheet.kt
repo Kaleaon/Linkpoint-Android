@@ -446,7 +446,7 @@ internal fun AlphaBodyMapSheet(
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(LocalLinkpointLook.current.tileShape)
                                         .background(if (selected) cs.surfaceContainerHigh else cs.surfaceContainerLow)
                                         .selectable(
                                             selected = selected,
@@ -476,7 +476,7 @@ internal fun AlphaBodyMapSheet(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(LocalLinkpointLook.current.tileShape)
                             .toggleable(
                                 value = state.mirrorLR,
                                 enabled = !saving,

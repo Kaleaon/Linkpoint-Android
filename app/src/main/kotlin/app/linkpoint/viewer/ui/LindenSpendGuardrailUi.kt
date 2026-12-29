@@ -107,7 +107,7 @@ internal fun SpendGuardrailBanner(
     val borderColor = if (isHardBlock) cs.error else cs.tertiary
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = containerColor,
         border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(borderColor, alpha = 0.7f), containerColor = containerColor),
         modifier = modifier

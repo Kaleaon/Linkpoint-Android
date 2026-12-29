@@ -151,9 +151,8 @@ internal fun RoleplayChatStrip(
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             LinkpointHorizontalScrollStrip(
@@ -201,9 +200,7 @@ internal fun RoleplayChatStrip(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(
-                        if (activePersona != null) cs.primary else cs.outlineVariant,
-                    ),
+                    borderColor = if (activePersona != null) cs.primary else null,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -300,9 +297,8 @@ internal fun RoleplayChatStrip(
         AnimatedVisibility(visible = diceTrayExpanded) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
-                shape = MaterialTheme.shapes.medium,
+                shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),
@@ -887,7 +883,7 @@ internal fun PersonaMetadataChip(
         shape = look.badgeShape,
         containerColor = if (highlighted) highlightedColors.container else cs.surfaceContainerLowest,
         contentColor = if (highlighted) highlightedColors.content else cs.onSurfaceVariant,
-        border = look.borderStroke(if (highlighted) cs.primary else cs.outlineVariant),
+        borderColor = if (highlighted) cs.primary else null,
     ) {
         Text(
             text = text,
@@ -1252,7 +1248,6 @@ private fun PersonaPickerSelectorRow(
                 onClick = onOpenPicker,
                 shape = look.tileShape,
                 color = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -1446,7 +1441,7 @@ private fun PersonaPickerOptionRow(
         onClick = onClick,
         shape = look.tileShape,
         color = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-        border = look.borderStroke(if (isSelected) cs.primary else cs.outlineVariant),
+        borderColor = if (isSelected) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

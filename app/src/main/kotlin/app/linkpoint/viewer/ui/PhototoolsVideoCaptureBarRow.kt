@@ -106,10 +106,7 @@ internal fun PhototoolsVideoCaptureBarRow(
                 } else {
                     cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.65f)
                 },
-                border = resolvePhototoolsVideoTimerBorder(
-                    look = LocalLinkpointLook.current,
-                    borderColor = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
-                ),
+                borderColor = if (activeVideoState.isRecording) cs.error else null,
                 modifier = Modifier.align(Alignment.CenterVertically),
             ) {
                 Text(

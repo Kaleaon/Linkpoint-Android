@@ -109,7 +109,6 @@ internal fun TeleportRecoverySheet(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .semantics { paneTitle = recoveryPaneTitle }
@@ -207,7 +206,6 @@ internal fun TeleportRecoverySheet(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.tileShape,
                 containerColor = cs.surfaceContainerLowest,
-                border = look.borderStroke(cs.outlineVariant),
             ) {
                 Text(
                     text = stringResource(R.string.teleport_recovery_target_label, targetDisplay),

@@ -142,7 +142,6 @@ internal fun ColumnScope.LinkManagerReplaceTab(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {}

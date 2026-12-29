@@ -473,9 +473,7 @@ fun InventoryTexturePreviewDialog(
             val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
 
             ThemedSurface(
-                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     // guardrail-allow-fixed-dialog-height: fixed-height zoomable texture preview viewport
@@ -508,7 +506,7 @@ fun InventoryTexturePreviewDialog(
                             )
                         },
                     )
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .testTag("texture_preview_surface")
                     .semantics(
                         properties = TexturePreviewAccessibility.buildPreviewSemantics(

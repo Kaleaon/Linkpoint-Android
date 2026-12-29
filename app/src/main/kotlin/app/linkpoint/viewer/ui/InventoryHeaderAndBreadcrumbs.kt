@@ -1284,7 +1284,7 @@ internal fun ClassicInventoryStickyToolbar(
                             ),
                         shape = look.inputShape,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else cs.outlineVariant,
+                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else null,
                         useDefaultBorder = !look.retroControlBevel.enabled,
                         applySurfaceTreatment = false,
                     ) {

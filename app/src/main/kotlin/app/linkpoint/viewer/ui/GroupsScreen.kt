@@ -601,9 +601,7 @@ internal fun GroupMemberCard(
         if (isProtected) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 64.dp)
@@ -1624,9 +1622,9 @@ internal fun InviteGroupMemberDialog(
                         val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

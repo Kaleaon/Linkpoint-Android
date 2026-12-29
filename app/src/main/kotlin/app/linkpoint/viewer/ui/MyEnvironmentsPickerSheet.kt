@@ -385,7 +385,7 @@ fun MyEnvironmentsPickerSheet(
                         trailingContent = if (isActive) {
                             {
                                 ThemedSurface(
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = LocalLinkpointLook.current.tileShape,
                                     containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                 ) {
                                     Row(
