@@ -608,7 +608,7 @@ internal fun InventoryHygieneSheetContent(
                         .fillMaxWidth()
                         .weight(1f, fill = true)
                         .testTag("inventory_hygiene_list"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 ) {
                     if (embedChromeInList) {
                         item(key = "hygiene_crawl_banner") {
@@ -1213,7 +1213,7 @@ private fun DuplicateAssetGroupCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .padding(bottom = density.compactSpacing),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1286,7 +1286,7 @@ private fun DuplicateCopyRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
+            .padding(vertical = density.compactSpacing)
             .testTag("inventory_hygiene_dup_copy_locked_${copy.item.id}")
     } else {
         Modifier
@@ -1298,7 +1298,7 @@ private fun DuplicateCopyRow(
                 role = Role.Checkbox,
                 onValueChange = { onToggle() },
             )
-            .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
+            .padding(vertical = density.compactSpacing)
             .testTag("inventory_hygiene_dup_copy_${copy.item.id}")
     }
 
@@ -1410,9 +1410,7 @@ private fun HygieneCrawlBlockedCard(
             .testTag("inventory_hygiene_empty_blocked_notice"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -1463,8 +1461,7 @@ private fun EmptyFolderHygieneRow(
                     value = selected,
                     role = Role.Checkbox,
                     onValueChange = { onToggle() },
-                )
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -1522,8 +1519,7 @@ private fun FolderBloatRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioClickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
+                .audioClickable(role = Role.Button, onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -1595,8 +1591,7 @@ private fun BrokenLinkHygieneRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
+                .defaultMinSize(minHeight = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
@@ -1676,7 +1671,6 @@ private fun DemoHygieneRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
         } else {
             Modifier
                 .fillMaxWidth()
@@ -1686,7 +1680,6 @@ private fun DemoHygieneRow(
                     role = Role.Checkbox,
                     onValueChange = { onToggle() },
                 )
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
         }
         Row(
             modifier = rowModifier,
@@ -1760,9 +1753,7 @@ private fun HygieneEmptyState(
             .testTag(testTag),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {

@@ -296,7 +296,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
                                                 val isTagActive = g.id == activeGroupId
@@ -398,7 +398,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(
                                                 filteredMutes,

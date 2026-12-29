@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.CancellationException
@@ -765,7 +766,13 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_macro_row_${macro.id}"),
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
+                            ),
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                     ) {
                         AdaptiveContentActionRow(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,

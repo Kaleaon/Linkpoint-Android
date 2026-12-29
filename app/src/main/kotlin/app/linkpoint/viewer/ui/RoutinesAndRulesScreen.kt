@@ -540,7 +540,7 @@ fun RoutinesAndRulesContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .compactChromeAdaptiveVerticalScroll(columnScope = this),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 if (selectedTab == TAB_AUTO_RULES) {
                     if (rules.isEmpty()) {

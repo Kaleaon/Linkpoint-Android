@@ -198,6 +198,16 @@ internal fun Modifier.drawTopHairlineRule(
     this
 }
 
+internal fun resolveThemedCardHorizontalPadding(
+    look: ResolvedLook,
+    defaultHorizontal: Dp,
+    containerColor: Color = look.cardSurface,
+): Dp = if (look.look.card == CardStyle.QUIET && (containerColor == Color.Transparent || containerColor.alpha == 0f)) {
+    0.dp
+} else {
+    defaultHorizontal
+}
+
 internal fun resolveThemedCardContentPadding(
     look: ResolvedLook,
     contentPadding: PaddingValues?,
