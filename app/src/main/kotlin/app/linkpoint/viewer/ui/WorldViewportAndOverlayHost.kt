@@ -3,16 +3,9 @@ package app.linkpoint.viewer.ui
 import android.view.ViewGroup
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,10 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
@@ -40,46 +31,6 @@ internal fun shouldCancelActiveTouchGestures(
     anyOverlayOpen: Boolean,
     hudLoupeActive: Boolean,
 ): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
-
-internal fun resolveWorldHudSafeDrawingSides(
-    shellOverlayInsets: PaddingValues,
-    layoutDirection: LayoutDirection,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (shellOverlayInsets.calculateStartPadding(layoutDirection) <= 0.dp) {
-        add(WindowInsetsSides.Start)
-    }
-    if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
-        add(WindowInsetsSides.Top)
-    }
-    if (shellOverlayInsets.calculateEndPadding(layoutDirection) <= 0.dp) {
-        add(WindowInsetsSides.End)
-    }
-    if (shellOverlayInsets.calculateBottomPadding() <= 0.dp) {
-        add(WindowInsetsSides.Bottom)
-    }
-    return sides
-}
-
-@Composable
-internal fun Modifier.worldHudOverlayInsetPadding(shellOverlayInsets: PaddingValues): Modifier {
-    val safeDrawingSides = resolveWorldHudSafeDrawingSides(
-        shellOverlayInsets = shellOverlayInsets,
-        layoutDirection = LocalLayoutDirection.current,
-    )
-    return this
-        .then(
-            if (safeDrawingSides != null) {
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(safeDrawingSides))
-            } else {
-                Modifier
-            },
-        )
-        .padding(shellOverlayInsets)
-}
 
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(

@@ -250,6 +250,7 @@
     <string name="event_ready_kit_picker_done">Done</string>
     <string name="event_reminder_action_edit_kit">Edit Kit</string>
     <string name="event_reminder_action_launch_ready_kit">Launch Ready Kit</string>
+    <string name="event_reminder_action_send_im">Send IM</string>
     <string name="event_reminder_action_snooze_10_min">Snooze 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleport Now</string>
     <string name="event_reminder_cancel_action">Cancel Reminder</string>
@@ -274,6 +275,7 @@
     <string name="event_reminder_notification_body">Starts at %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Notifications are disabled in Android settings. Reminder saved, but alerts will not appear until notifications are allowed.</string>
     <string name="event_reminder_picker_title">Schedule Teleport Reminder</string>
+    <string name="event_reminder_rez_day_body">Rez day reminder · %1$s</string>
     <string name="event_reminder_save_action">Save Reminder</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>

@@ -269,6 +269,7 @@
     <string name="event_ready_kit_picker_done">Готово</string>
     <string name="event_reminder_action_edit_kit">Изменить набор</string>
     <string name="event_reminder_action_launch_ready_kit">Запустить набор</string>
+    <string name="event_reminder_action_send_im">Отправить ЛС</string>
     <string name="event_reminder_action_snooze_10_min">Отложить на 10 мин</string>
     <string name="event_reminder_action_teleport_now">Телепортироваться</string>
     <string name="event_reminder_cancel_action">Отменить напоминание</string>
@@ -293,6 +294,7 @@
     <string name="event_reminder_notification_body">Начало в %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Уведомления отключены в настройках Android. Напоминание сохранено, но оповещения не появятся, пока уведомления не будут разрешены.</string>
     <string name="event_reminder_picker_title">Запланировать напоминание о телепорте</string>
+    <string name="event_reminder_rez_day_body">Напоминание о дне реза · %1$s</string>
     <string name="event_reminder_save_action">Сохранить напоминание</string>
     <string name="event_reminder_scheduled_approximate_feedback">Напоминание о телепорте сохранено с примерным временем. Разрешите будильники и напоминания в настройках Android для точных оповещений.</string>
     <string name="event_reminder_scheduled_feedback">Напоминание о телепорте запланировано.</string>

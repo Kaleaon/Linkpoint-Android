@@ -673,29 +673,30 @@ fun TeleportModalSheetContent(
                     val maturityErrorReason = accountMaturity.lastErrorReason
                     if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = maturityErrorReason.formatLocalized(),
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = maturityErrorReason.formatLocalized(),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )
                     }
                     val autoRetry = teleport.autoRetry
                     if (autoRetry != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
                                 R.string.teleport_auto_retry_countdown,
                                 autoRetry.remainingSeconds,
                                 autoRetry.attempt,
                                 autoRetry.maxAttempts,
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onErrorContainer,
                             ),
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("teleport_auto_retry_countdown"),
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("teleport_auto_retry_countdown"),
                         )
                     }
                     if (!disconnectedNotice.isNullOrBlank()) {

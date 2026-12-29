@@ -74,14 +74,6 @@ enum class RlvaHubTab {
 }
 
 @Composable
-internal fun rlvaPresetDisplayName(preset: RlvaTrustPreset): String = when (preset) {
-    RlvaTrustPreset.STRICT_OWNER_ONLY -> stringResource(R.string.social_rlva_preset_strict_owner_only)
-    RlvaTrustPreset.FURNITURE_SAFE -> stringResource(R.string.social_rlva_preset_furniture_safe)
-    RlvaTrustPreset.ROLEPLAY_RELAY -> stringResource(R.string.social_rlva_preset_roleplay_relay)
-    RlvaTrustPreset.CUSTOM -> stringResource(R.string.social_rlva_preset_custom)
-}
-
-@Composable
 private fun rlvaPresetDescription(preset: RlvaTrustPreset): String = when (preset) {
     RlvaTrustPreset.STRICT_OWNER_ONLY -> stringResource(R.string.social_rlva_preset_strict_owner_only_desc)
     RlvaTrustPreset.FURNITURE_SAFE -> stringResource(R.string.social_rlva_preset_furniture_safe_desc)
@@ -788,70 +780,6 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                 }
             }
         }
-    }
-}
-
-/**
- * Compact modal-safe locked state shown inside bottom sheets or dialogs when an active RLVa
- * restriction (such as `@showinv=n`) blocks access, keeping emergency release actions reachable
- * without expanding to full-screen height.
- */
-@Composable
-fun RlvaLockedModalPlaceholder(
-    title: String,
-    message: String,
-    onEmergencyClear: () -> Unit,
-    onDisableRlva: () -> Unit,
-    modifier: Modifier = Modifier,
-    onClose: (() -> Unit)? = null,
-    closeTestTag: String? = null,
-    embeddedInSheet: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedToolPanel(
-        title = title,
-        subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
-        accentColor = cs.tertiary,
-        onClose = onClose,
-        closeTestTag = closeTestTag,
-        embeddedInSheet = embeddedInSheet,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.System.Locked,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(24.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                modifier = Modifier.linkpointAssertiveAlert(announcement = message),
-            )
-        }
-        ThemedChip(
-            label = stringResource(R.string.social_rlva_emergency_clear_all),
-            icon = LinkpointIcons.System.Unlocked,
-            active = true,
-            accent = cs.error,
-            onClick = onEmergencyClear,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("rlva_locked_emergency_clear"),
-        )
-        ThemedChip(
-            label = stringResource(R.string.social_rlva_disable),
-            icon = LinkpointIcons.System.PermissionsShield,
-            onClick = onDisableRlva,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("rlva_locked_disable"),
-        )
     }
 }
 

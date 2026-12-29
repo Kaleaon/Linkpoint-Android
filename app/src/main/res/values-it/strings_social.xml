@@ -1524,6 +1524,12 @@
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Strumenti</string>
     <string name="social_people_follow">Segui</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Anniversario tra %1$d giorno</item>
+        <item quantity="many">Anniversario tra %1$d giorni</item>
+        <item quantity="other">Anniversario tra %1$d giorni</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Anniversario oggi</string>
     <string name="social_people_friends_list_empty">La griglia non ha inviato alcuna lista amici.</string>
     <string name="social_people_friends_offline_empty">Nessun amico offline.</string>
     <string name="social_people_friends_online_empty">Nessun amico online al momento.</string>
@@ -1702,6 +1708,16 @@
     <string name="social_profile_edit_classified_listing">Modifica annuncio</string>
     <string name="social_profile_edit_display_name">Modifica nome visualizzato</string>
     <string name="social_profile_edit_pick">Modifica luogo preferito</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Incontrato %1$d volta · %2$s · %3$s</item>
+        <item quantity="many">Incontrato %1$d volte · %2$s · %3$s</item>
+        <item quantity="other">Incontrato %1$d volte · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Incontrato %1$d volta · %2$s</item>
+        <item quantity="many">Incontrato %1$d volte · %2$s</item>
+        <item quantity="other">Incontrato %1$d volte · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Inserisci un UUID foto vita reale valido o lascia vuoto.</string>
     <string name="social_profile_err_sl_portrait_uuid">Inserisci un UUID ritratto SL valido o lascia vuoto.</string>
     <string name="social_profile_error_delete_classified">Impossibile eliminare l\'annuncio.</string>
@@ -1777,6 +1793,7 @@
         <item quantity="many">%1$d ruoli</item>
         <item quantity="other">%1$d ruoli</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">In comune</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Profilo gruppo non disponibile per %1$s.</string>
     <string name="social_profile_groups_empty">Nessun gruppo pubblico elencato.</string>
@@ -1819,8 +1836,27 @@
     <string name="social_profile_request_tp_sent">Richiesta di teletrasporto inviata a %1$s.</string>
     <string name="social_profile_resident_profile">Profilo residente</string>
     <string name="social_profile_resident_uuid_clip_label">UUID residente</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Prossimo anniversario tra %1$d giorno</item>
+        <item quantity="many">Prossimo anniversario tra %1$d giorni</item>
+        <item quantity="other">Prossimo anniversario tra %1$d giorni</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Ricorda anniversario</string>
+    <string name="social_profile_rez_day_remind_active">Promemoria attivo</string>
+    <string name="social_profile_rez_day_remind_state_off">Promemoria anniversario disattivato</string>
+    <string name="social_profile_rez_day_remind_state_on">Promemoria anniversario programmato</string>
+    <string name="social_profile_rez_day_reminder_canceled">Promemoria anniversario annullato per %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Augura a %1$s un buon anniversario rez.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Promemoria annuale impostato per %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">Anniversario rez di %1$s</string>
+    <string name="social_profile_rez_day_today">Anniversario rez oggi!</string>
     <string name="social_profile_save_pick">Salva luogo preferito</string>
     <string name="social_profile_share_profile">Condividi profilo</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d gruppo in comune</item>
+        <item quantity="many">%1$d gruppi in comune</item>
+        <item quantity="other">%1$d gruppi in comune</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s bloccato.</string>
     <string name="social_profile_status_clipboard_unavailable">Impossibile accedere agli appunti.</string>
     <string name="social_profile_status_copied_uuid">UUID residente copiato negli appunti.</string>

@@ -132,17 +132,6 @@ internal object EstatePathfindingLogic {
 }
 
 @Composable
-internal fun pathfindingUseTypeLabel(useType: PathfindingLinksetUseType): String = when (useType) {
-    PathfindingLinksetUseType.WALKABLE -> stringResource(R.string.settings_estate_pathfinding_type_walkable)
-    PathfindingLinksetUseType.STATIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_static_obstacle)
-    PathfindingLinksetUseType.DYNAMIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_obstacle)
-    PathfindingLinksetUseType.MATERIAL_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_material_volume)
-    PathfindingLinksetUseType.EXCLUSION_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_exclusion_volume)
-    PathfindingLinksetUseType.DYNAMIC_PHANTOM -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_phantom)
-    PathfindingLinksetUseType.UNKNOWN -> EstatePathfindingLogic.UNKNOWN_VALUE
-}
-
-@Composable
 internal fun EstatePathfindingTabContent(
     host: ViewerHost,
     isConnected: Boolean,
