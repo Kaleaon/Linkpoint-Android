@@ -423,6 +423,10 @@ class LocalUiSounds constructor(
         return true
     }
 
+    /**
+     * Auditions a cue from Sound settings using [AudioSettings.effectiveUiVolume] so residents can
+     * preview a chime even while its category is temporarily muted.
+     */
     fun playPreview(effect: UiSoundEffect) {
         val _ = play(effect, userInitiated = true)
     }
@@ -1445,6 +1449,10 @@ class LocalUiSounds constructor(
         const val SYNTH_CACHE_VERSION = 1
         internal const val UNIT_BASE_GAIN = 0.45f
 
+        /**
+         * Maps notification-backed [UiSoundEffect]s to their default [BackgroundNotificationChannel].
+         * Non-notification effects return `null` and always play procedural chimes via [SoundPool].
+         */
         fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = LocalUiSoundSynthesizer.notificationChannelFor(effect)
 
         private fun createAndroidUiSoundPool(): UiSoundPoolHandle {

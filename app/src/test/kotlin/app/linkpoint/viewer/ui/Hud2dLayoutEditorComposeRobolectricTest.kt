@@ -53,6 +53,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
@@ -162,7 +163,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                 context.getString(
                     R.string.hud_layout_preview_cd,
                     context.getString(R.string.hud_layout_orientation_landscape),
-                    6,
+                    5,
                     settingsWithCustomCluster.globalScalePercent,
                     settingsWithCustomCluster.horizontalPaddingPercent,
                     settingsWithCustomCluster.topPaddingPercent,
@@ -2651,5 +2652,199 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals("Child control must be clickable after exiting edit mode", 1, innerClicks)
+    }
+
+    @Test
+    fun gridModeClampsOversizedChildWidthAndHeightToSafeAreaWithInsetsAndDrawerClearance() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 640.dp
+        val trailingDrawerClearanceDp = 120.dp
+        val imeBottomInsetDp = 180.dp
+        val settings = HudOverlayLayoutSettings.DEFAULT.copy(
+            horizontalPadding = 0.08f,
+            topPadding = 0.06f,
+            bottomPadding = 0.06f,
+        ).withClusterPosition(
+            Hud2dClusterId.VOICE_CAPTIONS,
+            Hud2dClusterPosition(1f, 1f),
+        )
+        val expectedSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = settings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
+        )
+        var measuredWidthDp = 0f
+        var measuredHeightDp = 0f
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        modifier = Modifier.widthIn(max = 588.dp),
+                        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                        imeBottomInsetDp = imeBottomInsetDp,
+                        onContentSizeMeasured = { widthDp, heightDp ->
+                            measuredWidthDp = widthDp
+                            measuredHeightDp = heightDp
+                        },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 588.dp, height = 520.dp)
+                                .testTag("oversized_voice_captions_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("oversized_voice_captions_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "2D grid child width (${bounds.width}) must be clamped to safeArea.width (${expectedSafeArea.width.dp})",
+            bounds.width <= expectedSafeArea.width.dp + 1.dp,
+        )
+        assertTrue(
+            "2D grid child height (${bounds.height}) must be clamped to safeArea.height (${expectedSafeArea.height.dp})",
+            bounds.height <= expectedSafeArea.height.dp + 1.dp,
+        )
+        assertTrue(
+            "2D grid child left (${bounds.left}) must stay inside safeArea.left (${expectedSafeArea.left.dp})",
+            bounds.left >= expectedSafeArea.left.dp - 1.dp,
+        )
+        assertTrue(
+            "2D grid child right (${bounds.right}) must stay inside safeArea.right (${expectedSafeArea.right.dp})",
+            bounds.right <= expectedSafeArea.right.dp + 1.dp,
+        )
+        assertTrue(
+            "2D grid child top (${bounds.top}) must stay inside safeArea.top (${expectedSafeArea.top.dp})",
+            bounds.top >= expectedSafeArea.top.dp - 1.dp,
+        )
+        assertTrue(
+            "2D grid child bottom (${bounds.bottom}) must stay inside safeArea.bottom (${expectedSafeArea.bottom.dp})",
+            bounds.bottom <= expectedSafeArea.bottom.dp + 1.dp,
+        )
+        assertTrue(
+            "onContentSizeMeasured width ($measuredWidthDp) must stay <= safeArea.width (${expectedSafeArea.width})",
+            measuredWidthDp in 1f..(expectedSafeArea.width + 1f),
+        )
+        assertTrue(
+            "onContentSizeMeasured height ($measuredHeightDp) must stay <= safeArea.height (${expectedSafeArea.height})",
+            measuredHeightDp in 1f..(expectedSafeArea.height + 1f),
+        )
+    }
+
+    @Test
+    fun gridModeDragClampsOffsetAtSafeAreaEdgesSoReversalMovesImmediately() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val settings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.PERF_LAG,
+            Hud2dClusterPosition(0.5f, 0.5f),
+        )
+        val expectedSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = settings,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 100.dp, height = 56.dp)
+                                .testTag("drag_clamp_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dragSurface = composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.PERF_LAG.key}")
+        val contentNode = composeRule.onNodeWithTag("drag_clamp_content", useUnmergedTree = true)
+
+        // Overshoot well past the right and bottom edges of safeArea, then reverse by 40dp without lifting.
+        val _ = dragSurface.performTouchInput {
+            down(center)
+            // Clear touch slop and drag far beyond the right & bottom edges (+400dp each).
+            moveBy(Offset(20.dp.toPx(), 20.dp.toPx()))
+            moveBy(Offset(200.dp.toPx(), 200.dp.toPx()))
+            moveBy(Offset(200.dp.toPx(), 200.dp.toPx()))
+        }
+        composeRule.waitForIdle()
+        val rightBottomEdgeBounds = contentNode.getUnclippedBoundsInRoot()
+        assertEquals(expectedSafeArea.right, rightBottomEdgeBounds.right.value, 2f)
+        assertEquals(expectedSafeArea.bottom, rightBottomEdgeBounds.bottom.value, 2f)
+
+        val _ = dragSurface.performTouchInput {
+            moveBy(Offset((-40).dp.toPx(), (-40).dp.toPx()))
+        }
+        composeRule.waitForIdle()
+        val reversedFromRightBottom = contentNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Reversing left after right-edge overshoot must move immediately (edge=${rightBottomEdgeBounds.left}, after=${reversedFromRightBottom.left})",
+            rightBottomEdgeBounds.left - reversedFromRightBottom.left >= 30.dp,
+        )
+        assertTrue(
+            "Reversing up after bottom-edge overshoot must move immediately (edge=${rightBottomEdgeBounds.top}, after=${reversedFromRightBottom.top})",
+            rightBottomEdgeBounds.top - reversedFromRightBottom.top >= 30.dp,
+        )
+
+        // Now overshoot far past the left and top edges, then reverse by +40dp without lifting.
+        val _ = dragSurface.performTouchInput {
+            moveBy(Offset((-400).dp.toPx(), (-600).dp.toPx()))
+            moveBy(Offset((-300).dp.toPx(), (-400).dp.toPx()))
+        }
+        composeRule.waitForIdle()
+        val leftTopEdgeBounds = contentNode.getUnclippedBoundsInRoot()
+        assertEquals(expectedSafeArea.left, leftTopEdgeBounds.left.value, 2f)
+        assertEquals(expectedSafeArea.top, leftTopEdgeBounds.top.value, 2f)
+
+        val _ = dragSurface.performTouchInput {
+            moveBy(Offset(40.dp.toPx(), 40.dp.toPx()))
+        }
+        composeRule.waitForIdle()
+        val reversedFromLeftTop = contentNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Reversing right after left-edge overshoot must move immediately (edge=${leftTopEdgeBounds.left}, after=${reversedFromLeftTop.left})",
+            reversedFromLeftTop.left - leftTopEdgeBounds.left >= 30.dp,
+        )
+        assertTrue(
+            "Reversing down after top-edge overshoot must move immediately (edge=${leftTopEdgeBounds.top}, after=${reversedFromLeftTop.top})",
+            reversedFromLeftTop.top - leftTopEdgeBounds.top >= 30.dp,
+        )
+
+        val _ = dragSurface.performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
     }
 }

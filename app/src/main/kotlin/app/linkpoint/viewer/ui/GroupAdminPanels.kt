@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -529,7 +527,7 @@ internal fun LazyListScope.groupBansTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.GppBad, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(LinkpointIcons.Status.SecurityFailed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.group_bans_cap_unavailable_body),
                         style = MaterialTheme.typography.bodySmall,

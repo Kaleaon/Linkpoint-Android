@@ -195,6 +195,7 @@ internal data class WorldHudLayoutMetrics(
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
+    val showArPassthroughHud: Boolean = false,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -575,6 +576,8 @@ internal class WorldScreenState(
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
+    var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
+    var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -755,13 +758,9 @@ internal class WorldScreenState(
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
 
-    val desktopFloaterOpen: Boolean
-        get() = hasVisibleDesktopFloaters(
-            layoutState = layoutState,
-            desktopFloatersActive = isDesktopFloatersActive,
-        )
-
-    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+    fun evaluatePointerCapturePolicy(
+        desktopFloaterFocusedOverride: Boolean = desktopFloaterFocused,
+    ): Boolean = PointerCapturePolicy.shouldCapture(
         isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
         worldActive = isActive,
         windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
@@ -770,10 +769,7 @@ internal class WorldScreenState(
         isInPip = isInPip,
         dockedPanelOpen = dockedPanelOpen,
         theaterCockpitActive = theaterCockpitActive,
-        desktopFloaterOpen = hasVisibleDesktopFloaters(
-            layoutState = host.layoutState.value,
-            desktopFloatersActive = isDesktopFloatersActive,
-        ),
+        desktopFloaterFocused = desktopFloaterFocusedOverride,
     )
 
     fun handlePointerCaptureChanged(hasCapture: Boolean) {
@@ -1153,6 +1149,9 @@ internal class WorldScreenState(
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
         if (clearComposeFocus) {
             focusManager.clearFocus(force = true)
+            if (!desktopModalOverlayOpen) {
+                desktopFloaterFocused = false
+            }
         }
         composeHudFocused = false
         surfaceHasViewFocus = true

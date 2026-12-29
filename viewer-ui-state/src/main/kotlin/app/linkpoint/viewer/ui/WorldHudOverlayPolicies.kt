@@ -67,6 +67,14 @@ fun computeMinimapAndBannerClearance(
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
     leadingOcclusionWidthDp: Dp = 0.dp,
     topStripHeightDp: Dp = 0.dp,
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    actionClusterScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    isSeated: Boolean = false,
+    isGroundSitting: Boolean = false,
+    isFlying: Boolean = false,
+    hasWornHud: Boolean = false,
+    hudAdjustActive: Boolean = false,
+    postureExpanded: Boolean = false,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -91,15 +99,26 @@ fun computeMinimapAndBannerClearance(
             widthDp = viewportWidthDp.value,
             heightDp = viewportMaxHeightDp.value,
         ).useTabletHud,
+        movementPadScale = movementPadScale,
+    )
+    val fallbackActionClusterHeight = computeActionClusterFallbackHeightDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudAdjustActive,
+        postureExpanded = postureExpanded,
+        actionClusterScale = actionClusterScale,
     )
     val fallbackRightBottomHeight = if (camFlyOnTrailingEdge) {
-        48.dp
+        fallbackActionClusterHeight
     } else {
         fallbackMovementPadHeight
     }
     val trailingClusterHeight = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
         maxOf(measuredMovementPadHeight, fallbackMovementPadHeight) +
-            maxOf(measuredActionClusterHeight, 48.dp) +
+            maxOf(measuredActionClusterHeight, fallbackActionClusterHeight) +
             HUD_SLOT_VERTICAL_GUTTER
     } else {
         maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight)

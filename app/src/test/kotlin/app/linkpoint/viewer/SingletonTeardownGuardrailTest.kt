@@ -32,8 +32,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Guardrail verifying that [TestLinkpointApp.onTerminate] resets every tracked process-global
- * singleton and drains [TestResetRegistry], and that all 7 Android and Wear modules declare an
- * `application=` hook in `src/test/resources/robolectric.properties`.
+ * singleton and drains [TestResetRegistry], and that every Android and Wear module declares an
+ * `application=` hook in `src/test/resources/robolectric.properties` backed by a `src/test/kotlin`
+ * source file.
  */
 @RunWith(RobolectricTestRunner::class)
 class SingletonTeardownGuardrailTest {
@@ -219,28 +220,63 @@ class SingletonTeardownGuardrailTest {
     @Test
     fun allAndroidAndWearModulesDeclareApplicationInRobolectricProperties() {
         val repoRoot = resolveRepoRoot()
-        val expectedModules = mapOf(
-            "app" to "app.linkpoint.viewer.TestLinkpointApp",
-            "world" to "app.linkpoint.viewer.world.TestWorldApp",
-            "viewer-host" to "app.linkpoint.viewer.TestViewerHostApp",
-            "viewer-data" to "app.linkpoint.viewer.data.TestViewerDataApp",
-            "media-audio" to "app.linkpoint.viewer.mediaaudio.TestMediaAudioApp",
-            "viewer-contracts" to "app.linkpoint.viewer.contracts.TestViewerContractsApp",
-            "wear" to "app.linkpoint.wear.TestWearApp",
+        val excludedDirNames = setOf("build", ".gradle", ".git")
+        val propsFiles = repoRoot
+            .walkTopDown()
+            .onEnter { dir -> dir.name !in excludedDirNames }
+            .filter { file -> file.isFile && file.name == "robolectric.properties" }
+            .sortedBy { file -> file.relativeTo(repoRoot).invariantSeparatorsPath }
+            .toList()
+
+        assertTrue(
+            "Expected to discover at least one robolectric.properties file under $repoRoot",
+            propsFiles.isNotEmpty(),
         )
 
-        for ((module, expectedApp) in expectedModules) {
-            val propsFile = File(repoRoot, "$module/src/test/resources/robolectric.properties")
-            assertTrue("Missing robolectric.properties for :$module at $propsFile", propsFile.isFile)
+        val discoveredModules = mutableSetOf<String>()
+        for (propsFile in propsFiles) {
+            val relPath = propsFile.relativeTo(repoRoot).invariantSeparatorsPath
+            val suffix = "/src/test/resources/robolectric.properties"
+            assertTrue(
+                "Unexpected robolectric.properties location (expected <module>$suffix): $relPath",
+                relPath.endsWith(suffix),
+            )
+            val module = relPath.removeSuffix(suffix)
+            discoveredModules += module
+
             val props = Properties().apply { propsFile.inputStream().use { load(it) } }
             val configuredApp = props.getProperty("application")?.trim()
-            assertNotNull(":$module robolectric.properties must declare application=", configuredApp)
-            assertEquals(
-                ":$module robolectric.properties must point to $expectedApp",
-                expectedApp,
-                configuredApp,
+            assertFalse(
+                ":$module robolectric.properties must declare a non-blank application=",
+                configuredApp.isNullOrBlank(),
+            )
+            val appClassName = checkNotNull(configuredApp)
+            if (module == "app") {
+                assertEquals(
+                    ":app robolectric.properties must point to app.linkpoint.viewer.TestLinkpointApp",
+                    "app.linkpoint.viewer.TestLinkpointApp",
+                    appClassName,
+                )
+            }
+            val expectedSourceFile = File(
+                repoRoot,
+                "$module/src/test/kotlin/${appClassName.replace('.', '/')}.kt",
+            )
+            assertTrue(
+                ":$module robolectric.properties application=$appClassName source file missing at " +
+                    expectedSourceFile.relativeTo(repoRoot).invariantSeparatorsPath,
+                expectedSourceFile.isFile,
             )
         }
+
+        assertTrue(
+            "Expected :app to be discovered among robolectric.properties modules: $discoveredModules",
+            "app" in discoveredModules,
+        )
+        assertTrue(
+            "Expected :viewer-ui-state to be discovered among robolectric.properties modules: $discoveredModules",
+            "viewer-ui-state" in discoveredModules,
+        )
     }
 
     private fun resolveRepoRoot(): File {

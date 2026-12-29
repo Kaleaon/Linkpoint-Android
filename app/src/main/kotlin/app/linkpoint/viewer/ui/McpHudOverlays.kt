@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dangerous
-import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -295,7 +292,7 @@ fun McpHudKillSwitchChip(
         }
         ThemedHudChip(
             label = label,
-            icon = Icons.Filled.Dangerous,
+            icon = LinkpointIcons.Status.Dangerous,
             active = !killSwitchEngaged,
             stateDescription = if (killSwitchEngaged) {
                 stringResource(R.string.shell_mcp_state_halted)
@@ -507,7 +504,7 @@ fun McpApprovalOverlayCard(
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.settings_mcp_hud_extend),
                         onClick = { onExtend(pending.id) },
-                        icon = Icons.Filled.MoreTime,
+                        icon = LinkpointIcons.System.ExtendTime,
                         enabled = pending.canExtend,
                         variant = ThemedButtonVariant.OUTLINED,
                         testTag = "mcp_extend_button",

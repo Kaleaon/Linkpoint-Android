@@ -100,6 +100,58 @@ internal object GlesEglErrorPolicy {
 }
 
 /**
+ * Pure-JVM state machine tracking whether the EGL window surface is the active draw surface
+ * and caching the last swap interval applied to it.
+ *
+ * Per Khronos EGL 1.4 section 3.9.3, `eglSwapInterval` affects only the current draw surface and
+ * is a no-op returning `EGL_TRUE` when a pbuffer surface is bound.
+ */
+internal class GlesSwapIntervalState {
+    var windowSurfaceCurrent: Boolean = false
+        private set
+    var appliedSwapInterval: Int = 0
+        private set
+
+    fun onMakeCurrentWindow(status: GlesEglStatus) {
+        windowSurfaceCurrent = status == GlesEglStatus.OK
+    }
+
+    fun onMakeCurrentOffscreen() {
+        windowSurfaceCurrent = false
+    }
+
+    fun onWindowSurfaceAttached() {
+        appliedSwapInterval = 0
+    }
+
+    fun onWindowSurfaceDetached() {
+        windowSurfaceCurrent = false
+        appliedSwapInterval = 0
+    }
+
+    fun onDestroyed() {
+        windowSurfaceCurrent = false
+        appliedSwapInterval = 0
+    }
+
+    inline fun setSwapInterval(
+        interval: Int,
+        isInitialized: Boolean,
+        hasWindowSurface: Boolean,
+        applyEglSwapInterval: (Int) -> Boolean,
+    ): Boolean {
+        val clamped = interval.coerceAtLeast(1)
+        if (!isInitialized || !hasWindowSurface || !windowSurfaceCurrent) return false
+        if (appliedSwapInterval == clamped) return true
+        val succeeded = applyEglSwapInterval(clamped)
+        if (succeeded) {
+            appliedSwapInterval = clamped
+        }
+        return succeeded
+    }
+}
+
+/**
  * Pure-JVM helper for selecting the active OpenGL ES feature tier and reporting the
  * user-facing engine badge label.
  */
@@ -328,8 +380,9 @@ class GlesContextManager {
         private set
     var supportsDisjointTimerQuery: Boolean = false
         private set
-    var appliedSwapInterval: Int = 0
-        private set
+    private val swapIntervalState = GlesSwapIntervalState()
+    val appliedSwapInterval: Int get() = swapIntervalState.appliedSwapInterval
+    val isWindowSurfaceCurrent: Boolean get() = swapIntervalState.windowSurfaceCurrent
     var lastError: String? = null
         private set
 
@@ -428,7 +481,7 @@ class GlesContextManager {
         },
         makeCurrentWindow = ::makeCurrentWindowStatus,
         onAttached = {
-            appliedSwapInterval = 0
+            swapIntervalState.onWindowSurfaceAttached()
             val _ = setSwapInterval(1)
         },
     )
@@ -441,6 +494,7 @@ class GlesContextManager {
      * GL shaders, meshes, and textures survive tab switches / background retention.
      */
     fun detachWindowSurface() {
+        swapIntervalState.onWindowSurfaceDetached()
         if (display == EGL14.EGL_NO_DISPLAY) return
         if (pbufferSurface != EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
             EGL14.eglMakeCurrent(display, pbufferSurface, pbufferSurface, context)
@@ -451,18 +505,26 @@ class GlesContextManager {
             EGL14.eglDestroySurface(display, windowSurface)
             windowSurface = EGL14.EGL_NO_SURFACE
         }
-        appliedSwapInterval = 0
     }
 
     fun makeCurrentWindowStatus(): GlesEglStatus {
-        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return GlesEglStatus.NOT_READY
-        if (EGL14.eglMakeCurrent(display, windowSurface, windowSurface, context)) return GlesEglStatus.OK
+        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) {
+            swapIntervalState.onMakeCurrentWindow(GlesEglStatus.NOT_READY)
+            return GlesEglStatus.NOT_READY
+        }
+        if (EGL14.eglMakeCurrent(display, windowSurface, windowSurface, context)) {
+            swapIntervalState.onMakeCurrentWindow(GlesEglStatus.OK)
+            return GlesEglStatus.OK
+        }
         val err = EGL14.eglGetError()
         lastError = "eglMakeCurrent(window) failed (0x${err.toString(16)})"
-        return GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
+        val status = GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
+        swapIntervalState.onMakeCurrentWindow(status)
+        return status
     }
 
     fun makeCurrentOffscreenStatus(): GlesEglStatus {
+        swapIntervalState.onMakeCurrentOffscreen()
         if (!isInitialized || pbufferSurface == EGL14.EGL_NO_SURFACE) return GlesEglStatus.NOT_READY
         if (EGL14.eglMakeCurrent(display, pbufferSurface, pbufferSurface, context)) return GlesEglStatus.OK
         val err = EGL14.eglGetError()
@@ -472,17 +534,15 @@ class GlesContextManager {
 
     /**
      * Updates the active window surface's `EGL14.eglSwapInterval`, caching the last successfully
-     * applied interval to avoid redundant EGL calls on every frame.
+     * applied interval to avoid redundant EGL calls on every frame. Returns `false` without
+     * calling EGL when `windowSurface` is not the current draw surface.
      */
-    fun setSwapInterval(interval: Int): Boolean {
-        val clamped = interval.coerceAtLeast(1)
-        if (!isInitialized || windowSurface == EGL14.EGL_NO_SURFACE) return false
-        if (appliedSwapInterval == clamped) return true
-        val succeeded = EGL14.eglSwapInterval(display, clamped)
-        if (succeeded) {
-            appliedSwapInterval = clamped
-        }
-        return succeeded
+    fun setSwapInterval(interval: Int): Boolean = swapIntervalState.setSwapInterval(
+        interval = interval,
+        isInitialized = isInitialized,
+        hasWindowSurface = hasWindowSurface,
+    ) { clamped ->
+        EGL14.eglSwapInterval(display, clamped)
     }
 
     fun swapBuffersStatus(presentationTimeNanos: Long? = null): GlesEglStatus {
@@ -529,7 +589,7 @@ class GlesContextManager {
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         supportsPresentationTime = false
         supportsDisjointTimerQuery = false
-        appliedSwapInterval = 0
+        swapIntervalState.onDestroyed()
     }
 
     private fun chooseConfig(dpy: EGLDisplay, preferEs3: Boolean): EGLConfig? {

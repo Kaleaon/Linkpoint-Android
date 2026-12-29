@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusWeak
-import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -265,7 +261,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
                 ) {
                     Icon(
-                        Icons.Filled.ControlCamera,
+                        LinkpointIcons.World.ControlCamera,
                         contentDescription = stringResource(R.string.world_hud_pan_toggle_cd),
                     )
                 }
@@ -306,7 +302,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     recessed = chatMiniFeedExpanded,
                     modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
                 ) {
-                    Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
+                    Icon(LinkpointIcons.World.FocusCameraSoft, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
                 }
             }
             val renderHudLowerOffsetChip: (@Composable () -> Unit)? = onToggleHudLowerOffset?.let { onToggle ->
@@ -795,23 +791,32 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 renderFlyChip()
             }
         } else if (bottomButtons.isNotEmpty()) {
-            val bottomRowScrollState = rememberScrollState()
-            val rowModifier = if (maxClusterWidthDp.isSpecified) {
-                Modifier
-                    .widthIn(max = maxClusterWidthDp)
-                    .horizontalScroll(bottomRowScrollState)
-            } else if (!isDefaultBottomOrder) {
-                Modifier.horizontalScroll(bottomRowScrollState)
+            val useScrollingStrip = maxClusterWidthDp.isSpecified || !isDefaultBottomOrder
+            if (useScrollingStrip) {
+                val stripModifier = if (maxClusterWidthDp.isSpecified) {
+                    Modifier
+                        .widthIn(max = maxClusterWidthDp)
+                        .testTag("world_bottom_action_strip")
+                } else {
+                    Modifier.testTag("world_bottom_action_strip")
+                }
+                LinkpointHorizontalScrollStrip(
+                    modifier = stripModifier,
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (actionId in bottomButtons) {
+                        renderBottomActionById(actionId)
+                    }
+                }
             } else {
-                Modifier
-            }
-            Row(
-                modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (actionId in bottomButtons) {
-                    renderBottomActionById(actionId)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (actionId in bottomButtons) {
+                        renderBottomActionById(actionId)
+                    }
                 }
             }
         }

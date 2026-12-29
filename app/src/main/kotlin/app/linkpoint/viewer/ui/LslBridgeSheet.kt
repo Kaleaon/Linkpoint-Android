@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,15 +32,16 @@ import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
  * World HUD modal sheet for controlling the Firestorm-compatible LSL Client Bridge,
@@ -130,9 +132,10 @@ fun LslBridgeControlsContent(
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     var copiedFeedback by rememberSaveable { mutableStateOf(false) }
 
+    val controlExtraSpacing = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -144,7 +147,9 @@ fun LslBridgeControlsContent(
                 },
                 checked = config.enabled,
                 onCheckedChange = onSetEnabled,
-                modifier = Modifier.testTag("lsl_bridge_enable_toggle"),
+                modifier = Modifier
+                    .padding(bottom = controlExtraSpacing)
+                    .testTag("lsl_bridge_enable_toggle"),
             )
         }
 
@@ -155,9 +160,7 @@ fun LslBridgeControlsContent(
                 .testTag("lsl_bridge_status_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
@@ -165,17 +168,19 @@ fun LslBridgeControlsContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = lslBridgeStatusLabel(status),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = when {
-                            status.isNoScriptParcel -> cs.error
-                            status.isConnected -> cs.primary
-                            else -> cs.onSurface
+                    ThemedInlineStatusBanner(
+                        message = lslBridgeStatusLabel(status),
+                        tone = when {
+                            status.isNoScriptParcel -> StatusBadgeTone.ERROR
+                            status.isConnected -> StatusBadgeTone.PRIMARY
+                            else -> StatusBadgeTone.NEUTRAL
                         },
+                        textStyle = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        liveRegionMode = LiveRegionMode.Polite,
                         modifier = Modifier
-                            .linkpointPoliteStatus()
+                            .weight(1f)
                             .testTag("lsl_bridge_status_text"),
                     )
                 }
@@ -200,10 +205,11 @@ fun LslBridgeControlsContent(
                     )
                 }
                 if (status.isNoScriptParcel) {
-                    Text(
-                        text = stringResource(R.string.lsl_bridge_no_script_parcel_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.lsl_bridge_no_script_parcel_warning),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Off,
                         modifier = Modifier.testTag("lsl_bridge_no_script_warning"),
                     )
                 } else if (
@@ -214,10 +220,11 @@ fun LslBridgeControlsContent(
                             status.unavailableReason == LslBridgeUnavailableReason.HANDSHAKE_TIMEOUT
                         )
                 ) {
-                    Text(
-                        text = stringResource(R.string.lsl_bridge_no_bridge_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.lsl_bridge_no_bridge_hint),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Off,
                         modifier = Modifier.testTag("lsl_bridge_no_bridge_hint"),
                     )
                 }
@@ -225,73 +232,83 @@ fun LslBridgeControlsContent(
         }
 
         if (config.enabled) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = controlExtraSpacing,
+                        bottom = if (showSetupGuide) controlExtraSpacing else 0.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            val flightAssistSummary = when {
-                !rlvaCanFly -> stringResource(R.string.lsl_bridge_flight_assist_rlva_blocked)
-                status.flightAssistBoostActive -> stringResource(R.string.lsl_bridge_flight_assist_active_summary)
-                else -> stringResource(R.string.lsl_bridge_flight_assist_summary)
+                val flightAssistSummary = when {
+                    !rlvaCanFly -> stringResource(R.string.lsl_bridge_flight_assist_rlva_blocked)
+                    status.flightAssistBoostActive -> stringResource(R.string.lsl_bridge_flight_assist_active_summary)
+                    else -> stringResource(R.string.lsl_bridge_flight_assist_summary)
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_flight_assist_title),
+                    summary = flightAssistSummary,
+                    checked = config.flightAssistEnabled,
+                    onCheckedChange = onSetFlightAssist,
+                    enabled = rlvaCanFly,
+                    modifier = Modifier.testTag("lsl_bridge_flight_assist_toggle"),
+                )
+
+                val moveLockSummary = when {
+                    status.moveLockTemporarilyReleased -> stringResource(R.string.lsl_bridge_movelock_paused_summary)
+                    status.moveLockActive -> stringResource(R.string.lsl_bridge_movelock_active_summary)
+                    else -> stringResource(R.string.lsl_bridge_movelock_summary)
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_movelock_title),
+                    summary = moveLockSummary,
+                    checked = config.moveLockEnabled,
+                    onCheckedChange = onSetMoveLock,
+                    modifier = Modifier.testTag("lsl_bridge_movelock_toggle"),
+                )
+
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_movelock_autorelease_title),
+                    summary = stringResource(R.string.lsl_bridge_movelock_autorelease_summary),
+                    checked = config.moveLockAutoRelease,
+                    onCheckedChange = onSetMoveLockAutoRelease,
+                    enabled = config.moveLockEnabled,
+                    modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
+                )
+
+                AdaptiveCompactActionRow(
+                    spacing = density.compactSpacing,
+                    primaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = onReconnect,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = buttonModifier
+                                .testTag("lsl_bridge_reconnect_button"),
+                        ) {
+                            Text(stringResource(R.string.lsl_bridge_reconnect_button))
+                        }
+                    },
+                    secondaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = { showSetupGuide = !showSetupGuide },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = buttonModifier
+                                .testTag("lsl_bridge_setup_guide_toggle"),
+                        ) {
+                            Text(
+                                if (showSetupGuide) {
+                                    stringResource(R.string.lsl_bridge_hide_setup_guide)
+                                } else {
+                                    stringResource(R.string.lsl_bridge_show_setup_guide)
+                                },
+                            )
+                        }
+                    },
+                )
             }
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_flight_assist_title),
-                summary = flightAssistSummary,
-                checked = config.flightAssistEnabled,
-                onCheckedChange = onSetFlightAssist,
-                enabled = rlvaCanFly,
-                modifier = Modifier.testTag("lsl_bridge_flight_assist_toggle"),
-            )
-
-            val moveLockSummary = when {
-                status.moveLockTemporarilyReleased -> stringResource(R.string.lsl_bridge_movelock_paused_summary)
-                status.moveLockActive -> stringResource(R.string.lsl_bridge_movelock_active_summary)
-                else -> stringResource(R.string.lsl_bridge_movelock_summary)
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_movelock_title),
-                summary = moveLockSummary,
-                checked = config.moveLockEnabled,
-                onCheckedChange = onSetMoveLock,
-                modifier = Modifier.testTag("lsl_bridge_movelock_toggle"),
-            )
-
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_movelock_autorelease_title),
-                summary = stringResource(R.string.lsl_bridge_movelock_autorelease_summary),
-                checked = config.moveLockAutoRelease,
-                onCheckedChange = onSetMoveLockAutoRelease,
-                enabled = config.moveLockEnabled,
-                modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
-            )
-
-            AdaptiveCompactActionRow(
-                spacing = density.compactSpacing,
-                primaryAction = { buttonModifier ->
-                    ThemedButton(
-                        onClick = onReconnect,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = buttonModifier
-                            .testTag("lsl_bridge_reconnect_button"),
-                    ) {
-                        Text(stringResource(R.string.lsl_bridge_reconnect_button))
-                    }
-                },
-                secondaryAction = { buttonModifier ->
-                    ThemedButton(
-                        onClick = { showSetupGuide = !showSetupGuide },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = buttonModifier
-                            .testTag("lsl_bridge_setup_guide_toggle"),
-                    ) {
-                        Text(
-                            if (showSetupGuide) {
-                                stringResource(R.string.lsl_bridge_hide_setup_guide)
-                            } else {
-                                stringResource(R.string.lsl_bridge_show_setup_guide)
-                            },
-                        )
-                    }
-                },
-            )
 
             if (showSetupGuide) {
                 ThemedCard(
@@ -300,9 +317,7 @@ fun LslBridgeControlsContent(
                         .testTag("lsl_bridge_setup_guide_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))
@@ -338,11 +353,11 @@ fun LslBridgeControlsContent(
                             Text(stringResource(R.string.lsl_bridge_copy_script))
                         }
                         if (copiedFeedback) {
-                            Text(
-                                text = stringResource(R.string.lsl_bridge_copy_script_copied),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.primary,
-                                modifier = Modifier.linkpointPoliteStatus(),
+                            ThemedInlineStatusBanner(
+                                message = stringResource(R.string.lsl_bridge_copy_script_copied),
+                                tone = StatusBadgeTone.PRIMARY,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Polite,
                             )
                         }
                     }
