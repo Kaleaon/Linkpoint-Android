@@ -161,6 +161,7 @@ enum class PersistentSidePaneMode {
 internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
     NavDestination.CHAT,
     NavDestination.INVENTORY,
+    NavDestination.RADAR,
     NavDestination.OUTFITS,
     NavDestination.OBJECTS,
     NavDestination.PARCEL,
@@ -897,6 +898,21 @@ internal fun SidePaneCollapseButton(
     }
 }
 
+internal fun resolveNonWorldDetailSelectionKey(
+    destination: NavDestination,
+    selectionState: NonWorldSplitSelectionState,
+): Any? = when (destination) {
+    NavDestination.CHAT -> selectionState.selectedChatThread
+    NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
+    NavDestination.RADAR -> selectionState.selectedRadarAvatarId
+    NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
+    NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
+    NavDestination.PARCEL -> selectionState.selectedParcelKey
+    NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
+    NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
+    else -> null
+}
+
 /**
  * Contextual trailing detail pane for detail-capable destinations in the 56/44 split layout.
  */
@@ -930,16 +946,7 @@ internal fun NonWorldDetailSidePane(
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
 
-    val activeSelectionKey: Any? = when (destination) {
-        NavDestination.CHAT -> selectionState.selectedChatThread
-        NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
-        NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
-        NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
-        NavDestination.PARCEL -> selectionState.selectedParcelTabKey
-        NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
-        NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
-        else -> null
-    }
+    val activeSelectionKey: Any? = resolveNonWorldDetailSelectionKey(destination, selectionState)
 
     LaunchedEffect(destination) {
         actionCoordinator.onDestinationChanged()
@@ -1041,6 +1048,8 @@ internal fun NonWorldDetailSidePane(
             .testTag("non_world_detail_pane"),
     ) {
         CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+            val currentDestination = rememberUpdatedState(destination)
+            val currentSelectionState = rememberUpdatedState(selectionState)
             val currentPaneMode = rememberUpdatedState(paneMode)
             val currentOnCyclePaneMode = rememberUpdatedState(onCyclePaneMode)
             val currentOnSelectPaneMode = rememberUpdatedState(onSelectPaneMode)
@@ -1048,19 +1057,25 @@ internal fun NonWorldDetailSidePane(
             val currentCollapseIcon = rememberUpdatedState(collapseIcon)
             val movablePersistentRadarMapPane = remember(host) {
                 movableContentOf<Boolean> { useCompactChrome ->
+                    val activeDest = currentDestination.value
+                    val showOwnCollapse = useCompactChrome ||
+                        activeDest == NavDestination.RADAR ||
+                        activeDest == NavDestination.MAP
                     PersistentRadarMapPane(
                         host = host,
                         paneMode = currentPaneMode.value,
                         onCyclePaneMode = currentOnCyclePaneMode.value,
                         onSelectPaneMode = currentOnSelectPaneMode.value,
+                        destination = activeDest,
+                        selectionState = currentSelectionState.value,
                         compactChrome = useCompactChrome,
-                        onCollapseSidePane = if (useCompactChrome) currentOnCollapseSidePane.value else null,
+                        onCollapseSidePane = if (showOwnCollapse) currentOnCollapseSidePane.value else null,
                         collapseIcon = currentCollapseIcon.value,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
-            if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
+            if (destination == NavDestination.RADAR || destination == NavDestination.MAP) {
                 val detailTag = if (destination == NavDestination.RADAR) {
                     "detail_inspector_radar"
                 } else {
@@ -1071,7 +1086,7 @@ internal fun NonWorldDetailSidePane(
                         .fillMaxSize()
                         .testTag(detailTag),
                 ) {
-                    movablePersistentRadarMapPane(true)
+                    movablePersistentRadarMapPane(compactChrome)
                 }
             } else {
                 ThemedToolPanel(
