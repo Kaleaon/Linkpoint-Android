@@ -278,6 +278,8 @@ fun LinkpointInlineTextField(
         shape = resolvedShape,
         containerColor = resolvedContainerColor,
         border = resolvedBorder,
+        allowRuleBorderRouting = false,
+        allowNeutralCardFillNormalization = false,
         modifier = modifier
             .defaultMinSize(minHeight = minHeight)
             .linkpointFocusRing(interactionSource = resolvedInteractionSource, shape = resolvedShape),
