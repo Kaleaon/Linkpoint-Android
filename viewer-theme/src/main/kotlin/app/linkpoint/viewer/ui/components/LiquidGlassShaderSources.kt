@@ -1066,12 +1066,16 @@ fun Modifier.frutigerAeroGloss(
     cornerRadii: SurfaceCornerRadii? = null,
     minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
+    rimColorOverride: Color? = null,
 ): Modifier = drawWithCache {
     val effectiveGlassEnabled = glassEnabled && !highContrast
     val effectiveBase = resolveFrutigerAeroGlossBase(base, effectiveGlassEnabled)
+    val rimTint = rimColorOverride
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent }
+        ?: accent
     val outerRimColor = resolveFrutigerAeroOuterRimColor(
         base = effectiveBase,
-        accent = accent,
+        accent = rimTint,
         minRatio = minRimRatio,
     )
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
@@ -1515,7 +1519,7 @@ fun resolveLiquidGlassCanvasTint(
     highlight: Color,
     isLight: Boolean,
     refractionStrength: Float,
-    minTextContrast: Float = ColorContrast.WCAG_AA_TEXT,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val initial = ColorContrast.resolveLiquidGlassTint(
         baseTint,

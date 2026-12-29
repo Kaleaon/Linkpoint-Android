@@ -1092,6 +1092,7 @@ data class ThemedSurfaceBackdropPolicy(
     val shadowElevation: Dp,
     val frostedRimBorderColor: Color,
     val frostedRimBorderWidth: Dp = 1.dp,
+    val glossRimBorderColor: Color? = null,
 )
 
 typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
@@ -1106,7 +1107,9 @@ typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
  * - on `FROSTED`, makes the Liquid Glass shader rim the sole border owner (`surfaceBorder = null`)
  *   and routes any solid [callerBorder] color and stroke width into [ThemedSurfaceBackdropPolicy.frostedRimBorderColor]
  *   and [ThemedSurfaceBackdropPolicy.frostedRimBorderWidth]
- * - on `GLOSS`, omits the default container border while preserving any explicit [callerBorder]
+ * - on `GLOSS`, omits the default container border, routes any solid [callerBorder] color into
+ *   [ThemedSurfaceBackdropPolicy.glossRimBorderColor] while keeping `surfaceBorder = null` so the
+ *   Frutiger Aero specular rim stays active, and preserves non-solid brush borders on the surface
  *
  * When glass effects are disabled on a `FROSTED` or `GLOSS` surface, forces an opaque fallback surface color.
  * Computes a chrome-floor default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor] (WCAG 2.2 AA `>= 3.0:1`, raised under high contrast via [ColorContrast.chromeFloor]).
@@ -1192,8 +1195,10 @@ fun resolveThemedSurfaceBackdropPolicy(
         )
     }
     val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGlossShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.GLOSS
     val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
     val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
+    val routeCallerBorderToGlossRim = isGlossShader && callerBorder != null && callerSolidColor != null
     val suppressSharpBevelBorder = isSharpBevel &&
         useDefaultBorder &&
         allowRuleBorderRouting &&
@@ -1204,6 +1209,7 @@ fun resolveThemedSurfaceBackdropPolicy(
         suppressSharpBevelBorder -> null
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
+        routeCallerBorderToGlossRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
         nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
@@ -1220,6 +1226,11 @@ fun resolveThemedSurfaceBackdropPolicy(
     } else {
         1.dp
     }
+    val glossRimBorderColor = if (routeCallerBorderToGlossRim) {
+        callerSolidColor
+    } else {
+        null
+    }
     val suppressElevation = useShaderBackdrop || nestedInFrostedHost || resolvedContainerColor == Color.Transparent
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
@@ -1229,6 +1240,7 @@ fun resolveThemedSurfaceBackdropPolicy(
         shadowElevation = if (suppressElevation) 0.dp else shadowElevation,
         frostedRimBorderColor = frostedRimBorderColor,
         frostedRimBorderWidth = frostedRimBorderWidth,
+        glossRimBorderColor = glossRimBorderColor,
     )
 }
 

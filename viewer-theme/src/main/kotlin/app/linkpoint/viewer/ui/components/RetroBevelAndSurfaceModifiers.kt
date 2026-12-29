@@ -1248,6 +1248,7 @@ fun Modifier.themedSurfaceTreatment(
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
     frostedRimBorderWidth: Dp = 1.dp,
+    glossRimBorderColor: Color? = null,
     overlayColor: Color = Color.Unspecified,
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
@@ -1294,6 +1295,8 @@ fun Modifier.themedSurfaceTreatment(
                 bottomCornerRadius = bottomCornerRadius,
                 drawRim = drawRim,
                 cornerRadii = cornerRadii,
+                minRimRatio = minChromeContrast,
+                rimColorOverride = glossRimBorderColor,
             )
         }
 
