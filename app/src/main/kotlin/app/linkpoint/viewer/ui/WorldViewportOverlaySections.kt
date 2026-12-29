@@ -933,6 +933,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
     } else {
         0.dp
     }
+    val hasWornHud = displayedHud != null && rlvaCanShowHud
     val topBannerActiveInDefaultSlot = base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive
     val minimapClearance = computeMinimapAndBannerClearance(
         viewportWidthDp = base.maxWidth,
@@ -978,6 +979,13 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         densityTokens = macroDesktop.minimapDensityTokens,
         leadingOcclusionWidthDp = perfLagLeadingOcclusionWidthDp,
         topStripHeightDp = macroDesktop.minimapTopStripHeightDp,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
         8.dp + base.extraHudPadTop

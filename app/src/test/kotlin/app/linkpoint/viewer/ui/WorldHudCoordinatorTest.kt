@@ -3578,6 +3578,383 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun computeMinimapAndBannerClearanceUsesScaleAwareAndMultiRowFallbacksPreMeasurement() {
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 78.dp
+        val scale140 = 1.4f
+
+        // 1. 1.4x scaled movement pad on trailing edge (D-pad, joystick, and auto-hidden reveal button).
+        val (_, expectedDpadFallback140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val dpadScaledClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = false,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            movementPadScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedDpadFallback140 + HUD_SLOT_VERTICAL_GUTTER,
+            dpadScaledClearance.bottomReservedForMinimap,
+        )
+
+        val (_, expectedRevealFallback140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val autoHiddenScaledClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = false,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            movementPadScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedRevealFallback140 + HUD_SLOT_VERTICAL_GUTTER,
+            autoHiddenScaledClearance.bottomReservedForMinimap,
+        )
+
+        // 2. 1.4x scaled action cluster on trailing edge with multi-row flying + worn HUD state.
+        val expectedFlyingWornActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = false,
+            postureExpanded = false,
+            actionClusterScale = scale140,
+        )
+        assertTrue(
+            "Multi-row scaled action fallback ($expectedFlyingWornActionHeight) must exceed legacy 48.dp",
+            expectedFlyingWornActionHeight > 48.dp,
+        )
+        val flyingWornClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedFlyingWornActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            flyingWornClearance.bottomReservedForMinimap,
+        )
+
+        // 3. hudAdjustActive + worn HUD on narrow stack adds extra pan/adjust rows.
+        val expectedHudAdjustActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = true,
+            hudAdjustActive = true,
+            postureExpanded = false,
+            actionClusterScale = scale140,
+        )
+        val hudAdjustClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            hasWornHud = true,
+            hudAdjustActive = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedHudAdjustActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            hudAdjustClearance.bottomReservedForMinimap,
+        )
+
+        // 4. postureExpanded adds vertical/sit rows when provided.
+        val expectedPostureHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = false,
+            hudAdjustActive = false,
+            postureExpanded = true,
+            actionClusterScale = scale140,
+        )
+        val postureExpandedClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            postureExpanded = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedPostureHeight + HUD_SLOT_VERTICAL_GUTTER,
+            postureExpandedClearance.bottomReservedForMinimap,
+        )
+
+        // 5. Landscape phone collapses minimap to a pill when scaled multi-row action cluster leaves tight vertical room.
+        val landscapeClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 844.dp,
+            viewportMaxHeightDp = 390.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        val expectedLandscapeActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = false,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            actionClusterScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedLandscapeActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            landscapeClearance.bottomReservedForMinimap,
+        )
+        assertTrue(
+            "Tight landscape viewport with 1.4x flying+worn-HUD action cluster must collapse minimap to a pill",
+            landscapeClearance.minimapBudget.collapsedToPill,
+        )
+
+        // 6. OneHandedHudMode.RIGHT_THUMB at 0dp measured heights reserves both scaled pad + scaled multi-row action cluster.
+        val scaledJoystickDiameter = computeJoystickDiameter(
+            viewportWidthDp = 390.dp,
+            viewportHeightDp = 844.dp,
+            scale = scale140,
+        )
+        val (_, expectedRightThumbPad140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = scaledJoystickDiameter,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val expectedRightThumbAction140 = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = true,
+            actionClusterScale = scale140,
+        )
+        val rightThumbScaledPreMeasure = computeMinimapAndBannerClearance(
+            viewportWidthDp = 390.dp,
+            viewportMaxHeightDp = 844.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = scaledJoystickDiameter,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+            movementPadScale = scale140,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = true,
+        )
+        val expectedRightThumbBottom = hudBottomClearance +
+            (expectedRightThumbPad140 + expectedRightThumbAction140 + HUD_SLOT_VERTICAL_GUTTER) +
+            HUD_SLOT_VERTICAL_GUTTER
+        assertEquals(
+            expectedRightThumbBottom.value,
+            rightThumbScaledPreMeasure.bottomReservedForMinimap.value,
+            0.01f,
+        )
+        val rightThumbMinimapBottom =
+            rightThumbScaledPreMeasure.minimapTopClearance + rightThumbScaledPreMeasure.minimapBudget.totalHeightDp
+        val rightThumbStackTop =
+            844.dp - hudBottomClearance - expectedRightThumbPad140 - expectedRightThumbAction140 - HUD_SLOT_VERTICAL_GUTTER
+        assertTrue(
+            "Pre-measurement RIGHT_THUMB minimap ($rightThumbMinimapBottom) must clear scaled thumb stack top ($rightThumbStackTop)",
+            rightThumbMinimapBottom <= rightThumbStackTop - HUD_SLOT_VERTICAL_GUTTER ||
+                rightThumbScaledPreMeasure.minimapBudget.collapsedToPill,
+        )
+
+        // 7. Measured post-layout height still wins via maxOf when larger than scaled fallback.
+        val largerMeasuredActionHeight = expectedFlyingWornActionHeight + 40.dp
+        val measuredWinsClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = largerMeasuredActionHeight,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        assertEquals(
+            hudBottomClearance + largerMeasuredActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            measuredWinsClearance.bottomReservedForMinimap,
+        )
+    }
+
+    @Test
     fun oneHandedDockedBottomCenterBandClearsStackedThumbDockAndUtilityRailAcrossPhones() {
         val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp, 412.dp to 915.dp)
         val hudBottomClearance = 78.dp
