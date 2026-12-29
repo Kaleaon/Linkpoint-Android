@@ -3320,6 +3320,7 @@
     <string name="sound_ui_source_default_chime">Suono predefinito</string>
     <string name="sound_ui_source_muted">Silenziato</string>
     <string name="sound_ui_source_parent_muted">Silenziato dalla categoria</string>
+    <string name="sound_ui_source_silent_notification_tone">Tono di notifica silenzioso</string>
     <string name="sound_ui_uuid_error_malformed">Inserisci un UUID valido di 36 caratteri</string>
     <string name="sound_ui_uuid_error_sentinel">Gli UUID nulli o segnaposto non possono essere usati come suoni UI</string>
     <string name="sound_ui_uuid_field_label">UUID risorsa audio</string>

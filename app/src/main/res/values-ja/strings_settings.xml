@@ -3170,6 +3170,7 @@
     <string name="sound_ui_source_default_chime">既定のチャイム</string>
     <string name="sound_ui_source_muted">ミュート中</string>
     <string name="sound_ui_source_parent_muted">カテゴリによりミュート中</string>
+    <string name="sound_ui_source_silent_notification_tone">サイレント通知音</string>
     <string name="sound_ui_uuid_error_malformed">有効な36文字のUUIDを入力してください</string>
     <string name="sound_ui_uuid_error_sentinel">空またはプレースホルダーUUIDはUIサウンドに使用できません</string>
     <string name="sound_ui_uuid_field_label">サウンドアセットUUID</string>

@@ -173,8 +173,10 @@ data class AudioSettings(
 
     fun effectiveCategoryVolume(category: UiSoundCategory): Float = if (effectiveUiOn && isCategoryEnabled(category)) effectiveUiVolume else 0f
 
-    fun isEffectEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
-        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category)) &&
+    fun isEffectParentEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
+        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category))
+
+    fun isEffectEnabled(effect: UiSoundEffect): Boolean = isEffectParentEnabled(effect) &&
         effect !in mutedUiSoundEffects
 
     fun effectiveEffectVolume(effect: UiSoundEffect): Float = if (isEffectEnabled(effect)) effectiveUiVolume else 0f

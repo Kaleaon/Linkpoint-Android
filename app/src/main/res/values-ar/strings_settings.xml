@@ -3545,6 +3545,7 @@
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>
     <string name="sound_ui_source_muted">مكتوم</string>
     <string name="sound_ui_source_parent_muted">مكتوم حسب الفئة</string>
+    <string name="sound_ui_source_silent_notification_tone">نغمة إشعار صامتة</string>
     <string name="sound_ui_uuid_error_malformed">أدخل معرّفاً صالحاً من 36 حرفاً</string>
     <string name="sound_ui_uuid_error_sentinel">لا يمكن استخدام المعرّفات الفارغة أو الافتراضية لأصوات الواجهة</string>
     <string name="sound_ui_uuid_field_label">معرّف أصل الصوت</string>

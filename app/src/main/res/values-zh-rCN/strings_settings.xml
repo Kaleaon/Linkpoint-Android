@@ -3170,6 +3170,7 @@
     <string name="sound_ui_source_default_chime">默认提示音</string>
     <string name="sound_ui_source_muted">已静音</string>
     <string name="sound_ui_source_parent_muted">已由分类静音</string>
+    <string name="sound_ui_source_silent_notification_tone">静音通知提示音</string>
     <string name="sound_ui_uuid_error_malformed">请输入有效的 36 位 UUID</string>
     <string name="sound_ui_uuid_error_sentinel">不能将空 UUID 或占位 UUID 用作界面音效</string>
     <string name="sound_ui_uuid_field_label">音效资源 UUID</string>

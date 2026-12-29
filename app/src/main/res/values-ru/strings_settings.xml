@@ -3395,6 +3395,7 @@
     <string name="sound_ui_source_default_chime">Звук по умолчанию</string>
     <string name="sound_ui_source_muted">Отключено</string>
     <string name="sound_ui_source_parent_muted">Отключено категорией</string>
+    <string name="sound_ui_source_silent_notification_tone">Беззвучный сигнал уведомлений</string>
     <string name="sound_ui_uuid_error_malformed">Введите корректный 36-символьный UUID</string>
     <string name="sound_ui_uuid_error_sentinel">Нулевые и служебные UUID нельзя использовать для звуков интерфейса</string>
     <string name="sound_ui_uuid_field_label">UUID звукового ресурса</string>
