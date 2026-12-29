@@ -390,6 +390,7 @@ internal fun PhototoolsDofControls(
                     },
                     enabled = enabled,
                     variant = if (pointA != null) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                    selected = pointA != null,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = densityTokens.minTouchTarget)
@@ -427,6 +428,7 @@ internal fun PhototoolsDofControls(
                     },
                     enabled = enabled,
                     variant = if (pointB != null) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                    selected = pointB != null,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = densityTokens.minTouchTarget)
