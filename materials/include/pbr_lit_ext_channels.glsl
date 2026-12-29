@@ -6,13 +6,14 @@
             }
             vec3 specTint = specSample.rgb * materialParams.uSpecColor;
             float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
+            vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
             float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
             material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
             material.specularFactor = 1.0;
-            material.specularColorFactor = vec3(1.0);
+            material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));
             material.ambientOcclusion = 1.0;
             material.clearCoat = 0.0;
             material.clearCoatRoughness = 0.0;
@@ -57,6 +58,22 @@
                     }
                     specColorFactor *= specTex.rgb;
                 }
+            }
+            float iridFactor = clamp(materialParams.uIridescenceFactor, 0.0, 1.0);
+            float iridThickness = max(materialParams.uIridescenceThickness, 0.0);
+            if (iridFactor > 0.001 && iridThickness > 0.0) {
+                vec3 iridN = getWorldNormalVector();
+                vec3 iridV = normalize(getWorldCameraPosition() - getWorldPosition());
+                float iridCosTheta = clamp(abs(dot(iridN, iridV)), 0.0, 1.0);
+                vec3 iridFresnel = evalThinFilmIridescenceFresnel(
+                    materialParams.uIridescenceIor,
+                    iridThickness,
+                    clampedIor,
+                    iridCosTheta
+                );
+                float iridBaseF0 = max(iorRatio * iorRatio, 0.04);
+                vec3 iridF0Scale = clamp(iridFresnel / iridBaseF0, vec3(0.0), vec3(1.0 / iridBaseF0));
+                specColorFactor = mix(specColorFactor, iridF0Scale, iridFactor);
             }
             material.specularFactor = specFactor;
             material.specularColorFactor = specColorFactor;

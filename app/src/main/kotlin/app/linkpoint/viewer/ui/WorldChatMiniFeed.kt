@@ -269,7 +269,10 @@ internal fun WorldChatMiniFeed(
                                         rawText = displayBody,
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
+                                        style = MaterialTheme.typography.bodySmall.scaledBy(
+                                            chatFontSize,
+                                            dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                                        ),
                                         color = sourceColor ?: contentCs.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,

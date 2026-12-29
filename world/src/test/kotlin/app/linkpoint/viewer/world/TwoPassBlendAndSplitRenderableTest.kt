@@ -722,4 +722,470 @@ class TwoPassBlendAndSplitRenderableTest {
             ),
         )
     }
+
+    @Test
+    fun `DynamicBlendOrder reverses blendOrder ranks on 180-degree camera orbit matching GLES centroid math`() {
+        // Matches RetainedGlesDrawCacheTieringTest: 90-degree Z rotation (local +X -> world +Y) translated to (10, 0, 0).
+        val modelMatrix = floatArrayOf(
+            0f, 1f, 0f, 0f,
+            -1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            10f, 0f, 0f, 1f,
+        )
+        // Face 0: local (+2, 0, 0) -> world (10, +2, 0) ("face_north")
+        // Face 1: local (-2, 0, 0) -> world (10, -2, 0) ("face_south")
+        val faceIndices = intArrayOf(0, 1)
+        val localCenters = floatArrayOf(
+            2f,
+            0f,
+            0f,
+            -2f,
+            0f,
+            0f,
+        )
+        val scratch = DynamicBlendOrder.ScratchBuffers()
+        val state = DynamicBlendOrder.ObjectSortState()
+        val appliedRanks = intArrayOf(0, 1)
+
+        // Verify squared distance matches computeGlesDrawItemDistSq formula.
+        assertEquals(
+            9f,
+            WorldRenderOptimization.DynamicBlendOrder.computeFaceCentroidDistSq(modelMatrix, 10f, 5f, 0f, 2f, 0f, 0f),
+            1e-4f,
+        )
+        assertEquals(
+            49f,
+            WorldRenderOptimization.DynamicBlendOrder.computeFaceCentroidDistSq(modelMatrix, 10f, 5f, 0f, -2f, 0f, 0f),
+            1e-4f,
+        )
+
+        // Camera at (10, +5, 0): face 1 (south, distSq=49) is farthest -> rank 0; face 0 (north, distSq=9) is nearest -> rank 1.
+        val initialChanges = mutableListOf<Pair<Int, Int>>()
+        val initialUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = modelMatrix,
+            camX = 10f,
+            camY = 5f,
+            camZ = 0f,
+            camFwdX = 0f,
+            camFwdY = -1f,
+            camFwdZ = 0f,
+            transformRevision = 1,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { primIdx, rank ->
+            initialChanges += primIdx to rank
+        }
+        assertEquals(2, initialUpdated)
+        assertArrayEquals(intArrayOf(1, 0), appliedRanks)
+        assertEquals(listOf(0 to 1, 1 to 0), initialChanges)
+
+        // Orbit camera 180 degrees to (10, -5, 0): face 0 (north, distSq=49) is now farthest -> rank 0; face 1 (south, distSq=9) -> rank 1.
+        val orbitChanges = mutableListOf<Pair<Int, Int>>()
+        val orbitUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = modelMatrix,
+            camX = 10f,
+            camY = -5f,
+            camZ = 0f,
+            camFwdX = 0f,
+            camFwdY = 1f,
+            camFwdZ = 0f,
+            transformRevision = 1,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { primIdx, rank ->
+            orbitChanges += primIdx to rank
+        }
+        assertEquals(2, orbitUpdated)
+        assertArrayEquals(intArrayOf(0, 1), appliedRanks)
+        assertEquals(listOf(0 to 0, 1 to 1), orbitChanges)
+    }
+
+    @Test
+    fun `DynamicBlendOrder skips setBlendOrderAt when movement is below threshold or face order is unchanged`() {
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        // Three layered faces along X: face 0 at x=-2, face 1 at x=0, face 2 at x=+2.
+        val faceIndices = intArrayOf(0, 1, 2)
+        val localCenters = floatArrayOf(
+            -2f, 0f, 0f,
+            0f, 0f, 0f,
+            2f, 0f, 0f,
+        )
+        val scratch = DynamicBlendOrder.ScratchBuffers()
+        val state = DynamicBlendOrder.ObjectSortState()
+        val appliedRanks = IntArray(3)
+        WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+            scratch = scratch,
+            outRanks = appliedRanks,
+        )
+        // From camX=+10: face 0 (x=-2) is farthest (rank 0), face 1 (x=0) is middle (rank 1), face 2 (x=+2) is nearest (rank 2).
+        assertArrayEquals(intArrayOf(0, 1, 2), appliedRanks)
+
+        // First frame update at same camera position: ranks already match initial builder ranks -> 0 callbacks!
+        var callbackCount = 0
+        val firstUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+            camFwdX = -1f,
+            camFwdY = 0f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> callbackCount++ }
+        assertEquals(0, firstUpdated)
+        assertEquals(0, callbackCount)
+
+        // Tiny sub-threshold camera jitter (0.001 m) -> skipped entirely before sorting.
+        val jitterUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = 10.001f,
+            camY = 0.001f,
+            camZ = 0f,
+            camFwdX = -1f,
+            camFwdY = 0f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> callbackCount++ }
+        assertEquals(0, jitterUpdated)
+        assertEquals(0, callbackCount)
+
+        // Large camera move on the same side (camX=+20) -> re-sorts, but order [0, 1, 2] is unchanged -> 0 callbacks!
+        val sameOrderUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = 20f,
+            camY = 0f,
+            camZ = 0f,
+            camFwdX = -1f,
+            camFwdY = 0f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> callbackCount++ }
+        assertEquals(0, sameOrderUpdated)
+        assertEquals(0, callbackCount)
+        assertArrayEquals(intArrayOf(0, 1, 2), appliedRanks)
+    }
+
+    @Test
+    fun `DynamicBlendOrder hysteresis prevents rank oscillation near equidistant angles and flips cleanly past threshold`() {
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        // Face 0 at (-1, 0, 0), Face 1 at (+1, 0, 0). Bisector plane is X = 0.
+        val faceIndices = intArrayOf(0, 1)
+        val localCenters = floatArrayOf(
+            -1f,
+            0f,
+            0f,
+            1f,
+            0f,
+            0f,
+        )
+        val scratch = DynamicBlendOrder.ScratchBuffers()
+        val state = DynamicBlendOrder.ObjectSortState()
+        val appliedRanks = intArrayOf(0, 1)
+
+        // Start clearly on +X side: cam=(2, 10, 0). Face 0 distSq=109 (farthest -> 0), Face 1 distSq=101 (nearest -> 1).
+        val _ = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = 2f,
+            camY = 10f,
+            camZ = 0f,
+            camFwdX = 0f,
+            camFwdY = -1f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> }
+        assertArrayEquals(intArrayOf(0, 1), appliedRanks)
+
+        // Cross the bisector by a tiny amount: cam=(-0.015, 10, 0).
+        // Face 1 distSq = 101.0302, Face 0 distSq = 100.9702 (diff = 0.06 < 0.001 * 101.03 = 0.101 hysteresis margin).
+        // Must hold previous order [0, 1] without flapping.
+        var flipCallbacks = 0
+        val nearBisectorUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = -0.015f,
+            camY = 10f,
+            camZ = 0f,
+            camFwdX = 0f,
+            camFwdY = -1f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> flipCallbacks++ }
+        assertEquals("Hysteresis must suppress rank flip within equidistant band", 0, nearBisectorUpdated)
+        assertEquals(0, flipCallbacks)
+        assertArrayEquals(intArrayOf(0, 1), appliedRanks)
+
+        // Move clearly past the hysteresis band to cam=(-0.5, 10, 0): Face 1 distSq=102.25 vs Face 0 distSq=100.25 -> flips to [1, 0].
+        val pastThresholdUpdated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = identity,
+            camX = -0.5f,
+            camY = 10f,
+            camZ = 0f,
+            camFwdX = 0f,
+            camFwdY = -1f,
+            camFwdZ = 0f,
+            transformRevision = 0,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> flipCallbacks++ }
+        assertEquals(2, pastThresholdUpdated)
+        assertEquals(2, flipCallbacks)
+        assertArrayEquals(intArrayOf(1, 0), appliedRanks)
+    }
+
+    @Test
+    fun `DynamicBlendOrder resorts when object transform revision changes with stationary camera`() {
+        val unrotated = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        // 180-degree Z rotation flips local +X to world -X.
+        val rotated180 = floatArrayOf(
+            -1f, 0f, 0f, 0f,
+            0f, -1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val faceIndices = intArrayOf(0, 1)
+        val localCenters = floatArrayOf(
+            -1f,
+            0f,
+            0f,
+            1f,
+            0f,
+            0f,
+        )
+        val scratch = DynamicBlendOrder.ScratchBuffers()
+        val state = DynamicBlendOrder.ObjectSortState()
+        val appliedRanks = intArrayOf(0, 1)
+
+        // Stationary camera at (+10, 0, 0), revision 1 -> face 0 (-1) is farthest (0), face 1 (+1) is nearest (1).
+        val _ = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = unrotated,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+            camFwdX = -1f,
+            camFwdY = 0f,
+            camFwdZ = 0f,
+            transformRevision = 1,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> }
+        assertArrayEquals(intArrayOf(0, 1), appliedRanks)
+
+        // Object rotates 180 degrees (revision increments to 2) while camera stays completely still.
+        val updated = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+            faceIndices = faceIndices,
+            faceLocalSortCenters = localCenters,
+            modelMatrix = rotated180,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+            camFwdX = -1f,
+            camFwdY = 0f,
+            camFwdZ = 0f,
+            transformRevision = 2,
+            state = state,
+            appliedRanks = appliedRanks,
+            scratch = scratch,
+        ) { _, _ -> }
+        assertEquals(2, updated)
+        assertArrayEquals(intArrayOf(1, 0), appliedRanks)
+    }
+
+    @Test
+    fun `DynamicBlendOrder target resolution exempts opaque, single-blend, and HUD objects and reinitializes on alpha transitions`() {
+        val primaryEntity = 10
+        val blendEntity = 20
+
+        // All-opaque (even with 3 faces) -> target 0 (zero per-frame sorting overhead).
+        val opaquePlan = WorldRenderOptimization.resolveSplitRenderablePlan(arrayOf("prim_lit", "prim_lit", "prim_lit_mask"))
+        assertEquals(
+            0,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = 0,
+                primaryFaceIndices = opaquePlan.primaryFaceIndices,
+                blendFaceIndices = opaquePlan.blendFaceIndices,
+                plan = opaquePlan,
+                hud = false,
+            ),
+        )
+
+        // Single-face all-blend -> target 0 (zero per-frame sorting overhead).
+        val singleBlendPlan = WorldRenderOptimization.resolveSplitRenderablePlan(arrayOf("prim_lit_blend"))
+        assertEquals(
+            0,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = 0,
+                primaryFaceIndices = singleBlendPlan.primaryFaceIndices,
+                blendFaceIndices = singleBlendPlan.blendFaceIndices,
+                plan = singleBlendPlan,
+                hud = false,
+            ),
+        )
+
+        // Mixed object with only 1 blended face -> target 0 (zero per-frame sorting overhead).
+        val mixedSingleBlendPlan = WorldRenderOptimization.resolveSplitRenderablePlan(arrayOf("prim_lit", "prim_lit_blend"))
+        assertEquals(
+            0,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = blendEntity,
+                primaryFaceIndices = mixedSingleBlendPlan.primaryFaceIndices,
+                blendFaceIndices = mixedSingleBlendPlan.blendFaceIndices,
+                plan = mixedSingleBlendPlan,
+                hud = false,
+            ),
+        )
+
+        // HUD object with 3 blended faces -> exempt (target 0).
+        val hudPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            arrayOf("prim_blend", "prim_blend", "prim_blend"),
+            hud = true,
+        )
+        assertEquals(
+            0,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = 0,
+                primaryFaceIndices = hudPlan.primaryFaceIndices,
+                blendFaceIndices = hudPlan.blendFaceIndices,
+                plan = hudPlan,
+                hud = true,
+            ),
+        )
+
+        // Material alpha transition: mixed object gains a second blended face -> companion blendEntity becomes target.
+        val mixedMultiBlendPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            arrayOf("prim_lit", "prim_lit_blend", "prim_lit_blend_2pass"),
+        )
+        assertEquals(
+            blendEntity,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = blendEntity,
+                primaryFaceIndices = mixedMultiBlendPlan.primaryFaceIndices,
+                blendFaceIndices = mixedMultiBlendPlan.blendFaceIndices,
+                plan = mixedMultiBlendPlan,
+                hud = false,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(1, 2),
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = mixedMultiBlendPlan.primaryFaceIndices,
+                blendFaceIndices = mixedMultiBlendPlan.blendFaceIndices,
+                plan = mixedMultiBlendPlan,
+                hud = false,
+            ),
+        )
+
+        // Compute initial blend orders after material alpha transition on faces [1, 2] with face 2 farther than face 1.
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val centers = floatArrayOf(
+            0f, 0f, 0f, // face 0 (opaque)
+            2f, 0f, 0f, // face 1 (nearer to camX=+10)
+            -2f, 0f, 0f, // face 2 (farther from camX=+10)
+        )
+        val scratch = DynamicBlendOrder.ScratchBuffers()
+        val initialRanks = IntArray(2)
+        WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+            faceIndices = mixedMultiBlendPlan.blendFaceIndices,
+            faceLocalSortCenters = centers,
+            modelMatrix = identity,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+            scratch = scratch,
+            outRanks = initialRanks,
+        )
+        // primIdx 0 = face 1 (nearer -> rank 1), primIdx 1 = face 2 (farther -> rank 0).
+        assertArrayEquals(intArrayOf(1, 0), initialRanks)
+
+        // Material alpha transition: remaining opaque face also becomes blended -> all-blend primaryEntity becomes target.
+        val allBlendPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            arrayOf("prim_lit_blend", "prim_lit_blend", "prim_lit_blend_2pass"),
+        )
+        assertEquals(
+            primaryEntity,
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = primaryEntity,
+                blendEntity = 0,
+                primaryFaceIndices = allBlendPlan.primaryFaceIndices,
+                blendFaceIndices = allBlendPlan.blendFaceIndices,
+                plan = allBlendPlan,
+                hud = false,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(0, 1, 2),
+            WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = allBlendPlan.primaryFaceIndices,
+                blendFaceIndices = allBlendPlan.blendFaceIndices,
+                plan = allBlendPlan,
+                hud = false,
+            ),
+        )
+    }
 }

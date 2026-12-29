@@ -36,6 +36,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -565,7 +567,6 @@ fun QuickPrefsDrawer(
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
                                 ThemedCard(
-                                    containerColor = cs.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     ThemedSwitchRow(
@@ -573,12 +574,7 @@ fun QuickPrefsDrawer(
                                         summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
                                         checked = renderFriendsOnly,
                                         onCheckedChange = host::setRenderFriendsOnly,
-                                        modifier = Modifier
-                                            .padding(
-                                                horizontal = LocalLinkpointDensity.current.cardPadding,
-                                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                            )
-                                            .testTag("quick_prefs_show_friends_only"),
+                                        modifier = Modifier.testTag("quick_prefs_show_friends_only"),
                                     )
                                 }
                                 val friendsSummary = if (maxComplexity > 0) {
@@ -882,7 +878,8 @@ fun QuickPrefsDrawer(
                                 } +
                                     (if (renderDebugFilter.showWireframe) 1 else 0) +
                                     (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
-                                    (if (renderDebugFilter.highlightTransparent) 1 else 0)
+                                    (if (renderDebugFilter.highlightTransparent) 1 else 0) +
+                                    renderDebugFilter.activeRenderMetadataCount
                                 ThemedAccordionSection(
                                     title = stringResource(R.string.world_beacons_highlights_section),
                                     icon = LinkpointIcons.World.LocateSelf,
@@ -950,6 +947,43 @@ fun QuickPrefsDrawer(
                                                     .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
                                             )
                                         }
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.world_render_metadata_section_title),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(top = LocalLinkpointLook.current.densityTokens.compactSpacing)
+                                            .testTag("quick_prefs_render_metadata_header"),
+                                    )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                    ) {
+                                        for (overlay in RenderMetadataOverlay.entries) {
+                                            val enabled = renderDebugFilter.isRenderMetadataEnabled(overlay)
+                                            val (labelRes, _) = renderMetadataStringPair(overlay)
+                                            ThemedChip(
+                                                selected = enabled,
+                                                onClick = { host.setRenderMetadataOverlayEnabled(overlay, !enabled) },
+                                                label = { Text(stringResource(labelRes)) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("quick_prefs_render_metadata_${overlay.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                    if (renderDebugFilter.hasActiveRenderMetadataOverlays) {
+                                        ThemedLabeledSlider(
+                                            label = stringResource(R.string.world_render_metadata_range_label),
+                                            value = renderDebugFilter.renderMetadataRangeMeters,
+                                            onValueChange = host::setRenderMetadataRangeMeters,
+                                            valueRange = RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS..RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+                                            unit = SliderValueUnit.METERS,
+                                            valueFormatter = { "${it.roundToInt()} m" },
+                                            sliderModifier = Modifier.testTag("quick_prefs_render_metadata_range_slider"),
+                                        )
                                     }
                                 }
                             }
@@ -1071,6 +1105,7 @@ private fun QuickPrefsHudLayoutSection(
     )
     ThemedClickableSurface(
         onClick = onOpenSettings,
+        role = ThemedSurfaceRole.CARD,
         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()

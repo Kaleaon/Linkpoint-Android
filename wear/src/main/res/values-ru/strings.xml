@@ -57,7 +57,12 @@
         <item quantity="many">%1$d непрочитанных ЛС</item>
         <item quantity="other">%1$d непрочитанных ЛС</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d ЛС</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="one">%1$d ЛС</item>
+        <item quantity="few">%1$d ЛС</item>
+        <item quantity="many">%1$d ЛС</item>
+        <item quantity="other">%1$d ЛС</item>
+    </plurals>
     <string name="wear_complication_im_title">ЛС</string>
     <string name="wear_complication_label">Статус Linkpoint</string>
     <string name="wear_complication_offline_cd">Linkpoint не в сети</string>
@@ -155,7 +160,12 @@
         <item quantity="many">%1$d предл.</item>
         <item quantity="other">%1$d предл.</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d ЛС</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="one">%1$d ЛС</item>
+        <item quantity="few">%1$d ЛС</item>
+        <item quantity="many">%1$d ЛС</item>
+        <item quantity="other">%1$d ЛС</item>
+    </plurals>
     <string name="wear_voice_live">Микрофон вкл.</string>
     <string name="wear_voice_muted">Без звука</string>
     <string name="wear_voice_off">Голос выкл.</string>

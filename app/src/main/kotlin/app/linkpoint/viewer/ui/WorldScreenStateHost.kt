@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -209,6 +210,50 @@ internal data class WorldHudLayoutMetrics(
         get() = effectiveOneHandedMode.isActive
 }
 
+internal fun buildStudioTargetSaver(
+    resolveObject: (Long) -> SimObject?,
+    resolveWorldPosition: (SimObject) -> Vec3 = { it.position },
+): Saver<Pair<PickHit?, BuildStudioTab>?, Any> = Saver(
+    save = { target ->
+        if (target == null) {
+            emptyList<Any>()
+        } else {
+            val (hit, tab) = target
+            if (hit == null) {
+                listOf(false, tab.name)
+            } else {
+                listOf(true, tab.name, hit.obj.localId, hit.faceIndex)
+            }
+        }
+    },
+    restore = { saved ->
+        val list = saved as? List<*> ?: return@Saver null
+        if (list.size < 2) return@Saver null
+        val hasHit = list[0] as? Boolean ?: return@Saver null
+        val tabName = list[1] as? String ?: return@Saver null
+        val tab = runCatching { BuildStudioTab.valueOf(tabName) }.getOrNull() ?: return@Saver null
+        if (!hasHit) {
+            null to tab
+        } else {
+            if (list.size < 4) return@Saver null
+            val localId = (list[2] as? Number)?.toLong() ?: return@Saver null
+            val faceIndex = (list[3] as? Number)?.toInt() ?: -1
+            val obj = resolveObject(localId) ?: return@Saver null
+            val worldPos = resolveWorldPosition(obj)
+            PickHit(
+                obj = obj,
+                distance = 0f,
+                worldPoint = worldPos,
+                localPoint = Vec3.ZERO,
+                faceIndex = faceIndex,
+                uv = Vec3.ZERO,
+                isAvatar = false,
+                fullId = obj.fullId,
+            ) to tab
+        }
+    },
+)
+
 internal class WorldScreenState(
     val host: ViewerHost,
     val renderer: WorldRenderEngine,
@@ -239,6 +284,8 @@ internal class WorldScreenState(
     lastNonPeekDetentState: MutableState<DockedViewportDetent>,
     initialIsActive: Boolean,
     initialLifecycleResumed: Boolean,
+    activeToolState: MutableState<ActiveWorldTool> = mutableStateOf(ActiveWorldTool.NONE),
+    buildStudioTargetState: MutableState<Pair<PickHit?, BuildStudioTab>?> = mutableStateOf(null),
 ) {
     var isActive by mutableStateOf(initialIsActive)
     var zenMode by mutableStateOf(false)
@@ -359,7 +406,7 @@ internal class WorldScreenState(
     }
 
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
-    var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
+    var buildStudioTarget by buildStudioTargetState
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
     var buildMultiSelectMode by mutableStateOf(false)
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
@@ -437,7 +484,7 @@ internal class WorldScreenState(
     val buildBatchPositionHistory = BuildBatchPositionHistory()
     var buildExternalTransformSyncRevision by mutableIntStateOf(0)
     var quickTouchBanner by mutableStateOf<Pair<PickHit, String>?>(null)
-    var activeTool by mutableStateOf(ActiveWorldTool.NONE)
+    var activeTool by activeToolState
     var previousActiveTool by mutableStateOf(ActiveWorldTool.NONE)
     var dockedToolDismissGuard: (() -> Boolean)? = null
         private set

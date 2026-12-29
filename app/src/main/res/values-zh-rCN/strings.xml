@@ -123,6 +123,31 @@
     <string name="chat_link_open_link">打开链接</string>
     <string name="chat_link_open_specific_link">打开链接：%1$s</string>
     <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
+    <string name="combat_settings_allow_damage_adjustments">允许伤害调整</string>
+    <string name="combat_settings_applied_status">已更新区域战斗设置</string>
+    <string name="combat_settings_apply_button">应用战斗设置</string>
+    <string name="combat_settings_apply_failed_status">更新区域战斗设置失败</string>
+    <string name="combat_settings_damage_limit_error">请输入 0 到 10000 之间的伤害上限。</string>
+    <string name="combat_settings_damage_limit_label">伤害上限 (0–10000)</string>
+    <string name="combat_settings_dialog_title">战斗设置</string>
+    <string name="combat_settings_dps_format">%1$s 每秒伤害</string>
+    <string name="combat_settings_dps_throttle_error">请输入 0 到 10000 每秒伤害之间的伤害限制。</string>
+    <string name="combat_settings_dps_throttle_label">每秒伤害限制 (0–10000)</string>
+    <string name="combat_settings_enable_combat">启用战斗</string>
+    <string name="combat_settings_hps_regen_error">请输入 0 到 100 HPS 之间的生命恢复速率。</string>
+    <string name="combat_settings_hps_regen_label">生命恢复 HPS (0–100)</string>
+    <string name="combat_settings_invuln_time_error">请输入 0 到 300 秒之间的无敌时间。</string>
+    <string name="combat_settings_invuln_time_label">无敌时间 (0–300 秒)</string>
+    <string name="combat_settings_legacy_fallback_banner">此区域不支持战斗 2.0 功能。仅通过旧版区域设置应用“启用战斗”。</string>
+    <string name="combat_settings_on_death_home">传送回家</string>
+    <string name="combat_settings_on_death_label">死亡时</string>
+    <string name="combat_settings_on_death_stay">留在原地</string>
+    <string name="combat_settings_on_death_telehub">传送至传送枢纽</string>
+    <string name="combat_settings_read_only_banner">修改区域战斗设置需要领地管理员权限。</string>
+    <string name="combat_settings_restore_health_on_death">死亡时恢复生命值</string>
+    <string name="combat_settings_restrict_log">限制战斗日志</string>
+    <string name="combat_settings_unlimited">无限制</string>
+    <string name="combat_settings_validation_error">应用前请输入允许范围内的有效数值。</string>
     <string name="conflict_resolver_action_add_stack">添加（叠加）· %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">选择空闲槽位</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -139,7 +164,9 @@
     </plurals>
     <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">确认上传 (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">保存全部 %1$d 帧</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="other">保存全部 %1$d 帧</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">保存样片表</string>
     <string name="contact_sheet_action_saving_frames">正在保存各帧…</string>
     <string name="contact_sheet_action_saving_sheet">正在保存…</string>
@@ -152,7 +179,9 @@
     <string name="contact_sheet_retake_angle">重拍角度</string>
     <string name="contact_sheet_retaking_angle">正在重拍…</string>
     <string name="contact_sheet_status_save_failed">无法保存样片表。</string>
-    <string name="contact_sheet_status_saved_frames">已将 %1$d 帧保存到 Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="other">已将 %1$d 帧保存到 Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
     <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的网格，以将其上传到 SL 相册。</string>
     <string name="contact_sheet_status_uploaded_sl">已将样片表上传到 SL 相册。</string>
@@ -349,6 +378,7 @@
     <string name="core_notice_editable_no_modify">您没有修改此项目的权限。</string>
     <string name="core_notice_event_queue_error">事件队列错误：%1$s</string>
     <string name="core_notice_event_queue_gone">区域事件队列已不再可用</string>
+    <string name="core_notice_folder_inside_protected_ancestor">文件夹 %1$s 位于受保护文件夹 %2$s 内，无法修改。</string>
     <string name="core_notice_gestures_disabled">手势当前已停用。请在手势中启用后再播放。</string>
     <string name="core_notice_group_ban_failed">无法更新群组封禁列表。</string>
     <string name="core_notice_group_ban_failed_detail">无法更新群组封禁列表：%1$s</string>
@@ -383,6 +413,7 @@
     <string name="core_notice_item_in_trash_play_gesture">无法播放位于回收站中的手势 %1$s。</string>
     <string name="core_notice_item_in_trash_rez">无法生成位于回收站中的 %1$s。</string>
     <string name="core_notice_item_in_trash_wear">无法穿戴位于回收站中的 %1$s。</string>
+    <string name="core_notice_item_inside_protected_folder">物品 %1$s 位于受保护文件夹 %2$s 内，无法移动或删除。</string>
     <string name="core_notice_library_folder_cannot_empty">无法清空库文件夹 %1$s。</string>
     <string name="core_notice_library_folder_read_only">库文件夹为只读。</string>
     <string name="core_notice_library_folder_read_only_named">库文件夹 %1$s 为只读。</string>
@@ -815,6 +846,7 @@
     <string name="group_eject_confirm_body">这将立即将%1$s从%2$s中移除.</string>
     <string name="group_eject_confirm_title">弹出%1$s?</string>
     <string name="group_eject_failed">无法从组中弹出成员 。</string>
+    <string name="group_eject_succeeded">已将 %1$s 移出群组。</string>
     <string name="group_enrollment_invite_only">只邀请</string>
     <string name="group_enrollment_open">开放入学</string>
     <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
@@ -1326,6 +1358,11 @@
     <string name="inventory_empty_marketplace">未找到 Marketplace 商品列表。</string>
     <string name="inventory_empty_recent">最近的项目还没有索引 。</string>
     <string name="inventory_empty_worn">未找到已穿戴的可穿戴物或附件。</string>
+    <string name="inventory_favorite_wearable_add">添加到常用穿戴</string>
+    <string name="inventory_favorite_wearable_added_notice">已将“%1$s”添加到常用穿戴。</string>
+    <string name="inventory_favorite_wearable_failed">无法更新常用穿戴。</string>
+    <string name="inventory_favorite_wearable_remove">从常用穿戴移除</string>
+    <string name="inventory_favorite_wearable_removed_notice">已将“%1$s”从常用穿戴移除。</string>
     <string name="inventory_filter_animations">动画</string>
     <string name="inventory_filter_clothing">服装</string>
     <string name="inventory_filter_copy">复制</string>
@@ -1382,7 +1419,9 @@
     <plurals name="inventory_hygiene_copy_links_meta">
         <item quantity="other">%1$d 个链接 · 可复制</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">已扫描 %1$d/%2$d 个个人文件夹，扫描剩余文件夹以获取完整结果。</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="other">已扫描 %1$d/%2$d 个个人文件夹，扫描剩余文件夹以获取完整结果。</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="other">删除 %1$d 个失效链接</item>
     </plurals>
@@ -1562,6 +1601,7 @@
     <string name="inventory_properties_title">项目属性</string>
     <string name="inventory_protect_folder">保护文件夹</string>
     <string name="inventory_protected_badge">受保护文件夹</string>
+    <string name="inventory_protected_by_ancestor_badge">受 %1$s 保护</string>
     <string name="inventory_protected_folder_lock_cd">受保护文件夹</string>
     <string name="inventory_protected_folders_close_cd">关闭受保护文件夹</string>
     <plurals name="inventory_protected_folders_count">
@@ -2122,14 +2162,49 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_favorites_action_add">添加</string>
     <string name="outfits_favorites_action_add_cd">添加 %1$s</string>
+    <string name="outfits_favorites_action_attach">附着</string>
     <string name="outfits_favorites_action_attach_cd">附加 %1$s</string>
+    <string name="outfits_favorites_action_detach">卸下</string>
     <string name="outfits_favorites_action_detach_cd">卸下 %1$s</string>
+    <string name="outfits_favorites_action_more_cd">%1$s 的更多选项</string>
+    <string name="outfits_favorites_action_new_folder">文件夹</string>
+    <string name="outfits_favorites_action_remove">移除</string>
     <string name="outfits_favorites_action_remove_cd">从收藏夹中移除 %1$s</string>
+    <string name="outfits_favorites_action_remove_from_favorites">从收藏移除</string>
+    <string name="outfits_favorites_action_take_off">脱下</string>
     <string name="outfits_favorites_action_take_off_cd">脱下 %1$s</string>
+    <string name="outfits_favorites_action_wear">穿戴</string>
     <string name="outfits_favorites_action_wear_cd">穿戴 %1$s</string>
+    <string name="outfits_favorites_action_wear_replace">穿戴 (替换)</string>
+    <string name="outfits_favorites_badge_broken">链接失效</string>
+    <string name="outfits_favorites_badge_worn">已穿戴</string>
+    <string name="outfits_favorites_broken_subtitle">原始物品丢失或在回收站中</string>
+    <string name="outfits_favorites_chip_all">全部</string>
+    <string name="outfits_favorites_create_folder_confirm">创建</string>
+    <string name="outfits_favorites_create_folder_failed">无法创建子文件夹。</string>
+    <string name="outfits_favorites_create_folder_label">子文件夹名称</string>
+    <string name="outfits_favorites_create_folder_placeholder">例如：发型、HUD、鞋子</string>
+    <string name="outfits_favorites_create_folder_success">已创建子文件夹“%1$s”</string>
+    <string name="outfits_favorites_create_folder_title">新建收藏子文件夹</string>
+    <string name="outfits_favorites_empty_body">在物品栏中星标服装、身体部件或附着物，即可在此一键穿戴。</string>
+    <string name="outfits_favorites_empty_filtered">没有符合筛选条件的常用穿戴。</string>
+    <string name="outfits_favorites_empty_title">暂无常用穿戴</string>
     <string name="outfits_favorites_filter_label">筛选收藏的穿戴物品</string>
+    <string name="outfits_favorites_filter_placeholder">筛选常用穿戴…</string>
+    <string name="outfits_favorites_loading">正在加载常用穿戴…</string>
+    <string name="outfits_favorites_remove_failed">无法从收藏移除“%1$s”。</string>
+    <string name="outfits_favorites_removed_notice">已从收藏移除“%1$s”</string>
+    <string name="outfits_favorites_sort_cd">排序常用穿戴：%1$s</string>
+    <string name="outfits_favorites_sort_name">名称</string>
+    <string name="outfits_favorites_sort_recent">最近</string>
+    <string name="outfits_favorites_sort_type">类型</string>
     <string name="outfits_favorites_status_dismiss_cd">关闭状态消息</string>
+    <string name="outfits_favorites_sync_footer">已与 #Firestorm/#Wearable Favorites 同步</string>
+    <string name="outfits_favorites_type_attachment">附着物</string>
+    <string name="outfits_favorites_type_body_part">身体部件</string>
+    <string name="outfits_favorites_type_clothing">服装</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="other">%1$d 套服装</item>
     </plurals>
@@ -2334,7 +2409,9 @@
     <string name="phototools_turnaround_status_cancelled">已取消环绕拍摄；相机和背景已恢复。</string>
     <string name="phototools_turnaround_status_composing">正在合成样片表…</string>
     <string name="phototools_turnaround_status_failed">环绕拍摄失败；相机和背景已恢复。</string>
-    <string name="phototools_turnaround_status_ready">样片表已就绪（%1$d 个角度）</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="other">样片表已就绪（%1$d 个角度）</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">正在拍摄 %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">环绕拍摄超时；相机和背景已恢复。</string>
     <string name="phototools_turnaround_thermal_fallback">省电模式或温控保护已启用 — 改用较低单格分辨率的 4 角度造型表。</string>
@@ -2654,6 +2731,10 @@
     <string name="settings_local_region_entity_login_url">登录 URL</string>
     <string name="shell_more_back_cd">返回</string>
     <string name="shortcut_fallback_favorite_landmark">收藏地标</string>
+    <string name="shortcut_mute_voice_long">静音语音</string>
+    <string name="shortcut_mute_voice_short">静音语音</string>
+    <string name="shortcut_online_friends_long">在线好友</string>
+    <string name="shortcut_online_friends_short">在线好友</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
@@ -2819,6 +2900,23 @@
     <plurals name="social_recent_encounter_region_count">
         <item quantity="other">相遇于 %1$s · %2$d 次</item>
     </plurals>
+    <string name="social_voice_mic_agc_helper_note">AGC 已启用，可能会自动调整音量。如需固定手动增益，请在音频处理中关闭 AGC。</string>
+    <string name="social_voice_mic_check_start">开始麦克风测试</string>
+    <string name="social_voice_mic_check_stop">停止麦克风测试</string>
+    <string name="social_voice_mic_gain_helper_note">手动增益立即生效，不会中断语音</string>
+    <string name="social_voice_mic_gain_label">麦克风增益</string>
+    <string name="social_voice_mic_input_level_label">输入电平</string>
+    <string name="social_voice_mic_input_title">麦克风输入</string>
+    <string name="social_voice_mic_meter_caption_active">活跃 · 取消静音前请说话测试</string>
+    <string name="social_voice_mic_meter_caption_clipping">削波 · 调低麦克风增益以避免失真</string>
+    <string name="social_voice_mic_meter_caption_live">实时 · 正在监测活跃麦克风输入</string>
+    <string name="social_voice_mic_meter_caption_paused">已暂停 · 点按开始麦克风测试以检测输入</string>
+    <string name="social_voice_mic_meter_caption_permission">需要麦克风权限 · 点按开始麦克风测试以授权</string>
+    <string name="social_voice_mic_meter_cd">麦克风输入电平</string>
+    <string name="social_voice_mic_meter_state_active">活跃，%1$d%%</string>
+    <string name="social_voice_mic_meter_state_clipping">削波，%1$d%%</string>
+    <string name="social_voice_mic_meter_state_idle">空闲</string>
+    <string name="social_voice_mic_meter_state_permission">需要麦克风权限</string>
     <string name="sound_notif_channel_radar_alerts_desc">雷达检测到的虚拟人物进出</string>
     <string name="sound_notif_channel_radar_alerts_title">雷达出现提醒</string>
     <string name="sound_spoken_readout_channel_group_chat">群组与会议</string>
@@ -3274,6 +3372,29 @@
     <string name="world_build_studio_copy_folder_refresh_failed">已将内容复制到 \"%1$s\"，但无法刷新文件夹以穿戴物品。</string>
     <string name="world_build_studio_copy_wear_failed">已将内容复制到 \"%1$s\"，但无法穿戴装扮物品。</string>
     <string name="world_build_studio_copying_contents">正在将内容复制到物品栏…</string>
+    <string name="world_combat_avatar_health_label">化身生命值</string>
+    <string name="world_combat_damage_alert_sound_label">受伤提示音</string>
+    <string name="world_combat_health_bar_cd">化身生命值 %1$d%%</string>
+    <string name="world_combat_health_bar_low_cd">化身生命值 %1$d%%，生命值偏低</string>
+    <string name="world_combat_health_chip_cd">化身生命值 %1$d%%。点按打开战斗状态。</string>
+    <string name="world_combat_health_chip_low_cd">化身生命值偏低 %1$d%%。点按打开战斗状态。</string>
+    <string name="world_combat_health_fraction_format">%1$d / 100</string>
+    <string name="world_combat_health_percent_format">%1$d%%</string>
+    <string name="world_combat_log_damage_tag">伤害</string>
+    <string name="world_combat_log_death_tag">死亡</string>
+    <string name="world_combat_log_empty">暂无战斗事件。</string>
+    <string name="world_combat_log_event_hp_format">%1$s %2$s</string>
+    <string name="world_combat_log_heading">战斗日志</string>
+    <string name="world_combat_log_heal_tag">治疗</string>
+    <string name="world_combat_log_hit_tag">命中</string>
+    <string name="world_combat_log_reset_tag">重置</string>
+    <string name="world_combat_low_health_badge">生命值低</string>
+    <string name="world_combat_region_settings_button">区域战斗设置</string>
+    <string name="world_combat_rules_summary_format">恢复：%1$s HPS · 限制：%2$s · 死亡时：%3$s</string>
+    <string name="world_combat_rules_summary_legacy">恢复：— · 限制：— · 死亡时：—</string>
+    <string name="world_combat_status_title">战斗状态</string>
+    <string name="world_combat_threshold_button_cd">受伤提醒阈值：生命值减少 %1$d%%</string>
+    <string name="world_combat_threshold_format">阈值：%1$d%%</string>
     <string name="world_eep_editor_load_from_inventory">从物品栏加载</string>
     <string name="world_eep_slider_ambient_light">环境光</string>
     <string name="world_eep_slider_blur_multiplier">模糊倍数</string>

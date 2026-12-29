@@ -585,7 +585,11 @@
     <string name="commerce_wishlist_teleport_cd">Teletrasportati a %1$s</string>
     <string name="commerce_wishlist_title">Lista acquisti</string>
     <string name="commerce_wishlist_today_spent">Oggi: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">%1$d demo saltate spostate nel Cestino</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">%1$d demo saltata spostata nel Cestino</item>
+        <item quantity="many">%1$d demo saltate spostate nel Cestino</item>
+        <item quantity="other">%1$d demo saltate spostate nel Cestino</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Nessuna demo saltata non indossata da cestinare.</string>
     <string name="commerce_wishlist_trash_skipped">Cestina saltate (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Indossa demo</string>

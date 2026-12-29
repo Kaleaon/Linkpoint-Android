@@ -1573,6 +1573,26 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
+        // 5d. On-demand 3D Render Metadata overlay suite (depth-tested GL_LINES)
+        val metaCamPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2])
+        val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
+            .normalized(1e-6f, Vec3(1f, 0f, 0f))
+        renderMetadataOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            filter = effectiveFilter,
+            cameraPos = metaCamPos,
+            cameraForward = metaCamForward,
+            maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            nowNanos = currentAnimNowNanos,
+            linearOutput = linearSceneOutput,
+            avatarPoseProvider = { avatarTracker.poseFor(it) },
+            meshFacesProvider = { obj ->
+                obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                    ?.let { meshes.peek(it.assetId)?.faces }
+            },
+        )
     }
 
     // 6. Particles & 3D sky beacons

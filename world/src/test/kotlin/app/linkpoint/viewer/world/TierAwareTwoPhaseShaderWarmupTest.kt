@@ -108,6 +108,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
     fun `selectSecondaryWarmupMaterialNames resolves Phase 2 targets by tier and loaded state`() {
         val expectedStandardSecondary = listOf(
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             "underwater",
             RenderTierPolicy.MATERIAL_GOD_RAYS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
@@ -124,6 +125,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             val onlyUnderwater = Materials.selectSecondaryWarmupMaterialNames(
                 deviceTier = tier,
                 hasPrimLitRefract = false,
+                hasPrimLitRefractThin = false,
                 hasUnderwater = true,
                 hasGodRays = false,
                 hasPrimLitExtProbe = false,
@@ -137,6 +139,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
         val constrainedSecondary = Materials.selectSecondaryWarmupMaterialNames(
             deviceTier = DeviceTier.CONSTRAINED,
             hasPrimLitRefract = true,
+            hasPrimLitRefractThin = true,
             hasUnderwater = true,
             hasGodRays = true,
             hasPrimLitExtProbe = true,
@@ -305,6 +308,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             "prim",
             "prim_mask",
             "prim_blend",

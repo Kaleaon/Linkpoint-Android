@@ -422,6 +422,7 @@ internal fun ShoppingWishlistCategoryPreviewRow(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "·",
@@ -468,7 +469,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shopping_wishlist_demo_picker_dialog"),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (suggestions.isNotEmpty()) {
                     Text(

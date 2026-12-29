@@ -874,53 +874,52 @@ internal class WorldRendererEnvironmentDelegate(
     }
 
     /**
-     * Synchronize the client-only studio portrait light: one Filament point
-     * light placed in camera space (key/fill/front/overhead), resolved by
-     * [StudioLight] with the thermal intensity cap. The entity is local
-     * render state only — never sent to the grid — and is destroyed as soon
-     * as the light is disabled or resolves to nothing.
+     * Synchronize the client-only 3-point studio portrait lighting rig: up to three
+     * non-shadow-casting Filament point lights (Key, Fill, Rim) positioned in spherical
+     * coordinates around the subject focus, resolved by [StudioLight] with RGB gel
+     * mixing and thermal intensity capping. Entities are local render state only — never
+     * sent to the grid — and inactive slots are destroyed cleanly.
      */
     fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
         with(host) {
-            val resolved = StudioLight.resolve(
+            val resolved = StudioLight.resolveAll(
                 state = state,
                 eye = pose.eye,
-                forward = pose.center - pose.eye,
+                target = pose.center,
                 up = pose.up,
                 thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             )
-            _studioLightThermalCapActive.value = resolved?.thermallyCapped == true
-            if (resolved == null) {
-                studioLightEntity?.let { entity ->
+            _studioLightThermalCapActive.value = syncStudioLightPool(
+                pool = studioLightEntities,
+                resolvedLights = resolved,
+                createLight = { light ->
+                    val entity = EntityManager.get().create()
+                    LightManager.Builder(LightManager.Type.POINT)
+                        .position(light.position.x, light.position.y, light.position.z)
+                        .color(light.colorR, light.colorG, light.colorB)
+                        .intensityCandela(light.intensityCandela)
+                        .falloff(light.falloffMeters)
+                        .castShadows(false)
+                        .build(engine, entity)
+                    scene.addEntity(entity)
+                    entity
+                },
+                updateLight = { entity, light ->
+                    val instance = lm.getInstance(entity)
+                    if (instance != 0) {
+                        lm.setPosition(instance, light.position.x, light.position.y, light.position.z)
+                        lm.setColor(instance, light.colorR, light.colorG, light.colorB)
+                        lm.setIntensityCandela(instance, light.intensityCandela)
+                        lm.setFalloff(instance, light.falloffMeters)
+                    }
+                },
+                destroyLight = { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
                     engine.destroyEntity(entity)
                     EntityManager.get().destroy(entity)
-                }
-                studioLightEntity = null
-                return
-            }
-            var entity = studioLightEntity
-            if (entity == null) {
-                entity = EntityManager.get().create()
-                LightManager.Builder(LightManager.Type.POINT)
-                    .position(resolved.position.x, resolved.position.y, resolved.position.z)
-                    .color(resolved.colorR, resolved.colorG, resolved.colorB)
-                    .intensityCandela(resolved.intensityCandela)
-                    .falloff(resolved.falloffMeters)
-                    .castShadows(false)
-                    .build(engine, entity)
-                scene.addEntity(entity)
-                studioLightEntity = entity
-                return
-            }
-            val instance = lm.getInstance(entity)
-            if (instance != 0) {
-                lm.setPosition(instance, resolved.position.x, resolved.position.y, resolved.position.z)
-                lm.setColor(instance, resolved.colorR, resolved.colorG, resolved.colorB)
-                lm.setIntensityCandela(instance, resolved.intensityCandela)
-                lm.setFalloff(instance, resolved.falloffMeters)
-            }
+                },
+            )
         }
     }
 

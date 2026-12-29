@@ -3,10 +3,8 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
@@ -28,7 +25,6 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -206,227 +202,226 @@ internal fun WorldWornHudSheet(
     }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.world_hud_panel_title),
+        title = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
+        accentColor = MaterialTheme.colorScheme.primary,
+        onClose = onDismiss,
+        closeTestTag = "world_hud_panel_close",
+        closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
+        scrollableBody = true,
         playTransitionSound = true,
-        delegateHeaderFocus = true,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
-        ) {
-            WornHudPanel(
-                wornHuds = wornHuds,
-                visibleHudIds = visibleHudIds,
-                detachedHuds = detachedSessionHuds,
-                viewportHeightPx = viewportHeightPx,
-                hudScaleFor = { hudGlobalScale },
-                canReattach = { option ->
-                    evaluateAvailability(option) == HudReattachAvailability.Available
-                },
-                reattachAvailability = evaluateAvailability,
-                hasSharedMedia = { option ->
-                    hudMediaByLocalId[option.localId] != null
-                },
-                statusMessage = hudPanelStatusMessage,
-                statusIsError = hudPanelStatusIsError,
-                canShowHuds = canShowHuds,
-                canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
-                rlvaRestrictionNotice = rlvaRestrictionNotice,
-                mouselookHiddenNotice = mouselookHiddenNotice,
-                canMutateAttachments = canMutateAttachments,
-                mutationBlockedNotice = mutationBlockedNotice,
-                showAllTestTag = "world_hud_show_all",
-                hideAllTestTag = "world_hud_hide_all",
-                loupeModeEnabled = loupeModeEnabled,
-                onToggleLoupeMode = {
-                    if (!canShowHuds) return@WornHudPanel
+        WornHudPanel(
+            wornHuds = wornHuds,
+            visibleHudIds = visibleHudIds,
+            detachedHuds = detachedSessionHuds,
+            viewportHeightPx = viewportHeightPx,
+            hudScaleFor = { hudGlobalScale },
+            canReattach = { option ->
+                evaluateAvailability(option) == HudReattachAvailability.Available
+            },
+            reattachAvailability = evaluateAvailability,
+            hasSharedMedia = { option ->
+                hudMediaByLocalId[option.localId] != null
+            },
+            statusMessage = hudPanelStatusMessage,
+            statusIsError = hudPanelStatusIsError,
+            canShowHuds = canShowHuds,
+            canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
+            rlvaRestrictionNotice = rlvaRestrictionNotice,
+            mouselookHiddenNotice = mouselookHiddenNotice,
+            canMutateAttachments = canMutateAttachments,
+            mutationBlockedNotice = mutationBlockedNotice,
+            showAllTestTag = "world_hud_show_all",
+            hideAllTestTag = "world_hud_hide_all",
+            loupeModeEnabled = loupeModeEnabled,
+            onToggleLoupeMode = {
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                onToggleLoupeMode()
+            },
+            macroRecordModeEnabled = macroRecordModeEnabled,
+            onToggleMacroRecordMode = {
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                onToggleMacroRecordMode()
+            },
+            macroStripVisible = hudMacroStripVisible,
+            onToggleMacroStripVisible = { visible ->
+                performHaptic(HapticEffect.CHIP_TAP)
+                host.setHudMacroStripVisible(visible)
+            },
+            hudTapMacros = hudTapMacros,
+            onTriggerMacro = { macro ->
+                val result = host.triggerHudTapMacro(macro)
+                performHaptic(if (result.succeeded) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                hudPanelStatusMessage = result.message
+                hudPanelStatusIsError = !result.succeeded
+            },
+            onRenameMacro = { macroId, newLabel ->
+                if (host.renameHudTapMacro(macroId, newLabel)) {
+                    performHaptic(HapticEffect.CONFIRM)
+                }
+            },
+            macroNameFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+            onMoveMacro = { macroId, newIndex ->
+                if (host.reorderHudTapMacro(macroId, newIndex)) {
                     performHaptic(HapticEffect.CHIP_TAP)
-                    onToggleLoupeMode()
-                },
-                macroRecordModeEnabled = macroRecordModeEnabled,
-                onToggleMacroRecordMode = {
-                    if (!canShowHuds) return@WornHudPanel
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onToggleMacroRecordMode()
-                },
-                macroStripVisible = hudMacroStripVisible,
-                onToggleMacroStripVisible = { visible ->
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    host.setHudMacroStripVisible(visible)
-                },
-                hudTapMacros = hudTapMacros,
-                onTriggerMacro = { macro ->
-                    val result = host.triggerHudTapMacro(macro)
-                    performHaptic(if (result.succeeded) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    hudPanelStatusMessage = result.message
-                    hudPanelStatusIsError = !result.succeeded
-                },
-                onRenameMacro = { macroId, newLabel ->
-                    if (host.renameHudTapMacro(macroId, newLabel)) {
-                        performHaptic(HapticEffect.CONFIRM)
-                    }
-                },
-                macroNameFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
-                onMoveMacro = { macroId, newIndex ->
-                    if (host.reorderHudTapMacro(macroId, newIndex)) {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                    }
-                },
-                onDeleteMacro = { macroId ->
-                    val deletedLabel = (
-                        hudTapMacros.firstOrNull { it.id == macroId }
-                            ?: host.hudTapMacros.value.firstOrNull { it.id == macroId }
-                        )?.label
-                    if (host.deleteHudTapMacro(macroId)) {
-                        performHaptic(HapticEffect.CONFIRM)
-                        if (!deletedLabel.isNullOrBlank()) {
-                            hudPanelStatusMessage = ctx.getString(
-                                R.string.world_hud_macro_deleted_status,
-                                LocaleFormatters.isolateBidi(deletedLabel),
-                            )
-                            hudPanelStatusIsError = false
-                        }
-                    }
-                },
-                onShowAll = {
-                    if (!canShowHuds) return@WornHudPanel
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    renderer.showAllHuds()
-                    onSyncHudState()
-                },
-                onHideAll = {
-                    if (!canShowHuds) return@WornHudPanel
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    renderer.hideAllHuds()
-                    onHideAllHuds()
-                },
-                onOpenScaleAndPadding = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onOpenScaleAndPadding()
-                },
-                onToggleHudVisibility = { option ->
-                    if (!canShowHuds) return@WornHudPanel
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    renderer.toggleHudVisibility(option.localId)
-                    onSyncHudState()
-                },
-                onBringHudToFront = { option ->
-                    if (!canShowHuds) return@WornHudPanel
-                    if (renderer.bringHudToFront(option.localId)) {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                    }
-                    onSyncHudState()
-                },
-                onOpenHudMedia = { option ->
-                    if (!canShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
-                        return@WornHudPanel
-                    }
-                    val hudMediaMatch = hudMediaByLocalId[option.localId]
-                        ?: SharedMediaLogic.findFirstLinksetMediaFace(
-                            scene = host.session.scene,
-                            rootLocalId = option.localId,
+                }
+            },
+            onDeleteMacro = { macroId ->
+                val deletedLabel = (
+                    hudTapMacros.firstOrNull { it.id == macroId }
+                        ?: host.hudTapMacros.value.firstOrNull { it.id == macroId }
+                    )?.label
+                if (host.deleteHudTapMacro(macroId)) {
+                    performHaptic(HapticEffect.CONFIRM)
+                    if (!deletedLabel.isNullOrBlank()) {
+                        hudPanelStatusMessage = ctx.getString(
+                            R.string.world_hud_macro_deleted_status,
+                            LocaleFormatters.isolateBidi(deletedLabel),
                         )
-                    if (hudMediaMatch != null) {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        val (mediaObj, faceIndex) = hudMediaMatch
-                        host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
-                        onOpenHudMediaTarget(
-                            SharedMediaTarget(
-                                hit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                                faceIndex = faceIndex,
-                                isHud = true,
-                            ),
-                        )
+                        hudPanelStatusIsError = false
                     }
-                },
-                onAdjustHud = { option ->
-                    if (!canShowHuds) return@WornHudPanel
+                }
+            },
+            onShowAll = {
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.showAllHuds()
+                onSyncHudState()
+            },
+            onHideAll = {
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.hideAllHuds()
+                onHideAllHuds()
+            },
+            onOpenScaleAndPadding = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                onOpenScaleAndPadding()
+            },
+            onToggleHudVisibility = { option ->
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.toggleHudVisibility(option.localId)
+                onSyncHudState()
+            },
+            onBringHudToFront = { option ->
+                if (!canShowHuds) return@WornHudPanel
+                if (renderer.bringHudToFront(option.localId)) {
                     performHaptic(HapticEffect.CHIP_TAP)
-                    renderer.startEditingHud(option.localId)
-                    onStartEditingHud()
-                },
-                onDetachHud = { option ->
-                    if (!canMutateAttachments) return@WornHudPanel
-                    val result = host.session.detachWornObjectResult(
-                        localId = option.localId,
-                        attachmentPointName = option.pointName,
+                }
+                onSyncHudState()
+            },
+            onOpenHudMedia = { option ->
+                if (!canShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                    return@WornHudPanel
+                }
+                val hudMediaMatch = hudMediaByLocalId[option.localId]
+                    ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                        scene = host.session.scene,
+                        rootLocalId = option.localId,
                     )
-                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    val errorMessage = formatHudOutfitActionError(ctx, result)
-                    if (errorMessage == null) {
-                        onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
-                        hudHydrator.hydrateMissing(listOf(option))
-                        hudPanelStatusMessage = null
-                        hudPanelStatusIsError = false
-                    } else {
-                        hudPanelStatusMessage = errorMessage
-                        hudPanelStatusIsError = true
-                    }
-                },
-                onDetachAllHuds = {
-                    if (!canMutateAttachments) return@WornHudPanel
-                    val hudsBeforeDetach = wornHuds
-                    val result = host.session.detachAllHudsResult()
-                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    val errorMessage = formatHudOutfitActionError(ctx, result)
-                    if (errorMessage == null) {
-                        val remainingWornIds = host.session.wornAttachmentIds.value
-                        val newlyDetached = hudsBeforeDetach.filter { option ->
-                            option.attachItemId == null || option.attachItemId !in remainingWornIds
-                        }
-                        val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
-                            recordDetachedHud(acc, option)
-                        }
-                        onDetachedSessionHudsChanged(updatedDetached)
-                        hudHydrator.hydrateMissing(newlyDetached)
-                        hudPanelStatusMessage = (result as? OutfitActionResult.Success)?.detail
-                        hudPanelStatusIsError = false
-                    } else {
-                        hudPanelStatusMessage = errorMessage
-                        hudPanelStatusIsError = true
-                    }
-                },
-                canDropHud = { option ->
-                    host.session.scene.get(option.localId)?.isTemporaryOnRez != true
-                },
-                rlvaAllowsRez = rlvaAllowsRez,
-                onDropHud = { option ->
-                    if (!canMutateAttachments || !rlvaAllowsRez) return@WornHudPanel
-                    val result = host.session.dropWornObjectResult(
-                        localId = option.localId,
-                        attachmentPointName = option.pointName,
+                if (hudMediaMatch != null) {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    val (mediaObj, faceIndex) = hudMediaMatch
+                    host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
+                    onOpenHudMediaTarget(
+                        SharedMediaTarget(
+                            hit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
+                            faceIndex = faceIndex,
+                            isHud = true,
+                        ),
                     )
-                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    val errorMessage = formatHudOutfitActionError(ctx, result)
-                    if (errorMessage == null) {
-                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
-                        hudPanelStatusIsError = false
-                    } else {
-                        hudPanelStatusMessage = errorMessage
-                        hudPanelStatusIsError = true
+                }
+            },
+            onAdjustHud = { option ->
+                if (!canShowHuds) return@WornHudPanel
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.startEditingHud(option.localId)
+                onStartEditingHud()
+            },
+            onDetachHud = { option ->
+                if (!canMutateAttachments) return@WornHudPanel
+                val result = host.session.detachWornObjectResult(
+                    localId = option.localId,
+                    attachmentPointName = option.pointName,
+                )
+                performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                val errorMessage = formatHudOutfitActionError(ctx, result)
+                if (errorMessage == null) {
+                    onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
+                    hudHydrator.hydrateMissing(listOf(option))
+                    hudPanelStatusMessage = null
+                    hudPanelStatusIsError = false
+                } else {
+                    hudPanelStatusMessage = errorMessage
+                    hudPanelStatusIsError = true
+                }
+            },
+            onDetachAllHuds = {
+                if (!canMutateAttachments) return@WornHudPanel
+                val hudsBeforeDetach = wornHuds
+                val result = host.session.detachAllHudsResult()
+                performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                val errorMessage = formatHudOutfitActionError(ctx, result)
+                if (errorMessage == null) {
+                    val remainingWornIds = host.session.wornAttachmentIds.value
+                    val newlyDetached = hudsBeforeDetach.filter { option ->
+                        option.attachItemId == null || option.attachItemId !in remainingWornIds
                     }
-                },
-                onReattachHud = { option ->
-                    if (!canMutateAttachments) return@WornHudPanel
-                    when (evaluateAvailability(option)) {
-                        HudReattachAvailability.Loading -> {
-                            val _ = coroutineScope.launch {
-                                val hydratedInventory = hudHydrator.ensureHydrated(option)
-                                if (!latestCanMutateAttachments) return@launch
-                                performReattachWithInventory(option, hydratedInventory)
-                            }
+                    val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
+                        recordDetachedHud(acc, option)
+                    }
+                    onDetachedSessionHudsChanged(updatedDetached)
+                    hudHydrator.hydrateMissing(newlyDetached)
+                    hudPanelStatusMessage = (result as? OutfitActionResult.Success)?.detail
+                    hudPanelStatusIsError = false
+                } else {
+                    hudPanelStatusMessage = errorMessage
+                    hudPanelStatusIsError = true
+                }
+            },
+            canDropHud = { option ->
+                host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+            },
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDropHud = { option ->
+                if (!canMutateAttachments || !rlvaAllowsRez) return@WornHudPanel
+                val result = host.session.dropWornObjectResult(
+                    localId = option.localId,
+                    attachmentPointName = option.pointName,
+                )
+                performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                val errorMessage = formatHudOutfitActionError(ctx, result)
+                if (errorMessage == null) {
+                    hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
+                    hudPanelStatusIsError = false
+                } else {
+                    hudPanelStatusMessage = errorMessage
+                    hudPanelStatusIsError = true
+                }
+            },
+            onReattachHud = { option ->
+                if (!canMutateAttachments) return@WornHudPanel
+                when (evaluateAvailability(option)) {
+                    HudReattachAvailability.Loading -> {
+                        val _ = coroutineScope.launch {
+                            val hydratedInventory = hudHydrator.ensureHydrated(option)
+                            if (!latestCanMutateAttachments) return@launch
+                            performReattachWithInventory(option, hydratedInventory)
                         }
+                    }
 
-                        else -> performReattachWithInventory(option, inventoryState)
-                    }
-                },
-                onClose = onDismiss,
-            )
-        }
+                    else -> performReattachWithInventory(option, inventoryState)
+                }
+            },
+            onClose = onDismiss,
+            includePanelChrome = false,
+        )
     }
 }

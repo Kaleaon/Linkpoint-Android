@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,10 +37,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchState
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -243,12 +245,14 @@ internal fun LocalChat(
             redactNames = hideNearbyNames || privacyShield.isActive,
         )
         if (localTypingText != null) {
-            LocalTypingIndicatorRow(
-                text = localTypingText,
-                modifier = Modifier
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
-                    .testTag("local_typing_indicator"),
-            )
+            ResponsiveReadingChromeContainer {
+                LocalTypingIndicatorRow(
+                    text = localTypingText,
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                        .testTag("local_typing_indicator"),
+                )
+            }
         }
         LocalChatComposerSection(
             host = host,
@@ -475,7 +479,9 @@ private fun LocalChatComposerSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
+                val switchRangeActionLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel)
                 ThemedSurface(
+                    onClick = { host.setLocalChatRange(range.next()) },
                     role = ThemedSurfaceRole.BADGE,
                     shape = pillShape,
                     containerColor = pillBg,
@@ -483,12 +489,9 @@ private fun LocalChatComposerSection(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(pillShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
-                            onClick = { host.setLocalChatRange(range.next()) },
-                        )
                         .semantics {
+                            role = Role.Button
+                            onClick(label = switchRangeActionLabel, action = null)
                             contentDescription = rangeSwitchCd
                         }
                         .testTag("chat_shout_switch"),

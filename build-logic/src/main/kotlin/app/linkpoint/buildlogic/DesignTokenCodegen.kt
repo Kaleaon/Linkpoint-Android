@@ -1479,6 +1479,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val navigationTaxonomyFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val layoutPacksFile: RegularFileProperty
 
     @get:InputFile
@@ -1604,6 +1608,11 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
         )
         ScreenCatalogVerifier.verify(
             screenCatalogFile = screenCatalogFile.get().asFile,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
+        )
+        NavigationTaxonomyVerifier.verify(
+            navigationTaxonomyFile = navigationTaxonomyFile.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
             verifyUpstreamRemote = verifyRemote,
         )

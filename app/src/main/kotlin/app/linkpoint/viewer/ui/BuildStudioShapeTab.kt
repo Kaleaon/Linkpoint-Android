@@ -260,9 +260,7 @@ internal fun BuildStudioShapeTab(
                 .testTag("build_shape_foliage_info_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.listSpacing),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Text(
@@ -392,9 +390,7 @@ internal fun BuildStudioShapeTab(
                 .testTag("build_shape_local_mesh_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.listSpacing),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Text(
@@ -466,7 +462,6 @@ internal fun BuildStudioShapeTab(
                 text = stringResource(R.string.world_build_studio_shape_mesh_read_only),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(density.listSpacing),
             )
         }
     } else if (!canModifyObject) {
@@ -479,7 +474,6 @@ internal fun BuildStudioShapeTab(
                 text = readOnlyMsg,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(density.listSpacing),
             )
         }
     }

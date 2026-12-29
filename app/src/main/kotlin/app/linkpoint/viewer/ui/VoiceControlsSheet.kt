@@ -63,6 +63,11 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineScope
 
+private const val VOICE_CONTROLS_ACTION_ACCEPT_INCOMING = "accept_incoming_call"
+private const val VOICE_CONTROLS_ACTION_SWITCH_SPATIAL = "switch_to_spatial"
+private const val VOICE_CONTROLS_ACTION_SWITCH_ACTIVE_CALL = "switch_to_active_call"
+private const val VOICE_CONTROLS_ACTION_REJOIN_MIC = "rejoin_with_microphone"
+
 @Composable
 private fun VoiceChannelSwitcherSection(
     state: VoiceSessionState,
@@ -177,28 +182,17 @@ private fun VoiceIncomingCallSection(
     incomingCall: IncomingVoiceCall?,
     isRinging: Boolean,
     callActionState: VoiceActionGroupState,
-    runWithMicPermission: (onReady: () -> Unit) -> Unit,
+    onAcceptWithMicPermission: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
     val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
     if (incomingCall != null) {
         IncomingVoiceCallBanner(
             call = incomingCall,
             onAccept = {
                 host.silenceIncomingCallRingtone()
-                runWithMicPermission {
-                    val _ = host.voiceActionCoordinator.tryLaunch(
-                        scope = scope,
-                        group = VoiceActionGroup.CALL_SIGNALING,
-                        runningLabel = busyCallingLabel,
-                        scopeKey = "incoming",
-                        formatFailure = { formatVoiceFailure(ctx, it, acceptCallFailedMsg, isCallAction = true) },
-                    ) {
-                        host.session.acceptVoiceCallResult(incomingCall)
-                    }
-                }
+                onAcceptWithMicPermission()
             },
             onDecline = {
                 host.silenceIncomingCallRingtone()
@@ -253,6 +247,7 @@ fun VoiceControlsSheet(
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
     embeddedInFloater: Boolean = false,
+    includePanelChrome: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -314,27 +309,83 @@ fun VoiceControlsSheet(
         isSpatialChannel && host.session.isSpatialVoiceModerator()
     }
 
+    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
+
+    fun performVoiceControlsAction(actionKey: String) {
+        when (actionKey) {
+            VOICE_CONTROLS_ACTION_ACCEPT_INCOMING -> {
+                val pendingCall = incomingCall ?: return
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CALL_SIGNALING,
+                    runningLabel = busyCallingLabel,
+                    scopeKey = "incoming",
+                    formatFailure = { formatVoiceFailure(ctx, it, acceptCallFailedMsg, isCallAction = true) },
+                ) {
+                    host.session.acceptVoiceCallResult(pendingCall)
+                }
+            }
+
+            VOICE_CONTROLS_ACTION_SWITCH_SPATIAL -> {
+                if (!host.session.isConnected()) return
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                    runningLabel = busySwitchingLabel,
+                    formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+                ) {
+                    host.session.switchToSpatialVoiceResult()
+                }
+            }
+
+            VOICE_CONTROLS_ACTION_SWITCH_ACTIVE_CALL -> {
+                if (!host.session.isConnected()) return
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                    runningLabel = busySwitchingLabel,
+                    formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback, isCallAction = true) },
+                ) {
+                    host.session.switchToActiveCallResult()
+                }
+            }
+        }
+    }
+
     val micPermRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.VOICE,
+        onGranted = { actionKey ->
+            if (actionKey == VOICE_CONTROLS_ACTION_REJOIN_MIC) {
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                    runningLabel = busySwitchingLabel,
+                    formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+                ) {
+                    voice.rejoinActiveWithMicrophoneResult()
+                }
+            } else {
+                if (!pttEnabled) {
+                    voice.setMicrophoneMuted(false)
+                }
+                performVoiceControlsAction(actionKey)
+            }
+        },
+        onDenied = { actionKey ->
+            voice.setMicrophoneMuted(true)
+            if (actionKey != VOICE_CONTROLS_ACTION_REJOIN_MIC) {
+                performVoiceControlsAction(actionKey)
+            }
+        },
     )
 
-    fun runWithMicPermission(action: () -> Unit) {
+    fun runWithMicPermission(actionKey: String) {
         if (micPermRequester.hasPermission()) {
-            action()
+            performVoiceControlsAction(actionKey)
         } else {
-            micPermRequester.request(
-                onGranted = {
-                    if (!pttEnabled) {
-                        voice.setMicrophoneMuted(false)
-                    }
-                    action()
-                },
-                onDenied = {
-                    voice.setMicrophoneMuted(true)
-                    action()
-                },
-            )
+            micPermRequester.request(actionKey)
         }
     }
 
@@ -371,16 +422,7 @@ fun VoiceControlsSheet(
         }
     }
 
-    ThemedToolPanel(
-        title = stringResource(R.string.social_voice_title),
-        subtitle = statusSubtitle,
-        accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
-        onClose = onClose,
-        scrollableBody = true,
-        embeddedInSheet = embeddedInSheet,
-        embeddedInFloater = embeddedInFloater,
-        modifier = modifier.testTag("voice_controls_sheet"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
@@ -401,7 +443,7 @@ fun VoiceControlsSheet(
             incomingCall = incomingCall,
             isRinging = isIncomingCallRinging,
             callActionState = callActionState,
-            runWithMicPermission = ::runWithMicPermission,
+            onAcceptWithMicPermission = { runWithMicPermission(VOICE_CONTROLS_ACTION_ACCEPT_INCOMING) },
         )
 
         // Channel Switcher Row (Nearby Spatial / Active Multiagent Call / Leave)
@@ -414,29 +456,11 @@ fun VoiceControlsSheet(
             busy = channelActionState.isBusy,
             onSwitchToSpatial = {
                 if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
-                runWithMicPermission {
-                    val _ = host.voiceActionCoordinator.tryLaunch(
-                        scope = scope,
-                        group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
-                        runningLabel = busySwitchingLabel,
-                        formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
-                    ) {
-                        host.session.switchToSpatialVoiceResult()
-                    }
-                }
+                runWithMicPermission(VOICE_CONTROLS_ACTION_SWITCH_SPATIAL)
             },
             onSwitchToActiveCall = {
                 if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
-                runWithMicPermission {
-                    val _ = host.voiceActionCoordinator.tryLaunch(
-                        scope = scope,
-                        group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
-                        runningLabel = busySwitchingLabel,
-                        formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback, isCallAction = true) },
-                    ) {
-                        host.session.switchToActiveCallResult()
-                    }
-                }
+                runWithMicPermission(VOICE_CONTROLS_ACTION_SWITCH_ACTIVE_CALL)
             },
             onLeaveVoice = {
                 val _ = host.voiceActionCoordinator.tryLaunch(
@@ -552,21 +576,7 @@ fun VoiceControlsSheet(
                     onClick = {
                         when {
                             listenOnly -> {
-                                micPermRequester.request(
-                                    onGranted = {
-                                        val _ = host.voiceActionCoordinator.tryLaunch(
-                                            scope = scope,
-                                            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
-                                            runningLabel = busySwitchingLabel,
-                                            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
-                                        ) {
-                                            voice.rejoinActiveWithMicrophoneResult()
-                                        }
-                                    },
-                                    onDenied = {
-                                        voice.setMicrophoneMuted(true)
-                                    },
-                                )
+                                micPermRequester.request(VOICE_CONTROLS_ACTION_REJOIN_MIC)
                             }
 
                             moderatorMuted -> Unit
@@ -871,5 +881,27 @@ fun VoiceControlsSheet(
                 }
             }
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title = stringResource(R.string.social_voice_title),
+            subtitle = statusSubtitle,
+            accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
+            onClose = onClose,
+            scrollableBody = true,
+            embeddedInSheet = embeddedInSheet,
+            embeddedInFloater = embeddedInFloater,
+            modifier = modifier.testTag("voice_controls_sheet"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("voice_controls_sheet"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 }
