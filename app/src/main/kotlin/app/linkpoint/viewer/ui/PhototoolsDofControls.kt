@@ -357,6 +357,7 @@ internal fun PhototoolsDofControls(
                         fallback = cs.onSurfaceVariant,
                     ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             FlowRow(
