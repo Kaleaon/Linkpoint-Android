@@ -55,7 +55,7 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(AudioSettings.MAX_SLEEP_TIMER_FADE_SECONDS, reloadedClamped.sleepTimerFadeSeconds)
             assertEquals(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT, reloadedClamped.sleepTimerPostFadeAction)
         } finally {
-            host.shutdown()
+            host.close()
         }
     }
 
@@ -103,7 +103,7 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(initialConfig, host.presenceConfig.value)
             assertFalse(host.presenceStatus.value == PresenceStatus.AWAY)
         } finally {
-            host.shutdown()
+            host.close()
         }
     }
 }

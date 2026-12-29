@@ -94,7 +94,7 @@ class ViewerServiceSleepTimerNotificationTest {
         ViewerService.activeInstance = service
 
         val intent = Intent(ViewerService.ACTION_MEDIA_SLEEP_TIMER_EXTEND)
-        val result = service.handleStartCommand(intent, startId = 42)
+        val result = service.onStartCommand(intent, 0, 42)
 
         assertEquals(android.app.Service.START_NOT_STICKY, result)
         assertEquals(1, service.mediaSleepTimerExtendCount)
