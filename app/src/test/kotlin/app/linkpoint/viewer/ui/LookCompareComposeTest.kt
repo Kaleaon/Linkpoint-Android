@@ -19,8 +19,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -29,7 +31,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,6 +66,7 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -1800,5 +1806,106 @@ class LookCompareComposeTest {
         }
         composeRule.waitForIdle()
         assertEquals(0.5f, splitRatio, 1e-4f)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun swissGridPhototoolsCompareBarRendersAllFourChipsWithoutBoxedBorders() {
+        var bypassActive by mutableStateOf(false)
+        var splitEnabled by mutableStateOf(false)
+        var pinnedReference by mutableStateOf<CinematicLookSettings?>(null)
+        var resetClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SWISS) {
+                PhototoolsLookCompareBar(
+                    comparison = CinematicLookComparisonState(
+                        bypassActive = bypassActive,
+                        splitWipeEnabled = splitEnabled,
+                        referenceLook = pinnedReference,
+                    ),
+                    compareEnabled = true,
+                    liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                    onBypassChange = { bypassActive = it },
+                    onSplitWipeToggle = { splitEnabled = it },
+                    onTogglePinReference = {
+                        pinnedReference = if (pinnedReference == null) {
+                            CinematicLookSettings(lookFilter = PhotoLookFilter.GOLDEN_FILM)
+                        } else {
+                            null
+                        }
+                    },
+                    onResetLook = { resetClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val allTags = listOf(
+            "phototools_compare_hold",
+            "phototools_split_compare",
+            "phototools_pin_reference_a",
+            "phototools_reset_cinematic",
+        )
+        for (tag in allTags) {
+            val node = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            val modifiers = node.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            assertFalse(
+                "$tag must not render a 4-sided BorderModifierNodeElement in Swiss Grid: $modifiers",
+                modifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+        }
+
+        // Verify semantic roles and toggle states.
+        assertEquals(
+            Role.Button,
+            composeRule.onNodeWithTag("phototools_compare_hold").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+        assertEquals(
+            Role.Checkbox,
+            composeRule.onNodeWithTag("phototools_split_compare").assertIsOff().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+        assertEquals(
+            Role.Checkbox,
+            composeRule.onNodeWithTag("phototools_pin_reference_a").assertIsOff().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+        assertEquals(
+            Role.Button,
+            composeRule.onNodeWithTag("phototools_reset_cinematic").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+
+        // Press-and-hold pointer and Spacebar hold keep working in hairline mode.
+        val holdChip = composeRule.onNodeWithTag("phototools_compare_hold")
+        val _ = holdChip.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        val _ = holdChip.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+
+        val _ = holdChip.requestFocus().assertIsFocused()
+        val _ = holdChip.performKeyInput { keyDown(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        val _ = holdChip.performKeyInput { keyUp(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+
+        // Toggle Split, Pin Ref A, and Reset Look callbacks keep working.
+        val _ = composeRule.onNodeWithTag("phototools_split_compare").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsOn()
+
+        val _ = composeRule.onNodeWithTag("phototools_pin_reference_a").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_pin_reference_a").assertIsOn()
+
+        val _ = composeRule.onNodeWithTag("phototools_reset_cinematic").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, resetClicks)
     }
 }
