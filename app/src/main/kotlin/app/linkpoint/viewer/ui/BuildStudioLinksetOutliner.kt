@@ -27,6 +27,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -134,7 +135,11 @@ internal fun BuildStudioLinksetOutliner(
             onValueChange = { searchQuery = it },
             placeholder = {
                 Text(
-                    text = stringResource(R.string.world_build_studio_outliner_search_placeholder, parts.size),
+                    text = pluralStringResource(
+                        R.plurals.world_build_studio_outliner_search_placeholder,
+                        parts.size,
+                        parts.size,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -524,7 +529,12 @@ internal fun OfflineBuildStudioLinksetOutlinerSection(
             "${activePart.name} · $roleText"
         }
 
-        else -> stringResource(R.string.world_build_studio_outliner_scene_summary, activePart.name, parts.size)
+        else -> pluralStringResource(
+            R.plurals.world_build_studio_outliner_scene_summary,
+            parts.size,
+            activePart.name,
+            parts.size,
+        )
     }
     val toggleCd = stringResource(
         if (expanded) {

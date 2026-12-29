@@ -638,4 +638,263 @@ class FavoriteWearablesTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun inventoryStateFavoriteWearableContractAcceptsWearablesObjectsAndMesh() {
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val meshItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Mesh Hair",
+            assetType = 49,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val meshLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Mesh Hair Link",
+            assetType = 24,
+            invType = 22,
+            description = "",
+            assetId = meshItem.id,
+        )
+        val unloadedMeshLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Unloaded Mesh Link",
+            assetType = 24,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val notecardItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Notes",
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(folderId to listOf(meshItem, meshLink, unloadedMeshLink, notecardItem)),
+            loaded = setOf(rootId, folderId),
+        )
+
+        assertTrue(InventoryState.isFavoriteWearableAssetType(5))
+        assertTrue(InventoryState.isFavoriteWearableAssetType(13))
+        assertTrue(InventoryState.isFavoriteWearableAssetType(6))
+        assertTrue(InventoryState.isFavoriteWearableAssetType(49))
+
+        assertFalse(InventoryState.isFavoriteWearableAssetType(0))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(3))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(7))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(10))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(21))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(24))
+        assertFalse(InventoryState.isFavoriteWearableAssetType(25))
+
+        assertTrue(state.isFavoriteWearableItem(meshItem))
+        assertTrue(state.isFavoriteWearableItem(meshLink))
+        assertTrue(state.isFavoriteWearableItem(unloadedMeshLink))
+        assertFalse(state.isFavoriteWearableItem(notecardItem))
+    }
+
+    @Test
+    fun extractFavoriteWearablesSnapshotIncludesLinkedDirectAndBrokenMeshItems() {
+        val rootId = UUID.randomUUID()
+        val firestormId = UUID.randomUUID()
+        val wearableFavsId = UUID.randomUUID()
+        val hairFolderId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+
+        val linkedMeshId = UUID.randomUUID()
+        val directMeshId = UUID.randomUUID()
+        val linkedMeshItem = InventoryItem(
+            id = linkedMeshId,
+            parentId = objectsFolderId,
+            name = "Rigged Mesh Hair",
+            assetType = 49,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 300,
+        )
+        val linkedMeshFavLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = hairFolderId,
+            name = "Rigged Mesh Hair",
+            assetType = 24,
+            invType = 22,
+            description = "",
+            assetId = linkedMeshId,
+            creationDate = 310,
+        )
+        val directMeshItem = InventoryItem(
+            id = directMeshId,
+            parentId = wearableFavsId,
+            name = "Direct Mesh Jacket",
+            assetType = 49,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 320,
+        )
+        val brokenMeshLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wearableFavsId,
+            name = "Deleted Mesh Wings",
+            assetType = 24,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 330,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                firestormId to InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                wearableFavsId to InventoryFolder(wearableFavsId, firestormId, "#Wearable Favorites", -1, 1),
+                hairFolderId to InventoryFolder(hairFolderId, wearableFavsId, "Hair", -1, 1),
+                objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                objectsFolderId to listOf(linkedMeshItem),
+                wearableFavsId to listOf(directMeshItem, brokenMeshLink),
+                hairFolderId to listOf(linkedMeshFavLink),
+            ),
+            loaded = setOf(rootId, firestormId, wearableFavsId, hairFolderId, objectsFolderId),
+        )
+
+        val snapshot = state.extractFavoriteWearablesSnapshot()
+        assertEquals(3, snapshot.entries.size)
+        assertEquals(setOf(linkedMeshId, directMeshId), snapshot.favoriteTargetIds)
+
+        val byLinkId = snapshot.entries.associateBy { it.linkItem.id }
+        val linkedEntry = byLinkId.getValue(linkedMeshFavLink.id)
+        assertFalse(linkedEntry.isBroken)
+        assertEquals(linkedMeshItem, linkedEntry.resolvedItem)
+        assertEquals(49, linkedEntry.effectiveAssetType)
+        assertTrue(linkedEntry.isAttachment)
+        assertEquals("Hair", linkedEntry.folderName)
+
+        val directEntry = byLinkId.getValue(directMeshItem.id)
+        assertFalse(directEntry.isBroken)
+        assertEquals(directMeshItem, directEntry.resolvedItem)
+        assertEquals(49, directEntry.effectiveAssetType)
+        assertTrue(directEntry.isAttachment)
+
+        val brokenEntry = byLinkId.getValue(brokenMeshLink.id)
+        assertTrue(brokenEntry.isBroken)
+        assertNull(brokenEntry.resolvedItem)
+        assertEquals(49, brokenEntry.effectiveAssetType)
+        assertTrue(brokenEntry.isAttachment)
+    }
+
+    @Test
+    fun addAndRemoveMeshFavoritesAndMoveDirectMeshToObjectsFolder() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val rootId = UUID.randomUUID()
+            val objectsId = UUID.randomUUID()
+            val meshId = UUID.randomUUID()
+            val meshItem = InventoryItem(
+                id = meshId,
+                parentId = objectsId,
+                name = "Cyber Mesh Wings",
+                assetType = 49,
+                invType = 22,
+                description = "",
+                assetId = UUID.randomUUID(),
+                creationDate = 888,
+            )
+
+            FakeSim().use { sim ->
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    makeLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        folders = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
+                session.updateInventoryState { st, index ->
+                    index[meshId] = objectsId
+                    st.copy(
+                        items = st.items + (objectsId to listOf(meshItem)),
+                        loaded = st.loaded + setOf(rootId, objectsId),
+                    )
+                }
+
+                // Adding a mesh item creates a link and exposes it as an attachment entry.
+                val firstLinkId = session.addFavoriteWearableAsync(meshId)
+                assertEquals(1, session.favoriteWearables.value.size)
+                val entry = session.favoriteWearables.value.single()
+                assertEquals(meshId, entry.targetItemId)
+                assertEquals(49, entry.effectiveAssetType)
+                assertTrue(entry.isAttachment)
+
+                // Deduplicates repeated additions of the same mesh item.
+                val secondLinkId = session.addFavoriteWearableAsync(meshId)
+                assertEquals(firstLinkId, secondLinkId)
+
+                // Removing by target item UUID removes the mesh link.
+                assertTrue(session.removeFavoriteWearableAsync(meshId))
+                assertTrue(session.favoriteWearables.value.isEmpty())
+
+                // Place a direct (non-link) mesh item inside #Wearable Favorites and unfavorite it.
+                val rootFavId = session.favoriteWearablesSnapshot.value.rootFolderId!!
+                val directMeshId = UUID.randomUUID()
+                val directMeshAssetId = UUID.randomUUID()
+                val directMesh = InventoryItem(
+                    id = directMeshId,
+                    parentId = rootFavId,
+                    name = "Direct Mesh Coat",
+                    assetType = 49,
+                    invType = 22,
+                    description = "",
+                    assetId = directMeshAssetId,
+                    creationDate = 889,
+                )
+                session.updateInventoryState { st, index ->
+                    index[directMeshId] = rootFavId
+                    st.copy(
+                        items = st.items + (rootFavId to (st.items[rootFavId].orEmpty() + directMesh)),
+                    )
+                }
+                val removePacketCountBefore = sim.received.count { it == Msg.RemoveInventoryItem }
+
+                assertTrue(session.removeFavoriteWearableAsync(directMeshId))
+
+                val movedMesh = session.inventory.value.findItem(directMeshId)
+                assertNotNull("Direct mesh item must be preserved when unfavorited", movedMesh)
+                assertEquals(objectsId, movedMesh?.parentId)
+                assertEquals(directMeshAssetId, movedMesh?.assetId)
+                assertTrue(session.favoriteWearables.value.isEmpty())
+                val _ = sim.awaitPacket(Msg.MoveInventoryItem)
+                assertEquals(
+                    "RemoveInventoryItem must not be sent for a direct mesh item",
+                    removePacketCountBefore,
+                    sim.received.count { it == Msg.RemoveInventoryItem },
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 }

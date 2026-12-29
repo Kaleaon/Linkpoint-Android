@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
@@ -105,7 +106,16 @@ object SettingsThemeStyle {
     fun formatTitle(
         raw: String,
         layout: LayoutPack,
-    ): String = if (layout.uppercaseHeaders) raw.uppercase() else raw
+        preserveProperNoun: Boolean = false,
+    ): String = when {
+        layout.uppercaseHeaders -> raw.uppercase()
+
+        !preserveProperNoun &&
+            LookResolver.sectionTitleChromeFor(layout).typographyRole == SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE ->
+            raw.lowercase()
+
+        else -> raw
+    }
 
     fun badgeFontFamily(
         layout: LayoutPack,

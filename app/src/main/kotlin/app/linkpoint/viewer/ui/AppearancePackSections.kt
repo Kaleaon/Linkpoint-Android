@@ -192,7 +192,11 @@ internal fun FeaturedDesignCombosStrip(
                             }
                         }
                         Text(
-                            text = SettingsThemeStyle.formatTitle(combo.localizedLabel(), layout),
+                            text = SettingsThemeStyle.formatTitle(
+                                combo.localizedLabel(),
+                                layout,
+                                preserveProperNoun = true,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = chipColors.labelColor,
@@ -466,7 +470,11 @@ internal fun AppearanceColourPackSection(
                     Text(
                         text = stringResource(
                             R.string.settings_appearance_picker_active,
-                            SettingsThemeStyle.formatTitle(activePalette.localizedName(), layout),
+                            SettingsThemeStyle.formatTitle(
+                                activePalette.localizedName(),
+                                layout,
+                                preserveProperNoun = true,
+                            ),
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurface,
@@ -647,7 +655,7 @@ internal fun resolveLayoutPackTileTypography(
     baseSubtitleStyle: TextStyle,
     displayName: String = pack.name,
 ): LayoutPackTileTypography = LayoutPackTileTypography(
-    formattedTitle = SettingsThemeStyle.formatTitle(displayName, pack),
+    formattedTitle = SettingsThemeStyle.formatTitle(displayName, pack, preserveProperNoun = true),
     titleStyle = baseTitleStyle.copy(
         fontFamily = pack.displayFontFamily,
         letterSpacing = pack.headerLetterSpacing.sp,
