@@ -3673,6 +3673,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">Содержимое скопировано в «%1$s», но не удалось обновить папку для надевания.</string>
     <string name="world_build_studio_copy_wear_failed">Содержимое скопировано в «%1$s», но не удалось надеть предметы наряда.</string>
     <string name="world_build_studio_copying_contents">Копирование содержимого в инвентарь…</string>
+    <string name="world_combat_log_detail_collision">Столкновение</string>
+    <string name="world_combat_log_detail_damage">Урон</string>
+    <string name="world_combat_log_detail_death">Выведен из строя</string>
+    <string name="world_combat_log_detail_heal">Восстановление здоровья</string>
+    <string name="world_combat_log_detail_reset">Сброс региона</string>
+    <string name="world_combat_log_hp_format">%1$d ОЗ</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d ОЗ</string>
+    <string name="world_combat_log_source_detail_format">%1$s (%2$s)</string>
     <string name="world_eep_editor_load_from_inventory">Загрузить из инвентаря</string>
     <string name="world_eep_slider_ambient_light">Окружающий свет</string>
     <string name="world_eep_slider_blur_multiplier">Множитель размытия</string>

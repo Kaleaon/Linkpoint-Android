@@ -3939,6 +3939,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر تحديث المجلد لارتداء العناصر.</string>
     <string name="world_build_studio_copy_wear_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر ارتداء عناصر الزي.</string>
     <string name="world_build_studio_copying_contents">جارٍ نسخ المحتويات إلى المخزون…</string>
+    <string name="world_combat_log_detail_collision">تصادم</string>
+    <string name="world_combat_log_detail_damage">ضرر</string>
+    <string name="world_combat_log_detail_death">عاجز</string>
+    <string name="world_combat_log_detail_heal">تجديد الصحة</string>
+    <string name="world_combat_log_detail_reset">إعادة تعيين المنطقة</string>
+    <string name="world_combat_log_hp_format">%1$d نقطة صحة</string>
+    <string name="world_combat_log_hp_positive_format">&#x2066;+%1$d&#x2069; نقطة صحة</string>
+    <string name="world_combat_log_source_detail_format">%1$s (%2$s)</string>
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
     <string name="world_eep_slider_ambient_light">الضوء المحيط</string>
     <string name="world_eep_slider_blur_multiplier">مضاعف التمويه</string>

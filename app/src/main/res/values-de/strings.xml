@@ -3407,6 +3407,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">Inhalte wurden nach \"%1$s\" kopiert, aber der Ordner konnte zum Anziehen nicht aktualisiert werden.</string>
     <string name="world_build_studio_copy_wear_failed">Inhalte wurden nach \"%1$s\" kopiert, aber die Outfit-Elemente konnten nicht angezogen werden.</string>
     <string name="world_build_studio_copying_contents">Inhalte werden ins Inventar kopiert…</string>
+    <string name="world_combat_log_detail_collision">Kollision</string>
+    <string name="world_combat_log_detail_damage">Schaden</string>
+    <string name="world_combat_log_detail_death">Kampfunfähig</string>
+    <string name="world_combat_log_detail_heal">Gesundheitsregeneration</string>
+    <string name="world_combat_log_detail_reset">Regions-Reset</string>
+    <string name="world_combat_log_hp_format">%1$d LP</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d LP</string>
+    <string name="world_combat_log_source_detail_format">%1$s (%2$s)</string>
     <string name="world_eep_editor_load_from_inventory">Aus Inventar laden</string>
     <string name="world_eep_slider_ambient_light">Umgebungslicht</string>
     <string name="world_eep_slider_blur_multiplier">Unschärfemultiplikator</string>

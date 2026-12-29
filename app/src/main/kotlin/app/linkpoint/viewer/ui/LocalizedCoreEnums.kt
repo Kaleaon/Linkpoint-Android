@@ -15,6 +15,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.model.CombatLogEventKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -227,6 +228,15 @@ fun CameraSnapPreset.labelRes(): Int = when (this) {
     CameraSnapPreset.LEFT -> R.string.enum_camera_snap_preset_left
     CameraSnapPreset.RIGHT -> R.string.enum_camera_snap_preset_right
     CameraSnapPreset.OVERHEAD -> R.string.enum_camera_snap_preset_overhead
+}
+
+@StringRes
+fun CombatLogEventKind.labelRes(): Int = when (this) {
+    CombatLogEventKind.DAMAGE -> R.string.world_combat_log_detail_damage
+    CombatLogEventKind.HEAL -> R.string.world_combat_log_detail_heal
+    CombatLogEventKind.COLLISION -> R.string.world_combat_log_detail_collision
+    CombatLogEventKind.DEATH -> R.string.world_combat_log_detail_death
+    CombatLogEventKind.RESET -> R.string.world_combat_log_detail_reset
 }
 
 @StringRes

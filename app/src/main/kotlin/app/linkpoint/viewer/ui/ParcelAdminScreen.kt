@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
+import java.util.Locale
 import java.util.UUID
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -165,9 +167,10 @@ internal fun validateParcelPassInput(
     hoursText: String,
     fallbackPrice: Int = 0,
     fallbackHours: Float = 0f,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): ParcelPassValidation {
     val parsedPrice = priceText.trim().toIntOrNull()
-    val parsedHours = hoursText.trim().toFloatOrNull()?.takeIf { it.isFinite() }
+    val parsedHours = LocaleFormatters.parseDecimalFloat(hoursText, locale)
     if (!sellPasses) {
         val safePrice = parsedPrice?.takeIf { it >= 0 } ?: fallbackPrice.coerceAtLeast(0)
         val safeHours =

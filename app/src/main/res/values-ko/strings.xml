@@ -3274,6 +3274,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">\"%1$s\"에 콘텐츠를 복사했지만 아이템을 착용하기 위해 폴더를 새로고침하지 못했습니다.</string>
     <string name="world_build_studio_copy_wear_failed">\"%1$s\"에 콘텐츠를 복사했지만 의상 아이템을 착용할 수 없습니다.</string>
     <string name="world_build_studio_copying_contents">인벤토리로 콘텐츠 복사 중…</string>
+    <string name="world_combat_log_detail_collision">충돌</string>
+    <string name="world_combat_log_detail_damage">피해</string>
+    <string name="world_combat_log_detail_death">행동 불능</string>
+    <string name="world_combat_log_detail_heal">체력 회복</string>
+    <string name="world_combat_log_detail_reset">지역 초기화</string>
+    <string name="world_combat_log_hp_format">%1$d 체력</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d 체력</string>
+    <string name="world_combat_log_source_detail_format">%1$s (%2$s)</string>
     <string name="world_eep_editor_load_from_inventory">인벤토리에서 불러오기</string>
     <string name="world_eep_slider_ambient_light">주변광</string>
     <string name="world_eep_slider_blur_multiplier">흐림 배율</string>

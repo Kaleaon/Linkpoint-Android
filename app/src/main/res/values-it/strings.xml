@@ -3540,6 +3540,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">Contenuti copiati in \"%1$s\", ma impossibile aggiornare la cartella per indossarli.</string>
     <string name="world_build_studio_copy_wear_failed">Contenuti copiati in \"%1$s\", ma impossibile indossare gli elementi dell\'abbigliamento.</string>
     <string name="world_build_studio_copying_contents">Copia contenuti nell\'inventario…</string>
+    <string name="world_combat_log_detail_collision">Collisione</string>
+    <string name="world_combat_log_detail_damage">Danno</string>
+    <string name="world_combat_log_detail_death">Incapacitato</string>
+    <string name="world_combat_log_detail_heal">Rigenerazione salute</string>
+    <string name="world_combat_log_detail_reset">Ripristino regione</string>
+    <string name="world_combat_log_hp_format">%1$d PV</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d PV</string>
+    <string name="world_combat_log_source_detail_format">%1$s (%2$s)</string>
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_eep_slider_ambient_light">Luce ambientale</string>
     <string name="world_eep_slider_blur_multiplier">Moltiplicatore sfocatura</string>

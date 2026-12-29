@@ -3274,6 +3274,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">已将内容复制到 \"%1$s\"，但无法刷新文件夹以穿戴物品。</string>
     <string name="world_build_studio_copy_wear_failed">已将内容复制到 \"%1$s\"，但无法穿戴装扮物品。</string>
     <string name="world_build_studio_copying_contents">正在将内容复制到物品栏…</string>
+    <string name="world_combat_log_detail_collision">碰撞</string>
+    <string name="world_combat_log_detail_damage">伤害</string>
+    <string name="world_combat_log_detail_death">失去行动能力</string>
+    <string name="world_combat_log_detail_heal">生命恢复</string>
+    <string name="world_combat_log_detail_reset">区域重置</string>
+    <string name="world_combat_log_hp_format">%1$d 生命值</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d 生命值</string>
+    <string name="world_combat_log_source_detail_format">%1$s（%2$s）</string>
     <string name="world_eep_editor_load_from_inventory">从物品栏加载</string>
     <string name="world_eep_slider_ambient_light">环境光</string>
     <string name="world_eep_slider_blur_multiplier">模糊倍数</string>

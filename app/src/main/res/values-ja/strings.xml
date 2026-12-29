@@ -3274,6 +3274,14 @@
     <string name="world_build_studio_copy_folder_refresh_failed">内容を \"%1$s\" にコピーしましたが、着用するためのフォルダ更新に失敗しました。</string>
     <string name="world_build_studio_copy_wear_failed">内容を \"%1$s\" にコピーしましたが、アウトフィットを着用できませんでした。</string>
     <string name="world_build_studio_copying_contents">インベントリに内容をコピーしています…</string>
+    <string name="world_combat_log_detail_collision">衝突</string>
+    <string name="world_combat_log_detail_damage">ダメージ</string>
+    <string name="world_combat_log_detail_death">戦闘不能</string>
+    <string name="world_combat_log_detail_heal">体力回復</string>
+    <string name="world_combat_log_detail_reset">リージョンリセット</string>
+    <string name="world_combat_log_hp_format">%1$d 体力</string>
+    <string name="world_combat_log_hp_positive_format">+%1$d 体力</string>
+    <string name="world_combat_log_source_detail_format">%1$s（%2$s）</string>
     <string name="world_eep_editor_load_from_inventory">インベントリから読み込み</string>
     <string name="world_eep_slider_ambient_light">環境光</string>
     <string name="world_eep_slider_blur_multiplier">ぼかし倍率</string>

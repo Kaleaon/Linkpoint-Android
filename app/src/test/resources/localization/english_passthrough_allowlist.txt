@@ -614,6 +614,7 @@ plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 string:settings_nav_layout_preset_social
 [values-fr]
+string:world_combat_log_detail_collision
 string:settings_proxy_other_direct
 string:settings_proxy_port_label
 string:settings_proxy_status_badge_direct
