@@ -731,7 +731,7 @@ internal fun DesktopMenuBar(
 /**
  * Reusable interactive 6-menu button strip (`File`, `Edit`, `View`, `World`, `Build`, `Help`)
  * with 216dp minimum dropdown width, 32dp minimum item height, and WAI-ARIA keyboard navigation.
- * Shared by [DesktopMenuBar] and [Win95ClassicShell] in desktop mode.
+ * Used by [DesktopMenuBar].
  */
 @Composable
 internal fun DesktopMenuButtonsRow(
@@ -849,6 +849,7 @@ internal fun DesktopMenuButtonsRow(
                         floaters = desktopChrome.floaters,
                         canUndo = desktopChrome.canUndoBuild,
                         canRedo = desktopChrome.canRedoBuild,
+                        isConnected = desktopChrome.isConnected,
                     )
                     if (result.consumed) {
                         val prevFocused = navState.focusedMenuIndex
@@ -931,6 +932,7 @@ internal fun DesktopMenuButtonsRow(
                                     floaters = desktopChrome.floaters,
                                     canUndo = desktopChrome.canUndoBuild,
                                     canRedo = desktopChrome.canRedoBuild,
+                                    isConnected = desktopChrome.isConnected,
                                 )
                             }
                         },
@@ -944,12 +946,14 @@ internal fun DesktopMenuButtonsRow(
                         desktopChrome.floaters,
                         desktopChrome.canUndoBuild,
                         desktopChrome.canRedoBuild,
+                        desktopChrome.isConnected,
                     ) {
                         buildDesktopMenuItems(
                             menuId = menuId,
                             floaters = desktopChrome.floaters,
                             canUndo = desktopChrome.canUndoBuild,
                             canRedo = desktopChrome.canRedoBuild,
+                            isConnected = desktopChrome.isConnected,
                         )
                     }
                     ThemedDropdownMenu(
@@ -993,6 +997,7 @@ internal fun DesktopMenuButtonsRow(
                                     floaters = desktopChrome.floaters,
                                     canUndo = desktopChrome.canUndoBuild,
                                     canRedo = desktopChrome.canRedoBuild,
+                                    isConnected = desktopChrome.isConnected,
                                 )
                                 if (result.consumed) {
                                     navState = result.state
@@ -1679,6 +1684,8 @@ internal fun DesktopTaskbar(
                                     sound = pillSound,
                                     useStargateLockBar = isStargateCommand,
                                     lockBarTestTag = if (isStargateCommand) "desktop_floater_pill_stargate_lock_${floater.id}" else null,
+                                    badgeCount = floater.unreadCount,
+                                    badgeTestTag = "desktop_floater_pill_badge_${floater.id}",
                                     modifier = Modifier
                                         .linkpointBringIntoViewOnFocus()
                                         .testTag("desktop_floater_pill_${floater.id}_$stateKey"),

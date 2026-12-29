@@ -486,12 +486,14 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
     val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
     }
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowWorldHoverText = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextWorld())
     }
@@ -649,10 +651,12 @@ fun AreaSearchPanel(
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
 
+    val effectiveIncludeAvatars = includeAvatars && canShowNearby
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
-        includeAvatars,
+        effectiveIncludeAvatars,
         onlyScripted,
         onlyHoverText,
         onlyLights,
@@ -667,7 +671,7 @@ fun AreaSearchPanel(
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyScripted = onlyScripted,
             onlyWithHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
@@ -1466,14 +1470,15 @@ fun AreaSearchPanel(
             host = host,
             initialDraft = filterDraft,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
+            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
             onToggleOnlyLights = { onlyLights = !onlyLights },
             onToggleFreezeOrder = { freezeOrder = !freezeOrder },

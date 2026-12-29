@@ -797,20 +797,22 @@ class StudioPlanRezCoordinator(
                     }
 
                     val liveBeforeApply = session.scene.get(assignedLocalId)
-                    if (session.hasObjectMediaCapability && prim.mediaEntries.isNotEmpty()) {
-                        liveBeforeApply?.fullId?.let { provisionalFullId ->
-                            manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
-                                localPrimId = prim.localId,
-                                gridFullId = provisionalFullId.toString(),
-                                lastGridLocalId = assignedLocalId,
-                                lastSyncedPropertyHash = "",
-                                lastLivePropertyHash = null,
-                                isLinksetRoot = isRoot,
-                                updatedAtUtc = Instant.now().toString(),
-                            )
-                            manifestDirty = true
-                            persistManifestSnapshot()
-                        }
+                    val preApplyFullId = liveBeforeApply?.fullId
+                    if (preApplyFullId != null &&
+                        session.hasObjectMediaCapability &&
+                        prim.mediaEntries.any { it != null }
+                    ) {
+                        manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
+                            localPrimId = prim.localId,
+                            gridFullId = preApplyFullId.toString(),
+                            lastGridLocalId = assignedLocalId,
+                            lastSyncedPropertyHash = "",
+                            lastLivePropertyHash = null,
+                            isLinksetRoot = isRoot,
+                            updatedAtUtc = Instant.now().toString(),
+                        )
+                        manifestDirty = true
+                        persistManifestSnapshot()
                     }
                     val applyResult = propertyApplier.applyPrimProperties(
                         localId = assignedLocalId,

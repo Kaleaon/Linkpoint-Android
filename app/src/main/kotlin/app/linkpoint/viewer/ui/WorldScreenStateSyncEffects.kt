@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,6 +211,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
+    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, governorDegradationPriority) {
+        renderer.governorDegradationPriority = governorDegradationPriority
+    }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
@@ -961,6 +966,15 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
         val reqId = pendingHud2dEditReqState ?: return@LaunchedEffect
         enterHud2dEditLayoutMode()
         host.consumeHud2dEditLayoutRequest(reqId)
+    }
+    val currentOnHud2dEditLayoutModeChanged by rememberUpdatedState(onHud2dEditLayoutModeChanged)
+    SideEffect {
+        currentOnHud2dEditLayoutModeChanged?.invoke(hud2dEditLayoutMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            currentOnHud2dEditLayoutModeChanged?.invoke(false)
+        }
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
     val pendingDesktopBuildCommandState by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()

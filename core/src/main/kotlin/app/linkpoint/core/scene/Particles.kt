@@ -93,7 +93,7 @@ data class ParticleParams(
         w.fixed(burstRadius, signed = false, intBits = 8, fracBits = 8)
         w.fixed(burstSpeedMin, signed = false, intBits = 8, fracBits = 8)
         w.fixed(burstSpeedMax, signed = false, intBits = 8, fracBits = 8)
-        w.u8(burstPartCount)
+        w.u8(burstPartCount.coerceIn(0, 255))
         w.fixed(angularVelocity.x, signed = true, intBits = 8, fracBits = 7)
         w.fixed(angularVelocity.y, signed = true, intBits = 8, fracBits = 7)
         w.fixed(angularVelocity.z, signed = true, intBits = 8, fracBits = 7)
