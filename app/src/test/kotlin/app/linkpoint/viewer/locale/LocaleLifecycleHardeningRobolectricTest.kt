@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -147,6 +148,119 @@ class LocaleLifecycleHardeningRobolectricTest {
         assertEquals("ja", host.appLanguageTag.value)
         assertEquals("ja", localeManager.applicationLocales.toLanguageTags())
         assertTrue(prefs.appLocaleMigratedToPlatform)
+    }
+
+    @Test
+    fun api33StartupMigrationDefersRefreshUntilOnConfigurationChangedWithoutInitializingHost() {
+        val localeManager = app.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        prefs.appLocaleMigratedToPlatform = false
+        prefs.appLanguageTag = "ja"
+
+        val observedRefreshLocales = CopyOnWriteArrayList<String>()
+        LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
+            val _ = observedRefreshLocales.add(ctx.resources.configuration.locales.toLanguageTags())
+        }
+
+        assertNull("ViewerHost must start uninitialized", app.hostOrNull)
+
+        app.onCreate()
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+        assertNull("Startup migration must not initialize ViewerHost", app.hostOrNull)
+        assertTrue(prefs.appLocaleMigratedToPlatform)
+        assertEquals("ja", localeManager.applicationLocales.toLanguageTags())
+        assertEquals("ja", app.lastObservedLocaleTag)
+        assertTrue(
+            "Startup migration changing config locale must defer refresh until onConfigurationChanged",
+            observedRefreshLocales.isEmpty(),
+        )
+
+        val jaConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("ja"))
+        }
+        app.onConfigurationChanged(jaConfig)
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+        assertNull("Deferred startup migration refresh must not initialize ViewerHost", app.hostOrNull)
+        assertEquals(1, observedRefreshLocales.size)
+        assertTrue(
+            "Expected deferred startup refresh context to carry Japanese locale, got ${observedRefreshLocales.single()}",
+            observedRefreshLocales.single().startsWith("ja"),
+        )
+
+        // A redundant onConfigurationChanged with the same locale must not trigger a duplicate refresh.
+        app.onConfigurationChanged(jaConfig)
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+        assertEquals(1, observedRefreshLocales.size)
+    }
+
+    @Test
+    fun api33StartupMigrationWithMatchingConfigLocaleEnqueuesImmediateTargetContextRefresh() {
+        val localeManager = app.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        prefs.appLocaleMigratedToPlatform = false
+        prefs.appLanguageTag = "en"
+
+        val observedRefreshLocales = CopyOnWriteArrayList<String>()
+        LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
+            val _ = observedRefreshLocales.add(ctx.resources.configuration.locales.toLanguageTags())
+        }
+
+        assertNull("ViewerHost must start uninitialized", app.hostOrNull)
+
+        app.onCreate()
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+        assertNull("Immediate startup migration refresh must not initialize ViewerHost", app.hostOrNull)
+        assertTrue(prefs.appLocaleMigratedToPlatform)
+        assertEquals("en", localeManager.applicationLocales.toLanguageTags())
+        assertEquals("en", app.lastObservedLocaleTag)
+        assertEquals(1, observedRefreshLocales.size)
+        assertTrue(
+            "Expected immediate target-context refresh to carry English locale, got ${observedRefreshLocales.single()}",
+            observedRefreshLocales.single().startsWith("en"),
+        )
+        assertFalse(
+            "Immediate startup migration refresh must not leave pendingConfigRefresh set",
+            AppLocaleController.consumePendingConfigRefresh(),
+        )
+    }
+
+    @Test
+    fun api33AlreadyMigratedColdStartDoesNotTriggerMigrationRefresh() {
+        val localeManager = app.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.forLanguageTags("ja")
+        prefs.appLocaleMigratedToPlatform = true
+        prefs.appLanguageTag = "ja"
+
+        val observedRefreshLocales = CopyOnWriteArrayList<String>()
+        LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
+            val _ = observedRefreshLocales.add(ctx.resources.configuration.locales.toLanguageTags())
+        }
+
+        app.onCreate()
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+        assertNull("Normal cold start must not initialize ViewerHost", app.hostOrNull)
+        assertTrue(
+            "Already-migrated cold start must not enqueue a startup migration refresh",
+            observedRefreshLocales.isEmpty(),
+        )
+        assertFalse(
+            "Already-migrated cold start must not set pendingConfigRefresh",
+            AppLocaleController.consumePendingConfigRefresh(),
+        )
+
+        val jaConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("ja"))
+        }
+        app.onConfigurationChanged(jaConfig)
+        runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+        assertTrue(
+            "Same-locale onConfigurationChanged after already-migrated cold start must not refresh",
+            observedRefreshLocales.isEmpty(),
+        )
     }
 
     @Test
