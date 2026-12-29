@@ -1030,7 +1030,10 @@ class SystemDialogAndCsubTest {
             val source = sourceCache.getOrPut(consumerFile) { readAppSource(consumerFile) }
             assertTrue(
                 "$consumerFile must collect host.subViews.activeSubViews for $key",
-                source.contains("subViews.activeSubViews") || source.contains("subViews?.activeSubViews"),
+                source.contains("subViews.activeSubViews") ||
+                    source.contains("subViews?.activeSubViews") ||
+                    source.contains("subViews.activeSubViewFlow(") ||
+                    source.contains("subViews?.activeSubViewFlow("),
             )
             assertTrue(
                 "$consumerFile must consume ScreenSubViewRegistry.SCREEN_$key",

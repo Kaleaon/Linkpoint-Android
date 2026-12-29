@@ -17,7 +17,6 @@ import java.util.Locale
 import java.util.UUID
 
 class PostUnpackTriageLogicTest {
-
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000005")
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
