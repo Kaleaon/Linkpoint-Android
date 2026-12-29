@@ -32,6 +32,7 @@ from check_kotlin_source_invariants import (
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
@@ -5014,6 +5015,103 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 any("BadTest.kt:3:" in v and "ExperimentalMaterial3Api::class" in v for v in violations),
                 msg=f"Expected BadTest.kt violation in check_repo, got: {violations}",
             )
+
+    def test_bounded_max_lines_text_without_ellipsis_flags_text_and_basic_text(self) -> None:
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            '    Text("Single", maxLines = 1)\n'
+            '    Text("Double", maxLines = 2)\n'
+            '    Text("Clipped", maxLines = 1, overflow = TextOverflow.Clip)\n'
+            '    BasicText("BasicOne", maxLines = 1)\n'
+            '    BasicText("BasicTwo", maxLines = 2)\n'
+            '    androidx.compose.material3.Text("QualifiedM3", maxLines = 2)\n'
+            '    androidx.compose.material.Text("QualifiedM2", maxLines = 1)\n'
+            "    androidx.compose.foundation.text\n"
+            '        .BasicText("QualifiedBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        violations = find_bounded_max_lines_text_without_ellipsis_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 8, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:3:", violations[0])
+        self.assertIn("maxLines = 1", violations[0])
+        self.assertIn("Sample.kt:4:", violations[1])
+        self.assertIn("maxLines = 2", violations[1])
+        self.assertIn("Sample.kt:5:", violations[2])
+        self.assertIn("Sample.kt:6:", violations[3])
+        self.assertIn("BasicText", violations[3])
+        self.assertIn("Sample.kt:7:", violations[4])
+        self.assertIn("Sample.kt:8:", violations[5])
+        self.assertIn("Sample.kt:9:", violations[6])
+        self.assertIn("Sample.kt:11:", violations[7])
+
+    def test_bounded_max_lines_text_allows_ellipsis_variants_wrappers_textfields_and_comments(self) -> None:
+        safe = (
+            "package app.linkpoint.viewer.ui\n"
+            "// Text(\"Commented\", maxLines = 1)\n"
+            "/* BasicText(\"BlockComment\", maxLines = 2) */\n"
+            'val literal = "Text(\\"Quoted\\", maxLines = 1)"\n'
+            "fun Safe(overflow: TextOverflow = TextOverflow.Ellipsis) {\n"
+            '    Text("Unbounded")\n'
+            '    Text("MaxInt", maxLines = Int.MAX_VALUE)\n'
+            '    Text("Ellipsis", maxLines = 1, overflow = TextOverflow.Ellipsis)\n'
+            '    Text("Start", maxLines = 2, overflow = TextOverflow.StartEllipsis)\n'
+            '    BasicText("Middle", maxLines = 3, overflow = TextOverflow.MiddleEllipsis)\n'
+            '    Text(\n'
+            '        text = ">",\n'
+            '        maxLines = 1,\n'
+            '        overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,\n'
+            '    )\n'
+            '    TextField(value = "", onValueChange = {}, maxLines = 1)\n'
+            '    OutlinedTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    BasicTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    builder.Text("Receiver", maxLines = 1)\n'
+            '    custom.androidx.compose.material3.Text("CustomReceiver", maxLines = 1)\n'
+            '    custom.androidx.compose.foundation.text.BasicText("CustomBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        self.assertEqual(
+            find_bounded_max_lines_text_without_ellipsis_violations(
+                safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+    def test_bounded_max_lines_text_invariant_covers_all_five_ui_source_roots(self) -> None:
+        roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx, ui_root in enumerate(roots):
+                target_dir = root / ui_root
+                target_dir.mkdir(parents=True, exist_ok=True)
+                call = (
+                    'BasicText("Hover", maxLines = 2)'
+                    if idx % 2 == 1
+                    else 'Text("Label", maxLines = 1)'
+                )
+                (target_dir / f"SampleRoot{idx}.kt").write_text(
+                    f"package app.linkpoint.viewer.ui\n"
+                    f"fun Sample{idx}() {{\n"
+                    f"    {call}\n"
+                    f"}}\n",
+                    encoding="utf-8",
+                )
+
+            violations, _, _ = check_repo(root)
+            for idx, ui_root in enumerate(roots):
+                expected = f"{ui_root}/SampleRoot{idx}.kt:3:"
+                self.assertTrue(
+                    any(expected in v and "omits explicit ellipsis overflow" in v for v in violations),
+                    msg=f"Expected {expected} violation in check_repo, got: {violations}",
+                )
 
 
 if __name__ == "__main__":

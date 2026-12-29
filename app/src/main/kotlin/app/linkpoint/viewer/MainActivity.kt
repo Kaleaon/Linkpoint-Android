@@ -95,6 +95,25 @@ class MainActivity :
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
     private var fullyDrawnReported = false
+    internal var pipParamsApplier: (PictureInPictureParams) -> Unit = { params ->
+        setPictureInPictureParams(params)
+    }
+    internal val pipGeometryCoordinator: PictureInPictureGeometryCoordinator by lazy {
+        PictureInPictureGeometryCoordinator.forMainLooper(
+            isPipSupported = ::isDevicePipSupported,
+            applyParams = { snapshot ->
+                runCatching {
+                    pipParamsApplier(
+                        buildPictureInPictureParams(
+                            autoEnter = snapshot.autoEnter,
+                            voiceMuted = snapshot.voiceMuted,
+                            geometry = snapshot.geometry,
+                        ),
+                    )
+                }.isSuccess
+            },
+        )
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleController.wrapContext(newBase))
@@ -150,7 +169,13 @@ class MainActivity :
         observeExternalPresentationState()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
-        setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
+        setContent {
+            Root(
+                host = host,
+                onInitialContentReady = ::reportFullyDrawnOnce,
+                onWorldViewportBoundsChanged = pipGeometryCoordinator::onViewportBoundsChanged,
+            )
+        }
     }
 
     internal fun reportFullyDrawnOnce() {
@@ -282,6 +307,7 @@ class MainActivity :
                     buildPictureInPictureParams(
                         autoEnter = false,
                         voiceMuted = host.session.voice.microphoneMuted.value,
+                        geometry = pipGeometryCoordinator.currentGeometry(),
                     ),
                 )
             }
@@ -295,7 +321,7 @@ class MainActivity :
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (::host.isInitialized) {
             host.setPictureInPictureMode(isInPictureInPictureMode)
-            updatePictureInPictureParams()
+            schedulePictureInPictureParamsRefresh()
         }
     }
 
@@ -305,11 +331,12 @@ class MainActivity :
         if (::host.isInitialized) {
             updateWindowColorMode(host.batterySaverEnabled.value)
             host.displayPowerMonitor.refresh(displayOverride = resolveActiveDisplay())
-            updatePictureInPictureParams()
+            schedulePictureInPictureParamsRefresh()
         }
     }
 
     override fun onDestroy() {
+        pipGeometryCoordinator.destroy()
         worldPresentationController?.destroy()
         worldPresentationController = null
         screenCaptureProtectionBridge?.unregister()
@@ -390,37 +417,31 @@ class MainActivity :
                 eligible to voiceMuted
             }.collect { (eligible, voiceMuted) ->
                 if (!isDevicePipSupported()) return@collect
-                val _ = runCatching {
-                    setPictureInPictureParams(
-                        buildPictureInPictureParams(
-                            autoEnter = eligible,
-                            voiceMuted = voiceMuted,
-                        ),
-                    )
-                }
+                pipGeometryCoordinator.updateEligibilityState(
+                    autoEnter = eligible,
+                    voiceMuted = voiceMuted,
+                )
             }
         }
     }
 
-    private fun updatePictureInPictureParams() {
+    private fun schedulePictureInPictureParamsRefresh() {
         if (!::host.isInitialized || !isDevicePipSupported()) return
-        val _ = runCatching {
-            setPictureInPictureParams(
-                buildPictureInPictureParams(
-                    autoEnter = isPipEligibleNow(),
-                    voiceMuted = host.session.voice.microphoneMuted.value,
-                ),
-            )
-        }
+        pipGeometryCoordinator.updateEligibilityState(
+            autoEnter = isPipEligibleNow(),
+            voiceMuted = host.session.voice.microphoneMuted.value,
+        )
+        pipGeometryCoordinator.schedulePostLayoutRefresh()
     }
 
-    private fun buildPictureInPictureParams(
+    internal fun buildPictureInPictureParams(
         autoEnter: Boolean,
         voiceMuted: Boolean,
+        geometry: PictureInPicturePolicy.PipGeometrySpec = pipGeometryCoordinator.currentGeometry(),
     ): PictureInPictureParams {
         val aspectRatio = Rational(
-            PictureInPicturePolicy.ASPECT_RATIO_NUMERATOR,
-            PictureInPicturePolicy.ASPECT_RATIO_DENOMINATOR,
+            geometry.aspectRatio.numerator,
+            geometry.aspectRatio.denominator,
         )
         val muteLabel = getString(
             if (voiceMuted) R.string.pip_action_unmute else R.string.pip_action_mute,
@@ -458,9 +479,8 @@ class MainActivity :
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(aspectRatio)
             .setActions(listOf(muteAction, fullscreenAction))
-        val sourceRect = Rect()
-        if (window?.decorView?.getGlobalVisibleRect(sourceRect) == true && !sourceRect.isEmpty) {
-            builder.setSourceRectHint(sourceRect)
+        geometry.sourceBounds?.let { bounds ->
+            builder.setSourceRectHint(Rect(bounds.left, bounds.top, bounds.right, bounds.bottom))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (autoEnter) {
@@ -468,7 +488,7 @@ class MainActivity :
             } else {
                 builder.setAutoEnterEnabled(false)
             }
-            builder.setSeamlessResizeEnabled(true)
+            builder.setSeamlessResizeEnabled(geometry.seamlessResizeEnabled)
         }
         return builder.build()
     }

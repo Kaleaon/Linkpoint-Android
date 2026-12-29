@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -27,6 +28,19 @@ class MoreHubTaxonomyContractTest {
 
     private companion object {
         private const val TAXONOMY_RESOURCE = "navigation/navigation-taxonomy.v1.json"
+        private const val SCREEN_CATALOG_RESOURCE = "screen-catalog.json"
+
+        private val ANDROID_SOURCE_MODULES: List<String> = listOf(
+            "app",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-host",
+            "viewer-data",
+            "viewer-contracts",
+            "world",
+            "media-audio",
+            "wear",
+        )
 
         private val TAXONOMY_CATEGORY_TO_SECTION: Map<String, MoreSection> = linkedMapOf(
             "World and Assets" to MoreSection.WORLD_AND_ASSETS,
@@ -109,7 +123,37 @@ class MoreHubTaxonomyContractTest {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(TAXONOMY_RESOURCE)) {
             "Missing bundled taxonomy resource: $TAXONOMY_RESOURCE"
         }
-        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return stream.use { it.readBytes().decodeToString() }
+    }
+
+    private fun loadBundledScreenCatalogJson(): String {
+        val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(SCREEN_CATALOG_RESOURCE)) {
+            "Missing bundled screen catalog resource: $SCREEN_CATALOG_RESOURCE"
+        }
+        return stream.use { it.readBytes().decodeToString() }
+    }
+
+    private fun resolveRepoRoot(): File {
+        val candidates = listOf(
+            File("."),
+            File(".."),
+        ).map { it.canonicalFile }
+        return candidates.firstOrNull { dir ->
+            File(dir, "settings.gradle.kts").isFile && File(dir, "app").isDirectory
+        } ?: error("Unable to locate repository root from ${File(".").absolutePath}")
+    }
+
+    private fun collectAndroidMainSourceFileNames(): Set<String> {
+        val repoRoot = resolveRepoRoot()
+        val fileNames = linkedSetOf<String>()
+        for (moduleName in ANDROID_SOURCE_MODULES) {
+            val moduleMainDir = File(repoRoot, "$moduleName/src/main")
+            if (!moduleMainDir.isDirectory) continue
+            moduleMainDir.walkTopDown()
+                .filter { it.isFile }
+                .forEach { fileNames += it.name }
+        }
+        return fileNames
     }
 
     private fun loadEnglishShellStrings(): Map<String, String> {
@@ -160,6 +204,23 @@ class MoreHubTaxonomyContractTest {
         }
         if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
             violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        }
+
+        val compactPivotSections = root.getValue("compactPivotSections").jsonArray
+        val mappedCompactPivots = mutableListOf<NavDestination>()
+        for (pivotElem in compactPivotSections) {
+            val pivot = pivotElem.jsonObject
+            val screenId = pivot.getValue("screen").jsonPrimitive.content
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[screenId]
+            if (dest == null) {
+                violations += "Unmapped compactPivotSections screen entry: '$screenId'"
+            } else {
+                mappedCompactPivots += dest
+            }
+        }
+        if (mappedCompactPivots != NavDestination.COMPACT_PIVOT_ITEMS) {
+            violations +=
+                "compactPivotSections parity mismatch: expected $mappedCompactPivots from taxonomy, actual ${NavDestination.COMPACT_PIVOT_ITEMS}"
         }
 
         val categories = root.getValue("moreCategories").jsonArray.toStringList()
@@ -234,6 +295,66 @@ class MoreHubTaxonomyContractTest {
         }
 
         return violations
+    }
+
+    private fun validateScreenCatalogNavFlagsParity(
+        taxonomyJson: String,
+        screenCatalogJson: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val taxonomyRoot = Json.parseToJsonElement(taxonomyJson).jsonObject
+        val wideRailIds = taxonomyRoot.getValue("wideRailIds").jsonArray.toStringList().toSet()
+        val compactTabIds = taxonomyRoot.getValue("compactTabIds").jsonArray.toStringList().toSet()
+
+        val catalogRoot = Json.parseToJsonElement(screenCatalogJson).jsonObject
+        val screens = catalogRoot.getValue("screens").jsonArray
+        val catalogScreenIds = linkedSetOf<String>()
+        for (screenElem in screens) {
+            val screen = screenElem.jsonObject
+            val id = screen.getValue("id").jsonPrimitive.content
+            catalogScreenIds += id
+            val inTabs = screen.getValue("inTabs").jsonPrimitive.boolean
+            val inRail = screen.getValue("inRail").jsonPrimitive.boolean
+            val expectedInTabs = id in compactTabIds
+            val expectedInRail = id in wideRailIds
+            if (inTabs != expectedInTabs) {
+                violations += "screen-catalog.json screen '$id' has inTabs=$inTabs, expected $expectedInTabs from compactTabIds"
+            }
+            if (inRail != expectedInRail) {
+                violations += "screen-catalog.json screen '$id' has inRail=$inRail, expected $expectedInRail from wideRailIds"
+            }
+        }
+
+        for (id in compactTabIds) {
+            if (id !in catalogScreenIds) {
+                violations += "compactTabIds entry '$id' is missing from screen-catalog.json screens[]"
+            }
+        }
+        for (id in wideRailIds) {
+            if (id !in catalogScreenIds) {
+                violations += "wideRailIds entry '$id' is missing from screen-catalog.json screens[]"
+            }
+        }
+
+        return violations
+    }
+
+    private fun findMissingOverlaySources(
+        screenCatalogJson: String,
+        availableSourceFiles: Set<String>,
+    ): List<String> {
+        val catalogRoot = Json.parseToJsonElement(screenCatalogJson).jsonObject
+        val overlays = catalogRoot.getValue("androidOverlays").jsonArray
+        val missing = mutableListOf<String>()
+        for (overlayElem in overlays) {
+            val overlay = overlayElem.jsonObject
+            val id = overlay.getValue("id").jsonPrimitive.content
+            val androidSource = overlay.getValue("androidSource").jsonPrimitive.content
+            if (androidSource !in availableSourceFiles) {
+                missing += "androidOverlays '$id' references missing Kotlin source file '$androidSource'"
+            }
+        }
+        return missing
     }
 
     @Test
@@ -392,6 +513,104 @@ class MoreHubTaxonomyContractTest {
         assertTrue(
             "Expected validator to fail when compactTabIds drifts from NavDestination.COMPACT_ITEMS",
             violations.any { it.contains("compactTabIds parity mismatch") },
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenCompactPivotSectionsDriftFromNavDestinationCompactPivotItems() {
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val driftedPivots = root.getValue("compactPivotSections").jsonArray.toMutableList()
+        driftedPivots += buildJsonObject {
+            put("id", "radar")
+            put("screen", "Radar")
+        }
+        root["compactPivotSections"] = JsonArray(driftedPivots)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
+        assertTrue(
+            "Expected validator to fail when compactPivotSections drifts from NavDestination.COMPACT_PIVOT_ITEMS",
+            violations.any { it.contains("compactPivotSections parity mismatch") },
+        )
+    }
+
+    @Test
+    fun screenCatalogInTabsAndInRailMatchBundledNavigationTaxonomy() {
+        val violations = validateScreenCatalogNavFlagsParity(
+            taxonomyJson = loadBundledTaxonomyJson(),
+            screenCatalogJson = loadBundledScreenCatalogJson(),
+        )
+        assertTrue(
+            "screen-catalog.json inTabs/inRail parity violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenScreenCatalogNavFlagsDriftFromTaxonomy() {
+        val catalogRoot = Json.parseToJsonElement(loadBundledScreenCatalogJson()).jsonObject.toMutableMap()
+        val driftedScreens = catalogRoot.getValue("screens").jsonArray.map { elem ->
+            val entry = elem.jsonObject
+            if (entry.getValue("id").jsonPrimitive.content == "Radar") {
+                JsonObject(
+                    entry.toMutableMap().apply {
+                        put("inTabs", JsonPrimitive(true))
+                        put("inRail", JsonPrimitive(true))
+                    },
+                )
+            } else {
+                entry
+            }
+        }
+        catalogRoot["screens"] = JsonArray(driftedScreens)
+        val violations = validateScreenCatalogNavFlagsParity(
+            taxonomyJson = loadBundledTaxonomyJson(),
+            screenCatalogJson = JsonObject(catalogRoot).toString(),
+        )
+        assertTrue(
+            "Expected validator to fail when screen-catalog.json Radar inTabs/inRail drifts from taxonomy",
+            violations.any { it.contains("Radar") && it.contains("inTabs=true") } &&
+                violations.any { it.contains("Radar") && it.contains("inRail=true") },
+        )
+    }
+
+    @Test
+    fun everyAndroidOverlaySourceFileExistsInAndroidSourceTrees() {
+        val catalogJson = loadBundledScreenCatalogJson()
+        val overlays = Json.parseToJsonElement(catalogJson).jsonObject.getValue("androidOverlays").jsonArray
+        assertTrue("Expected non-empty androidOverlays in screen-catalog.json", overlays.isNotEmpty())
+
+        val availableSourceFiles = collectAndroidMainSourceFileNames()
+        assertTrue("Expected Android main source trees to contain source files", availableSourceFiles.isNotEmpty())
+
+        val missing = findMissingOverlaySources(catalogJson, availableSourceFiles)
+        assertTrue(
+            "Missing androidOverlays[].androidSource Kotlin files:\n${missing.joinToString("\n")}",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun validatorDetectsMissingAndroidOverlaySourceFiles() {
+        val catalogRoot = Json.parseToJsonElement(loadBundledScreenCatalogJson()).jsonObject.toMutableMap()
+        val driftedOverlays = catalogRoot.getValue("androidOverlays").jsonArray.mapIndexed { index, elem ->
+            val entry = elem.jsonObject
+            if (index == 0) {
+                JsonObject(
+                    entry.toMutableMap().apply {
+                        put("androidSource", JsonPrimitive("NonExistentOverlaySourceFile.kt"))
+                    },
+                )
+            } else {
+                entry
+            }
+        }
+        catalogRoot["androidOverlays"] = JsonArray(driftedOverlays)
+        val missing = findMissingOverlaySources(
+            screenCatalogJson = JsonObject(catalogRoot).toString(),
+            availableSourceFiles = collectAndroidMainSourceFileNames(),
+        )
+        assertTrue(
+            "Expected validator to report missing overlay Kotlin file",
+            missing.any { it.contains("NonExistentOverlaySourceFile.kt") },
         )
     }
 }
