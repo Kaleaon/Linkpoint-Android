@@ -1009,6 +1009,82 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertNotIn("--no-build-cache", gradle_run)
         self.assertNotIn("--no-configuration-cache", gradle_run)
 
+    def test_app_compile_debug_warms_host_native_compile_tasks_and_benchmark_record_reuses_cache(
+        self,
+    ) -> None:
+        host_native_tasks = (
+            ":app:compileNativeOpenJpegHost",
+            ":app:compileNativeVorbisHost",
+            ":app:compileNativeOpenJpegHostBenchmark",
+            ":app:compileNativeVorbisHostBenchmark",
+        )
+        loaded = _load_workflows(
+            [
+                WORKFLOWS_DIR / "reusable-verify.yml",
+                WORKFLOWS_DIR / "benchmark-record.yml",
+            ]
+        )
+
+        compile_job = loaded["reusable-verify.yml"]["jobs"]["app-compile-debug"]
+        compile_steps = compile_job["steps"]
+        config_cache_step = next(
+            s
+            for s in compile_steps
+            if isinstance(s, dict)
+            and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        )
+        task_signature = str((config_cache_step.get("with") or {}).get("task-signature") or "")
+        compile_step = next(
+            s
+            for s in compile_steps
+            if isinstance(s, dict) and s.get("id") == "app-compile-debug"
+        )
+        compile_run = str(compile_step.get("run") or "")
+        for task in host_native_tasks:
+            self.assertIn(task, task_signature)
+            self.assertIn(task, compile_run)
+
+        benchmark_record_steps = loaded["benchmark-record.yml"]["jobs"]["record-benchmark"]["steps"]
+        build_cache_restores = [
+            s
+            for s in benchmark_record_steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_cache_restores), 1)
+        restore_with = build_cache_restores[0]["with"]
+        self.assertEqual(
+            restore_with["key"],
+            "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+        )
+        restore_keys = [
+            line.strip()
+            for line in str(restore_with.get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(
+            restore_keys,
+            [
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-core-",
+            ],
+        )
+        self.assertEqual(
+            [s for s in benchmark_record_steps if _is_cache_save_step(s)],
+            [],
+            "benchmark-record.yml is diagnostic read-only and must not save caches",
+        )
+        benchmark_step = next(
+            s
+            for s in benchmark_record_steps
+            if isinstance(s, dict) and s.get("id") == "benchmark"
+        )
+        benchmark_run = str(benchmark_step.get("run") or "")
+        self.assertIn("--build-cache", benchmark_run)
+        self.assertNotIn("--no-build-cache", benchmark_run)
+
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
             "jobs": {
