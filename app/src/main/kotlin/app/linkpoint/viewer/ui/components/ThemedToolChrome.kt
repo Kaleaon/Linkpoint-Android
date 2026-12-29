@@ -954,6 +954,7 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
+    val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
@@ -1015,7 +1016,7 @@ fun ThemedToolPanel(
             widthPolicy = widthPolicy,
         )
         val headerSlot: @Composable () -> Unit = {
-            if (embeddedInFloater) {
+            if (effectiveEmbeddedInFloater) {
                 val hasSubtitle = !subtitle.isNullOrBlank()
                 if (hasSubtitle || effectiveHeaderActions != null) {
                     val layoutDirection = LocalLayoutDirection.current
@@ -1325,7 +1326,7 @@ fun ThemedToolPanel(
         }
     }
 
-    if (embeddedInFloater) {
+    if (effectiveEmbeddedInFloater) {
         panelColumn(
             if (fillHeight) baseSurfaceModifier.fillMaxSize() else baseSurfaceModifier.fillMaxWidth(),
         )
