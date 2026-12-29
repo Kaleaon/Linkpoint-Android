@@ -286,6 +286,7 @@ internal fun PhototoolsScenePresetsStrip(
                         ThemedTextField(
                             value = presetNameInput,
                             onValueChange = { presetNameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
+                            accessibilityLabel = stringResource(R.string.phototools_scene_preset_name_placeholder),
                             placeholder = { Text(stringResource(R.string.phototools_scene_preset_name_placeholder)) },
                             singleLine = true,
                             modifier = Modifier
@@ -416,6 +417,7 @@ internal fun PhototoolsScenePresetsStrip(
                     ThemedTextField(
                         value = renameInput,
                         onValueChange = { renameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
+                        accessibilityLabel = stringResource(R.string.phototools_scene_preset_name_placeholder),
                         placeholder = { Text(stringResource(R.string.phototools_scene_preset_name_placeholder)) },
                         singleLine = true,
                         modifier = Modifier

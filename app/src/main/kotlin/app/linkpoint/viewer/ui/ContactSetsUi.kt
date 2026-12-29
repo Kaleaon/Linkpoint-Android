@@ -734,6 +734,7 @@ internal fun ContactSetsManagerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
+            modifier = Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.92f),
             sets = sets,
             friends = friends,
             onCreateSet = onCreateSet,

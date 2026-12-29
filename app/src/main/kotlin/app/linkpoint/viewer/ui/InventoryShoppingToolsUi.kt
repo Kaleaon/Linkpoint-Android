@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -72,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -139,174 +142,6 @@ internal object NotecardEditorLogic {
         saving -> NotecardEditorDismissAction.BLOCK
         hasUnsavedEdits -> NotecardEditorDismissAction.CONFIRM_DISCARD
         else -> NotecardEditorDismissAction.DISMISS
-    }
-}
-
-internal object TexturePreviewAccessibility {
-    const val MIN_ZOOM = 1f
-    const val MAX_ZOOM = 4f
-    const val PAN_LIMIT = 360f
-    const val PAN_STEP = 48f
-    const val ZOOM_STEP = 0.5f
-
-    fun clampZoom(zoom: Float): Float = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
-
-    fun clampPan(pan: Offset, zoom: Float): Offset = if (zoom <= 1.01f) {
-        Offset.Zero
-    } else {
-        Offset(
-            x = pan.x.coerceIn(-PAN_LIMIT, PAN_LIMIT),
-            y = pan.y.coerceIn(-PAN_LIMIT, PAN_LIMIT),
-        )
-    }
-
-    fun stepZoom(currentZoom: Float, delta: Float): Float = clampZoom(currentZoom + delta)
-
-    fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset = clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
-
-    fun formatZoomState(zoom: Float, pan: Offset): UiText {
-        val zoomMult = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
-        return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
-            UiText.StringResource(R.string.commerce_inv_texture_zoom_panned_state, zoomMult)
-        } else {
-            UiText.StringResource(R.string.commerce_inv_texture_zoom_state, zoomMult)
-        }
-    }
-
-    data class PreviewSemanticsLabels(
-        val zoomIn: String,
-        val zoomOut: String,
-        val panLeft: String,
-        val panRight: String,
-        val panUp: String,
-        val panDown: String,
-        val resetView: String,
-    )
-
-    fun buildPreviewSemantics(
-        itemName: String,
-        zoom: Float,
-        pan: Offset,
-        onZoomIn: () -> Unit,
-        onZoomOut: () -> Unit,
-        onPan: (dx: Float, dy: Float) -> Unit,
-        onReset: () -> Unit,
-        previewDescription: String,
-        zoomStateDescription: String,
-        labels: PreviewSemanticsLabels,
-        performUiAudio: (UiInteractionSound) -> Unit = {},
-    ): SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = previewDescription
-        stateDescription = zoomStateDescription
-        customActions = buildList {
-            if (zoom < MAX_ZOOM - 0.01f) {
-                add(
-                    audioCustomAccessibilityAction(labels.zoomIn, performUiAudio) {
-                        onZoomIn()
-                        true
-                    },
-                )
-            }
-            if (zoom > MIN_ZOOM + 0.01f) {
-                add(
-                    audioCustomAccessibilityAction(labels.zoomOut, performUiAudio) {
-                        onZoomOut()
-                        true
-                    },
-                )
-            }
-            if (zoom > 1.01f) {
-                add(
-                    audioCustomAccessibilityAction(labels.panLeft, performUiAudio) {
-                        onPan(PAN_STEP, 0f)
-                        true
-                    },
-                )
-                add(
-                    audioCustomAccessibilityAction(labels.panRight, performUiAudio) {
-                        onPan(-PAN_STEP, 0f)
-                        true
-                    },
-                )
-                add(
-                    audioCustomAccessibilityAction(labels.panUp, performUiAudio) {
-                        onPan(0f, PAN_STEP)
-                        true
-                    },
-                )
-                add(
-                    audioCustomAccessibilityAction(labels.panDown, performUiAudio) {
-                        onPan(0f, -PAN_STEP)
-                        true
-                    },
-                )
-                add(
-                    audioCustomAccessibilityAction(labels.resetView, performUiAudio) {
-                        onReset()
-                        true
-                    },
-                )
-            }
-        }
-    }
-
-    fun handlePreviewKeyEvent(
-        key: Key,
-        type: KeyEventType,
-        zoom: Float,
-        onZoomIn: () -> Unit,
-        onZoomOut: () -> Unit,
-        onPan: (dx: Float, dy: Float) -> Unit,
-        onReset: () -> Unit,
-        isCaptured: Boolean = true,
-    ): Boolean {
-        if (type != KeyEventType.KeyDown) return false
-        return when (key) {
-            Key.Equals, Key.Plus, Key.NumPadAdd -> {
-                onZoomIn()
-                true
-            }
-
-            Key.Minus, Key.NumPadSubtract -> {
-                onZoomOut()
-                true
-            }
-
-            Key.Zero, Key.R -> {
-                onReset()
-                true
-            }
-
-            Key.DirectionLeft -> if (isCaptured && zoom > 1.01f) {
-                onPan(PAN_STEP, 0f)
-                true
-            } else {
-                false
-            }
-
-            Key.DirectionRight -> if (isCaptured && zoom > 1.01f) {
-                onPan(-PAN_STEP, 0f)
-                true
-            } else {
-                false
-            }
-
-            Key.DirectionUp -> if (isCaptured && zoom > 1.01f) {
-                onPan(0f, PAN_STEP)
-                true
-            } else {
-                false
-            }
-
-            Key.DirectionDown -> if (isCaptured && zoom > 1.01f) {
-                onPan(0f, -PAN_STEP)
-                true
-            } else {
-                false
-            }
-
-            else -> false
-        }
     }
 }
 
@@ -971,13 +806,12 @@ fun InventoryTexturePreviewDialog(
                         modifier = Modifier.testTag("texture_preview_export_progress"),
                     )
                 } else if (exportStatus != null) {
-                    Text(
-                        text = exportStatus!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (exportStatusIsError) cs.error else cs.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("texture_preview_export_status"),
+                    ThemedInlineStatusBanner(
+                        message = exportStatus!!,
+                        tone = if (exportStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("texture_preview_export_status"),
                     )
                 }
             }
@@ -1482,26 +1316,25 @@ fun NotecardEditorDialog(
             }
             if (isOverLimit) {
                 val excessBytes = byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
-                Text(
-                    text = pluralStringResource(
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
                         R.plurals.commerce_notecard_body_too_large,
                         excessBytes,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                         excessBytes,
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("notecard_editor_size_error"),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("notecard_editor_size_error"),
                 )
             }
             error?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                ThemedInlineStatusBanner(
+                    message = err,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
                 )
             }
         }

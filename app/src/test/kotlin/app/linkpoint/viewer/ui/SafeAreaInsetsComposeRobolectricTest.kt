@@ -65,6 +65,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -2809,7 +2810,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
                     "accessible_keypad_safe_area" -> {
                         CompositionLocalProvider(
-                            LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                            LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
                             LocalSoftKeyRegistry provides keypadSoftKeyHost,
                         ) {
                             AccessibleModalOverlayHost(

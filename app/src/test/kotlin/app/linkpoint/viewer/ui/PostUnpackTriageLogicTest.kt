@@ -17,7 +17,6 @@ import java.util.Locale
 import java.util.UUID
 
 class PostUnpackTriageLogicTest {
-
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000005")
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
@@ -230,13 +229,16 @@ class PostUnpackTriageLogicTest {
         val inv = sampleInventory(unpackedItems = listOf(landmark))
         val executor = StatefulUndoExecutor(inv)
         val failing = object : InventoryUndoExecutor by executor {
-            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
-                throw IOException("Move failed")
-            }
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID): Unit = throw IOException("Move failed")
         }
         val coordinator = InventoryUndoCoordinator()
         val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
-            inv, unpackedFolderId, clothingId, listOf(landmark.id), failing, coordinator,
+            inv,
+            unpackedFolderId,
+            clothingId,
+            listOf(landmark.id),
+            failing,
+            coordinator,
         )
         assertEquals(0, result.movedFolderCount)
         assertEquals(1, result.trashedCount)
@@ -266,7 +268,12 @@ class PostUnpackTriageLogicTest {
             }
         }
         val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
-            inv, unpackedFolderId, clothingId, listOf(landmark.id), switching, coordinator,
+            inv,
+            unpackedFolderId,
+            clothingId,
+            listOf(landmark.id),
+            switching,
+            coordinator,
         )
         assertTrue(result.scopeChanged)
         assertFalse(result.hasChanges)

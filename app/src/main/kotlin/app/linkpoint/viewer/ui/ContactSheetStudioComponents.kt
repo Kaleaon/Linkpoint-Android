@@ -40,13 +40,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -105,9 +103,7 @@ internal fun ContactSheetControlsPanel(
     // Rounded surface card with styling switches
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -209,9 +205,7 @@ internal fun ContactSheetGridPreview(
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
                 containerColor = backdropColor,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .then(
                         if (gridBounds.isBounded) {
@@ -249,7 +243,7 @@ internal fun ContactSheetGridPreview(
                                             Modifier.themedBorder(
                                                 width = look.emphasisBorderWidth(2.dp),
                                                 color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
-                                                shape = MaterialTheme.shapes.extraSmall,
+                                                shape = look.tileShape,
                                             )
                                         } else {
                                             Modifier
@@ -257,7 +251,7 @@ internal fun ContactSheetGridPreview(
                                     )
                                     .linkpointFocusRingIndicator(
                                         interactionSource = tileInteractionSource,
-                                        shape = MaterialTheme.shapes.extraSmall,
+                                        shape = look.tileShape,
                                     )
                                     .clickable(
                                         interactionSource = tileInteractionSource,
@@ -307,7 +301,7 @@ internal fun ContactSheetGridPreview(
                                         }
                                         ThemedSurface(
                                             role = ThemedSurfaceRole.BADGE,
-                                            shape = MaterialTheme.shapes.extraSmall,
+                                            shape = look.tileShape,
                                             containerColor = if (isSelected) {
                                                 cs.primaryContainer
                                             } else {
@@ -479,11 +473,11 @@ internal fun ContactSheetGridSelectorRow(
                 enabled = enabled,
                 role = ThemedSurfaceRole.TILE,
                 containerColor = if (isSelected) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    cs.primaryContainer
                 } else {
                     cs.surfaceContainerHigh
                 },
-                borderColor = if (isSelected) cs.primaryContainer else cs.outlineVariant,
+                borderColor = if (isSelected) cs.primary else null,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
@@ -504,7 +498,7 @@ internal fun ContactSheetGridSelectorRow(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         ),
-                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                     )
                 }
             }

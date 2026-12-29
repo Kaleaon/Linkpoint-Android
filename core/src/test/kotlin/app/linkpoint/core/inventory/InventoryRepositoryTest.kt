@@ -2875,4 +2875,243 @@ class InventoryRepositoryTest {
         }
         assertEquals("cancelled mid-batch", caughtCancellation?.message)
     }
+
+    @Test
+    fun createLinksWithVersionsRecoversFromHttp404ViaUdpAndOpensBreakerWhenConfirmed() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val target1 = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val target2 = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val target3 = UUID.fromString("00000000-0000-4000-8000-000000000003")
+        val udpLink1 = UUID.fromString("00000000-0000-4000-8000-000000001001")
+        val udpLink2 = UUID.fromString("00000000-0000-4000-8000-000000001002")
+        val udpLink3 = UUID.fromString("00000000-0000-4000-8000-000000001003")
+        val linkIdsByTarget = mapOf(
+            target1 to udpLink1.toString(),
+            target2 to udpLink2.toString(),
+            target3 to udpLink3.toString(),
+        )
+
+        var aisCalls = 0
+        val aisClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                aisCalls++
+                AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxLinksPerBatch = 2,
+        )
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = linkIdsByTarget[targetId]
+        }
+        // Simulate FetchInventoryDescendents2 cap also failing during a cap outage.
+        val failingReconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = throw java.io.IOException("FetchInventoryDescendents2 cap also returned 404")
+        }
+        val udp = UdpInventoryDataSource(packetSender = udpSender)
+        val mutatedFolders = mutableListOf<String>()
+        val repo = InventoryRepository(
+            aisClient = aisClient,
+            udpDataSource = udp,
+            onUdpFolderMutated = { mutatedFolders += it },
+            folderReconciler = failingReconciler,
+        )
+
+        val requests = listOf(
+            AisLinkRequest(targetId = target1.toString(), name = "Shirt"),
+            AisLinkRequest(targetId = target2.toString(), name = "Pants"),
+            AisLinkRequest(targetId = target3.toString(), name = "Boots"),
+        )
+        val result = repo.createLinksWithVersions(cofUuid.toString(), requests)
+
+        assertEquals("Chunk 2 must route directly to UDP after chunk 1 404 fallback", 1, aisCalls)
+        assertFalse(result.usedAis)
+        assertEquals(listOf(udpLink1.toString(), udpLink2.toString(), udpLink3.toString()), result.value)
+        assertEquals(3, udp.operationLog.size)
+        assertEquals(List(3) { cofUuid.toString() }, mutatedFolders)
+        assertTrue("Confirmed UDP recovery after AIS 404 must open AIS circuit breaker", repo.isAisDisabled)
+    }
+
+    @Test
+    fun createLinksWithVersionsAfterTransientFaultThen404ReconcilesAndFailsClosed() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val target1 = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val target2 = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val committedLink1 = UUID.fromString("00000000-0000-4000-8000-000000002001")
+        val udpLink2 = UUID.fromString("00000000-0000-4000-8000-000000002002")
+        val requests = listOf(
+            AisLinkRequest(targetId = target1.toString(), name = "Shirt"),
+            AisLinkRequest(targetId = target2.toString(), name = "Pants"),
+        )
+
+        // 1. When reconciliation succeeds, already-committed link1 is not duplicated and only link2 replays over UDP.
+        var attempts = 0
+        val aisWithRetry404 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                attempts++
+                if (attempts == 1) {
+                    AisHttpResponse(503, "Service Unavailable")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            baseBackoffMs = 1L,
+            delayFn = {},
+            jitterFraction = { 0.0 },
+        )
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = if (targetId == target2) udpLink2.toString() else null
+        }
+        val reconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot(
+                items = listOf(
+                    app.linkpoint.core.model.InventoryItem(
+                        id = committedLink1,
+                        parentId = cofUuid,
+                        name = "Shirt",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = target1,
+                    ),
+                ),
+            )
+        }
+        val udp1 = UdpInventoryDataSource(packetSender = udpSender)
+        val repo1 = InventoryRepository(aisWithRetry404, udp1, folderReconciler = reconciler)
+        val res = repo1.createLinksWithVersions(cofUuid.toString(), requests)
+        assertEquals(listOf(committedLink1.toString(), udpLink2.toString()), res.value)
+        assertEquals("Only missing link2 must replay over UDP", 1, udp1.operationLog.size)
+        assertTrue(udp1.operationLog[0].contains("targetId=$target2"))
+
+        // 2. When reconciliation fails after a transient-fault-then-404, must fail closed without UDP replay.
+        var attempts2 = 0
+        val aisWithRetry404FailClosed = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                attempts2++
+                if (attempts2 == 1) {
+                    AisHttpResponse(503, "Service Unavailable")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            baseBackoffMs = 1L,
+            delayFn = {},
+            jitterFraction = { 0.0 },
+        )
+        val udp2 = UdpInventoryDataSource(packetSender = udpSender)
+        val repo2 = InventoryRepository(aisWithRetry404FailClosed, udp2, folderReconciler = null)
+        try {
+            val _ = repo2.createLinksWithVersions(cofUuid.toString(), requests)
+            fail("Expected AisHttpException(404) when post-retry 404 cannot be reconciled")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertTrue(e.afterTransientFault)
+        }
+        assertTrue("Post-retry 404 without reconciler must fail closed without UDP replay", udp2.operationLog.isEmpty())
+    }
+
+    @Test
+    fun createLinkAndCreateLinksPropagatePermanentFailureWhenUdpRejectsAfter404AndNeverFallbackOn400() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val missingTarget = UUID.fromString("00000000-0000-4000-8000-000000009999")
+
+        val ais404 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(404, "Target item not found") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val rejectingUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = throw java.io.IOException("Simulator rejected inventory link for $targetId")
+        }
+        val repo404 = InventoryRepository(ais404, UdpInventoryDataSource(packetSender = rejectingUdpSender))
+
+        // Single createLinkWithVersions propagates UDP rejection with AIS 404 suppressed and keeps breaker closed.
+        try {
+            val _ = repo404.createLinkWithVersions(cofUuid.toString(), missingTarget.toString(), name = "Deleted Item")
+            fail("Expected IOException when UDP also rejects after AIS 404")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("Simulator rejected inventory link"))
+            assertTrue(
+                "Original AIS 404 must be attached as suppressed",
+                e.suppressed.any { it is AisHttpException && it.statusCode == 404 },
+            )
+        }
+        assertFalse("Permanent failure where UDP also rejected must not open AIS breaker", repo404.isAisDisabled)
+
+        // Batch createLinksWithVersions also propagates UDP rejection without opening breaker.
+        try {
+            val _ = repo404.createLinksWithVersions(
+                cofUuid.toString(),
+                listOf(AisLinkRequest(targetId = missingTarget.toString(), name = "Deleted Item")),
+            )
+            fail("Expected IOException when UDP also rejects batch link after AIS 404")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("Simulator rejected inventory link"))
+            assertTrue(e.suppressed.any { it is AisHttpException && it.statusCode == 404 })
+        }
+        assertFalse(repo404.isAisDisabled)
+
+        // HTTP 400 Bad Request must still propagate directly without UDP fallback.
+        val ais400 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(400, "Bad Request") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val udp400 = UdpInventoryDataSource()
+        val repo400 = InventoryRepository(ais400, udp400)
+        try {
+            val _ = repo400.createLinksWithVersions(
+                cofUuid.toString(),
+                listOf(AisLinkRequest(targetId = missingTarget.toString(), name = "Bad")),
+            )
+            fail("Expected AisHttpException(400)")
+        } catch (e: AisHttpException) {
+            assertEquals(400, e.statusCode)
+        }
+        assertTrue("HTTP 400 must not fall back to UDP", udp400.operationLog.isEmpty())
+    }
 }
