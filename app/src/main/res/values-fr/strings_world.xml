@@ -554,6 +554,7 @@
     <string name="hud_layout_cluster_perf_lag">Performances et latence</string>
     <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
     <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Barres d\'outils latérales</string>
     <string name="hud_layout_cluster_sound_radar_label">Radar sonore</string>
     <string name="hud_layout_cluster_top_essentials">Barre supérieure</string>
     <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>

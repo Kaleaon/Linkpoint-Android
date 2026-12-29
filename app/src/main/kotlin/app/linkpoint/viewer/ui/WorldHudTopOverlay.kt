@@ -1458,14 +1458,14 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         clusterId = Hud2dClusterId.MINIMAP,
                         defaultAlignment = Alignment.TopEnd,
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val endPad = LocalLinkpointDensity.current.listSpacing + extraHudPadH
-                            val startPad = if (
-                                overlayMetrics.isConstrained &&
+                            val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
-                            ) {
-                                endPad
+                            val baseEndPad = LocalLinkpointDensity.current.listSpacing + extraHudPadH
+                            val endPad = maxOf(baseEndPad, sideToolbarEndClearance)
+                            val startPad = if (isBookConstrained) {
+                                baseEndPad
                             } else {
-                                0.dp
+                                sideToolbarStartClearance
                             }
                             Modifier.padding(
                                 top = minimapTopClearance,
@@ -1493,6 +1493,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     fontScale = minimapFontScale,
                                     largeTypeEnabled = minimapLargeTypeEnabled,
                                     densityTokens = minimapDensityTokens,
+                                    sideToolbarStartClearanceDp = if (overlayMetrics.postureKind == DevicePostureKind.BOOK) 0.dp else sideToolbarStartClearance,
+                                    sideToolbarEndClearanceDp = sideToolbarEndClearance,
                                 )
                             } else {
                                 minimapBudget

@@ -538,6 +538,7 @@
     <string name="hud_layout_cluster_perf_lag">パフォーマンスとラグ</string>
     <string name="hud_layout_cluster_perf_overlay_label">パフォーマンス表示</string>
     <string name="hud_layout_cluster_scales_label">2D HUDクラスター倍率</string>
+    <string name="hud_layout_cluster_side_toolbar_label">サイドツールバー</string>
     <string name="hud_layout_cluster_sound_radar_label">サウンドレーダー</string>
     <string name="hud_layout_cluster_top_essentials">上部バー</string>
     <string name="hud_layout_cluster_top_essentials_label">上部バー</string>

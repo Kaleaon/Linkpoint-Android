@@ -538,6 +538,7 @@
     <string name="hud_layout_cluster_perf_lag">性能与延迟</string>
     <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_side_toolbar_label">侧边工具栏</string>
     <string name="hud_layout_cluster_sound_radar_label">声音雷达</string>
     <string name="hud_layout_cluster_top_essentials">顶部常用栏</string>
     <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>

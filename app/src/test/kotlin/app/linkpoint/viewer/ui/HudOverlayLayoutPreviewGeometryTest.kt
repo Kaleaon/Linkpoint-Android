@@ -5,6 +5,10 @@ import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudToolbarActionIds
+import app.linkpoint.viewer.data.HudToolbarDisplayMode
+import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import org.junit.Assert.assertEquals
@@ -455,5 +459,85 @@ class HudOverlayLayoutPreviewGeometryTest {
             assertTrue("${block.clusterId} right ${block.right} must be <= $safeRight", block.right <= safeRight + 1e-3f)
             assertTrue("${block.clusterId} bottom ${block.bottom} must be <= $safeBottom", block.bottom <= safeBottom + 1e-3f)
         }
+    }
+
+    @Test
+    fun activeSideToolbarRailsRenderInsidePreviewSafeAreaAndInsetStandardClusters() {
+        val toolbarLayout = HudToolbarLayoutSettings.DEFAULT
+            .withButtons(
+                HudToolbarDockEdge.LEFT,
+                listOf(HudToolbarActionIds.SHORTCUT_INVENTORY, HudToolbarActionIds.SHORTCUT_WORLD_MAP),
+            )
+            .withButtons(
+                HudToolbarDockEdge.RIGHT,
+                listOf(HudToolbarActionIds.SHORTCUT_FRIENDS, HudToolbarActionIds.SHORTCUT_MINI_MAP),
+            )
+            .withDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+            .withDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_ONLY)
+
+        val baseline = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = HudToolbarLayoutSettings.DEFAULT,
+        )
+        assertTrue(baseline.none { it.toolbarDockEdge != null })
+
+        val withRails = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = toolbarLayout,
+        )
+        val leftRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.LEFT })
+        val rightRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.RIGHT })
+        assertTrue("Active LEFT toolbar rail must have null clusterId", leftRail.clusterId == null)
+        assertTrue("Active RIGHT toolbar rail must have null clusterId", rightRail.clusterId == null)
+        assertTrue("LEFT rail must sit near leading edge", leftRail.left < canvasWidthPx * 0.2f)
+        assertTrue("RIGHT rail must sit near trailing edge", rightRail.right > canvasWidthPx * 0.8f)
+
+        val movementWithRails = withRails.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }
+        val movementBaseline = baseline.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }
+        assertTrue(
+            "Standard clusters must inset inward from active LEFT toolbar rail",
+            movementWithRails.left >= movementBaseline.left && movementWithRails.left >= leftRail.right - 1e-3f,
+        )
+
+        val scaledUp = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE),
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = toolbarLayout,
+        )
+        val scaledLeftRail = scaledUp.first { it.toolbarDockEdge == HudToolbarDockEdge.LEFT }
+        assertTrue(
+            "Increasing sideToolbarScale must widen or maintain rail preview inside safe area",
+            scaledLeftRail.width >= leftRail.width - 1e-3f && scaledLeftRail.right <= canvasWidthPx,
+        )
+
+        // Portrait one-handed mode suppresses side toolbar rails.
+        val oneHandedBlocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = toolbarLayout,
+        )
+        assertTrue(oneHandedBlocks.none { it.toolbarDockEdge != null })
     }
 }

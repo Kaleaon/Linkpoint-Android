@@ -139,13 +139,22 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 val isBookConstrained = overlayMetrics.isConstrained &&
                                     overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val endPad = if (!isBookConstrained && bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    maxOf(baseHorizontalPad, trailingDrawerClearance)
+                                val startPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) {
+                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
+                                } else {
+                                    baseHorizontalPad
+                                }
+                                val endPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
+                                    if (isBookConstrained) {
+                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
+                                    } else {
+                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
+                                    }
                                 } else {
                                     baseHorizontalPad
                                 }
                                 Modifier.padding(
-                                    start = baseHorizontalPad,
+                                    start = startPad,
                                     end = endPad,
                                     top = LocalLinkpointDensity.current.cardPadding,
                                     bottom = hudBottomClearance,
@@ -171,13 +180,22 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 val isBookConstrained = overlayMetrics.isConstrained &&
                                     overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val endPad = if (!isBookConstrained && bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    maxOf(baseHorizontalPad, trailingDrawerClearance)
+                                val startPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.Start) {
+                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
+                                } else {
+                                    baseHorizontalPad
+                                }
+                                val endPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                                    if (isBookConstrained) {
+                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
+                                    } else {
+                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
+                                    }
                                 } else {
                                     baseHorizontalPad
                                 }
                                 Modifier.padding(
-                                    start = baseHorizontalPad,
+                                    start = startPad,
                                     end = endPad,
                                     top = LocalLinkpointDensity.current.cardPadding,
                                     bottom = hudBottomClearance,
@@ -658,10 +676,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         }
                         Modifier.widthIn(max = effectiveChatBarMaxWidth)
                     },
-                    defaultModeModifierProvider = {
+                    defaultModeModifierProvider = { overlayMetrics ->
+                        val isBookConstrained = overlayMetrics.isConstrained &&
+                            overlayMetrics.postureKind == DevicePostureKind.BOOK
+                        val baseChatPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
                         Modifier.padding(
-                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            start = if (isBookConstrained) baseChatPad else maxOf(baseChatPad, sideToolbarStartClearance),
+                            end = maxOf(baseChatPad, sideToolbarEndClearance),
                             top = LocalLinkpointDensity.current.compactSpacing,
                             bottom = LocalLinkpointDensity.current.compactSpacing + extraHudPadBottom,
                         )

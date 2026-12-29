@@ -352,6 +352,8 @@ object WorldHudSlotLayout {
         minEdgeMarginDp: Float = 8f,
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
+        sideToolbarStartClearanceDp: Float = 0f,
+        sideToolbarEndClearanceDp: Float = 0f,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -361,10 +363,14 @@ object WorldHudSlotLayout {
         val padBottom = (minEdgeMarginDp + n.overlayExtraBottomInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
         val sanitizedTrailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val sanitizedImeBottom = imeBottomInsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val sanitizedStartRail = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val sanitizedEndRail = sideToolbarEndClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val effectiveLeft = maxOf(padH, sanitizedStartRail).coerceAtMost(safeW * 0.48f)
+        val effectiveTrailingReserve = maxOf(padH + sanitizedTrailingClearance, sanitizedEndRail)
         return HudRect(
-            left = padH,
+            left = effectiveLeft,
             top = padTop,
-            right = (safeW - padH - sanitizedTrailingClearance).coerceAtLeast(padH + 1f),
+            right = (safeW - effectiveTrailingReserve).coerceAtLeast(effectiveLeft + 1f),
             bottom = (safeH - padBottom - sanitizedImeBottom).coerceAtLeast(padTop + 1f),
         )
     }
@@ -436,6 +442,8 @@ object WorldHudSlotLayout {
         measuredBannerHeightDp: Float = 0f,
         topBannerLayout: TopBannerSlotLayout? = null,
         voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
+        sideToolbarStartClearanceDp: Float = 0f,
+        sideToolbarEndClearanceDp: Float = 0f,
     ): HudRect = computeHud2dDefaultClusterBounds(
         clusterId = clusterId,
         viewportWidthDp = viewportWidthDp,
@@ -458,6 +466,8 @@ object WorldHudSlotLayout {
         measuredBannerHeightDp = measuredBannerHeightDp,
         topBannerLayout = topBannerLayout,
         voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
 
     /**
@@ -664,6 +674,8 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
         fixedObstacles: List<HudRect> = emptyList(),
+        sideToolbarStartClearanceDp: Float = 0f,
+        sideToolbarEndClearanceDp: Float = 0f,
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> = solveHud2dClusterLayout(
         viewportWidthDp = viewportWidthDp,
         viewportHeightDp = viewportHeightDp,
@@ -675,6 +687,8 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
 
     /**

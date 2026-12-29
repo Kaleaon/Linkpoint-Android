@@ -47,6 +47,9 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     desktopCameraHudEditEligible: Boolean = false,
     voiceCaptionsSupported: Boolean = true,
     voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
+    sideToolbarRailObstacles: List<HudRect> = emptyList(),
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -62,8 +65,9 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     val hasRenderedTelemetry = hudVisibility.showPerformanceOverlays &&
         (perfMonitorEnabled || showRenderStats || showLagMeter)
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 2)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + sideToolbarRailObstacles.size + 2)
     fixedObstacles.addAll(extraFixedObstacles)
+    fixedObstacles.addAll(sideToolbarRailObstacles)
     if (!macroStripActive && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
         fixedObstacles.add(macroStripObstacleBounds)
     }
@@ -168,6 +172,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
                     topBannerLayout = topBannerLayout,
                     voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
+                    sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+                    sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
                 ),
             )
         }
@@ -182,6 +188,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
     )
     val safeArea = WorldHudSlotLayout.compute2dSafeArea(
         viewportWidthDp = viewportWidthDp.value,
@@ -189,6 +197,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         layoutSettings = hudOverlayLayout,
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
     )
     val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
         viewportWidthDp = viewportWidthDp.value,
@@ -259,6 +269,9 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     hopItineraryActive: Boolean = false,
     desktopCameraHudEditEligible: Boolean = false,
     voiceCaptionsSupported: Boolean = true,
+    sideToolbarRailObstacles: List<HudRect> = emptyList(),
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = solveActive2dClusterLayout(
     viewportWidthDp = viewportWidthDp,
     viewportHeightDp = viewportHeightDp,
@@ -288,6 +301,9 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     hopItineraryActive = hopItineraryActive,
     desktopCameraHudEditEligible = desktopCameraHudEditEligible,
     voiceCaptionsSupported = voiceCaptionsSupported,
+    sideToolbarRailObstacles = sideToolbarRailObstacles,
+    sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+    sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
 ).placements
 
 internal const val HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX = 640

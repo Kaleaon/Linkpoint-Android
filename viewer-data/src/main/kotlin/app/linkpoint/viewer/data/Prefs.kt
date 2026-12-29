@@ -1769,6 +1769,7 @@ class Prefs(
             voiceCaptionsScale = sp.getFloat("hud_scale_voice_captions", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             hopItineraryScale = sp.getFloat("hud_scale_hop_itinerary", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             soundRadarScale = sp.getFloat("hud_scale_sound_radar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            sideToolbarScale = sp.getFloat("hud_scale_side_toolbar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             oneHandedMode = OneHandedHudMode.fromKey(sp.getString(KEY_HUD_ONE_HANDED_MODE, null)),
         ).normalized()
         set(v) {
@@ -1801,6 +1802,7 @@ class Prefs(
                 putFloat("hud_scale_voice_captions", normalized.voiceCaptionsScale)
                 putFloat("hud_scale_hop_itinerary", normalized.hopItineraryScale)
                 putFloat("hud_scale_sound_radar", normalized.soundRadarScale)
+                putFloat("hud_scale_side_toolbar", normalized.sideToolbarScale)
                 putString(KEY_HUD_ONE_HANDED_MODE, normalized.oneHandedMode.key)
             }
         }

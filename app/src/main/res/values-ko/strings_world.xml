@@ -538,6 +538,7 @@
     <string name="hud_layout_cluster_perf_lag">성능 및 지연</string>
     <string name="hud_layout_cluster_perf_overlay_label">성능 오버레이</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 클러스터 배율</string>
+    <string name="hud_layout_cluster_side_toolbar_label">측면 도구 모음</string>
     <string name="hud_layout_cluster_sound_radar_label">사운드 레이더</string>
     <string name="hud_layout_cluster_top_essentials">상단 필수 바</string>
     <string name="hud_layout_cluster_top_essentials_label">상단 필수 바</string>

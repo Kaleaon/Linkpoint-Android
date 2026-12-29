@@ -578,6 +578,7 @@
     <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
     <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
     <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_side_toolbar_label">أشرطة الأدوات الجانبية</string>
     <string name="hud_layout_cluster_sound_radar_label">رادار الصوت</string>
     <string name="hud_layout_cluster_top_essentials">الأساسيات العلوية</string>
     <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
