@@ -6961,7 +6961,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         reusable = fixture / ".github/workflows/reusable-verify.yml"
         original = reusable.read_text(encoding="utf-8")
 
-        task_sig_line = '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+        task_sig_line = '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
         self.assertIn(task_sig_line, original)
         reusable.write_text(original.replace(task_sig_line, "", 1), encoding="utf-8")
 
@@ -6979,7 +6979,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "          scope: app-roborazzi\n"
             "          key-version: v4\n"
             "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
-            '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+            '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
             "            build-logic/build\n"
