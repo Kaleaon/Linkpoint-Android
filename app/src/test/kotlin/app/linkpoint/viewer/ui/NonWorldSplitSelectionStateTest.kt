@@ -680,6 +680,126 @@ class NonWorldSplitSelectionStateTest {
         )
     }
 
+    @Test
+    fun chatDetailSelectionListStates_haveDistinctDraftKeysAndEmptyMessages() {
+        val localKey = ChatDetailSelection.Local.draftStorageKey()
+        val imListKey = ChatDetailSelection.ImList.draftStorageKey()
+        val groupListKey = ChatDetailSelection.GroupList.draftStorageKey()
+
+        assertNotEquals(localKey, imListKey)
+        assertNotEquals(localKey, groupListKey)
+        assertNotEquals(imListKey, groupListKey)
+
+        val peerId = UUID.randomUUID()
+        val chat = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.LOCAL,
+                fromId = peerId,
+                fromName = "Speaker",
+                text = "Local line",
+                timestampMs = 1_000L,
+            ),
+        )
+        assertTrue(
+            selectChatDetailMessages(
+                selection = ChatDetailSelection.ImList,
+                chat = chat,
+                conferenceChat = emptyMap(),
+                groupChat = emptyMap(),
+                selfId = null,
+            ).isEmpty(),
+        )
+        assertTrue(
+            selectChatDetailMessages(
+                selection = ChatDetailSelection.GroupList,
+                chat = chat,
+                conferenceChat = emptyMap(),
+                groupChat = emptyMap(),
+                selfId = null,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun selectedParcelKey_combinesTabKeyAndObjectOwnerId() {
+        val state = NonWorldSplitSelectionState()
+        val ownerA = UUID.randomUUID()
+        val ownerB = UUID.randomUUID()
+
+        assertEquals(ParcelDetailSelectionKey("general", null), state.selectedParcelKey)
+
+        state.selectParcelContext(tabKey = "objects", objectOwnerId = ownerA)
+        val firstKey = state.selectedParcelKey
+        assertEquals(ParcelDetailSelectionKey("objects", ownerA), firstKey)
+
+        state.selectParcelContext(tabKey = "objects", objectOwnerId = ownerB)
+        val secondOwnerKey = state.selectedParcelKey
+        assertEquals(ParcelDetailSelectionKey("objects", ownerB), secondOwnerKey)
+        assertNotEquals(firstKey, secondOwnerKey)
+
+        state.selectParcelContext(tabKey = "media", objectOwnerId = ownerB)
+        val secondTabKey = state.selectedParcelKey
+        assertEquals(ParcelDetailSelectionKey("media", ownerB), secondTabKey)
+        assertNotEquals(secondOwnerKey, secondTabKey)
+
+        state.clearAll()
+        assertEquals(ParcelDetailSelectionKey("general", null), state.selectedParcelKey)
+    }
+
+    @Test
+    fun objectDetailMuteGuards_hideSelfAvatarAndUseAgentFlagForAvatars() {
+        val targetId = UUID.randomUUID()
+        assertEquals(false, canShowObjectDetailMuteAction(targetId = null, isSelfAvatar = false))
+        assertEquals(false, canShowObjectDetailMuteAction(targetId = targetId, isSelfAvatar = true))
+        assertEquals(true, canShowObjectDetailMuteAction(targetId = targetId, isSelfAvatar = false))
+
+        assertEquals(false, resolveObjectDetailMuteIsObject(isAvatar = true))
+        assertEquals(true, resolveObjectDetailMuteIsObject(isAvatar = false))
+    }
+
+    @Test
+    fun parcelDetailTabLabelRes_mapsKnownTabsAndDefaultsToGeneral() {
+        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("general"))
+        assertEquals(R.string.enum_parcel_admin_tab_media, parcelDetailTabLabelRes("media"))
+        assertEquals(R.string.enum_parcel_admin_tab_permissions, parcelDetailTabLabelRes("permissions"))
+        assertEquals(R.string.enum_parcel_admin_tab_objects, parcelDetailTabLabelRes("objects"))
+        assertEquals(R.string.enum_parcel_admin_tab_access, parcelDetailTabLabelRes("access"))
+        assertEquals(R.string.enum_parcel_admin_tab_terraform, parcelDetailTabLabelRes("terraform"))
+        assertEquals(R.string.enum_parcel_admin_tab_estate, parcelDetailTabLabelRes("estate"))
+        assertEquals(R.string.enum_parcel_admin_tab_experiences, parcelDetailTabLabelRes("experiences"))
+        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("unknown"))
+    }
+
+    @Test
+    fun resolveNonWorldDetailSelectionKey_tracksParcelCompositeKeyAndRadarAvatarId() {
+        val state = NonWorldSplitSelectionState()
+        val ownerA = UUID.randomUUID()
+        val ownerB = UUID.randomUUID()
+        val avatarA = UUID.randomUUID()
+        val avatarB = UUID.randomUUID()
+
+        state.selectParcelContext(tabKey = "objects", objectOwnerId = ownerA)
+        val parcelKeyA = resolveNonWorldDetailSelectionKey(NavDestination.PARCEL, state)
+        assertEquals(ParcelDetailSelectionKey("objects", ownerA), parcelKeyA)
+
+        state.selectParcelContext(tabKey = "objects", objectOwnerId = ownerB)
+        val parcelKeyB = resolveNonWorldDetailSelectionKey(NavDestination.PARCEL, state)
+        assertEquals(ParcelDetailSelectionKey("objects", ownerB), parcelKeyB)
+        assertNotEquals(parcelKeyA, parcelKeyB)
+
+        state.selectParcelContext(tabKey = "media", objectOwnerId = ownerB)
+        val parcelKeyMedia = resolveNonWorldDetailSelectionKey(NavDestination.PARCEL, state)
+        assertEquals(ParcelDetailSelectionKey("media", ownerB), parcelKeyMedia)
+        assertNotEquals(parcelKeyB, parcelKeyMedia)
+
+        assertNull(resolveNonWorldDetailSelectionKey(NavDestination.RADAR, state))
+        state.selectRadarAvatar(avatarA)
+        assertEquals(avatarA, resolveNonWorldDetailSelectionKey(NavDestination.RADAR, state))
+        state.selectRadarAvatar(avatarB)
+        assertEquals(avatarB, resolveNonWorldDetailSelectionKey(NavDestination.RADAR, state))
+    }
+
     private fun sampleAreaSearchItem(localId: Long): AreaSearchItem = AreaSearchItem(
         localId = localId,
         fullId = UUID.randomUUID(),

@@ -99,6 +99,85 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
+    fun postRailSplitCockpitWeightsCompensatesFloatingStartRailOnlyInWideHorizontal() {
+        // 1024dp landscape tablet with 104dp floating start rail -> 920dp post-rail width.
+        val (world1024, docked1024) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1024f,
+            floatingStartInsetDp = 104f,
+        )
+        assertEquals(1f, world1024 + docked1024, 0.0001f)
+        val unobstructedWorld1024 = 1024f * world1024 - 104f
+        val dockedWidth1024 = 1024f * docked1024
+        assertEquals(920f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld1024, 0.01f)
+        assertEquals(920f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth1024, 0.01f)
+
+        // 944dp entry width with 104dp floating start rail -> 840dp post-rail width.
+        val (world944, docked944) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 944f,
+            floatingStartInsetDp = 104f,
+        )
+        assertEquals(1f, world944 + docked944, 0.0001f)
+        val unobstructedWorld944 = 944f * world944 - 104f
+        val dockedWidth944 = 944f * docked944
+        assertEquals(840f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld944, 0.01f)
+        assertEquals(840f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth944, 0.01f)
+
+        // Zero-inset shells keep exact canonical weights.
+        assertEquals(
+            SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT,
+            resolvePostRailSplitCockpitWeights(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                containerWidthDp = 1024f,
+                floatingStartInsetDp = 0f,
+            ),
+        )
+
+        // Non-WIDE_HORIZONTAL modes stay unadjusted even with a positive start inset.
+        for (mode in listOf(
+            SplitCockpitMode.BOOK,
+            SplitCockpitMode.TABLETOP,
+            SplitCockpitMode.PORTRAIT_STACKED,
+            SplitCockpitMode.DESKTOP_FLOATERS,
+            SplitCockpitMode.NONE,
+        )) {
+            assertEquals(
+                "Mode $mode must keep canonical base weights",
+                SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT,
+                resolvePostRailSplitCockpitWeights(
+                    splitMode = mode,
+                    containerWidthDp = 1024f,
+                    floatingStartInsetDp = 104f,
+                ),
+            )
+        }
+
+        // Degenerate container or inset bounds fall back safely to positive canonical weights.
+        val degenerateCases = listOf(
+            0f to 104f,
+            -100f to 104f,
+            1024f to -16f,
+            1024f to 1024f,
+            1024f to 1200f,
+            Float.NaN to 104f,
+            1024f to Float.NaN,
+            Float.POSITIVE_INFINITY to 104f,
+            1024f to Float.POSITIVE_INFINITY,
+        )
+        for ((containerWidth, startInset) in degenerateCases) {
+            val (world, docked) = resolvePostRailSplitCockpitWeights(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                containerWidthDp = containerWidth,
+                floatingStartInsetDp = startInset,
+            )
+            assertEquals(SPLIT_COCKPIT_WORLD_WEIGHT, world, 0.0001f)
+            assertEquals(SPLIT_COCKPIT_DOCKED_WEIGHT, docked, 0.0001f)
+            assertTrue(world > 0f && docked > 0f)
+        }
+    }
+
+    @Test
     fun splitCockpitPaneSubViewMappingCoversAllLiveSubViewBackedPanes() {
         assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT))
         assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE))
