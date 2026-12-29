@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -280,18 +281,40 @@ class LandWatchdogController(
     /** Clears in-memory session state on disconnect / account switch while preserving disk records. */
     fun reset() {
         synchronized(lock) {
-            hydrationJob?.cancel()
-            hydrationJob = null
-            hydratingAccountKey = null
-            hydratedAccountKey = null
-            localeReconciliationJob?.cancel()
-            localeReconciliationJob = null
-            activeAccountKey = ""
-            activeGridScope = ""
-            _leases.value = emptyList()
-            _pendingLeasePrompt.value = null
-            _activeQuotaAlert.value = null
-            quotaObserver.reset()
+            resetLocked()
+        }
+    }
+
+    private fun resetLocked() {
+        hydrationJob?.cancel()
+        hydrationJob = null
+        hydratingAccountKey = null
+        hydratedAccountKey = null
+        localeReconciliationJob?.cancel()
+        localeReconciliationJob = null
+        activeAccountKey = ""
+        activeGridScope = ""
+        _leases.value = emptyList()
+        _pendingLeasePrompt.value = null
+        _activeQuotaAlert.value = null
+        quotaObserver.reset()
+    }
+
+    /**
+     * Evicts matching in-memory lease state synchronously without touching disk or alarms,
+     * returning any evicted active leases so callers can cancel their alarms on [ioDispatcher].
+     */
+    internal fun evictAccountInMemory(accountKey: String): List<RentLeaseRecord> {
+        val normalizedKey = accountKey.trim()
+        if (normalizedKey.isEmpty()) return emptyList()
+        return synchronized(lock) {
+            if (activeAccountKey == normalizedKey) {
+                val current = _leases.value
+                resetLocked()
+                current
+            } else {
+                emptyList()
+            }
         }
     }
 
@@ -310,7 +333,7 @@ class LandWatchdogController(
                         nowMs,
                     )
                 }
-                reset()
+                resetLocked()
                 true
             } else {
                 false
@@ -332,6 +355,40 @@ class LandWatchdogController(
     }
 
     /**
+     * Evicts matching in-memory lease state synchronously under [lock], then awaits alarm
+     * cancellation and persisted lease deletion on [ioDispatcher].
+     */
+    suspend fun clearAccountAndAwait(accountKey: String) {
+        clearAccountAndAwait(accountKey, preEvictedLeases = emptyList())
+    }
+
+    internal suspend fun clearAccountAndAwait(
+        accountKey: String,
+        preEvictedLeases: List<RentLeaseRecord>,
+    ) {
+        val normalizedKey = accountKey.trim()
+        if (normalizedKey.isEmpty()) return
+        val evictedActiveLeases = evictAccountInMemory(normalizedKey)
+        withContext(ioDispatcher) {
+            val nowMs = clock()
+            val seriesIds = LinkedHashSet<String>()
+            for (lease in preEvictedLeases) {
+                val _ = seriesIds.add(EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope))
+            }
+            for (lease in evictedActiveLeases) {
+                val _ = seriesIds.add(EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope))
+            }
+            for (lease in store.loadAll(normalizedKey)) {
+                val _ = seriesIds.add(EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope))
+            }
+            for (seriesId in seriesIds) {
+                cancelLeaseAlarms(context, seriesId, nowMs)
+            }
+            store.clear(normalizedKey)
+        }
+    }
+
+    /**
      * Evicts matching in-memory lease state for a deleted custom grid and purges all persisted
      * lease files belonging to that grid synchronously. Call from a background I/O context.
      */
@@ -340,10 +397,27 @@ class LandWatchdogController(
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
             if (accountMatchesGrid(activeAccountKey, safeGrid)) {
-                reset()
+                resetLocked()
             }
         }
         store.clearGrid(gridCacheKey)
+    }
+
+    /**
+     * Evicts matching in-memory lease state for a deleted custom grid under [lock] and awaits
+     * purging of all persisted lease files belonging to that grid on [ioDispatcher].
+     */
+    suspend fun clearGridAndAwait(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            if (accountMatchesGrid(activeAccountKey, safeGrid)) {
+                resetLocked()
+            }
+        }
+        withContext(ioDispatcher) {
+            store.clearGrid(gridCacheKey)
+        }
     }
 
     /**
