@@ -1225,6 +1225,10 @@ class LitMaterialTest {
             "prim_lit_ext_proj_instanced.mat" to "transparent",
             "prim_lit_ext_proj_mask.mat" to "transparent",
             "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
+            "prim_lit_ext_fl2.mat" to "transparent",
+            "prim_lit_ext_fl2_instanced.mat" to "transparent",
+            "prim_lit_ext_fl2_mask.mat" to "transparent",
+            "prim_lit_ext_fl2_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1239,6 +1243,8 @@ class LitMaterialTest {
             "prim_lit_ext_probe_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_fl2_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_fl2_blend_2pass.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "default"),
         )
 
@@ -1246,7 +1252,7 @@ class LitMaterialTest {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
             assertNotEquals("$name must write depth", false, parsed.depthWrite)
-            val expectedReflections = if (name == "terrain.mat") "default" else "screenspace"
+            val expectedReflections = if (name == "terrain.mat" || name.startsWith("prim_lit_ext_fl2")) "default" else "screenspace"
             assertEquals("$name reflections policy must match", expectedReflections, parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
