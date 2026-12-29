@@ -200,6 +200,7 @@ internal data class WorldHudLayoutMetrics(
         viewportHeightDp = maxHeight.value,
     ),
     val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
+    val showArPassthroughHud: Boolean = false,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -580,6 +581,8 @@ internal class WorldScreenState(
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
+    var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
+    var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -764,6 +767,7 @@ internal class WorldScreenState(
         get() = hasVisibleDesktopFloaters(
             layoutState = layoutState,
             desktopFloatersActive = isDesktopFloatersActive,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
         )
 
     fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
@@ -778,6 +782,7 @@ internal class WorldScreenState(
         desktopFloaterOpen = hasVisibleDesktopFloaters(
             layoutState = host.layoutState.value,
             desktopFloatersActive = isDesktopFloatersActive,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
         ),
     )
 

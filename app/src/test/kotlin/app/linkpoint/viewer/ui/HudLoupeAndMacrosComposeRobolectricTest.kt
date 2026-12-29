@@ -45,6 +45,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ClickAction
@@ -251,6 +252,160 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             "Pill bottom must stay clear of bottom safe inset",
             bottomRightY + radius + pillClearance <= viewportH - insetBottom - edgeMargin + 0.5f,
         )
+    }
+
+    @Test
+    fun computeHudLoupeCenterStaysDisjointFromBookAndTabletopHingesAndPreservesFlat() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val radius = 72f
+        val widePillHalfExtent = 110f
+        val offsetAbove = 96f
+        val edgeMargin = 12f
+        val pillClearance = 56f
+
+        // 1. BOOK LTR: finger on hinge midpoint picks trailing (physical right) pane and keeps wide pill off hinge.
+        val (bookLtrMidX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK LTR midpoint must keep wide pill right of hinge (left=${bookLtrMidX - widePillHalfExtent})",
+            bookLtrMidX - widePillHalfExtent >= 370f + edgeMargin - 0.5f,
+        )
+
+        // BOOK LTR: finger in left pane stays strictly left of hinge.
+        val (bookLtrLeftX, _) = computeHudLoupeCenterPx(
+            fingerX = 330f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK LTR left pane must keep wide pill left of hinge (right=${bookLtrLeftX + widePillHalfExtent})",
+            bookLtrLeftX + widePillHalfExtent <= 350f - edgeMargin + 0.5f,
+        )
+
+        // 2. BOOK RTL: finger on hinge midpoint picks trailing (physical left) pane.
+        val (bookRtlMidX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Rtl,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK RTL midpoint must keep wide pill left of hinge (right=${bookRtlMidX + widePillHalfExtent})",
+            bookRtlMidX + widePillHalfExtent <= 350f - edgeMargin + 0.5f,
+        )
+
+        // 3. BOOK narrow half-pane (narrower than wide pill): clamps cleanly to pane center without crashing.
+        val (narrowCenterX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = 240f,
+        )
+        assertEquals("Narrow BOOK half-pane must clamp to pane center", (370f + 720f) * 0.5f, narrowCenterX, 0.5f)
+
+        // 4. TABLETOP upper pane: finger near bottom of upper pane keeps lens + action pill above hinge.
+        val (_, tabletopUpperY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 420f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = tabletopPosture,
+            density = 1f,
+        )
+        assertTrue(
+            "TABLETOP upper pane must keep action pill above hinge (bottom=${tabletopUpperY + radius + pillClearance})",
+            tabletopUpperY + radius + pillClearance <= 440f - edgeMargin + 0.5f,
+        )
+
+        // 5. TABLETOP lower pane: finger near top of lower pane flips below fingertip inside lower pane.
+        val (_, tabletopLowerY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 480f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = tabletopPosture,
+            density = 1f,
+        )
+        assertTrue("TABLETOP lower pane near hinge must flip below fingertip", tabletopLowerY > 480f)
+        assertTrue(
+            "TABLETOP lower pane must keep lens top below hinge (top=${tabletopLowerY - radius})",
+            tabletopLowerY - radius >= 460f + edgeMargin - 0.5f,
+        )
+
+        // 6. FLAT posture: finger at center stays centered across full viewport.
+        val (flatX, flatY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = WindowPostureState.FLAT,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertEquals(360f, flatX, 0.5f)
+        assertEquals(450f - offsetAbove, flatY, 0.5f)
     }
 
     @Test
@@ -504,12 +659,12 @@ class HudLoupeAndMacrosComposeRobolectricTest {
 
             val lensGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
             val lensCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
-            // RTL start rail sits on the right edge (96dp), so maxX = 400 - 96 - 72 - 12 = 220dp and
-            // offsetX = 220 - 72 = 148dp (without double-counting 32dp right safe inset), which
-            // Modifier.offset places from the RTL start edge at right = 400 - 148 = 252dp.
+            // RTL start rail sits on the physical right edge (96dp). With AbsoluteAlignment.TopLeft
+            // and absoluteOffset, the physical right edge of the lens group clamps to
+            // 400 - 96 - 12 = 292dp without double-counting the 32dp right safe inset.
             assertEquals(
                 "RTL covered start edge must clamp to shellOverlayInsets without double-counting right safe inset",
-                252f,
+                292f,
                 lensGroupBounds.right.value,
                 1.5f,
             )

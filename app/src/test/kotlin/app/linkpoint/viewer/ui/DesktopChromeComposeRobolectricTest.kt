@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -162,6 +163,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -174,6 +176,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -869,6 +872,91 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun desktopMenuBar_hoverSwitchesOpenMenusSyncsItemFocusAndTabDismissesDropdown() {
+        val invokedActions = mutableListOf<DesktopMenuAction>()
+        var releaseMenuFocusCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                canUndoBuild = false,
+                                canRedoBuild = true,
+                                onMenuAction = { invokedActions += it },
+                                onReleaseMenuFocus = { releaseMenuFocusCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Hovering a header while closed does not open its dropdown.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+            exit()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+
+        // 2. Open File menu, hover Snapshot item, verify Compose focus syncs and Enter activates it.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.TakeSnapshot), invokedActions)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        // 3. Re-open File menu and hover Edit header to switch open dropdowns.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+
+        // 4. Disabled Edit -> Undo item does not steal focus from Redo when hovered.
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+
+        // 5. Pressing Tab closes the open dropdown and releases menu focus.
+        val releaseCountBeforeTab = releaseMenuFocusCount
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").performKeyInput {
+            pressKey(Key.Tab)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(releaseCountBeforeTab + 1, releaseMenuFocusCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun desktopTaskbar_chatInputRetainsLabelAndFocusRingAndControlsExposeStatesAndDescriptions() {
         val sentMessages = mutableListOf<String>()
         var camHudActive by mutableStateOf(false)
@@ -1494,12 +1582,16 @@ class DesktopChromeComposeRobolectricTest {
         var shaded by mutableStateOf(false)
         var minimisedCount = 0
         var closedCount = 0
+        var capturedView: View? = null
+        var capturedDensity: Density? = null
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = decoPalette,
                 layout = LayoutPacks.RULE_RAIL,
             ) {
+                capturedView = LocalView.current
+                capturedDensity = LocalDensity.current
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
                     FloaterWindowFrame(
                         panelId = "chat",
@@ -1523,12 +1615,25 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val density = requireNotNull(capturedDensity)
 
         val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        val focusedExpandedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = focusedExpandedSamples,
+            stateLabel = "focused expanded",
+        )
 
         // Switching to unfocused preserves the Art Deco frame and divider while muting metallic trim.
         focused = false
@@ -1537,6 +1642,21 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
 
+        val unfocusedExpandedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = unfocusedExpandedSamples,
+            stateLabel = "unfocused expanded",
+        )
+        assertTrue(
+            "Focused Art Deco corner brackets must differ visually from unfocused state",
+            focusedExpandedSamples.cornerPixels != unfocusedExpandedSamples.cornerPixels,
+        )
+
         // Shaded unfocused Art Deco floater hides the divider while keeping the stepped outer frame.
         shaded = true
         composeRule.waitForIdle()
@@ -1544,6 +1664,17 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val unfocusedShadedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = true,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = unfocusedShadedSamples,
+            stateLabel = "unfocused shaded",
+        )
 
         // Restore focused + unshaded state to exercise caption controls.
         focused = true
@@ -1565,6 +1696,21 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val focusedShadedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = true,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = focusedShadedSamples,
+            stateLabel = "focused shaded",
+        )
+        assertTrue(
+            "Focused shaded Art Deco corner brackets must differ visually from unfocused shaded state",
+            focusedShadedSamples.cornerPixels != unfocusedShadedSamples.cornerPixels,
+        )
 
         val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
@@ -1681,38 +1827,114 @@ class DesktopChromeComposeRobolectricTest {
         assertFalse("High contrast must degrade metallic gradient to solid gold", highContrastStyle.useGradient)
         assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
 
+        var decorativeMotionAllowed by mutableStateOf(true)
+        var capturedView: View? = null
+        var capturedDensity: Density? = null
+        var capturedWindowSurface: Color? = null
+
         composeRule.setContent {
-            LinkpointTheme(
-                palette = decoPalette,
-                layout = LayoutPacks.RULE_RAIL,
-                decorativeMotionAllowed = false,
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides !decorativeMotionAllowed,
             ) {
-                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
-                    FloaterWindowFrame(
-                        panelId = "reduced_chat",
-                        title = "Nearby Chat",
-                        rect = LpRect(24, 24, 360, 260),
-                        viewport = LpViewport(1024, 768),
-                        stackIndex = 1,
-                        isFocused = true,
-                        shaded = false,
-                        canMinimise = true,
-                        canClose = true,
-                        onFocus = {},
-                        onRectChange = {},
-                        onToggleShade = {},
-                        onMinimise = {},
-                        onClose = {},
-                    ) {
-                        Text("Reduced Motion Body")
+                LinkpointTheme(
+                    palette = decoPalette,
+                    layout = LayoutPacks.RULE_RAIL,
+                    decorativeMotionAllowed = decorativeMotionAllowed,
+                ) {
+                    capturedView = LocalView.current
+                    capturedDensity = LocalDensity.current
+                    capturedWindowSurface = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = false,
+                    ).windowSurface
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        FloaterWindowFrame(
+                            panelId = "reduced_chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(24, 24, 360, 260),
+                            viewport = LpViewport(1024, 768),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text("Reduced Motion Body")
+                        }
                     }
                 }
             }
         }
         composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val density = requireNotNull(capturedDensity)
+        val windowSurface = requireNotNull(capturedWindowSurface)
 
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
+
+        val normalMotionSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_reduced_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = normalMotionSamples,
+            stateLabel = "normal motion",
+        )
+        assertNotEquals(
+            "Normal motion diagonal linear gradient must render distinct colors across top-left and bottom-right corners",
+            normalMotionSamples.topLeftCorner,
+            normalMotionSamples.bottomRightCorner,
+        )
+        assertNotEquals(
+            "Normal motion diagonal linear gradient must render distinct colors across top-right and bottom-left corners",
+            normalMotionSamples.topRightCorner,
+            normalMotionSamples.bottomLeftCorner,
+        )
+
+        composeRule.runOnIdle {
+            decorativeMotionAllowed = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
+
+        val reducedMotionSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_reduced_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = reducedMotionSamples,
+            stateLabel = "reduced motion",
+        )
+        val expectedReducedGoldArgb = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = true,
+            highContrast = false,
+            isFocused = true,
+            surfaceBackground = windowSurface,
+        ).solidColor.toArgb()
+        assertEquals(
+            "Reduced motion must render uniform solid gold across all four corner brackets",
+            setOf(expectedReducedGoldArgb),
+            reducedMotionSamples.cornerPixels.toSet(),
+        )
+        assertNotEquals(
+            "Reduced motion solid gold brackets must remain distinct from the surface background",
+            reducedMotionSamples.interiorFill,
+            expectedReducedGoldArgb,
+        )
     }
 
     @Test
@@ -7390,15 +7612,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
 
-        val expectedOrbitalShadowPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalShadowPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "ORBITAL_HUD fallback menu bar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback menu bar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "ORBITAL_HUD fallback taskbar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback taskbar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
@@ -7492,15 +7714,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { highContrast = true }
         composeRule.waitForIdle()
 
-        val expectedOrbitalPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "High Contrast ORBITAL_HUD menu bar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD menu bar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "High Contrast ORBITAL_HUD taskbar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD taskbar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
@@ -8537,6 +8759,86 @@ class DesktopChromeComposeRobolectricTest {
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
+    private data class ArtDecoFramePixelSamples(
+        val topLeftCorner: Int,
+        val topRightCorner: Int,
+        val bottomLeftCorner: Int,
+        val bottomRightCorner: Int,
+        val topPerimeter: Int,
+        val bottomPerimeter: Int,
+        val leftPerimeter: Int,
+        val rightPerimeter: Int,
+        val interiorFill: Int,
+    ) {
+        val cornerPixels: List<Int>
+            get() = listOf(topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner)
+
+        val perimeterPixels: List<Int>
+            get() = listOf(topPerimeter, bottomPerimeter, leftPerimeter, rightPerimeter)
+    }
+
+    private fun captureArtDecoFramePixelSamples(
+        rootView: View,
+        tag: String,
+        density: Density,
+        shaded: Boolean,
+    ): ArtDecoFramePixelSamples {
+        val bitmap = captureNodeBitmap(rootView, tag)
+        return try {
+            with(density) {
+                val w = bitmap.width.toFloat()
+                val h = bitmap.height.toFloat()
+                val bracketPx = 1.5.dp.toPx().coerceIn(1f, 2.dp.toPx())
+                val halfBracket = bracketPx / 2f
+                val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)
+                val outerLen = 10.dp.toPx().coerceAtMost(maxCornerSpan)
+                val insetPx = 3.dp.toPx().coerceAtMost(maxCornerSpan * 0.45f)
+                val armOffset = (halfBracket + minOf(outerLen * 0.5f, insetPx.coerceAtLeast(1f)))
+                    .roundToInt()
+                    .coerceIn(1, (bitmap.width / 2 - 1).coerceAtLeast(1))
+                val topEdgeY = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.height - 1)
+                val bottomEdgeY = (bitmap.height - 1 - topEdgeY).coerceIn(0, bitmap.height - 1)
+                val leftEdgeX = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.width - 1)
+                val rightEdgeX = (bitmap.width - 1 - leftEdgeX).coerceIn(0, bitmap.width - 1)
+                val interiorY = if (shaded) bitmap.height / 2 else (bitmap.height * 3) / 4
+
+                ArtDecoFramePixelSamples(
+                    topLeftCorner = bitmap.getPixel(armOffset, topEdgeY),
+                    topRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, topEdgeY),
+                    bottomLeftCorner = bitmap.getPixel(armOffset, bottomEdgeY),
+                    bottomRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, bottomEdgeY),
+                    topPerimeter = bitmap.getPixel(bitmap.width / 2, topEdgeY),
+                    bottomPerimeter = bitmap.getPixel(bitmap.width / 2, bottomEdgeY),
+                    leftPerimeter = bitmap.getPixel(leftEdgeX, bitmap.height / 2),
+                    rightPerimeter = bitmap.getPixel(rightEdgeX, bitmap.height / 2),
+                    interiorFill = bitmap.getPixel(bitmap.width / 2, interiorY),
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun assertArtDecoSteppedFrameVisible(
+        samples: ArtDecoFramePixelSamples,
+        stateLabel: String,
+    ) {
+        samples.cornerPixels.forEachIndexed { index, pixel ->
+            assertNotEquals(
+                "Art Deco corner bracket #$index ($stateLabel) must differ from interior surface fill",
+                samples.interiorFill,
+                pixel,
+            )
+        }
+        samples.perimeterPixels.forEachIndexed { index, pixel ->
+            assertNotEquals(
+                "Art Deco outer perimeter edge #$index ($stateLabel) must differ from interior surface fill",
+                samples.interiorFill,
+                pixel,
+            )
+        }
+    }
+
     @Test
     fun desktopMenuTelemetryLayout_progressivelyCompactsByWidthAndFontScale() {
         val wide = resolveDesktopMenuTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 1.0f)
@@ -8792,6 +9094,144 @@ class DesktopChromeComposeRobolectricTest {
                 headerBounds.right <= menuRowBounds.right + 1.dp,
             )
         }
+    }
+
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgesOnOpenAndMinimizedCommunicationPills() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 5)
+                "friends" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false, unreadCount = 120)
+                "groups" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = 0)
+                "notices" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = -3)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("5")
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_friends", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("99+")
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_groups", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_notices", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgeOnStargateLockBarPill() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 4)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("4")
+    }
+
+    @Test
+    fun desktopChrome_disablesOfflineDockButtonsAndWorldMenuActions() {
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val offlineDockButtons = defaultDesktopDockButtons(isConnected = false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                dockButtons = offlineDockButtons,
+                                isConnected = false,
+                                clockText = "14:25",
+                                onDockButtonClick = { clickedDockButtons += it },
+                                onMenuAction = { dispatchedActions += it },
+                            ),
+                        ),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (disabledId in listOf("home", "fly", "sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$disabledId").assertIsNotEnabled()
+        }
+        for (enabledId in listOf("snap", "mini", "inv", "ao", "sun")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$enabledId").assertIsEnabled()
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
+        composeRule.waitForIdle()
+
+        for (disabledItemId in listOf("world_teleport_home", "world_fly", "world_sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$disabledItemId").assertIsNotEnabled()
+        }
+        for (enabledItemId in listOf("world_map", "world_minimap", "world_places", "world_environment", "world_parcel")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$enabledItemId").assertIsEnabled()
+        }
+
+        assertTrue(clickedDockButtons.isEmpty())
+        assertTrue(dispatchedActions.isEmpty())
     }
 
     private fun readTextStyle(

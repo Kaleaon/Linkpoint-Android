@@ -842,13 +842,16 @@
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
+    <string name="settings_cache_shared_mute_list_cache_label">음소거 목록 캐시</string>
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>
     <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_offline_studio_project_label">오프라인 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
     <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">사용자 환경설정 데이터</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">스크립트 대화 상자 단축키</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
@@ -2181,6 +2184,7 @@
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
+    <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
     <string name="settings_nav_layout_status_pivot_bar">피벗 바 및 레일</string>
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>

@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Подключитесь к гриду, чтобы загрузить и надеть альфа-маски.</string>
     <string name="alpha_body_map_mirror_lr">Зеркало Л/П</string>
     <string name="alpha_body_map_no_channels">Нет скрытых зон</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Не удалось загрузить надетый альфа-слой. Повторите попытку или сохраните как новую копию.</string>
     <string name="alpha_body_map_preset_clear_all">Очистить всё</string>
     <string name="alpha_body_map_preset_hide_arms">Скрыть руки</string>
     <string name="alpha_body_map_preset_hide_feet">Скрыть стопы</string>
@@ -40,8 +41,10 @@
     <string name="alpha_body_map_saved_status">Сохранено и надето «%1$s»</string>
     <string name="alpha_body_map_title">Карта альфа-зон тела</string>
     <string name="alpha_body_map_undo_cd">Отменить</string>
+    <string name="alpha_body_map_upload_cached_channels">Уже загружено (повторно используется): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Каналы для загрузки: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Проверка стоимости загрузки…</string>
+    <string name="alpha_body_map_upload_cost_reused">Стоимость загрузки: L$0 (все каналы уже загружены)</string>
     <string name="alpha_body_map_upload_cost_summary">Стоимость загрузки: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Загрузка альфа-масок…</string>
     <string name="alpha_body_map_view_back">Сзади</string>
@@ -5484,6 +5487,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Свой URL потока (необязательно)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Общий бюджет: %1$s (до 100 ГБ в Настройках)</string>
     <string name="world_sound_disk_caches_panel_title">Дисковые кэши звука и потоков</string>
+    <string name="world_sound_doppler_factor">Эффект Доплера</string>
     <string name="world_sound_ears_avatar_summary">3D-панорамирование следует за положением и поворотом аватара</string>
     <string name="world_sound_ears_camera_summary">3D-панорамирование следует за положением и направлением камеры</string>
     <string name="world_sound_enter_an_http_or_https">Введите URL потока http:// или https://.</string>
@@ -5573,6 +5577,7 @@
     <string name="world_sound_recent_tracks_title">Недавние треки</string>
     <string name="world_sound_region_command">Команда региона: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" на %1$.0f с"</string>
+    <string name="world_sound_rolloff_factor">Затухание с расстоянием</string>
     <string name="world_sound_save_bookmark">Сохранить закладку</string>
     <string name="world_sound_spatial_status_active">Активно · Подключены наушники с трекингом головы (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Выкл. · Панорамирование стерео постоянной мощности.</string>
@@ -5612,6 +5617,7 @@
     <string name="world_sound_track_share">Поделиться треком</string>
     <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
+    <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>

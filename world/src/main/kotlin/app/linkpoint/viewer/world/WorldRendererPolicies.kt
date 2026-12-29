@@ -178,6 +178,12 @@ data class WorldStats(
     val skipFrameDisplayStuffedCount: Long = 0L,
     /** Cumulative Filament `skipFrame` invocations with `Renderer.SkipFrameHint.RECLAIM_MEMORY`. */
     val skipFrameReclaimMemoryCount: Long = 0L,
+    /** Total GPU bytes currently retained across active OpenGL ES 3.0 PBO staging slots. */
+    val pboStagingBytes: Long = 0L,
+    /** Cumulative OpenGL ES 3.0 texture sub-image uploads staged through the PBO ring. */
+    val pboUploadCount: Long = 0L,
+    /** Cumulative OpenGL ES 3.0 PBO staging failures that fell back to direct CPU uploads. */
+    val pboCpuFallbackCount: Long = 0L,
 )
 
 /**

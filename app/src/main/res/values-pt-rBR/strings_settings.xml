@@ -888,13 +888,16 @@
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
+    <string name="settings_cache_shared_mute_list_cache_label">Cache da lista de silenciados</string>
     <string name="settings_cache_shared_notecard_drafts_label">Rascunhos de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projeto de estúdio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
     <string name="settings_cache_shared_performance_deck_label">Mesa de performance</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">Dados de preferências do usuário</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de aluguel</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Atalhos de diálogos de script</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Listas de compras</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
     <string name="settings_cache_shared_spatial_pins_label">Pins espaciais</string>
@@ -2297,6 +2300,7 @@
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_more_hub">Central Mais</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivô e trilho</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>

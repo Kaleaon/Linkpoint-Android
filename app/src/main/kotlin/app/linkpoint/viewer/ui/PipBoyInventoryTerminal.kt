@@ -216,7 +216,7 @@ internal fun PipBoyInventoryInspectorPane(
 
     Column(modifier = containerModifier) {
         if (!isWidePane) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.85f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
             val toggleCd = stringResource(
                 if (expanded) {
                     R.string.inventory_pipboy_inspector_collapse_cd
@@ -295,7 +295,7 @@ internal fun PipBoyInventoryInspectorPane(
                     )
                 }
             }
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
 
         if (isWidePane || expanded) {
@@ -782,7 +782,7 @@ internal fun PipBoyInventoryThumbTabs(
             .testTag("inventory_pipboy_thumb_tabs"),
     ) {
         if (!dockedAtTop) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
         Row(
             modifier = Modifier
@@ -883,7 +883,7 @@ internal fun PipBoyInventoryThumbTabs(
             }
         }
         if (dockedAtTop) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
     }
 }
@@ -1481,6 +1481,7 @@ internal fun PipBoyInventoryTerminalBody(
                             onEmptyLostAndFound = { confirmEmptyLostAndFound = true },
                             onManualRefresh = triggerManualRefresh,
                             onOpenProtectedFolders = { showProtectedFoldersSheet = true },
+                            onOpenHygiene = { showInventoryHygieneSheet = true },
                             canOpenNewWindow = inventoryHostContext.canOpenNewWindow,
                             hasMultipleWindows = inventoryHostContext.hasMultipleWindows,
                             onOpenNewWindow = inventoryHostContext.onOpenNewWindow,
@@ -1649,7 +1650,7 @@ internal fun PipBoyInventoryTerminalBody(
                                             .weight(1.15f)
                                             .fillMaxHeight(),
                                     )
-                                    ThemedVerticalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                    ThemedVerticalDivider(color = rememberPipBoySectionDividerColor())
                                     movableInspectorPane(
                                         Modifier
                                             .weight(0.85f)

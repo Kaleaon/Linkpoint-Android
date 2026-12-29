@@ -1,19 +1,17 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,12 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,6 +45,7 @@ import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -60,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -73,32 +68,9 @@ import kotlin.math.roundToInt
 private const val LOW_HEALTH_WARNING_PERCENT: Int = 35
 private val DAMAGE_ALERT_THRESHOLD_OPTIONS: List<Int> = listOf(5, 10, 15, 25, 50)
 
-private val CombatHeartIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "CombatHeart",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        path(fill = SolidColor(Color.DarkGray)) {
-            moveTo(12f, 21.35f)
-            lineToRelative(-1.45f, -1.32f)
-            curveTo(5.4f, 15.36f, 2f, 12.28f, 2f, 8.5f)
-            curveTo(2f, 5.42f, 4.42f, 3f, 7.5f, 3f)
-            curveToRelative(1.74f, 0f, 3.41f, 0.81f, 4.5f, 2.09f)
-            curveTo(13.09f, 3.81f, 14.76f, 3f, 16.5f, 3f)
-            curveTo(19.58f, 3f, 22f, 5.42f, 22f, 8.5f)
-            curveToRelative(0f, 3.78f, -3.4f, 6.86f, -8.55f, 11.54f)
-            lineTo(12f, 21.35f)
-            close()
-        }
-    }.build()
-}
-
 /**
  * Top HUD health meter chip rendered when damage is enabled on the active parcel or region.
- * Uses [ThemedHudChip] conventions with >=48dp minimum touch target, heart icon, tabular percentage,
+ * Uses [ThemedHudChip] conventions with >=48dp minimum touch target, health icon, tabular percentage,
  * warning tint below 35%, and polite live-region announcements when health is low.
  */
 @Composable
@@ -121,7 +93,7 @@ internal fun CombatHealthHudChip(
     }
     ThemedHudChip(
         label = stringResource(R.string.world_combat_health_percent_format, healthPct),
-        icon = CombatHeartIcon,
+        icon = LinkpointIcons.Status.HealthSafety,
         active = active || isLowHealth,
         accent = accentColor,
         contentDescription = cdText,
@@ -205,6 +177,7 @@ internal fun CombatStatusSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val listSpacing = densityTokens.listSpacing
     val compactSpacing = densityTokens.compactSpacing
@@ -281,32 +254,24 @@ internal fun CombatStatusSheetContent(
             } else {
                 stringResource(R.string.world_combat_health_bar_cd, healthPct)
             }
-            Box(
+            ThemedLinearTrack(
+                progress = healthFraction,
+                fillColor = resolveCombatStatusHealthSolidColor(
+                    isLowHealth = isLowHealth,
+                    colorScheme = cs,
+                ),
+                trackFillColor = lp.trackFill,
+                borderColor = lp.trackOutline,
+                height = 10.dp,
+                contentDescription = healthBarCd,
+                stateDescription = stringResource(R.string.world_combat_health_fraction_format, healthPct),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(cs.surfaceVariant)
                     .semantics {
-                        contentDescription = healthBarCd
                         progressBarRangeInfo = ProgressBarRangeInfo(current = clamped, range = 0f..100f)
                     }
                     .testTag("combat_status_health_bar"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(healthFraction)
-                        .fillMaxHeight()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(
-                            if (isLowHealth) {
-                                Brush.horizontalGradient(listOf(cs.error, cs.errorContainer))
-                            } else {
-                                Brush.horizontalGradient(listOf(cs.secondaryContainer, cs.secondary, cs.tertiary))
-                            },
-                        ),
-                )
-            }
+            )
             val rulesSummary = formatRegionCombatRulesSummary(regionCombatSettings)
             Text(
                 text = rulesSummary,
@@ -544,6 +509,11 @@ private fun formatRegionCombatRulesSummary(settings: RegionCombatSettings): Stri
     }
     return stringResource(R.string.world_combat_rules_summary_format, regenText, throttleText, onDeathLabel)
 }
+
+internal fun resolveCombatStatusHealthSolidColor(
+    isLowHealth: Boolean,
+    colorScheme: ColorScheme,
+): Color = if (isLowHealth) colorScheme.error else colorScheme.secondary
 
 private fun formatCombatRate(value: Float): String {
     val rounded = value.roundToInt().toFloat()

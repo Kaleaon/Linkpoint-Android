@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -540,5 +542,179 @@ class WorldOverlaysHingeAndTabletopComposeRobolectricTest {
         composeRule.waitForIdle()
         val inlineFlat = composeRule.onNodeWithTag("world_inline_subview_overlay").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("FLAT inline strip should sit at unclamped bottom padding (bottom=${inlineFlat.bottom})", inlineFlat.bottom <= 485.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun hudPrecisionLoupeOverlayStaysDisjointFromBookAndTabletopHingesAndPreservesFlatLayout() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var reticleX by mutableFloatStateOf(360f)
+        var reticleY by mutableFloatStateOf(450f)
+        var viewportClicks = 0
+        var pinToggles = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("loupe_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = null,
+                            reticleX = reticleX,
+                            reticleY = reticleY,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = { pinToggles++ },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val loupeTags = listOf(
+            "world_hud_loupe_circle",
+            "world_hud_loupe_action_pill",
+            "world_hud_loupe_pin_macro_btn",
+        )
+
+        // 1. BOOK LTR with finger on hinge midpoint: all loupe controls stay strictly right of hinge
+        composeRule.waitForIdle()
+        for (tag in loupeTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge("HudLoupe $tag BOOK LTR", bounds, density, bookHinge, book, LayoutDirection.Ltr)
+        }
+        val _ = composeRule.onNodeWithTag("world_hud_loupe_pin_macro_btn").performClick()
+        assertEquals("Pin macro button must remain clickable in BOOK LTR", 1, pinToggles)
+        val _ = composeRule.onNodeWithTag("loupe_underlying_viewport").performClick()
+        assertEquals("Underlying viewport must remain clickable outside loupe controls", 1, viewportClicks)
+
+        // 2. BOOK RTL with finger on hinge midpoint: all loupe controls stay strictly left of hinge
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        for (tag in loupeTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge("HudLoupe $tag BOOK RTL", bounds, density, bookHinge, book, LayoutDirection.Rtl)
+        }
+
+        // 3. TABLETOP upper pane: all loupe controls stay strictly above horizontal hinge
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+            reticleX = 360f
+            reticleY = 410f
+        }
+        composeRule.waitForIdle()
+        for (tag in loupeTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("HudLoupe $tag TABLETOP upper", bounds, density, tabletopHinge, tabletop, expectUpperPane = true)
+        }
+
+        // 4. TABLETOP lower pane near hinge: flips below fingertip and stays strictly below horizontal hinge
+        composeRule.runOnUiThread {
+            reticleY = 480f
+        }
+        composeRule.waitForIdle()
+        for (tag in loupeTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("HudLoupe $tag TABLETOP lower", bounds, density, tabletopHinge, tabletop, expectUpperPane = false)
+        }
+
+        // 5. FLAT posture: loupe circle centers horizontally over finger X
+        composeRule.runOnUiThread {
+            posture = WindowPostureState.FLAT
+            reticleX = 360f
+            reticleY = 450f
+        }
+        composeRule.waitForIdle()
+        val flatCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val flatCenterXPx = with(density) { ((flatCircleBounds.left + flatCircleBounds.right) * 0.5f).toPx() }
+        assertEquals("FLAT loupe circle must remain centered on finger X", 360f, flatCenterXPx, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun buildMarqueeOverlayPillStaysDisjointFromBookAndTabletopHingesWhileSelectionBoxRemainsFullBleed() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("marquee_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        BuildMarqueeOverlay(
+                            marqueeRect = MarqueeSelectionRect(startX = 80f, startY = 120f, endX = 620f, endY = 700f),
+                            boxSelectEnabled = true,
+                            copySelectionEnabled = false,
+                            selectedCount = 3,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. BOOK LTR: pill stays right of hinge while selection box canvas remains full-bleed
+        composeRule.waitForIdle()
+        val pillBookLtr = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("BuildMarquee pill BOOK LTR", pillBookLtr, density, bookHinge, book, LayoutDirection.Ltr)
+        val canvasBookLtr = composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals("Marquee canvas must stay full-bleed left=0dp", 0f, canvasBookLtr.left.value, 1f)
+        assertEquals("Marquee canvas must stay full-bleed right=720dp", 720f, canvasBookLtr.right.value, 1f)
+
+        val _ = composeRule.onNodeWithTag("marquee_underlying_viewport").performClick()
+        assertEquals("Underlying viewport must remain clickable through BuildMarqueeOverlay", 1, viewportClicks)
+
+        // 2. BOOK RTL: pill stays left of hinge
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val pillBookRtl = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("BuildMarquee pill BOOK RTL", pillBookRtl, density, bookHinge, book, LayoutDirection.Rtl)
+
+        // 3. TABLETOP: pill stays in upper pane above horizontal hinge
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val pillTabletop = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("BuildMarquee pill TABLETOP", pillTabletop, density, tabletopHinge, tabletop, expectUpperPane = true)
+
+        // 4. FLAT: pill is top-centered across full 720dp viewport
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val pillFlat = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val flatCenterX = (pillFlat.left.value + pillFlat.right.value) * 0.5f
+        assertEquals("FLAT build_selection_mode_pill must stay top-centered across full viewport", 360f, flatCenterX, 2f)
     }
 }
