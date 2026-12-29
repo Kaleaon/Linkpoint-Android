@@ -1745,7 +1745,7 @@ internal fun ThemedHairlineChipTab(
     val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
     val drawInteractiveBorder = shouldDrawInteractiveBorderForTabStyle(
-        segStyle = look.segStyle,
+        segStyle = look.look.seg,
         isRetroBevel = look.usesRetroBevelChrome(),
         isSkeuomorphBevel = look.usesSkeuomorphTactileBevel(),
     )
