@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -95,22 +96,24 @@ internal fun SoundScreenTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
-    ThemedSegmentedSelector(
-        options = SoundScreenTab.entries.map { tab ->
-            ThemedSegmentedOption(
-                value = tab,
-                label = stringResource(tab.labelRes),
-                testTag = "sound_screen_tab_${tab.name.lowercase()}",
-            )
-        },
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        role = Role.Tab,
-        compact = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-    )
+    ResponsiveReadingChromeContainer(modifier = modifier) {
+        ThemedSegmentedSelector(
+            options = SoundScreenTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
+                    label = stringResource(tab.labelRes),
+                    testTag = "sound_screen_tab_${tab.name.lowercase()}",
+                )
+            },
+            selectedValue = selectedTab,
+            onSelect = onSelectTab,
+            role = Role.Tab,
+            compact = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+        )
+    }
 }
 
 @StringRes

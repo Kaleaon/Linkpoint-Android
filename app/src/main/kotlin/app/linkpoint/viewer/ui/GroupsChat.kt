@@ -828,12 +828,14 @@ internal fun GroupsChat(
                                 .testTag("group_session_notice_list"),
                         ) {
                             if (sessionNotices.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.social_chat_no_notices_received_in_during, LocaleFormatters.isolateBidi(resolvedGroupName)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                                )
+                                ResponsiveReadingChromeContainer {
+                                    Text(
+                                        text = stringResource(R.string.social_chat_no_notices_received_in_during, LocaleFormatters.isolateBidi(resolvedGroupName)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                                    )
+                                }
                             } else {
                                 ResponsiveLazyColumn(
                                     contentPadding = PaddingValues(LocalLinkpointDensity.current.listSpacing),
