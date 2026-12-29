@@ -25,7 +25,7 @@ dependencies {
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.material3)
-    api(libs.compose.icons.extended)
+    implementation(libs.compose.icons.extended)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     if (hasViewerThemeTestSources) {

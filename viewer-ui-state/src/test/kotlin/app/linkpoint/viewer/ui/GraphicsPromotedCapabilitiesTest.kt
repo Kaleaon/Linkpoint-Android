@@ -1,8 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
-import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,11 +15,12 @@ class GraphicsPromotedCapabilitiesTest {
 
     @Test
     fun glesDisablesAndBadgesFilamentOnlyPromotedControls() {
-        val glesStatus = RenderBackendProbe.evaluatePreFlight(
-            requested = RenderEngineBackend.OPENGL_ES,
-            glesMajor = 3,
-            glesMinor = 2,
-            filamentApiPreference = FilamentGraphicsApi.AUTO,
+        val glesStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            requestedFilamentApi = FilamentGraphicsApi.AUTO,
         )
         val cap = resolveGraphicsControlCapabilities(
             status = glesStatus,
@@ -38,11 +40,13 @@ class GraphicsPromotedCapabilitiesTest {
 
     @Test
     fun filamentHighEndEnablesPromotedControlsAndCapsUnderThermalOrBatterySaver() {
-        val filamentStatus = RenderBackendProbe.evaluatePreFlight(
-            requested = RenderEngineBackend.FILAMENT,
-            glesMajor = 3,
-            glesMinor = 2,
-            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            requestedFilamentApi = FilamentGraphicsApi.OPENGL_ES,
+            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
         )
         val uncapped = resolveGraphicsControlCapabilities(
             status = filamentStatus,

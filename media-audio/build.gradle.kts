@@ -52,9 +52,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    // api: public LinkpointAudioProcessingFactory extends org.webrtc.AudioProcessingFactory,
-    // so consumers (app androidTest) need the supertype on their compile classpath.
-    api(libs.stream.webrtc.android)
+    implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)

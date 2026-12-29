@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.os.Build
 import androidx.annotation.StringRes
 
 /** Minimal preferences contract for GPU probe and Vulkan auto-fallback persistence. */
@@ -92,6 +93,153 @@ enum class FilamentGraphicsApi(
 
         fun byKey(key: String?): FilamentGraphicsApi = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
     }
+}
+
+/**
+ * Resolved native Filament graphics backend API active in `WorldRenderer`.
+ */
+enum class FilamentBackendApi(
+    val label: String,
+    val engineLabel: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val engineLabelRes: Int,
+) {
+    VULKAN(
+        label = "Vulkan",
+        engineLabel = "Filament (Vulkan)",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN),
+        engineLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN_ENGINE_LABEL),
+    ),
+    OPENGL_ES(
+        label = "OpenGL ES",
+        engineLabel = "Filament (OpenGL ES)",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES),
+        engineLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES_ENGINE_LABEL),
+    ),
+}
+
+/**
+ * Structured reason explaining why Filament automatically fell back to OpenGL ES.
+ * Formatted into localized user-facing text by Compose UI via `stringResource`.
+ */
+sealed interface RenderFallbackReason {
+    data class GlesVersionTooLow(val major: Int, val minor: Int) : RenderFallbackReason
+    data class FilamentInitFailed(val detail: String) : RenderFallbackReason
+    data class VulkanUnsupported(val major: Int, val minor: Int) : RenderFallbackReason
+    data class VulkanInitFailed(val detail: String) : RenderFallbackReason
+}
+
+/**
+ * Structured reason explaining why [FilamentGraphicsApi.AUTO] selected OpenGL ES instead of Vulkan.
+ * Formatted into localized user-facing text by Compose UI via `stringResource`.
+ */
+sealed interface VulkanAutoSelectionReason {
+    data class VulkanUnsupported(val major: Int, val minor: Int) : VulkanAutoSelectionReason
+    data class SdkTooOld(val sdkInt: Int, val minSdkInt: Int = Build.VERSION_CODES.R) : VulkanAutoSelectionReason
+    data class DriverDenylisted(val driverLabel: String) : VulkanAutoSelectionReason
+    data object GpuRendererUnverified : VulkanAutoSelectionReason
+    data object RuntimeCrashLatched : VulkanAutoSelectionReason
+    data class InitFailureLatched(val detail: String = "") : VulkanAutoSelectionReason
+}
+
+/**
+ * Detected Android Vulkan hardware capability metadata queried via `PackageManager`
+ * without opening a Vulkan instance or native graphics context.
+ */
+data class VulkanCapabilityInfo(
+    val supported: Boolean = false,
+    val versionRaw: Int = 0,
+    val major: Int = 0,
+    val minor: Int = 0,
+    val patch: Int = 0,
+    val hardwareLevel: Int = -1,
+    val sdkInt: Int = 0,
+    val gpuRenderer: String = "",
+    val deviceModel: String = "",
+    val board: String = "",
+) {
+    /** Human-readable Vulkan version label (e.g., `Vulkan 1.3.0`, `Vulkan 1.1.0`, or `No Vulkan`). */
+    val versionLabel: String
+        get() = if (supported && major > 0) "Vulkan $major.$minor.$patch" else "No Vulkan"
+
+    /** True when the device declares Vulkan 1.1 or newer. */
+    val isVulkan11OrHigher: Boolean
+        get() = supported && (major > 1 || (major == 1 && minor >= 1))
+
+    /** True when the device declares Vulkan 1.2 or newer. */
+    val isVulkan12OrHigher: Boolean
+        get() = supported && (major > 1 || (major == 1 && minor >= 2))
+
+    /**
+     * True when the device declares a Vulkan driver below 1.2 (for example Vulkan 1.0 or 1.1.x).
+     * Devices without Vulkan (`supported == false`) return `false`.
+     */
+    val isVulkanBelow12: Boolean
+        get() = supported && major > 0 && !isVulkan12OrHigher
+}
+
+/**
+ * Live status snapshot of Linkpoint's 3D render engine selection, detected OpenGL ES / Vulkan
+ * capability, and whether an automatic fallback occurred.
+ */
+data class RenderBackendStatus(
+    val requestedBackend: RenderEngineBackend = RenderEngineBackend.DEFAULT,
+    val activeBackend: RenderEngineBackend = RenderEngineBackend.DEFAULT,
+    val detectedGlesMajor: Int = 3,
+    val detectedGlesMinor: Int = 0,
+    val fallbackOccurred: Boolean = false,
+    val fallbackReason: RenderFallbackReason? = null,
+    val noticeDismissed: Boolean = false,
+    val requestedFilamentApi: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+    val activeFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    val vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
+    val autoSelectionReason: VulkanAutoSelectionReason? = null,
+    val crashRecoveryReverted: Boolean = false,
+) {
+    /** Human-readable GPU capability badge (e.g., `OpenGL ES 3.2`, `OpenGL ES 2.0`). */
+    val detectedGlesLabel: String
+        get() = if (detectedGlesMajor > 0) "OpenGL ES $detectedGlesMajor.$detectedGlesMinor" else "Unknown GLES"
+
+    /** Combined detected GPU capability summary including Vulkan version when supported. */
+    val detectedGpuLabel: String
+        get() = if (vulkanCapability.supported && vulkanCapability.major > 0) {
+            "$detectedGlesLabel · ${vulkanCapability.versionLabel}"
+        } else {
+            detectedGlesLabel
+        }
+
+    /** Human-readable requested graphics API label (e.g., `Filament (Vulkan)`, `Filament (Auto)`, `OpenGL ES`). */
+    val requestedGraphicsApiLabel: String
+        get() = when (requestedBackend) {
+            RenderEngineBackend.FILAMENT -> "${requestedBackend.shortLabel} (${requestedFilamentApi.shortLabel})"
+            RenderEngineBackend.OPENGL_ES -> requestedBackend.shortLabel
+        }
+
+    /** Human-readable active graphics API label (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`). */
+    val activeGraphicsApiLabel: String
+        get() = when (activeBackend) {
+            RenderEngineBackend.FILAMENT -> activeFilamentApi.engineLabel
+            RenderEngineBackend.OPENGL_ES -> activeBackend.shortLabel
+        }
+
+    /** True when the active backend or explicit Filament API differs from what was requested. */
+    val isRequestedDifferentFromActive: Boolean
+        get() = requestedBackend != activeBackend ||
+            (requestedBackend == RenderEngineBackend.FILAMENT && requestedFilamentApi == FilamentGraphicsApi.VULKAN && activeFilamentApi != FilamentBackendApi.VULKAN) ||
+            (requestedBackend == RenderEngineBackend.FILAMENT && requestedFilamentApi == FilamentGraphicsApi.OPENGL_ES && activeFilamentApi != FilamentBackendApi.OPENGL_ES)
+
+    /** True when the in-viewport auto-fallback banner should be visible to the user. */
+    val showFallbackBanner: Boolean
+        get() = fallbackOccurred && !noticeDismissed
+
+    /** True when PBR material and terrain paths are auto-disabled because Filament is running on Vulkan < 1.2. */
+    val pbrAutoDisabledForVulkan: Boolean
+        get() = activeBackend == RenderEngineBackend.FILAMENT &&
+            activeFilamentApi == FilamentBackendApi.VULKAN &&
+            vulkanCapability.isVulkanBelow12
+
+    /** Effective PBR enablement combining the user preference with the active-backend Vulkan < 1.2 auto-fallback policy. */
+    fun effectivePbrEnabled(userEnabled: Boolean): Boolean = userEnabled && !pbrAutoDisabledForVulkan
 }
 
 /**
