@@ -368,7 +368,7 @@ internal fun NotificationsSettingsPanel(
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.settings_notify_incoming_voice_calls_title),
@@ -391,7 +391,7 @@ internal fun NotificationsSettingsPanel(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     stringResource(
                         R.string.settings_notification_channel_shortcut,

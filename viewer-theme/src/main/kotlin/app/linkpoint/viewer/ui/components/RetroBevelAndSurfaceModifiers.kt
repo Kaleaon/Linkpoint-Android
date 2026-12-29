@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -77,6 +79,87 @@ fun Modifier.roundedTactileBevel(
     cornerRadii = cornerRadii,
     enabled = enabled,
 )
+
+/**
+ * Extracts explicit four-corner radii when [shape] is a [CornerBasedShape] with distinct
+ * corners (e.g., top-rounded sheets with `0.dp` bottom corners or side sheets). Returns `null`
+ * for symmetric shapes so callers keep their default uniform radius.
+ */
+fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? {
+    if (shape !is CornerBasedShape) return null
+    val probeDensity = Density(1f)
+    val probeSize = Size(1000f, 1000f)
+    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    if (topStart == topEnd && topEnd == bottomEnd && bottomEnd == bottomStart) return null
+    return SurfaceCornerRadii(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
+}
+
+/**
+ * Extracts a uniform corner radius when [shape] is [RectangleShape], [CircleShape], or a
+ * symmetric [CornerBasedShape]. Returns `null` for asymmetric [CornerBasedShape] instances
+ * (handled by [resolveThemedSurfaceCornerRadii]) or arbitrary custom shapes so callers can fall
+ * back to their layout role default.
+ */
+fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
+    if (shape == RectangleShape) return 0.dp
+    if (shape == CircleShape) return 999.dp
+    if (shape !is CornerBasedShape) return null
+    val probeDensity = Density(1f)
+    val probeSize = Size(1000f, 1000f)
+    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    if (topStart != topEnd || topEnd != bottomEnd || bottomEnd != bottomStart) return null
+    return topStart
+}
+
+/**
+ * Applies a Skeuomorph [roundedTactileBevel] whose corner radii are derived from [shape]
+ * via [resolveThemedSurfaceCornerRadii] and [resolveThemedSurfaceUniformCornerRadius],
+ * falling back to [fallbackCornerRadius] for non-[CornerBasedShape] shapes other than
+ * [RectangleShape] and [CircleShape].
+ *
+ * Optionally clips to [shape] when [clipToShape] is `true` (callers such as text fields
+ * pass `clipToShape = false` so floating labels, placeholders, and error messages are not
+ * clipped outside the recessed well).
+ */
+fun Modifier.skeuomorphRoundedBevelForShape(
+    shape: Shape,
+    fallbackCornerRadius: Dp,
+    raised: Boolean = true,
+    drawRim: Boolean = true,
+    rimColor: Color? = null,
+    omitBottomEdgeWhenFlat: Boolean = false,
+    clipToShape: Boolean = true,
+    enabled: Boolean = true,
+): Modifier {
+    val resolvedCornerRadii = resolveThemedSurfaceCornerRadii(shape)
+    val resolvedCornerRadius = resolvedCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+        ?: resolveThemedSurfaceUniformCornerRadius(shape)
+        ?: fallbackCornerRadius
+    val resolvedBottomCornerRadius = resolvedCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+        ?: resolvedCornerRadius
+    val clippedModifier = if (clipToShape) clip(shape) else this
+    return clippedModifier.roundedTactileBevel(
+        cornerRadius = resolvedCornerRadius,
+        bottomCornerRadius = resolvedBottomCornerRadius,
+        raised = raised,
+        drawRim = drawRim,
+        rimColor = rimColor,
+        omitBottomEdgeWhenFlat = omitBottomEdgeWhenFlat,
+        cornerRadii = resolvedCornerRadii,
+        enabled = enabled,
+    )
+}
 
 data class RoundedTactileBevelElement(
     val cornerRadius: Dp,

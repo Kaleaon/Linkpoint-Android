@@ -3436,6 +3436,29 @@ class OutfitsSearchSaveAndQuickStripTest {
                                 throw java.io.IOException("connection reset after link commit")
                             }
 
+                            method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
+                                // Base-outfit AT_LINK_FOLDER update in COF succeeds over AIS
+                                val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                                val links = (req?.get("links") as? List<*>).orEmpty()
+                                val createdLinks = links.map { entry ->
+                                    val m = entry as? Map<*, *>
+                                    mapOf(
+                                        "item_id" to UUID.randomUUID(),
+                                        "linked_id" to (m?.get("linked_id") ?: UUID.randomUUID()),
+                                        "name" to (m?.get("name") ?: ""),
+                                    )
+                                }
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "_embedded" to mapOf("links" to createdLinks),
+                                            "_categories_state" to mapOf(cofId.toString() to 3),
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            }
+
                             else -> HttpResponse(404, "Not Found".toByteArray())
                         }
                     }
