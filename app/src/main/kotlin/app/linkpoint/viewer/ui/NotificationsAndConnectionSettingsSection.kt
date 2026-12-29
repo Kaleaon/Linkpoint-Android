@@ -305,6 +305,18 @@ internal fun KeywordAlertsSettingsPanel(
                 .fillMaxWidth()
                 .testTag("settings_keyword_alerts_input"),
         )
+        ThemedTextField(
+            value = config.rawNegativeKeywords,
+            onValueChange = host::setKeywordAlertsNegativeList,
+            label = { Text(stringResource(R.string.settings_keyword_alerts_negative_label)) },
+            placeholder = { Text(stringResource(R.string.settings_keyword_alerts_negative_placeholder)) },
+            supportingText = { Text(stringResource(R.string.settings_keyword_alerts_negative_hint)) },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_keyword_alerts_negative_input"),
+        )
         ThemedSwitchRow(
             title = stringResource(R.string.settings_keyword_alerts_include_avatar_title),
             checked = config.includeAvatarName,

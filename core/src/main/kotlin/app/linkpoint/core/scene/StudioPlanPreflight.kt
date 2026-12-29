@@ -381,7 +381,7 @@ private fun isWireSyncableStudioSculpt(
 
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
 
-private fun canCreateObjectsOnParcel(
+internal fun canCreateObjectsOnParcel(
     parcel: ParcelInfo,
     selfId: UUID?,
     activeGroupId: UUID?,

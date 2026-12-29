@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -154,6 +157,7 @@ internal fun PipBoyInventoryThumbTabs(
                     else -> entry.label
                 }.uppercase(Locale.getDefault())
                 val badgeCount = if (entry.id == "inbox") inboxCount else 0
+                val tabInteractionSource = remember { MutableInteractionSource() }
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
@@ -173,8 +177,14 @@ internal fun PipBoyInventoryThumbTabs(
                         }
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .linkpointBringIntoViewOnFocus()
+                        .themedInteractiveState(
+                            interactionSource = tabInteractionSource,
+                            shape = look.navIndicatorShape,
+                        )
                         .audioSelectable(
                             selected = selected,
+                            interactionSource = tabInteractionSource,
+                            indication = LocalIndication.current,
                             role = Role.Tab,
                             sound = UiInteractionSound.TAB_SWITCH,
                             hapticEffect = HapticEffect.SELECTION_TICK,

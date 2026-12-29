@@ -34,7 +34,6 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoRecordingPolicy
@@ -227,6 +226,9 @@ fun PhototoolsDrawer(
     studioLightThermalCapActive: Boolean = false,
     liveDofFocusDistanceMeters: Float? = null,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>? = null,
+    tapFocusPickMode: Boolean = false,
+    onToggleTapFocusPickMode: (Boolean) -> Unit = {},
+    onSelectTapFocusCaptureSlot: (DofTapFocusCaptureSlot) -> Unit = {},
     freezeFrameEnabled: Boolean = false,
     onToggleFreezeFrame: (Boolean) -> Unit = {},
     cameraPassthroughState: CameraPassthroughState = CameraPassthroughState(),
@@ -703,6 +705,9 @@ fun PhototoolsDrawer(
                         studioLightThermalCapActive = studioLightThermalCapActive,
                         liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                         liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
+                        tapFocusPickMode = tapFocusPickMode,
+                        onToggleTapFocusPickMode = onToggleTapFocusPickMode,
+                        onSelectTapFocusCaptureSlot = onSelectTapFocusCaptureSlot,
                         cameraPassthroughState = cameraPassthroughState,
                         cameraPassthroughNotice = cameraPassthroughNotice,
                         onSelectStudioBackdrop = onSelectStudioBackdrop,
@@ -932,14 +937,6 @@ internal suspend fun runPhototools2dSnapshot(
     } finally {
         onCapturingChanged(false)
     }
-}
-
-/** Localized chip label for a studio light placement preset. */
-internal fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int = when (placement) {
-    StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
-    StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
-    StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
-    StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
 }
 
 /**

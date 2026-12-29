@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +28,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,7 +44,10 @@ import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.restoreContactAltGroup
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
@@ -234,7 +238,13 @@ internal fun ImHeaderTitleWithContactContext(
 ) {
     val resolved = ContactSets.resolve(contactSetState, peerId, isBlocked = blocked)
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val titleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+        LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
+    } else {
+        MaterialTheme.typography.titleMedium
+    }
     Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +252,7 @@ internal fun ImHeaderTitleWithContactContext(
         ) {
             Text(
                 text = displayName,
-                style = MaterialTheme.typography.titleMedium,
+                style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).linkpointHeading(),
@@ -484,19 +494,13 @@ internal fun ResidentIdentityLinksAndNotesSection(
         ThemedSectionTitle(title = stringResource(R.string.social_identity_private_note_section))
         if (resolved.isSharedPrivateNote && !resolved.privateNote.isNullOrBlank()) {
             val sharedText = resolved.privateNote.orEmpty()
-            ThemedSurface(
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.12f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("identity_shared_note_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.social_identity_shared_note_label, sharedText),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_identity_shared_note_label, sharedText),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                liveRegionMode = null,
+                modifier = Modifier.testTag("identity_shared_note_banner"),
+            )
         }
         ThemedTextField(
             value = noteDraft,
@@ -620,6 +624,7 @@ private fun LinkAltPickerDialog(
     ThemedDialog(
         title = stringResource(R.string.social_identity_link_alt_dialog_title, targetDisplayName),
         onDismissRequest = onDismiss,
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -674,15 +679,16 @@ private fun LinkAltPickerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp),
+                        .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     items(filtered, key = { it.id }) { candidate ->
                         ThemedSurface(
+                            onClick = { onSelectAlt(candidate.id) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onSelectAlt(candidate.id) }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("link_alt_candidate", candidate.id),
                         ) {
                             Row(

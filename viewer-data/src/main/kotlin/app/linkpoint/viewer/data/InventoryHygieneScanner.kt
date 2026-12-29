@@ -189,17 +189,6 @@ object InventoryHygieneScanner {
             state.isFolderInTrash(folderId) ||
             state.isCurrentOutfitFolder(folderId)
 
-        fun isUserProtectedSubtree(folderId: UUID): Boolean {
-            if (state.userProtectedFolderIds.isEmpty()) return false
-            var cursor: UUID? = folderId
-            val visited = HashSet<UUID>()
-            while (cursor != null && visited.add(cursor)) {
-                if (state.isUserProtectedFolder(cursor)) return true
-                cursor = state.folders[cursor]?.parentId
-            }
-            return false
-        }
-
         // Single pass over folders: count personal loaded/total folders and collect personal folder IDs.
         var loadedPersonalFolderCount = 0
         var totalPersonalFolderCount = 0
@@ -299,7 +288,7 @@ object InventoryHygieneScanner {
                     .thenByDescending { reverseLinksByTarget[it.id]?.size ?: 0 }
                     .thenByDescending { outfitLinksByTarget[it.id]?.size ?: 0 }
                     .thenByDescending { !it.canCopy }
-                    .thenByDescending { isUserProtectedSubtree(it.parentId) }
+                    .thenByDescending { state.isInUserProtectedSubtree(it.parentId) }
                     .thenBy { breadcrumbFor(it.parentId).lowercase(Locale.ROOT) }
                     .thenBy { it.name.lowercase(Locale.ROOT) }
                     .thenBy { it.id.toString() },
@@ -308,7 +297,7 @@ object InventoryHygieneScanner {
 
             val copies = sortedForKeep.map { item ->
                 val isWorn = item.id in activeWornItemIds
-                val inUserProtected = isUserProtectedSubtree(item.parentId)
+                val inUserProtected = state.isInUserProtectedSubtree(item.parentId)
                 val reverseLinks = reverseLinksByTarget[item.id]?.size ?: 0
                 val outfitLinks = outfitLinksByTarget[item.id]?.size ?: 0
                 val isKeep = item.id == recommendedKeepId
@@ -430,6 +419,7 @@ object InventoryHygieneScanner {
                 val _ = demoFolderIds.add(folder.id)
                 val hasWorn = state.hasWornDescendant(folder.id, activeWornItemIds)
                 val hasProtectedChild = state.hasProtectedDescendant(folder.id)
+                val inUserProtected = state.isInUserProtectedSubtree(folder.id)
                 demoEntries += DemoHygieneEntry(
                     id = folder.id,
                     isFolder = true,
@@ -437,7 +427,7 @@ object InventoryHygieneScanner {
                     name = folder.name,
                     folderBreadcrumb = breadcrumbFor(folder.id),
                     isWornOrHasWornDescendant = hasWorn,
-                    isProtected = hasProtectedChild,
+                    isProtected = hasProtectedChild || inUserProtected,
                 )
             }
         }
@@ -455,7 +445,7 @@ object InventoryHygieneScanner {
         for (item in candidateDemoItems) {
             if (hasDemoAncestor(item.parentId)) continue
             val isWorn = item.id in activeWornItemIds
-            val inUserProtected = isUserProtectedSubtree(item.parentId)
+            val inUserProtected = state.isInUserProtectedSubtree(item.parentId)
             demoEntries += DemoHygieneEntry(
                 id = item.id,
                 isFolder = false,
@@ -556,6 +546,7 @@ object InventoryHygieneScanner {
                         folder.typeDefault != 16 &&
                         !folder.isProtectedDefault &&
                         !state.isProtectedFolder(folderId) &&
+                        !state.isInUserProtectedSubtree(folderId) &&
                         !isExcluded(folderId) &&
                         folderId in state.loaded
 

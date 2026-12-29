@@ -142,9 +142,7 @@ internal fun BuildStudioFoliageSection(
             .testTag("build_foliage_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.world_build_section_linden_foliage))

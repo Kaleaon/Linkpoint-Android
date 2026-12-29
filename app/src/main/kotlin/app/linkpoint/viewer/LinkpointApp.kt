@@ -132,7 +132,12 @@ open class LinkpointApp : Application() {
         val _ = appIoScope.launch(Dispatchers.IO) {
             val _ = runCatching { prefs.migrateLegacyBlobsToFiles() }
         }
-        val initialLocaleTag = AppLocaleController.readInitialTag(this, prefs)
+        var shouldEnqueueStartupLocaleRefresh = false
+        val initialLocaleTag = AppLocaleController.readInitialTag(
+            context = this,
+            prefs = prefs,
+            onImmediateRefreshRequired = { shouldEnqueueStartupLocaleRefresh = true },
+        )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && initialLocaleTag.isNotEmpty()) {
             Locale.setDefault(AppLanguages.toLocale(initialLocaleTag))
         }
@@ -146,6 +151,9 @@ open class LinkpointApp : Application() {
         }
         NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
         lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+        if (shouldEnqueueStartupLocaleRefresh) {
+            enqueueLocaleRefresh(AppLocaleController.createTargetLocaleContext(this, initialLocaleTag))
+        }
     }
 
     private fun ensureHostInitialized(): ViewerHost = synchronized(hostLock) {

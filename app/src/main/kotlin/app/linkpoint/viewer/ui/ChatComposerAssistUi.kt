@@ -59,9 +59,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1110,35 +1112,16 @@ internal fun ChatComposerDictationBanner(
     } else {
         stringResource(R.string.world_world_chat_bar_dictate_listening)
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.primaryContainer,
-        contentColor = cs.onPrimaryContainer,
+    ThemedInlineStatusBanner(
+        message = listeningLabel,
+        tone = StatusBadgeTone.PRIMARY,
+        icon = LinkpointIcons.Media.VoiceMic,
+        textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+        liveRegionAnnouncement = listeningLabel,
         modifier = Modifier
-            .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
-            .testTag("chat_composer_dictate_status")
-            .linkpointPoliteStatus(listeningLabel),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Media.VoiceMic,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = listeningLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+            .testTag("chat_composer_dictate_status"),
+    )
 }
 
 @Composable

@@ -319,13 +319,14 @@ internal fun AvatarRenderSettingsScreen(
                     } else {
                         PaddingValues(vertical = cardPadding)
                     },
-                    verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                 ) {
                     item(key = "avatar_render_header") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = sectionSpacing),
+                                .padding(horizontal = sectionSpacing)
+                                .padding(bottom = lookSectionSpacing),
                             verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
                         ) {
                             Row(
@@ -344,57 +345,55 @@ internal fun AvatarRenderSettingsScreen(
                                 }
                             }
 
-                            MaxNonImpostorAvatarsSliderCard(
-                                maxNonImpostorAvatars = maxNonImpostorAvatars,
-                                onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-                                safetyCeilingActive = safetyCeilingActive,
-                                sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
-                                effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
-                                governorBadgeLabel = maxNonImpostorsBadgeLabel,
-                                badgeTestTag = "avatar_render_max_non_impostor_avatars_governor_badge",
-                            )
-
-                            AvatarQualityBudgetControls(
-                                avatarLodFactor = avatarLodFactor,
-                                onAvatarLodFactorChange = host::setAvatarLodFactor,
-                                avatarPbrMaterialsMode = avatarPbrMaterialsMode,
-                                onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
-                                avatarDrawDistanceMeters = avatarDrawDistanceMeters,
-                                onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
-                                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-                                onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-                                safetyCeilingActive = safetyCeilingActive,
-                                testTagPrefix = "avatar_render",
-                            )
-
-                            ThemedCard(
-                                containerColor = cs.surfaceContainer,
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                             ) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
-                                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
-                                    checked = renderFriendsOnly,
-                                    onCheckedChange = host::setRenderFriendsOnly,
-                                    modifier = Modifier
-                                        .padding(
-                                            horizontal = LocalLinkpointDensity.current.screenPadding,
-                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                        )
-                                        .testTag("avatar_render_show_friends_only_toggle"),
+                                MaxNonImpostorAvatarsSliderCard(
+                                    maxNonImpostorAvatars = maxNonImpostorAvatars,
+                                    onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
+                                    safetyCeilingActive = safetyCeilingActive,
+                                    sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
+                                    effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
+                                    governorBadgeLabel = maxNonImpostorsBadgeLabel,
+                                    badgeTestTag = "avatar_render_max_non_impostor_avatars_governor_badge",
                                 )
-                            }
 
-                            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                                    summary = friendsSummary,
-                                    checked = alwaysShowFriends,
-                                    onCheckedChange = host::setAlwaysShowFriends,
-                                    modifier = Modifier
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
-                                        .testTag("avatar_render_always_show_friends_toggle"),
+                                AvatarQualityBudgetControls(
+                                    avatarLodFactor = avatarLodFactor,
+                                    onAvatarLodFactorChange = host::setAvatarLodFactor,
+                                    avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                                    onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                                    avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                                    onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
+                                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                                    onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                                    safetyCeilingActive = safetyCeilingActive,
+                                    testTagPrefix = "avatar_render",
                                 )
+
+                                ThemedCard(
+                                    containerColor = cs.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                                        summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                        checked = renderFriendsOnly,
+                                        onCheckedChange = host::setRenderFriendsOnly,
+                                        modifier = Modifier.testTag("avatar_render_show_friends_only_toggle"),
+                                    )
+                                }
+
+                                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                                        summary = friendsSummary,
+                                        checked = alwaysShowFriends,
+                                        onCheckedChange = host::setAlwaysShowFriends,
+                                        modifier = Modifier.testTag("avatar_render_always_show_friends_toggle"),
+                                    )
+                                }
                             }
 
                             ThemedTextField(
@@ -623,9 +622,7 @@ private fun AvatarRenderOverrideCard(
             .testTag("avatar_render_row_$avatarId"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.sectionSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // guardrail-allow-literal-spacing: tight micro-gap between title and metadata

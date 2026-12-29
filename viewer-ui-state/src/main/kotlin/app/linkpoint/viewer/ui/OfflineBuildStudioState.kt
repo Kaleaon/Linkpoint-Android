@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -19,7 +17,6 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
-import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
@@ -39,43 +36,11 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsWorkspaceSettings
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.sqrt
-
-/** Basic parametric prim shape presets for offline prototyping. */
-enum class OfflinePrimShapePreset(
-    val pathCurve: Int,
-    val profileCurve: Int,
-    @param:StringRes val labelRes: Int,
-    val testTagSuffix: String,
-) {
-    BOX(0x10, 1, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
-    CYLINDER(0x10, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
-    SPHERE(0x20, 5, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
-    PRISM(0x10, 3, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
-    TORUS(0x20, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
-    ;
-
-    companion object {
-        fun fromParams(params: PrimParams): OfflinePrimShapePreset {
-            val baseProfile = params.profileCurve and 0x0F
-            return entries.firstOrNull {
-                it.pathCurve == params.pathCurve && it.profileCurve == baseProfile
-            } ?: BOX
-        }
-    }
-}
-
-/** Outcome of deleting the current selection in [OfflineBuildStudioState]. */
-data class OfflineDeleteSelectionResult(
-    val deletedCount: Int,
-    val skippedLockedCount: Int,
-)
 
 /**
  * Standalone, in-memory state holder for [OfflineBuildStudioScreen].
@@ -123,13 +88,16 @@ class OfflineBuildStudioState(
         faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
         linkOrderByLocalId: Map<Long, Int> = emptyMap(),
         primNameByLocalId: Map<Long, String> = emptyMap(),
+        taskAssetTextByAssetId: Map<UUID, String> = emptyMap(),
     ) {
         scene.clear()
         committedSnapshots.clear()
         inspectInfoMap.clear()
         taskInventoryMap.clear()
+        taskAssetTextMap.clear()
         linkOrderMap.clear()
         primNameMap.clear()
+        taskAssetTextMap.putAll(taskAssetTextByAssetId)
         editableMeshMap.clear()
         activeSubObjectDragBaseline = null
         subObjectEditLocalId = null
@@ -275,6 +243,7 @@ class OfflineBuildStudioState(
 
     private val inspectInfoMap = ConcurrentHashMap<Long, ObjectInspectInfo>()
     private val taskInventoryMap = ConcurrentHashMap<Long, List<TaskInventoryItem>>()
+    private val taskAssetTextMap = ConcurrentHashMap<UUID, String>()
     private val linkOrderMap = ConcurrentHashMap<Long, Int>()
     private val primNameMap = ConcurrentHashMap<Long, String>()
     private val editableMeshMap = ConcurrentHashMap<Long, EditableStudioMesh>()
@@ -538,6 +507,16 @@ class OfflineBuildStudioState(
         return taskInventoryMap[localId].orEmpty()
     }
 
+    fun taskAssetTextFor(assetId: UUID?): String? {
+        val _ = revision
+        return assetId?.let { taskAssetTextMap[it] }
+    }
+
+    fun taskAssetTextsSnapshot(): Map<UUID, String> {
+        val _ = revision
+        return taskAssetTextMap.toMap()
+    }
+
     fun linkOrderFor(localId: Long): Int {
         val _ = revision
         return linkOrderMap[localId] ?: 0
@@ -588,6 +567,7 @@ class OfflineBuildStudioState(
         val beforeLegacyMaterials = beforeLegacyMaterialsOverride ?: snapshotLegacyMaterials(idList)
         val beforeInspect = idList.associateWith { inspectInfoMap[it] }
         val beforeContents = idList.associateWith { taskInventoryMap[it].orEmpty() }
+        val beforeAllAssetTexts = taskAssetTextMap.toMap()
         val beforeLinkOrder = idList.associateWith { linkOrderMap[it] ?: 0 }
         val beforePrimNames = idList.associateWith { primNameMap[it] }
         val beforeEditableMeshes = idList.associateWith { editableMeshMap[it] }
@@ -618,6 +598,19 @@ class OfflineBuildStudioState(
         val afterLegacyMaterials = snapshotLegacyMaterials(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
+        val beforeTaskAssetTexts = LinkedHashMap<UUID, String?>()
+        val afterTaskAssetTexts = LinkedHashMap<UUID, String?>()
+        val allAssetKeys = LinkedHashSet<UUID>(beforeAllAssetTexts.keys.size + taskAssetTextMap.size)
+        allAssetKeys.addAll(beforeAllAssetTexts.keys)
+        allAssetKeys.addAll(taskAssetTextMap.keys)
+        for (assetId in allAssetKeys) {
+            val beforeText = beforeAllAssetTexts[assetId]
+            val afterText = taskAssetTextMap[assetId]
+            if (beforeText != afterText) {
+                beforeTaskAssetTexts[assetId] = beforeText
+                afterTaskAssetTexts[assetId] = afterText
+            }
+        }
         val afterLinkOrder = allIds.associateWith { linkOrderMap[it] ?: 0 }
         val afterPrimNames = allIds.associateWith { primNameMap[it] }
         val afterEditableMeshes = allIds.associateWith { editableMeshMap[it] }
@@ -628,6 +621,7 @@ class OfflineBuildStudioState(
                 beforeLegacyMaterials != afterLegacyMaterials ||
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents ||
+                beforeTaskAssetTexts != afterTaskAssetTexts ||
                 beforeLinkOrder != afterLinkOrder ||
                 beforePrimNames != afterPrimNames ||
                 beforeEditableMeshes != afterEditableMeshes
@@ -663,6 +657,8 @@ class OfflineBuildStudioState(
             afterLinkOrder = afterLinkOrder,
             beforePrimNames = beforePrimNames,
             afterPrimNames = afterPrimNames,
+            beforeTaskAssetTexts = beforeTaskAssetTexts,
+            afterTaskAssetTexts = afterTaskAssetTexts,
             beforeEditableMeshes = beforeEditableMeshes,
             afterEditableMeshes = afterEditableMeshes,
         )
@@ -750,6 +746,14 @@ class OfflineBuildStudioState(
 
     fun setTaskInventoryInternal(localId: Long, items: List<TaskInventoryItem>) {
         taskInventoryMap[localId] = items
+    }
+
+    fun setTaskAssetTextInternal(assetId: UUID, text: String?) {
+        if (text == null) {
+            val _ = taskAssetTextMap.remove(assetId)
+        } else {
+            taskAssetTextMap[assetId] = text
+        }
     }
 
     fun setLinkOrderInternal(localId: Long, linkOrder: Int) {
@@ -1690,6 +1694,7 @@ class OfflineBuildStudioState(
             targetTaskInventory = entry.beforeTaskInventory,
             targetLinkOrder = entry.beforeLinkOrder,
             targetPrimNames = entry.beforePrimNames,
+            targetTaskAssetTexts = entry.beforeTaskAssetTexts,
             targetEditableMeshes = entry.beforeEditableMeshes,
             targetSelectedLocalIds = entry.beforeSelectedLocalIds,
             targetReferenceLocalId = entry.beforeReferenceLocalId,
@@ -1711,6 +1716,7 @@ class OfflineBuildStudioState(
             targetTaskInventory = entry.afterTaskInventory,
             targetLinkOrder = entry.afterLinkOrder,
             targetPrimNames = entry.afterPrimNames,
+            targetTaskAssetTexts = entry.afterTaskAssetTexts,
             targetEditableMeshes = entry.afterEditableMeshes,
             targetSelectedLocalIds = entry.afterSelectedLocalIds,
             targetReferenceLocalId = entry.afterReferenceLocalId,
@@ -1770,6 +1776,8 @@ class OfflineBuildStudioState(
         afterLinkOrder: Map<Long, Int> = emptyMap(),
         beforePrimNames: Map<Long, String?> = emptyMap(),
         afterPrimNames: Map<Long, String?> = emptyMap(),
+        beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+        afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
         beforeEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
         afterEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
     ) {
@@ -1798,6 +1806,8 @@ class OfflineBuildStudioState(
                 afterLinkOrder = afterLinkOrder,
                 beforePrimNames = beforePrimNames,
                 afterPrimNames = afterPrimNames,
+                beforeTaskAssetTexts = beforeTaskAssetTexts,
+                afterTaskAssetTexts = afterTaskAssetTexts,
                 beforeEditableMeshes = beforeEditableMeshes,
                 afterEditableMeshes = afterEditableMeshes,
             ),
@@ -1816,6 +1826,7 @@ class OfflineBuildStudioState(
         targetTaskInventory: Map<Long, List<TaskInventoryItem>>,
         targetLinkOrder: Map<Long, Int>,
         targetPrimNames: Map<Long, String?>,
+        targetTaskAssetTexts: Map<UUID, String?> = emptyMap(),
         targetEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
         targetSelectedLocalIds: List<Long>,
         targetReferenceLocalId: Long?,
@@ -1876,6 +1887,9 @@ class OfflineBuildStudioState(
         }
         for ((id, name) in targetPrimNames) {
             setPrimNameInternal(id, name)
+        }
+        for ((assetId, text) in targetTaskAssetTexts) {
+            setTaskAssetTextInternal(assetId, text)
         }
         activeSubObjectDragBaseline = null
         if (targetEditableMeshes.isNotEmpty()) {
@@ -1940,50 +1954,6 @@ class OfflineBuildStudioState(
             repeatU = 1f,
             repeatV = 1f,
             glow = 0f,
-        )
-    }
-}
-
-fun sampleOfflineBuildStudioFaceSwatch(
-    ctx: Context,
-    state: OfflineBuildStudioState,
-    swatchSession: BuildStudioMaterialSwatchSession,
-    hitObj: SimObject,
-    hitFaceIndex: Int,
-    baseMaterialLookup: (UUID) -> GltfMaterial?,
-): BuildStudioStatus {
-    val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
-        ?: return BuildStudioStatus(
-            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
-            isError = true,
-        )
-    val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
-    val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
-    val label = if (objName != null) {
-        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
-    } else {
-        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
-    }
-    val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
-        obj = liveObj,
-        faceIndex = sampleFaceIdx,
-        scene = state.scene,
-        label = label,
-        sourceObjectName = objName,
-        baseMaterialLookup = baseMaterialLookup,
-    )
-    return when (val addResult = swatchSession.add(sampled)) {
-        is SwatchAddResult.Added -> BuildStudioStatus(
-            message = ctx.getString(
-                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
-                addResult.added.label,
-            ),
-            isError = false,
-        )
-
-        is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
-            isError = true,
         )
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,7 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -170,10 +168,10 @@ internal fun GroupsListAndNoticesView(
 
         item(key = "notices_digest_banner") {
             ThemedCard(
+                onClick = onOpenNoticesDigest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("groups_notices_digest_banner")
-                    .audioClickable(role = Role.Button, onClick = onOpenNoticesDigest),
+                    .testTag("groups_notices_digest_banner"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -511,6 +509,142 @@ internal fun GroupsDialogsHost(
                 }
             },
             onDismiss = { modals.confirmBanTarget = null },
+        )
+    }
+
+    modals.confirmBulkEject?.let { req ->
+        val ejectFailedCopy = stringResource(R.string.group_eject_failed)
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BulkMemberSafetyConfirmDialog(
+            actionKind = BulkMemberActionKind.EJECT,
+            groupName = req.group.name.ifBlank { "—" },
+            selectedCount = req.memberIds.size,
+            skippedProtectedCount = req.skippedProtectedCount,
+            onConfirm = {
+                modals.confirmBulkEject = null
+                modals.ejectError = null
+                val _ = uiScope.launch {
+                    val result = try {
+                        host.session.ejectGroupMembers(
+                            groupId = req.group.id,
+                            ejecteeIds = req.memberIds,
+                            protectedOwnerIds = ownerIds,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (result == null) {
+                        modals.ejectError = ejectFailedCopy
+                    } else if (result.failedIds.isNotEmpty()) {
+                        modals.ejectError = ctx.resources.getQuantityString(
+                            R.plurals.group_bulk_eject_partial_failure,
+                            result.failedIds.size,
+                            result.failedIds.size,
+                            result.ejectedIds.size,
+                        )
+                    }
+                    req.onCompleted()
+                }
+            },
+            onDismiss = { modals.confirmBulkEject = null },
+        )
+    }
+
+    modals.confirmBulkBan?.let { req ->
+        val banFailedCopy = stringResource(R.string.group_ban_failed)
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BulkMemberSafetyConfirmDialog(
+            actionKind = BulkMemberActionKind.BAN,
+            groupName = req.group.name.ifBlank { "—" },
+            selectedCount = req.memberIds.size,
+            skippedProtectedCount = req.skippedProtectedCount,
+            onConfirm = {
+                modals.confirmBulkBan = null
+                modals.banActionError = null
+                val _ = uiScope.launch {
+                    val ok = try {
+                        host.session.banGroupMembers(
+                            groupId = req.group.id,
+                            agentIds = req.memberIds,
+                            protectedOwnerIds = ownerIds,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!ok) {
+                        modals.banActionError = banFailedCopy
+                    }
+                    req.onCompleted()
+                }
+            },
+            onDismiss = { modals.confirmBulkBan = null },
+        )
+    }
+
+    modals.bulkAssignRolesTarget?.let { req ->
+        val grpProfile = profiles[req.group.id]
+        val grpPowers = req.group.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        val assignRolesRejectedMsg = stringResource(R.string.group_assign_roles_rejected)
+        val assignRolesFailedMsg = stringResource(R.string.group_assign_roles_failed)
+        BulkAssignRolesDialog(
+            memberCount = req.memberIds.size,
+            roles = rolesMap[req.group.id].orEmpty(),
+            ownerRoleId = grpOwnerRole,
+            effectivePowers = grpPowers,
+            isConnected = isConnected,
+            onApply = { addIds, removeIds ->
+                var errorMsg: String? = null
+                var updatedCount = 0
+                var failedCount = 0
+                val dispatched = try {
+                    runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { errorMsg = it },
+                    ) {
+                        val result = host.session.updateMembersRoles(
+                            groupId = req.group.id,
+                            memberIds = req.memberIds,
+                            addRoleIds = addIds,
+                            removeRoleIds = removeIds,
+                            ownerRoleId = grpOwnerRole,
+                            protectedOwnerIds = ownerIds,
+                        )
+                        updatedCount = result.appliedMemberCount
+                        failedCount = (result.requestedMemberCount - result.appliedMemberCount - result.skippedOwnerRoleProtectionCount)
+                            .coerceAtLeast(0)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = assignRolesFailedMsg)
+                    false
+                }
+                when {
+                    !dispatched -> errorMsg ?: disconnectedMsg
+
+                    failedCount > 0 -> ctx.resources.getQuantityString(
+                        R.plurals.group_bulk_roles_partial_failure,
+                        failedCount,
+                        failedCount,
+                        updatedCount,
+                    )
+
+                    updatedCount == 0 -> assignRolesRejectedMsg
+
+                    else -> {
+                        req.onCompleted()
+                        null
+                    }
+                }
+            },
+            onDismiss = { modals.bulkAssignRolesTarget = null },
         )
     }
 }

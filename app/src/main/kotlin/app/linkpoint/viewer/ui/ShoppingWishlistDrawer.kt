@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -28,6 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ShoppingWishlistController
 import app.linkpoint.viewer.ShoppingWishlistUiState
@@ -73,6 +78,144 @@ private data class DemoPickerScanResult(
     val allDemoFolders: List<WishlistDemoLinkCandidate> = emptyList(),
 )
 
+internal data class WishlistStatusBanner(
+    val message: String,
+    val isError: Boolean = false,
+)
+
+internal sealed interface WishlistWearDemoOutcome {
+    data class OpenDemoPicker(val banner: WishlistStatusBanner? = null) : WishlistWearDemoOutcome
+    data class Banner(val banner: WishlistStatusBanner) : WishlistWearDemoOutcome
+}
+
+internal suspend fun executeWishlistWearDemo(
+    context: Context,
+    item: ShoppingWishlistItem,
+    inventoryState: InventoryState,
+    wearOutfitFolder: suspend (UUID) -> OutfitActionResult,
+    wearItem: (InventoryItem) -> OutfitActionResult,
+): WishlistWearDemoOutcome {
+    val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        ?: return WishlistWearDemoOutcome.OpenDemoPicker()
+
+    return try {
+        val result = if (item.linkedDemoIsFolder) {
+            wearOutfitFolder(demoUuid)
+        } else {
+            val invItem = inventoryState.findItem(demoUuid)
+                ?: return WishlistWearDemoOutcome.OpenDemoPicker(
+                    banner = WishlistStatusBanner(
+                        message = context.getString(R.string.outfits_action_failed),
+                        isError = true,
+                    ),
+                )
+            wearItem(invItem)
+        }
+        val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+            context = context,
+            result = result,
+            fallbackErrorMessage = context.getString(R.string.outfits_action_failed),
+        ) {
+            context.getString(
+                R.string.commerce_wishlist_wear_demo_started,
+                item.linkedDemoName ?: item.title,
+            )
+        }
+        WishlistWearDemoOutcome.Banner(
+            WishlistStatusBanner(
+                message = outcome.message,
+                isError = outcome.isError,
+            ),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WishlistWearDemoOutcome.Banner(
+            WishlistStatusBanner(
+                message = e.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.outfits_action_failed,
+                ),
+                isError = true,
+            ),
+        )
+    }
+}
+
+internal suspend fun executeWishlistBulkDemoTrash(
+    context: Context,
+    host: ViewerHost,
+    plan: InventoryActionLogic.DemoTrashPlan,
+    trashInventoryTargetsBulk: suspend (List<UUID>, List<UUID>) -> BulkInventoryResult = { folderIds, itemIds ->
+        host.session.trashInventoryTargetsBulkAsync(
+            folderIds = folderIds,
+            itemIds = itemIds,
+        )
+    },
+): WishlistStatusBanner {
+    val preDeleteState = host.session.inventory.value
+    val scopeGeneration = host.inventoryUndoCoordinator.state.value.scopeGeneration
+    val snapshotEntries = buildHygieneTrashedEntrySnapshots(
+        state = preDeleteState,
+        folderIds = plan.folderIds,
+        itemIds = plan.itemIds,
+    )
+    val bulkVerbDeleting = context.getString(R.string.inventory_bulk_verb_deleting)
+    val bulkPastTrashed = context.getString(R.string.inventory_bulk_past_trashed)
+    val result = try {
+        trashInventoryTargetsBulk(plan.folderIds, plan.itemIds)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return WishlistStatusBanner(
+            message = e.toUserFacingError(
+                context = context,
+                fallbackMessage = context.getString(R.string.social_inventory_complete_failed, bulkVerbDeleting),
+            ),
+            isError = true,
+        )
+    }
+
+    host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
+        preDeleteState = preDeleteState,
+        clipboard = host.inventoryClipboard.value,
+        deletedItemIds = plan.itemIds,
+        deletedFolderIds = plan.folderIds,
+        failedIds = result.failedIds,
+    )
+    val undoCommand = buildHygieneTrashUndoCommand(snapshotEntries, result)
+    if (undoCommand != null) {
+        val _ = host.inventoryUndoCoordinator.recordIfCurrent(undoCommand, scopeGeneration)
+    }
+
+    return if (result.failed == 0 && result.succeeded > 0) {
+        WishlistStatusBanner(
+            message = context.resources.getQuantityString(
+                R.plurals.commerce_wishlist_trash_complete,
+                result.succeeded,
+                result.succeeded,
+            ),
+            isError = false,
+        )
+    } else {
+        val summary = InventoryActionLogic.formatBulkActionSummary(
+            actionPastTense = bulkPastTrashed,
+            succeeded = result.succeeded,
+            failed = result.failed,
+        ).asString(context)
+        val details = InventoryActionLogic.formatBulkFailureDetails(context, result)
+        val message = if (details.isNotEmpty()) {
+            "$summary: ${details.joinToString("; ")}"
+        } else {
+            summary
+        }
+        WishlistStatusBanner(
+            message = message,
+            isError = result.hasFailures,
+        )
+    }
+}
+
 /**
  * Global host for the Shopping Wishlist bottom-sheet drawer and post-purchase confirmation dialog,
  * mounted inside `RootModalDialogs` so both Inventory Demos and World quick tools can open it.
@@ -82,6 +225,15 @@ internal fun ShoppingWishlistDrawerHost(
     host: ViewerHost,
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onHostComposed: (() -> Unit)? = null,
+    wearOutfitFolder: suspend (UUID) -> OutfitActionResult = { folderId ->
+        host.session.wearOutfitFolderResult(folderId, replace = false)
+    },
+    wearItem: (InventoryItem) -> OutfitActionResult = { invItem ->
+        host.session.wearItemResult(invItem, replace = false)
+    },
+    trashInventoryTargetsBulk: suspend (List<UUID>, List<UUID>) -> BulkInventoryResult = { folderIds, itemIds ->
+        host.session.trashInventoryTargetsBulkAsync(folderIds = folderIds, itemIds = itemIds)
+    },
 ) {
     onHostComposed?.invoke()
     val controller = host.shoppingWishlistController
@@ -93,6 +245,9 @@ internal fun ShoppingWishlistDrawerHost(
             controller = controller,
             wishlistState = wishlistState,
             scanDispatcher = scanDispatcher,
+            wearOutfitFolder = wearOutfitFolder,
+            wearItem = wearItem,
+            trashInventoryTargetsBulk = trashInventoryTargetsBulk,
         )
     }
 
@@ -138,13 +293,16 @@ private fun ShoppingWishlistOpenDrawerHost(
     controller: ShoppingWishlistController,
     wishlistState: ShoppingWishlistUiState,
     scanDispatcher: CoroutineDispatcher,
+    wearOutfitFolder: suspend (UUID) -> OutfitActionResult,
+    wearItem: (InventoryItem) -> OutfitActionResult,
+    trashInventoryTargetsBulk: suspend (List<UUID>, List<UUID>) -> BulkInventoryResult,
 ) {
     val ledgerEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var statusBanner by remember { mutableStateOf<String?>(null) }
+    var statusBanner by remember { mutableStateOf<WishlistStatusBanner?>(null) }
     var demoPickerItem by remember { mutableStateOf<ShoppingWishlistItem?>(null) }
     var pendingTrashPlan by remember { mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null) }
     var trashPlanJob by remember { mutableStateOf<Job?>(null) }
@@ -183,30 +341,31 @@ private fun ShoppingWishlistOpenDrawerHost(
         ShoppingWishlistDrawerContent(
             items = wishlistState.items,
             budgetRollup = budgetRollup,
-            statusMessage = statusBanner,
+            statusMessage = statusBanner?.message,
+            statusIsError = statusBanner?.isError == true,
             onWearDemo = { item ->
                 val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 if (demoUuid == null) {
                     demoPickerItem = item
                 } else {
                     scope.launch {
-                        try {
-                            if (item.linkedDemoIsFolder) {
-                                val _ = host.session.wearOutfitFolderResult(demoUuid, replace = false)
-                            } else {
-                                val invItem = host.session.inventory.value.findItem(demoUuid)
-                                if (invItem != null) {
-                                    val _ = host.session.wearItemResult(invItem, replace = false)
-                                }
-                            }
-                            statusBanner = context.getString(
-                                R.string.commerce_wishlist_wear_demo_started,
-                                item.linkedDemoName ?: item.title,
+                        when (
+                            val outcome = executeWishlistWearDemo(
+                                context = context,
+                                item = item,
+                                inventoryState = host.session.inventory.value,
+                                wearOutfitFolder = wearOutfitFolder,
+                                wearItem = wearItem,
                             )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            statusBanner = context.getString(R.string.commerce_wishlist_demo_picker_empty)
+                        ) {
+                            is WishlistWearDemoOutcome.OpenDemoPicker -> {
+                                outcome.banner?.let { statusBanner = it }
+                                demoPickerItem = item
+                            }
+
+                            is WishlistWearDemoOutcome.Banner -> {
+                                statusBanner = outcome.banner
+                            }
                         }
                     }
                 }
@@ -227,9 +386,12 @@ private fun ShoppingWishlistOpenDrawerHost(
             onLaunchBuyTour = {
                 val tour = controller.launchBuyTour()
                 if (tour != null) {
-                    statusBanner = context.getString(
-                        R.string.commerce_wishlist_buy_tour_started,
-                        tour.stops.size,
+                    statusBanner = WishlistStatusBanner(
+                        message = context.getString(
+                            R.string.commerce_wishlist_buy_tour_started,
+                            tour.stops.size,
+                        ),
+                        isError = false,
                     )
                     host.dismissShoppingWishlist()
                 }
@@ -250,7 +412,10 @@ private fun ShoppingWishlistOpenDrawerHost(
                         )
                     }
                     if (plan.isEmpty) {
-                        statusBanner = context.getString(R.string.commerce_wishlist_trash_nothing_eligible)
+                        statusBanner = WishlistStatusBanner(
+                            message = context.getString(R.string.commerce_wishlist_trash_nothing_eligible),
+                            isError = false,
+                        )
                     } else {
                         pendingTrashPlan = plan
                     }
@@ -286,10 +451,12 @@ private fun ShoppingWishlistOpenDrawerHost(
                     isFolder = candidate.isFolder,
                     demoName = candidate.name,
                 )
+                statusBanner = null
                 demoPickerItem = null
             },
             onUnlinkDemo = {
                 controller.linkDemo(itemId = item.id, demoId = null, isFolder = true, demoName = null)
+                statusBanner = null
                 demoPickerItem = null
             },
             onDismiss = { demoPickerItem = null },
@@ -322,21 +489,12 @@ private fun ShoppingWishlistOpenDrawerHost(
                     onClick = {
                         pendingTrashPlan = null
                         scope.launch {
-                            try {
-                                val _ = host.session.trashInventoryTargetsBulkAsync(
-                                    folderIds = plan.folderIds,
-                                    itemIds = plan.itemIds,
-                                )
-                                statusBanner = context.resources.getQuantityString(
-                                    R.plurals.commerce_wishlist_trash_complete,
-                                    count,
-                                    count,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                statusBanner = context.getString(R.string.commerce_wishlist_trash_nothing_eligible)
-                            }
+                            statusBanner = executeWishlistBulkDemoTrash(
+                                context = context,
+                                host = host,
+                                plan = plan,
+                                trashInventoryTargetsBulk = trashInventoryTargetsBulk,
+                            )
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -373,6 +531,7 @@ internal fun ShoppingWishlistDrawerContent(
     items: List<ShoppingWishlistItem>,
     budgetRollup: ShoppingWishlistBudgetRollup,
     statusMessage: String? = null,
+    statusIsError: Boolean = false,
     onWearDemo: (ShoppingWishlistItem) -> Unit,
     onOpenDemoPicker: (ShoppingWishlistItem) -> Unit,
     onTeleport: (ShoppingWishlistItem) -> Unit,
@@ -420,7 +579,7 @@ internal fun ShoppingWishlistDrawerContent(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = if (statusIsError) cs.error else cs.primary,
                     modifier = Modifier.testTag("shopping_wishlist_status_banner"),
                 )
             }
