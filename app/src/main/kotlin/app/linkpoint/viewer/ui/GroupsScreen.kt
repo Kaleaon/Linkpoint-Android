@@ -55,7 +55,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -899,10 +898,10 @@ internal fun PostGroupNoticeDialogContent(
                 },
             )
             if (!rlvaAllowsShare) {
-                ThemedInlineStatusText(
-                    text = rlvaShareBlockedMsg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = rlvaShareBlockedMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_rlva_share_notice"),
                 )
@@ -914,10 +913,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                ThemedInlineStatusText(
-                    text = validationError.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = validationError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )

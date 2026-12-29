@@ -1035,6 +1035,24 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 nowNanos = now,
             )
+            val metaCamPos = Vec3(camPos[0], camPos[1], camPos[2])
+            val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
+                .normalized(1e-6f, Vec3(1f, 0f, 0f))
+            renderMetadataOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                materials = materials,
+                filter = renderDebugFilter,
+                cameraPos = metaCamPos,
+                cameraForward = metaCamForward,
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+                avatarPoseProvider = { avatarRenderer.poseFor(it) },
+                meshFacesProvider = { obj ->
+                    obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                        ?.let { meshes.peek(it.assetId)?.faces }
+                },
+            )
             syncParcelOverlay()
         }
     }

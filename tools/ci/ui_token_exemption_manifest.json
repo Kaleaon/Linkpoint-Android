@@ -5,7 +5,8 @@
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
-    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui"
+    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui"
   ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
@@ -148,6 +149,11 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt",
     "components/ThemedSurfacesAndCards.kt"
+  ],
+  "non_ui_module_lcars_contract_files": [
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt"
   ],
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,

@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
+import app.linkpoint.core.diagnostics.RenderMetadataOverlayGroup
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -401,6 +403,72 @@ internal fun DeveloperSettingsScreen(
                 }
             }
 
+            item(key = "dev_settings_render_metadata_panel") {
+                ThemedToolPanel(
+                    title = stringResource(R.string.world_render_metadata_section_title),
+                    subtitle = stringResource(R.string.world_render_metadata_section_subtitle),
+                    accentColor = diagAccent,
+                    modifier = Modifier.testTag("dev_settings_render_metadata_panel"),
+                ) {
+                    val groupedOverlays = listOf(
+                        RenderMetadataOverlayGroup.GEOMETRY to R.string.world_render_metadata_group_geometry,
+                        RenderMetadataOverlayGroup.AVATAR_RIGGING to R.string.world_render_metadata_group_avatar_rigging,
+                        RenderMetadataOverlayGroup.LIGHTING_AND_PROBES to R.string.world_render_metadata_group_lighting_probes,
+                        RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES to R.string.world_render_metadata_group_performance_textures,
+                    )
+                    for ((group, groupTitleRes) in groupedOverlays) {
+                        Text(
+                            text = stringResource(groupTitleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = diagAccent,
+                            modifier = Modifier
+                                .padding(top = density.compactSpacing, bottom = 2.dp)
+                                .testTag("dev_settings_render_metadata_group_${group.name.lowercase()}"),
+                        )
+                        for (overlay in RenderMetadataOverlay.entries) {
+                            if (overlay.group != group) continue
+                            val (titleRes, summaryRes) = renderMetadataStringPair(overlay)
+                            ThemedSwitchRow(
+                                title = stringResource(titleRes),
+                                summary = stringResource(summaryRes),
+                                checked = renderDebugFilter.isRenderMetadataEnabled(overlay),
+                                onCheckedChange = { enabled ->
+                                    host.setRenderMetadataOverlayEnabled(overlay, enabled)
+                                },
+                                modifier = Modifier.testTag(
+                                    "dev_settings_render_metadata_${overlay.name.lowercase()}_toggle",
+                                ),
+                            )
+                        }
+                    }
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.world_render_metadata_range_label),
+                        value = renderDebugFilter.renderMetadataRangeMeters,
+                        onValueChange = host::setRenderMetadataRangeMeters,
+                        valueRange = RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS..RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+                        unit = SliderValueUnit.METERS,
+                        valueFormatter = { "${it.roundToInt()} m" },
+                        sliderModifier = Modifier.testTag("dev_settings_render_metadata_range_slider"),
+                    )
+                    if (renderDebugFilter.hasActiveRenderMetadataOverlays) {
+                        val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
+                        ThemedButton(
+                            onClick = { host.clearDiagnosticOverlays() },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = clearOverlaysCd }
+                                .testTag("dev_settings_render_metadata_clear_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(text = stringResource(R.string.world_clear_overlays_chip))
+                        }
+                    }
+                }
+            }
+
             item(key = "dev_settings_perf_panel") {
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_dev_perf_overlay_title),
@@ -673,4 +741,36 @@ internal fun DeveloperSettingsScreen(
             onDismiss = { showTextureConsoleSheet = false },
         )
     }
+}
+
+internal fun renderMetadataStringPair(overlay: RenderMetadataOverlay): Pair<Int, Int> = when (overlay) {
+    RenderMetadataOverlay.BOUNDING_BOXES ->
+        R.string.world_render_metadata_bounding_boxes_title to R.string.world_render_metadata_bounding_boxes_summary
+
+    RenderMetadataOverlay.SURFACE_NORMALS ->
+        R.string.world_render_metadata_surface_normals_title to R.string.world_render_metadata_surface_normals_summary
+
+    RenderMetadataOverlay.AVATAR_JOINTS ->
+        R.string.world_render_metadata_avatar_joints_title to R.string.world_render_metadata_avatar_joints_summary
+
+    RenderMetadataOverlay.COLLISION_SKELETON ->
+        R.string.world_render_metadata_collision_skeleton_title to R.string.world_render_metadata_collision_skeleton_summary
+
+    RenderMetadataOverlay.LIGHTS ->
+        R.string.world_render_metadata_lights_title to R.string.world_render_metadata_lights_summary
+
+    RenderMetadataOverlay.REFLECTION_PROBES ->
+        R.string.world_render_metadata_reflection_probes_title to R.string.world_render_metadata_reflection_probes_summary
+
+    RenderMetadataOverlay.RAYCAST ->
+        R.string.world_render_metadata_raycast_title to R.string.world_render_metadata_raycast_summary
+
+    RenderMetadataOverlay.LOD_INFO ->
+        R.string.world_render_metadata_lod_info_title to R.string.world_render_metadata_lod_info_summary
+
+    RenderMetadataOverlay.TRIANGLE_COUNT ->
+        R.string.world_render_metadata_triangle_count_title to R.string.world_render_metadata_triangle_count_summary
+
+    RenderMetadataOverlay.TEXTURE_DENSITY ->
+        R.string.world_render_metadata_texture_density_title to R.string.world_render_metadata_texture_density_summary
 }

@@ -441,6 +441,7 @@ fun resolveOfflineAttachmentFace(
         isUnlit = pbr?.unlit == true,
         transmissionFactor = pbr?.transmissionFactor ?: 0f,
         allowLitRefraction = allowLitRefraction,
+        thicknessFactor = pbr?.thicknessFactor ?: 0f,
     )
     val rawNormalId = resolveEffectiveNormalTextureId(
         pbr = pbr,
