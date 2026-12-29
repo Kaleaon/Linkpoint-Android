@@ -1373,6 +1373,36 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
     }
 }
 
+internal fun GlesWorldRenderer.syncDrawCacheInvalidationState() {
+    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
+    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
+        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
+        retainedDrawCache.invalidate()
+    }
+    val currentHighlightTransparent = renderDebugFilter.highlightTransparent
+    if (currentHighlightTransparent != lastHighlightTransparent) {
+        lastHighlightTransparent = currentHighlightTransparent
+        retainedDrawCache.invalidate()
+    }
+    val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
+    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
+        lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
+        retainedDrawCache.invalidate()
+    }
+    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
+        lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
+        retainedDrawCache.invalidate()
+        hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
+        hudPass?.markTexturesDirty()
+    }
+    val currentAvatarPbrMode = avatarPbrMaterialsMode
+    if (currentAvatarPbrMode != lastAvatarPbrMaterialsMode) {
+        lastAvatarPbrMaterialsMode = currentAvatarPbrMode
+        retainedDrawCache.invalidate()
+    }
+}
+
 internal fun GlesWorldRenderer.uploadKhrUniform(
     slot: Int,
     xLoc: Int,
