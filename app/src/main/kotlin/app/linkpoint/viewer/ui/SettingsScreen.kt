@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,7 +87,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -418,25 +415,8 @@ internal fun SettingsScreen(
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
-    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
-    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val glowOn by host.glowOn.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
-    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -477,51 +457,6 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
-    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
-    val graphicsSnapshot =
-        remember(
-            drawDistanceMeters,
-            maxDrawnObjects,
-            lodFactor,
-            dynamicResolution,
-            shadowDetail,
-            shadowScale,
-            glowOn,
-            bounceLightLevel,
-            adaptiveExposure,
-            skyIbl,
-            gpuSkinning,
-            vramBudgetMb,
-            maxTextureDimension,
-            maxArc,
-            maxNonImpostorAvatars,
-            avatarPhysicsDetail,
-            antiAliasingMode,
-            ssaoQuality,
-            ssrEnabled,
-        ) {
-            GraphicsQualitySnapshot(
-                drawDistanceMeters = drawDistanceMeters,
-                maxDrawnObjects = maxDrawnObjects,
-                lodFactor = lodFactor,
-                dynamicResolutionEnabled = dynamicResolution,
-                shadowDetail = shadowDetail,
-                shadowResolutionScale = shadowScale,
-                glowOn = glowOn,
-                bounceLightLevel = bounceLightLevel,
-                adaptiveExposure = adaptiveExposure,
-                dynamicSkyIbl = skyIbl,
-                gpuSkinningEnabled = gpuSkinning,
-                vramBudgetMb = vramBudgetMb,
-                maxAvatarComplexity = maxArc,
-                maxNonImpostorAvatars = maxNonImpostorAvatars,
-                avatarPhysicsDetail = avatarPhysicsDetail,
-                antiAliasingMode = antiAliasingMode,
-                ssaoQuality = ssaoQuality,
-                ssrEnabled = ssrEnabled,
-                maxTextureDimension = maxTextureDimension,
-            )
-        }
     val matchingGraphicsPreset = remember(graphicsSnapshot) {
         WorldRenderOptimization.matchingPreset(graphicsSnapshot)
     }
@@ -902,7 +837,7 @@ internal fun SettingsScreen(
                                                 .testTag("settings_language_picker_button"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Language,
+                                                imageVector = LinkpointIcons.System.Language,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )

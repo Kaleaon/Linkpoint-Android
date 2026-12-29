@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoSteppedFrameTopStyle
 import org.junit.Assert.assertEquals
@@ -293,10 +294,13 @@ class ArtDecoMetallicContrastGuardrailTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, layout)
             val extra = buildLinkpointExtraColors(palette, layout)
-            val translucentSurfaces = listOf(
-                "surface@0.80" to cs.surface.copy(alpha = 0.80f),
-                "surfaceContainerLow@0.80" to cs.surfaceContainerLow.copy(alpha = 0.80f),
-            )
+            val translucentSurfaces = listOf(0.96f, 0.95f, 0.80f).flatMap { alpha ->
+                val alphaLabel = "%.2f".format(alpha)
+                listOf(
+                    "surface@$alphaLabel" to cs.surface.copy(alpha = alpha),
+                    "surfaceContainerLow@$alphaLabel" to cs.surfaceContainerLow.copy(alpha = alpha),
+                )
+            }
 
             for ((surfaceLabel, translucentSurface) in translucentSurfaces) {
                 val overBlack = ColorContrast.compositeOver(translucentSurface, ColorContrast.BLACK)
@@ -325,11 +329,33 @@ class ArtDecoMetallicContrastGuardrailTest {
                         failures += "$tag: perimeterColor must not be null for translucent surface"
                         continue
                     }
-                    if (perimeter.alpha < 1f) {
-                        failures += "$tag: perimeterColor must be opaque (alpha=${perimeter.alpha})"
-                    }
+                    checkOpaqueContrast(failures, "$tag solidColor over BLACK", style.solidColor, overBlack, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag solidColor over WHITE", style.solidColor, overWhite, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag subtleColor over BLACK", style.subtleColor, overBlack, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag subtleColor over WHITE", style.subtleColor, overWhite, contrastFloor)
                     checkOpaqueContrast(failures, "$tag perimeter over BLACK", perimeter, overBlack, contrastFloor)
                     checkOpaqueContrast(failures, "$tag perimeter over WHITE", perimeter, overWhite, contrastFloor)
+
+                    if (style.gradientStops.isEmpty()) {
+                        failures += "$tag: gradientStops must not be empty"
+                    } else {
+                        style.gradientStops.forEachIndexed { index, stop ->
+                            checkOpaqueContrast(
+                                failures,
+                                "$tag gradientStops[$index] over BLACK",
+                                stop,
+                                overBlack,
+                                contrastFloor,
+                            )
+                            checkOpaqueContrast(
+                                failures,
+                                "$tag gradientStops[$index] over WHITE",
+                                stop,
+                                overWhite,
+                                contrastFloor,
+                            )
+                        }
+                    }
 
                     if (highContrast) {
                         if (style.useGradient) {
@@ -344,7 +370,7 @@ class ArtDecoMetallicContrastGuardrailTest {
                         if (style.gradientStops != listOf(perimeter)) {
                             failures += "$tag: highContrast translucent gradientStops must equal listOf(perimeterColor)"
                         }
-                    } else if (extra.metallic?.enabled == true && extra.metallic.intensity > 0f) {
+                    } else if (extra.metallic?.let { it.enabled && it.intensity > 0f } == true) {
                         if (!style.useGradient || style.gradientStops.size < 2) {
                             failures += "$tag: standard translucent metallic style must preserve decorative gradient"
                         }
@@ -506,6 +532,33 @@ class ArtDecoMetallicContrastGuardrailTest {
         )
         assertTrue(ColorContrast.contrastRatio(translucentTopStyle.solidColor, compositedTop) >= ColorContrast.WCAG_AA_CHROME)
         assertTrue(ColorContrast.contrastRatio(translucentTopStyle.subtleColor, compositedTop) >= ColorContrast.WCAG_AA_CHROME)
+
+        // Translucent top over translucent body preserves combined translucency for dark/light calibration.
+        val translucentBody = cs.surface.copy(alpha = 0.80f)
+        val combinedTop = translucentTop.compositeOver(translucentBody)
+        assertTrue("Combined translucent top over translucent body must remain translucent", combinedTop.alpha < 1f)
+        val combinedOverBlack = ColorContrast.compositeOver(combinedTop, ColorContrast.BLACK)
+        val combinedOverWhite = ColorContrast.compositeOver(combinedTop, ColorContrast.WHITE)
+        val translucentDualStyle = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = translucentBody,
+                topSurfaceBackground = translucentTop,
+            ),
+        )
+        assertTrue(translucentDualStyle.useGradient)
+        assertTrue(translucentDualStyle.gradientStops.size >= 2)
+        for (bg in listOf(combinedOverBlack, combinedOverWhite)) {
+            assertTrue(ColorContrast.contrastRatio(translucentDualStyle.solidColor, bg) >= ColorContrast.WCAG_AA_CHROME)
+            assertTrue(ColorContrast.contrastRatio(translucentDualStyle.subtleColor, bg) >= ColorContrast.WCAG_AA_CHROME)
+            translucentDualStyle.gradientStops.forEach { stop ->
+                assertTrue(ColorContrast.contrastRatio(stop, bg) >= ColorContrast.WCAG_AA_CHROME)
+            }
+        }
     }
 
     private fun checkOpaqueContrast(

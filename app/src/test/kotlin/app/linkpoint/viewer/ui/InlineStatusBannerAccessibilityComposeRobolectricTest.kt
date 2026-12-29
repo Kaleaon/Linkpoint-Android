@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,22 +62,31 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.net.CellularDataSaverMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerForegroundColors
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerSurfaceStyle
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.PoserPublishDialog
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -953,5 +965,144 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
                 .assert(hasLiveRegion(LiveRegionMode.Polite))
                 .assertTextContains(text)
         }
+    }
+
+    @Test
+    fun themedInlineStatusBannerCalibratesForegroundAndLocalContentColorInsideFrostedSurfaces() {
+        val observedStandaloneTrailing = mutableMapOf<String, Color>()
+        val observedStandaloneBottom = mutableMapOf<String, Color>()
+        val observedStandaloneExpected = mutableMapOf<String, Color>()
+        val observedStandaloneFrostedHost = mutableMapOf<String, Boolean>()
+        val observedStandaloneEnvelope = mutableMapOf<String, List<Color>>()
+        var observedNestedTrailing = Color.Unspecified
+        var observedNestedExpected = Color.Unspecified
+        var observedHighContrastTrailing = Color.Unspecified
+        var observedHighContrastBackground = Color.Unspecified
+
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                for (paletteKey in listOf("stargate_atlantis", "liquid_glass_dark")) {
+                    val palette = Palettes.byKey(paletteKey)
+                    LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            for (tone in listOf(StatusBadgeTone.WARNING, StatusBadgeTone.POSITIVE, StatusBadgeTone.NEUTRAL)) {
+                                val key = "$paletteKey/$tone"
+                                val outerSurfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+                                    tone = tone,
+                                    look = LocalLinkpointLook.current,
+                                    colorScheme = MaterialTheme.colorScheme,
+                                    linkpointColors = LocalLinkpoint.current,
+                                )
+                                ThemedInlineStatusBanner(
+                                    message = "Standalone $key notice",
+                                    tone = tone,
+                                    modifier = Modifier.testTag("frosted_banner_$key"),
+                                    trailingAction = {
+                                        observedStandaloneTrailing[key] = LocalContentColor.current
+                                        observedStandaloneFrostedHost[key] = LocalFrostedBackdropHost.current
+                                        observedStandaloneEnvelope[key] = LocalLinkpointLook.current.frostedCardEnvelope
+                                        observedStandaloneExpected[key] = resolveThemedInlineStatusBannerForegroundColors(
+                                            tone = tone,
+                                            look = LocalLinkpointLook.current,
+                                            colorScheme = MaterialTheme.colorScheme,
+                                            linkpointColors = LocalLinkpoint.current,
+                                            inFrostedHost = LocalFrostedBackdropHost.current,
+                                            containerColor = outerSurfaceStyle.containerColor,
+                                        ).contentColor
+                                        Text("Refresh")
+                                    },
+                                    bottomAction = {
+                                        observedStandaloneBottom[key] = LocalContentColor.current
+                                        Text("Details")
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Nested inside a frosted card host
+                LinkpointTheme(palette = Palettes.byKey("stargate_atlantis"), layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        ThemedCard {
+                            val outerSurfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+                                tone = StatusBadgeTone.WARNING,
+                                look = LocalLinkpointLook.current,
+                                colorScheme = MaterialTheme.colorScheme,
+                                linkpointColors = LocalLinkpoint.current,
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Nested frosted warning notice",
+                                tone = StatusBadgeTone.WARNING,
+                                modifier = Modifier.testTag("nested_frosted_banner_warning"),
+                                trailingAction = {
+                                    observedNestedTrailing = LocalContentColor.current
+                                    observedNestedExpected = resolveThemedInlineStatusBannerForegroundColors(
+                                        tone = StatusBadgeTone.WARNING,
+                                        look = LocalLinkpointLook.current,
+                                        colorScheme = MaterialTheme.colorScheme,
+                                        linkpointColors = LocalLinkpoint.current,
+                                        inFrostedHost = LocalFrostedBackdropHost.current,
+                                        containerColor = outerSurfaceStyle.containerColor,
+                                    ).contentColor
+                                    Text("Acknowledge")
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // High-Contrast mode downgrades frosted to opaque STANDARD
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass_dark"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                    highContrastOverride = true,
+                ) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        observedHighContrastBackground = MaterialTheme.colorScheme.surfaceContainerLow
+                        ThemedInlineStatusBanner(
+                            message = "High contrast warning notice",
+                            tone = StatusBadgeTone.WARNING,
+                            modifier = Modifier.testTag("hc_frosted_banner_warning"),
+                            trailingAction = {
+                                observedHighContrastTrailing = LocalContentColor.current
+                                Text("Inspect")
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (paletteKey in listOf("stargate_atlantis", "liquid_glass_dark")) {
+            for (tone in listOf(StatusBadgeTone.WARNING, StatusBadgeTone.POSITIVE, StatusBadgeTone.NEUTRAL)) {
+                val key = "$paletteKey/$tone"
+                assertTrue("$key must promote standalone banner to frosted host", observedStandaloneFrostedHost[key] == true)
+                val trailingColor = requireNotNull(observedStandaloneTrailing[key])
+                val bottomColor = requireNotNull(observedStandaloneBottom[key])
+                val expectedColor = requireNotNull(observedStandaloneExpected[key])
+                val envelope = requireNotNull(observedStandaloneEnvelope[key])
+                assertTrue("$key must provide non-empty frostedCardEnvelope", envelope.isNotEmpty())
+                assertEquals("$key trailingAction must inherit calibrated LocalContentColor", expectedColor, trailingColor)
+                assertEquals("$key bottomAction must inherit calibrated LocalContentColor", expectedColor, bottomColor)
+                val minRatio = envelope.minOf { bg -> ColorContrast.contrastRatio(trailingColor, bg) }
+                assertTrue(
+                    "$key calibrated LocalContentColor contrast $minRatio must be >= 4.5:1",
+                    minRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        assertEquals(
+            "Nested frosted banner trailingAction must inherit calibrated LocalContentColor",
+            observedNestedExpected,
+            observedNestedTrailing,
+        )
+        val hcRatio = ColorContrast.contrastRatio(observedHighContrastTrailing, observedHighContrastBackground)
+        assertTrue(
+            "High-Contrast banner LocalContentColor contrast $hcRatio must be >= 7.0:1",
+            hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+        )
     }
 }

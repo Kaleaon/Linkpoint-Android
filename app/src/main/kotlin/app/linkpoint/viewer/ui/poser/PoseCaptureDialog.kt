@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -522,7 +520,7 @@ fun PoseCaptureDialog(
                             .testTag(if (isRecording) "poser_capture_record_stop_button" else "poser_capture_record_start_button"),
                     ) {
                         Icon(
-                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
+                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else LinkpointIcons.Media.RecordDot,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,15 +32,16 @@ import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
  * World HUD modal sheet for controlling the Firestorm-compatible LSL Client Bridge,
@@ -166,17 +168,19 @@ fun LslBridgeControlsContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = lslBridgeStatusLabel(status),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = when {
-                            status.isNoScriptParcel -> cs.error
-                            status.isConnected -> cs.primary
-                            else -> cs.onSurface
+                    ThemedInlineStatusBanner(
+                        message = lslBridgeStatusLabel(status),
+                        tone = when {
+                            status.isNoScriptParcel -> StatusBadgeTone.ERROR
+                            status.isConnected -> StatusBadgeTone.PRIMARY
+                            else -> StatusBadgeTone.NEUTRAL
                         },
+                        textStyle = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        liveRegionMode = LiveRegionMode.Polite,
                         modifier = Modifier
-                            .linkpointPoliteStatus()
+                            .weight(1f)
                             .testTag("lsl_bridge_status_text"),
                     )
                 }
@@ -201,10 +205,11 @@ fun LslBridgeControlsContent(
                     )
                 }
                 if (status.isNoScriptParcel) {
-                    Text(
-                        text = stringResource(R.string.lsl_bridge_no_script_parcel_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.lsl_bridge_no_script_parcel_warning),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Off,
                         modifier = Modifier.testTag("lsl_bridge_no_script_warning"),
                     )
                 } else if (
@@ -215,10 +220,11 @@ fun LslBridgeControlsContent(
                             status.unavailableReason == LslBridgeUnavailableReason.HANDSHAKE_TIMEOUT
                         )
                 ) {
-                    Text(
-                        text = stringResource(R.string.lsl_bridge_no_bridge_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.lsl_bridge_no_bridge_hint),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Off,
                         modifier = Modifier.testTag("lsl_bridge_no_bridge_hint"),
                     )
                 }
@@ -347,11 +353,11 @@ fun LslBridgeControlsContent(
                             Text(stringResource(R.string.lsl_bridge_copy_script))
                         }
                         if (copiedFeedback) {
-                            Text(
-                                text = stringResource(R.string.lsl_bridge_copy_script_copied),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.primary,
-                                modifier = Modifier.linkpointPoliteStatus(),
+                            ThemedInlineStatusBanner(
+                                message = stringResource(R.string.lsl_bridge_copy_script_copied),
+                                tone = StatusBadgeTone.PRIMARY,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Polite,
                             )
                         }
                     }

@@ -644,4 +644,103 @@ class McpUiAutomationTest {
         assertTrue(caught)
         assertEquals(1, failingSource.recycleCount)
     }
+
+    @Test
+    fun `resolveMcpAccessibilityNodeChecked uses tri-state getChecked on API 36+`() {
+        data class FakeNodeInfo(val checkedState: Int, val legacyChecked: Boolean)
+
+        var legacyReads = 0
+        var modernReads = 0
+
+        fun evaluate(sdkInt: Int, checkedState: Int, legacyChecked: Boolean = true): Boolean = resolveMcpAccessibilityNodeChecked(
+            info = FakeNodeInfo(checkedState = checkedState, legacyChecked = legacyChecked),
+            sdkInt = sdkInt,
+            readCheckedState = {
+                modernReads++
+                it.checkedState
+            },
+            readLegacyChecked = {
+                legacyReads++
+                it.legacyChecked
+            },
+        )
+
+        // CHECKED_STATE_TRUE (1) -> true
+        assertTrue(evaluate(sdkInt = 36, checkedState = 1, legacyChecked = false))
+        assertTrue(evaluate(sdkInt = 37, checkedState = 1, legacyChecked = false))
+        // CHECKED_STATE_FALSE (0) -> false
+        assertFalse(evaluate(sdkInt = 36, checkedState = 0, legacyChecked = true))
+        // CHECKED_STATE_PARTIAL (2) -> false (matches legacy isChecked and Compose ToggleableState.On)
+        assertFalse(evaluate(sdkInt = 36, checkedState = 2, legacyChecked = true))
+
+        assertEquals(4, modernReads)
+        assertEquals(0, legacyReads)
+    }
+
+    @Test
+    fun `resolveMcpAccessibilityNodeChecked uses legacy isChecked fallback on API 29-35`() {
+        data class FakeNodeInfo(val checkedState: Int, val legacyChecked: Boolean)
+
+        var legacyReads = 0
+        var modernReads = 0
+
+        fun evaluate(sdkInt: Int, legacyChecked: Boolean): Boolean = resolveMcpAccessibilityNodeChecked(
+            info = FakeNodeInfo(checkedState = 1, legacyChecked = legacyChecked),
+            sdkInt = sdkInt,
+            readCheckedState = {
+                modernReads++
+                it.checkedState
+            },
+            readLegacyChecked = {
+                legacyReads++
+                it.legacyChecked
+            },
+        )
+
+        assertTrue(evaluate(sdkInt = 29, legacyChecked = true))
+        assertFalse(evaluate(sdkInt = 29, legacyChecked = false))
+        assertTrue(evaluate(sdkInt = 35, legacyChecked = true))
+        assertFalse(evaluate(sdkInt = 35, legacyChecked = false))
+
+        assertEquals(0, modernReads)
+        assertEquals(4, legacyReads)
+    }
+
+    @Test
+    fun `resolveMcpAccessibilityNodeChecked returns false for null info without invoking readers`() {
+        var modernReads = 0
+        var legacyReads = 0
+
+        assertFalse(
+            resolveMcpAccessibilityNodeChecked<Any>(
+                info = null,
+                sdkInt = 36,
+                readCheckedState = {
+                    modernReads++
+                    1
+                },
+                readLegacyChecked = {
+                    legacyReads++
+                    true
+                },
+            ),
+        )
+        assertFalse(
+            resolveMcpAccessibilityNodeChecked<Any>(
+                info = null,
+                sdkInt = 35,
+                readCheckedState = {
+                    modernReads++
+                    1
+                },
+                readLegacyChecked = {
+                    legacyReads++
+                    true
+                },
+            ),
+        )
+
+        assertEquals(0, modernReads)
+        assertEquals(0, legacyReads)
+    }
 }

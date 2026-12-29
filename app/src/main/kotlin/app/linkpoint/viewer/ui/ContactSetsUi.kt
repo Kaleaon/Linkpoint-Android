@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -96,7 +94,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -213,12 +210,12 @@ internal fun ContactSetFilterBar(
             val swatch = Color(set.colorArgb)
             val chipColors = if (selected) {
                 cs.resolveTintedSurfaceText(
+                    look = look,
                     tintColor = swatch,
                     tintAlpha = 0.24f,
                     preferredContentColor = cs.onSurface,
                     preferredSecondaryContentColor = cs.onSurfaceVariant,
                     preferredBorderColor = swatch,
-                    extraBackdrops = listOf(look.cardContrastSurface),
                     highContrast = highContrast,
                 )
             } else {
@@ -1158,7 +1155,7 @@ internal fun ContactSetsManagerContent(
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Status.RadioUnchecked,
                                         contentDescription = null,
                                         tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
                                     )
@@ -1902,102 +1899,5 @@ private fun rallyStatusTint(status: TeleportRallyMemberStatus): Color {
         TeleportRallyMemberStatus.INVITED,
         TeleportRallyMemberStatus.OFFLINE_SLURL_SENT,
         -> cs.onSurfaceVariant
-    }
-}
-
-@Composable
-internal fun ConferenceSelectionActionBar(
-    selectedCount: Int,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    barTestTag: String,
-    buttonTestTag: String,
-    modifier: Modifier = Modifier,
-    isConnected: Boolean = true,
-    feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
-    onDismissFeedback: () -> Unit = {},
-    feedbackTestTag: String? = null,
-    onTeleport: (() -> Unit)? = null,
-    teleportEnabled: Boolean = false,
-    teleportButtonTestTag: String? = null,
-) {
-    val canStart = isConnected && selectedCount >= 2
-    val startLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_start_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_start)
-    }
-    val teleportLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_teleport_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_teleport)
-    }
-    ThemedToolPanel(
-        title = stringResource(R.string.social_conference_select),
-        subtitle = stringResource(R.string.social_conference_selected_hint),
-        onClose = onCancel,
-        closeContentDescription = stringResource(R.string.social_conference_cancel),
-        modifier = modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-            .testTag(barTestTag),
-    ) {
-        LinkpointInlineStatusBanner(
-            feedback = feedback,
-            onDismiss = onDismissFeedback,
-            testTag = feedbackTestTag,
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.compactSpacing,
-            ),
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-        ) {
-            ThemedButton(
-                onClick = onCancel,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_conference_cancel))
-            }
-            if (onTeleport != null) {
-                ThemedButton(
-                    onClick = onTeleport,
-                    enabled = teleportEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = if (teleportButtonTestTag != null) {
-                        Modifier.testTag(teleportButtonTestTag)
-                    } else {
-                        Modifier
-                    },
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.World.LocationPlace,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(teleportLabel)
-                }
-            }
-            ThemedButton(
-                onClick = onStart,
-                enabled = canStart,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(startLabel)
-            }
-        }
     }
 }

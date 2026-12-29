@@ -1068,6 +1068,58 @@ class ThemeAndLayoutTest {
         }
     }
 
+    @Test
+    fun lcarsStartDockedDrawerShapeMatchesSheetLeadingEdgeShapeAndPreservesNonLcarsPacks() {
+        val sampleSize = Size(200f, 100f)
+        val density = Density(1f)
+
+        val lcars = CanonicalLayoutPacks.LCARS
+        assertEquals(CardStyle.CAP, lcars.look.card)
+        val lcarsDrawer = lcars.startDockedDrawerShape()
+        assertTrue(
+            "LCARS.startDockedDrawerShape must be RoundedCornerShape, got ${lcarsDrawer::class.simpleName}",
+            lcarsDrawer is RoundedCornerShape,
+        )
+        assertEquals(LcarsChromeTokens.Default.sheetLeadingEdgeShape, lcarsDrawer)
+        assertEquals(24f, lcarsDrawer.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, lcarsDrawer.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, lcarsDrawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(10f, lcarsDrawer.bottomStart.toPx(sampleSize, density), 0.001f)
+
+        // Verify all non-LCARS packs preserve their existing startDockedDrawerShape() contracts.
+        for (pack in CanonicalLayoutPacks.ALL) {
+            if (pack.look.card == CardStyle.CAP) continue
+            val shape = pack.startDockedDrawerShape()
+            when {
+                pack.look.card == CardStyle.CHAMFER -> {
+                    assertTrue("${pack.key} must remain CutCornerShape", shape is CutCornerShape)
+                    val expectedPx = pack.cornerMedium.coerceAtLeast(6.dp).value
+                    assertEquals(expectedPx, shape.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(expectedPx, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
+
+                pack.collapsesToZeroCornerRadius -> {
+                    assertTrue("${pack.key} must remain RoundedCornerShape", shape is RoundedCornerShape)
+                    assertEquals(0f, shape.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
+
+                else -> {
+                    assertTrue("${pack.key} must remain RoundedCornerShape", shape is RoundedCornerShape)
+                    val expectedPx = pack.cornerMedium.value
+                    assertEquals(expectedPx, shape.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(expectedPx, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
+            }
+        }
+    }
+
     private fun hueDegrees(color: Color): Float? {
         val r = color.red
         val g = color.green
@@ -1813,6 +1865,92 @@ class ThemeAndLayoutTest {
 
         assertEquals(previouslyFailingSubtleTintPalettes.keys, seenSubtlePalettes)
         assertEquals(previouslyFailingSearchPalettes, seenSearchPalettes)
+    }
+
+    @Test
+    fun searchHighlightColorsRespectHighContrastAcrossAll64PalettesInStandardAndOledVoidModes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.M3_EXPRESSIVE,
+            "oledVoid" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                for (highContrast in listOf(false, true)) {
+                    val tag = "${palette.key}×$modeName(hc=$highContrast)"
+                    val expectedFloor = ColorContrast.textFloor(highContrast)
+                    val scheme = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    if (!highContrast) {
+                        assertEquals(
+                            "$tag default searchHighlightColors() must match highContrast=false",
+                            scheme.searchHighlightColors(),
+                            scheme.searchHighlightColors(highContrast = false),
+                        )
+                    }
+
+                    val highlight = scheme.searchHighlightColors(highContrast = highContrast)
+                    assertEquals("$tag activeBackground must be opaque", 1f, highlight.activeBackground.alpha, 0.001f)
+                    assertEquals("$tag activeForeground must be opaque", 1f, highlight.activeForeground.alpha, 0.001f)
+                    assertContrast(
+                        "$tag searchHighlight active pair",
+                        highlight.activeForeground,
+                        highlight.activeBackground,
+                        expectedFloor,
+                    )
+
+                    val chatSurfaces = listOf(
+                        "surface" to scheme.surface,
+                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        "surfaceContainer" to scheme.surfaceContainer,
+                        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    )
+                    for ((surfaceName, bg) in chatSurfaces) {
+                        val compositedInactiveBg = ColorContrast.compositeOver(highlight.inactiveBackground, bg)
+                        if (highlight.inactiveForeground == Color.Unspecified) {
+                            assertContrast(
+                                "$tag onSurface on inactive highlight over $surfaceName",
+                                scheme.onSurface,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                            assertContrast(
+                                "$tag onSurfaceVariant on inactive highlight over $surfaceName",
+                                scheme.onSurfaceVariant,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                        } else {
+                            assertEquals(
+                                "$tag fallback inactiveBackground must be opaque",
+                                1f,
+                                highlight.inactiveBackground.alpha,
+                                0.001f,
+                            )
+                            assertContrast(
+                                "$tag fallback inactiveForeground on inactiveBackground over $surfaceName",
+                                highlight.inactiveForeground,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                        }
+                    }
+
+                    // Also exercise the opaque fallback path explicitly.
+                    val forcedFallback = scheme.searchHighlightColors(
+                        targetInactiveAlpha = 0f,
+                        highContrast = highContrast,
+                    )
+                    assertEquals("$tag forced fallback must be opaque", 1f, forcedFallback.inactiveBackground.alpha, 0.001f)
+                    assertContrast(
+                        "$tag forced fallback inactive pair",
+                        forcedFallback.inactiveForeground,
+                        forcedFallback.inactiveBackground,
+                        expectedFloor,
+                    )
+                }
+            }
+        }
     }
 
     @Test

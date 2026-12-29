@@ -217,6 +217,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     panelId: String,
     chrome: ResolvedFloaterChrome,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeCd: String,
     resizeCustomActions: List<CustomAccessibilityAction>,
     activeResizeEdge: FloaterResizeEdge?,
@@ -230,6 +231,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
     showPrimaryGripIcon: Boolean = true,
 ) {
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
@@ -474,6 +476,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         panelId = panelId,
         chrome = chrome,
         canClose = canClose,
+        canMinimise = canMinimise,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
         activeResizeEdge = activeResizeEdge,
@@ -487,6 +490,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        onMinimise = onMinimise,
         showPrimaryGripIcon = showPrimaryGripIcon,
     )
 }
@@ -496,6 +500,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     panelId: String,
     chrome: ResolvedFloaterChrome,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeCd: String,
     resizeCustomActions: List<CustomAccessibilityAction>,
     activeResizeEdge: FloaterResizeEdge?,
@@ -509,6 +514,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
     showPrimaryGripIcon: Boolean = true,
 ) {
     FloaterResizeHandle(
@@ -516,6 +522,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         edge = FloaterResizeEdge.BOTTOM_RIGHT,
         chrome = chrome,
         canClose = canClose,
+        canMinimise = canMinimise,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
         isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_RIGHT,
@@ -531,6 +538,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        onMinimise = onMinimise,
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .size(FLOATER_RESIZE_CORNER_SIZE),
@@ -558,6 +566,8 @@ private fun FloaterResizeHandle(
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    canMinimise: Boolean = false,
+    onMinimise: () -> Unit = {},
     attachTestTag: Boolean = true,
     pointerInputKeySuffix: String = "body",
     showPrimaryGripIcon: Boolean = true,
@@ -608,12 +618,14 @@ private fun FloaterResizeHandle(
                                     rect = latestCurrentRect(),
                                     viewport = latestCurrentViewport(),
                                     canClose = canClose,
+                                    canMinimise = canMinimise,
                                     resizeOnly = true,
                                     isCaptured = true,
                                     shaded = currentShaded(),
                                     headerHeightDp = currentHeaderHeightDp(),
                                     onRectChange = onRectChange,
                                     onClose = onClose,
+                                    onMinimise = onMinimise,
                                 )
                             },
                         )

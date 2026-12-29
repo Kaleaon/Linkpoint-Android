@@ -45,10 +45,10 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
      * A duplicate or missing ID fails even if the total count happens to match.
      */
     fun assertRegistryContract() {
-        val fixture = requireNotNull(javaClass.classLoader?.getResourceAsStream("canonical-screen-catalog.json"))
+        val fixture = requireNotNull(javaClass.classLoader?.getResourceAsStream("android-screen-catalog-bindings.json"))
             .use { Json.parseToJsonElement(it.readBytes().decodeToString()).jsonObject }
-        val expectedCanonical = fixture.getValue("screens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
-        val expectedExtended = fixture.getValue("androidUnmodeledScreens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        val expectedCanonical = fixture.getValue("canonicalScreens").jsonArray.map { it.jsonObject.getValue("registryId").jsonPrimitive.content }
+        val expectedExtended = fixture.getValue("androidUnmodeledScreens").jsonArray.map { it.jsonObject.getValue("registryId").jsonPrimitive.content }
         val canonicalIds = CatalogScreenRegistry.ENTRIES.map { it.id }
         val extendedIds = CatalogScreenRegistry.EXTENDED_ENTRIES.map { it.id }
         assertEquals("Canonical fixture IDs must be unique", expectedCanonical.size, expectedCanonical.toSet().size)
