@@ -458,6 +458,7 @@ internal fun ShoppingWishlistDrawerContent(
                             Text(
                                 text = stringResource(R.string.commerce_wishlist_all_category, items.size),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -476,6 +477,7 @@ internal fun ShoppingWishlistDrawerContent(
                                         group.items.size,
                                     ),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier
