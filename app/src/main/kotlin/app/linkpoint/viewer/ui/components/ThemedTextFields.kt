@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -54,7 +53,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
-import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -625,7 +623,7 @@ private fun ThemedTextFieldShell(
     val useRetroBevel = retroBevel.enabled
     val useMacAquaDecoration = !useRetroBevel &&
         !useFrostedDecoration &&
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+        look.usesMacAquaControls
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
@@ -1427,29 +1425,34 @@ private fun Modifier.themedTextFieldChromeModifier(
         look.usesSkeuomorphTactileBevel() -> {
             val layout = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
-            val recessedLighting = resolveSkeuomorphRecessedLighting(
-                isLight = lp.isLight,
-                scrim = colorScheme.scrim,
-                surfaceContainerLowest = colorScheme.surfaceContainerLowest,
-                specularHighlight = lp.specularHighlight,
-            )
-            val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
-            val wellCornerRadius = if (resolvedShape == RectangleShape) {
-                0.dp
+            val highContrast = LocalHighContrastEnabled.current || look.highContrast
+            val wellModifier = if (highContrast) {
+                this
             } else {
-                layout.cornerSmall.coerceAtLeast(8.dp)
-            }
-            drawWithContent {
-                drawContent()
-                val outline = resolvedShape.createOutline(size, layoutDirection, this)
-                drawOutline(outline = outline, brush = wellBrush)
-            }
-                .roundedTactileBevel(
-                    cornerRadius = wellCornerRadius,
-                    raised = false,
-                    drawRim = false,
+                val recessedLighting = resolveSkeuomorphRecessedLighting(
+                    isLight = lp.isLight,
+                    scrim = colorScheme.scrim,
+                    surfaceContainerLowest = colorScheme.surfaceContainerLowest,
+                    specularHighlight = lp.specularHighlight,
+                    highContrast = false,
                     enabled = enabled,
                 )
+                val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
+                drawWithContent {
+                    drawContent()
+                    val outline = resolvedShape.createOutline(size, layoutDirection, this)
+                    drawOutline(outline = outline, brush = wellBrush)
+                }
+            }
+            wellModifier.skeuomorphRoundedBevelForShape(
+                shape = resolvedShape,
+                fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                raised = false,
+                drawRim = false,
+                omitBottomEdgeWhenFlat = false,
+                clipToShape = false,
+                enabled = enabled,
+            )
         }
 
         else -> this

@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.model.CombatLogEventKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -45,6 +46,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.VideoPolicyBlockReason
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
@@ -133,7 +135,6 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
  *    for every `<plurals>` entry.
  */
 class UiLocalizationCoverageTest {
-
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun resolveAppFile(relativePath: String): File {
@@ -621,6 +622,8 @@ class UiLocalizationCoverageTest {
         val uploadFlowFiles = setOf(
             "AssetUploadPreviewCards.kt",
             "AssetUploadBulkQueue.kt",
+            "AssetUploadBulkIngestionAndQuotes.kt",
+            "AssetUploadBulkController.kt",
             "MeshUploadDialog.kt",
         )
         val uiDirPath = File(viewerDir, "ui").path
@@ -865,8 +868,14 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureStepEditorDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchInspectorSheets.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupAndSecondarySheetsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/EventInspectorSheetSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreenActionRunners.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
@@ -886,6 +895,8 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryRowsAndControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
@@ -4847,7 +4858,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
-            "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
+            "viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
@@ -6017,9 +6028,11 @@ class UiLocalizationCoverageTest {
             "R.string.settings_appearance_preview_chip_groups" in appearanceSrc,
         )
 
-        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt"))
+        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt")) +
+            "\n" +
+            readUtf8(File(uiDir, "ProfileExtrasActionsAndPortrait.kt"))
         assertTrue(
-            "ProfileExtrasDialog should use social_profile_action_im",
+            "ProfileExtrasActionsAndPortrait should use social_profile_action_im",
             "R.string.social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
@@ -6442,21 +6455,22 @@ class UiLocalizationCoverageTest {
         // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
+        val gridConsoleScreenSrc = readUtf8(File(uiDir, "GridConsoleScreen.kt"))
         assertFalse(
             "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
             "notice.status.name" in destinationScreensSrc,
         )
         assertFalse(
-            "DestinationScreens.kt must not render raw [severity.name] in Grid Console rows",
-            "[\${severity.name}]" in destinationScreensSrc,
+            "GridConsoleScreen.kt must not render raw [severity.name] in Grid Console rows",
+            "[\${severity.name}]" in gridConsoleScreenSrc,
         )
         assertTrue(
             "DestinationScreens.kt should format receipt status via labels.statusLabel(notice.status)",
             "labels.statusLabel(notice.status)" in destinationScreensSrc,
         )
         assertTrue(
-            "DestinationScreens.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
-            "GridConsoleLogic.severityLabelRes(severity)" in destinationScreensSrc,
+            "GridConsoleScreen.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
+            "GridConsoleLogic.severityLabelRes(severity)" in gridConsoleScreenSrc,
         )
 
         val buyLandSrc = readUtf8(File(uiDir, "BuyLandModal.kt"))
@@ -6641,11 +6655,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|linksets?|notices?|overrides?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|linksets|notices|overrides|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
@@ -7043,5 +7057,200 @@ class UiLocalizationCoverageTest {
         // Wi-Fi encryption warning in pt-rBR and es must have all 3 sentences.
         assertTrue(countSentences(loadString("values-pt-rBR", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
         assertTrue(countSentences(loadString("values-es", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
+    }
+
+    @Test
+    fun allAppearanceSlidersTextureSlotsAndCategoriesMapToTranslatedResources() {
+        val stringNameById = R.string::class.java.fields
+            .filter { it.type == Int::class.javaPrimitiveType }
+            .associate { it.getInt(null) to it.name }
+
+        // 1. All 169 VisualParams.ALL_SLIDERS
+        assertEquals(169, VisualParams.ALL_SLIDERS.size)
+        assertEquals(
+            "PARAM_ID_HOVER must reuse appearance_wearable_shape_hover_label",
+            R.string.appearance_wearable_shape_hover_label,
+            visualParamLabelResOrNull(VisualParams.PARAM_ID_HOVER),
+        )
+        val sliderResIds = VisualParams.ALL_SLIDERS.map { spec ->
+            val resId = visualParamLabelResOrNull(spec.id)
+            assertNotNull("Missing visualParamLabelResOrNull for slider id=${spec.id} (${spec.label})", resId)
+            assertTrue("Expected non-zero @StringRes for slider id=${spec.id}", resId!! != 0)
+            assertEquals(
+                "Pure-JVM visualParamLabel(null, spec) must fall back to canonical English label",
+                spec.label,
+                visualParamLabel(null, spec),
+            )
+            resId
+        }
+        assertEquals(
+            "visualParamLabelResOrNull must map all 169 sliders to distinct string resources",
+            VisualParams.ALL_SLIDERS.size,
+            sliderResIds.toSet().size,
+        )
+        assertNull(visualParamLabelResOrNull(-999999))
+
+        // 2. All 34 AvatarTextureSlots.WEARABLE_SLOTS
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.size)
+        val slotResIds = AvatarTextureSlots.WEARABLE_SLOTS.map { slot ->
+            val resId = wearableTextureSlotLabelResOrNull(slot.teIndex)
+            assertNotNull("Missing wearableTextureSlotLabelResOrNull for teIndex=${slot.teIndex} (${slot.label})", resId)
+            assertTrue("Expected non-zero @StringRes for texture slot teIndex=${slot.teIndex}", resId!! != 0)
+            resId
+        }
+        assertEquals(
+            "wearableTextureSlotLabelResOrNull must map all 34 wearable texture slots to distinct string resources",
+            AvatarTextureSlots.WEARABLE_SLOTS.size,
+            slotResIds.toSet().size,
+        )
+        assertNull(wearableTextureSlotLabelResOrNull(-1))
+
+        // 3. All 28 active appearance categories (9 shape + 4 physics + 15 non-physics wearable)
+        // plus 2 legacy shape categories ("Arms", "Extremities") = 30 total mapped categories
+        val activeCategories = (
+            VisualParams.SLIDER_CATEGORIES +
+                VisualParams.PHYSICS_CATEGORIES +
+                VisualParams.ALL_SLIDERS.map { it.category }
+            ).distinct()
+        assertEquals(28, activeCategories.size)
+        val allCategories = (activeCategories + listOf("Arms", "Extremities")).distinct()
+        assertEquals(30, allCategories.size)
+        val categoryResIds = allCategories.map { category ->
+            val resId = appearanceCategoryLabelResOrNull(category)
+            assertNotNull("Missing appearanceCategoryLabelResOrNull for category '$category'", resId)
+            assertTrue("Expected non-zero @StringRes for category '$category'", resId!! != 0)
+            assertEquals(
+                "Pure-JVM appearanceCategoryLabel(null, category) must fall back to canonical English",
+                category,
+                appearanceCategoryLabel(null, category),
+            )
+            resId
+        }
+        assertEquals(
+            "appearanceCategoryLabelResOrNull must map all 30 categories to distinct string resources",
+            allCategories.size,
+            categoryResIds.toSet().size,
+        )
+        assertNull(appearanceCategoryLabelResOrNull("Unknown Category"))
+
+        // 4. Every mapped resource name must exist with non-blank text in base values/ and all 10 non-English locales
+        val allRequiredNames = (sliderResIds + slotResIds + categoryResIds).map { resId ->
+            assertNotNull("Could not resolve R.string name for id=$resId", stringNameById[resId])
+            stringNameById.getValue(resId)
+        }.toSet()
+
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val missingOrBlank = mutableListOf<String>()
+        val xmlFactory = DocumentBuilderFactory.newInstance()
+        for (localeDirName in localeDirs) {
+            val dir = File(resDir, localeDirName)
+            val catalogFiles = dir.listFiles { file ->
+                file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
+            }?.sortedBy { it.name }.orEmpty()
+            val merged = mutableMapOf<String, String>()
+            for (xmlFile in catalogFiles) {
+                val doc = xmlFactory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        merged[node.getAttribute("name")] = node.textContent ?: ""
+                    }
+                }
+            }
+            for (name in allRequiredNames) {
+                val value = merged[name]
+                if (value.isNullOrBlank()) {
+                    missingOrBlank += "$localeDirName missing or blank <string name=\"$name\">"
+                }
+            }
+        }
+        assertTrue(
+            "Appearance localization resources must be present and non-blank across all 11 locales:\n" +
+                missingOrBlank.joinToString("\n"),
+            missingOrBlank.isEmpty(),
+        )
+    }
+
+    @Test
+    fun combatLogEnumLabelResAndAllLocaleCatalogsAndLocaleFormattersGuardrails() {
+        val mapped = CombatLogEventKind.entries.map { it.labelRes() }
+        assertEquals(
+            "Every CombatLogEventKind must map to a distinct non-zero @StringRes",
+            CombatLogEventKind.entries.size,
+            mapped.distinct().count { it != 0 },
+        )
+
+        val requiredKeys = listOf(
+            "world_combat_log_detail_collision",
+            "world_combat_log_detail_damage",
+            "world_combat_log_detail_death",
+            "world_combat_log_detail_heal",
+            "world_combat_log_detail_reset",
+            "world_combat_log_hp_format",
+            "world_combat_log_hp_positive_format",
+            "world_combat_log_source_detail_format",
+        )
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            val xmlFile = resolveLocaleCatalogFile(resDir, dirName, "strings.xml")
+            assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            val present = mutableMapOf<String, String>()
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string") {
+                    present[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                }
+            }
+            for (key in requiredKeys) {
+                if (present[key].isNullOrBlank()) {
+                    missing += "$dirName/strings.xml missing or blank <string name=\"$key\">"
+                }
+            }
+        }
+        assertEquals(
+            "All combat log detail and HP format keys must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
+
+        // Verify LocaleFormatters-backed rate, numeric field, pass hours, and distance helpers
+        assertEquals("1,5", formatCombatRate(1.5f, Locale.GERMANY))
+        assertEquals("1.5", formatCombatRate(1.5f, Locale.US))
+        assertEquals("1,5", formatNumericField(1.5f, Locale.GERMANY))
+        assertEquals("1.5", formatNumericField(1.5f, Locale.US))
+        assertTrue(validateParcelPassInput(sellPasses = true, priceText = "10", hoursText = "1,5", locale = Locale.GERMANY).isValid)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1,5", Locale.GERMANY)!!, 0.001f)
+        assertEquals("1,5", sanitizeDistanceInput("1,5", Locale.GERMANY))
     }
 }

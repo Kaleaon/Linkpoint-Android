@@ -15,8 +15,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -314,6 +312,21 @@ internal fun shouldWrapBookLoginTopBar(
     effectiveFontScale = effectiveFontScale,
 )
 
+/**
+ * Preserves the pre-IME window height while the software keyboard is open so temporary
+ * IME-driven height reductions across `480dp` ([COMPACT_HEIGHT_MIN_DP]) do not flip
+ * [LoginResponsiveLayout] between wide `Row` and compact `Column` branches and detach focus.
+ */
+internal fun resolveStableLoginWindowHeightDp(
+    liveWindowHeightDp: Float,
+    preImeWindowHeightDp: Float,
+    imeVisible: Boolean,
+): Float = if (imeVisible && preImeWindowHeightDp > 0f) {
+    maxOf(liveWindowHeightDp, preImeWindowHeightDp)
+} else {
+    liveWindowHeightDp
+}
+
 @Composable
 internal fun LoginResponsiveLayout(
     host: ViewerHost,
@@ -337,15 +350,10 @@ internal fun LoginResponsiveLayout(
     val look = LocalLinkpointLook.current
     val crtEnabled = LocalCrtEffectsEnabled.current
     val cs = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val posture = LocalWindowPosture.current
     val windowLayoutClass = LocalWindowLayoutClass.current
-    val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height
-    val windowHeightDp = if (windowContainerHeightPx > 0) {
-        with(density) { windowContainerHeightPx.toDp().value }
-    } else {
-        windowLayoutClass.heightDp
-    }
+    val windowHeightDp = windowLayoutClass.heightDp
+    val imeVisible = rememberImeVisible()
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {
         it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
@@ -367,10 +375,19 @@ internal fun LoginResponsiveLayout(
                     containerOriginInWindow = coords.positionInWindow()
                 },
         ) {
+            val preImeWindowHeightDp = remember(maxWidth) { floatArrayOf(windowHeightDp) }
+            if (!imeVisible) {
+                preImeWindowHeightDp[0] = windowHeightDp
+            }
+            val stableWindowHeightDp = resolveStableLoginWindowHeightDp(
+                liveWindowHeightDp = windowHeightDp,
+                preImeWindowHeightDp = preImeWindowHeightDp[0],
+                imeVisible = imeVisible,
+            )
             val effectiveScale = currentEffectiveFontScale()
             val loginWindowClass = classifyLinkpointWindowClass(
                 widthDp = maxWidth.value,
-                heightDp = windowHeightDp,
+                heightDp = stableWindowHeightDp,
                 posture = posture,
                 fontScale = effectiveScale,
                 largeTypeEnabled = LocalLargeTypeEnabled.current,

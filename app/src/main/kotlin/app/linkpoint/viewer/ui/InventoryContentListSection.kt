@@ -3,15 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -41,13 +37,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.ResponsiveLazyTileGrid
 import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -251,16 +251,17 @@ internal fun ColumnScope.InventoryContentListSection(
             }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 136.dp),
+            ResponsiveLazyTileGrid(
+                minColumnWidth = adaptiveGridMinCellSize(136.dp),
+                maxColumns = 4,
                 state = gridState,
                 contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("inventory_content_grid"),
+                    .fillMaxWidth(),
+                gridModifier = Modifier.testTag("inventory_content_grid"),
             ) {
                 leadingHeaderItems.forEach { headerItem ->
                     item(
@@ -398,6 +399,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
                 items(items, key = { "item_${it.id}" }) { i ->
                     ItemRow(
@@ -426,6 +428,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
@@ -792,7 +795,7 @@ internal fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_restore"),
                         ) {
                             Icon(
-                                Icons.Filled.RestoreFromTrash,
+                                LinkpointIcons.Inventory.RestoreTrash,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

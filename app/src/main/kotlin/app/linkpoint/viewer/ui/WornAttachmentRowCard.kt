@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,7 +31,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 
 @Composable
 internal fun WornAttachmentRowCard(
@@ -49,20 +51,21 @@ internal fun WornAttachmentRowCard(
     val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
     val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
     val showInlineTouch = isHud && liveLocalId != null
+    val rowActionLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        attachmentActionsLabel,
+        entry.name,
+    )
     ThemedSurface(
+        onClick = onOpenActions,
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
         borderColor = cs.outlineVariant,
         modifier = Modifier
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                    attachmentActionsLabel,
-                    entry.name,
-                ),
-                onClick = onOpenActions,
-            )
+            .semantics {
+                role = Role.Button
+                onClick(label = rowActionLabel, action = null)
+            }
             .testTag("cof_attachment_row_${entry.testTagId}"),
     ) {
         Column(

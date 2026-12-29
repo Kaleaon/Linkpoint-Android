@@ -115,6 +115,20 @@ object LookResolver {
     fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose native controls
+     * (text fields, progress indicators) keep Aqua structural identity even when high-contrast
+     * mode downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaControls(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose desktop taskbar
+     * preserves floating dock geometry and rounded control radii even when high-contrast mode
+     * downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaFloatingDock(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
@@ -171,7 +185,12 @@ object LookResolver {
      * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
      */
     fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
-        2.dp
+        val bevel = resolveRetroControlBevel(layout)
+        if (bevel.enabled && bevel.doubleBevel) {
+            bevel.thickness * 2
+        } else {
+            bevel.thickness
+        }
     } else {
         0.dp
     }
@@ -279,6 +298,8 @@ object LookResolver {
             compactSpineWidth = 76.dp * scale,
             sweepAccentBlockWidth = 44.dp * scale,
             sweepEndCapWidth = 24.dp * scale,
+            compactSweepAccentBlockWidth = 20.dp * scale,
+            compactSweepEndCapWidth = 14.dp * scale,
             sectionCapWidth = 18.dp * scale,
             sectionCapHeight = 8.dp * scale,
             settingsCapWidth = 22.dp * scale,
@@ -770,7 +791,8 @@ object LookResolver {
     }
 
     /**
-     * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields).
+     * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields) and
+     * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
      * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopMenuBarChrome(
@@ -780,6 +802,7 @@ object LookResolver {
         flatOverlayChrome: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
+        val sweep = desktopAdaptation.sweep
         val controlShape = resolveDesktopCornerShape(
             radius = desktopAdaptation.windowChrome.controlRadius,
             forceSharp = isSharpBevel,
@@ -787,6 +810,11 @@ object LookResolver {
         )
         val dropdownShape = resolveDesktopCornerShape(
             radius = menuBar.dropdownRadius,
+            forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
+        )
+        val titleCapShape = resolveDesktopCornerShape(
+            radius = sweep.titleCapRadius,
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
         )
@@ -805,11 +833,17 @@ object LookResolver {
             } else {
                 resolveDesktopShadowElevation(menuBar.dropdownShadow)
             },
+            elbowWidth = sweep.elbowWidth,
+            titleCapRadius = sweep.titleCapRadius,
+            titleCapShape = titleCapShape,
+            accentBand = sweep.accentBand,
+            showElbowBar = sweep.showElbowBar,
         )
     }
 
     /**
-     * Pure, JVM-testable resolver for [DesktopTaskbarTokens] (all 4 fields).
+     * Pure, JVM-testable resolver for [DesktopTaskbarTokens] (all 4 fields) and
+     * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
      * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopTaskbarChrome(
@@ -818,6 +852,7 @@ object LookResolver {
         isChamfer: Boolean = false,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
+        val sweep = desktopAdaptation.sweep
         return ResolvedDesktopTaskbarChrome(
             height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
@@ -833,11 +868,21 @@ object LookResolver {
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
             ),
+            elbowWidth = sweep.elbowWidth,
+            titleCapRadius = sweep.titleCapRadius,
+            titleCapShape = resolveDesktopCornerShape(
+                radius = sweep.titleCapRadius,
+                forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
+            ),
+            accentBand = sweep.accentBand,
+            showElbowBar = sweep.showElbowBar,
         )
     }
 
     /**
-     * Pure, JVM-testable resolver for [DesktopAdaptationCameraHudTokens] (all 3 fields).
+     * Pure, JVM-testable resolver for [DesktopAdaptationCameraHudTokens] (all 3 fields) and
+     * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
      */
     fun resolveDesktopCameraHudChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -846,6 +891,7 @@ object LookResolver {
         isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
+        val sweep = desktopAdaptation.sweep
         val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopCameraHudChrome(
             panelRadius = cameraHud.panelRadius,
@@ -862,6 +908,15 @@ object LookResolver {
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
             shadowElevation = if (suppressShadow) 0.dp else resolveDesktopShadowElevation(cameraHud.shadow, maxElevation = 12.dp),
+            elbowWidth = sweep.elbowWidth,
+            titleCapRadius = sweep.titleCapRadius,
+            titleCapShape = resolveDesktopCornerShape(
+                radius = sweep.titleCapRadius,
+                forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
+            ),
+            accentBand = sweep.accentBand,
+            showElbowBar = sweep.showElbowBar,
         )
     }
 
@@ -1044,6 +1099,7 @@ object LookResolver {
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
+        val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
         val panelBorder = surfaceTokens.panelBorder
         val viewportOverlaySurface = surfaceTokens.viewportOverlaySurface
@@ -1214,6 +1270,30 @@ object LookResolver {
         val liquidGlassRimBorder = liquidGlassTokens.rimBorder
         val liquidGlassActivePillBorder = liquidGlassTokens.activePillBorder
 
+        val macAquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
+        val macAquaPinstripeStripe = if (macAquaPolicy.allowPinstripe) {
+            colorScheme.onSurface
+        } else {
+            colorScheme.surfaceContainerHigh
+        }
+        val macAquaPinstripeForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+        val macAquaPinstripeSecondaryForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurfaceVariant,
+            minRatio = textFloor,
+        )
+
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
             look = look,
@@ -1329,6 +1409,7 @@ object LookResolver {
             panelSurface = panelSurface,
             viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
+            rawBorderColor = rawBorderColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
             viewportOverlayBorder = viewportOverlayBorder,
@@ -1345,6 +1426,8 @@ object LookResolver {
             flatOverlayChrome = flatOverlayChrome,
             surfaceTreatment = surfaceTreatment,
             chromeProfile = chromeProfile,
+            usesMacAquaControls = usesMacAquaControls(layout),
+            usesMacAquaFloatingDock = usesMacAquaFloatingDock(layout),
             headerBackground = headerBg,
             headerForeground = headerFg,
             headerDividerColor = headerDividerColor,
@@ -1453,7 +1536,10 @@ object LookResolver {
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
+            glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            macAquaPinstripeForeground = macAquaPinstripeForeground,
+            macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )
     }
 

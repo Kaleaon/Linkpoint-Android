@@ -77,6 +77,7 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
             }
         },
         initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
+        initialSettingsAssetCacheBytes = memoryBudgetProfile.settingsAssetCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { runtime.host.lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -185,6 +186,9 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             keywordMatcherProvider = { runtime.host.currentKeywordMatcher() },
             scriptTeleportRequests = session.scriptTeleportRequests,
             isGroupMuted = { with(runtime.host) { isGroupMuted(it) } },
+            groupNotificationRuleProvider = { groupId -> with(runtime.host) { groupNotificationRule(groupId) } },
+            isGroupUntilRelogSnoozed = { groupId -> with(runtime.host) { isGroupUntilRelogSnoozed(groupId) } },
+            selfNameProvider = { session.selfName },
             mcpPendingApprovals = mcpPolicy.pendingApprovals,
             isMcpApprovalsEnabled = { with(runtime.host) { notifyMcpApprovals.value } },
             isInPictureInPictureMode = { with(runtime.host) { isInPictureInPictureMode.value } },
@@ -222,6 +226,7 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             },
             companionFilterPolicy = companionAlertFilterPolicy,
             reconnectRestoreWatermark = session.reconnectRestoreWatermark,
+            isPrimaryDoNotDisturb = { session.doNotDisturb.value },
         )
     }
 }

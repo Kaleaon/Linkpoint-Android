@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -314,6 +315,12 @@ class WorldRadialPieMenuTest {
                     glassEnabled = true,
                 )
                 assertEquals(
+                    "${pack.key}/${palette.key} frosted activeStroke must be opaque calibrated token",
+                    1f,
+                    frostedColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
                     "${pack.key}/${palette.key} frosted inactiveStroke must be opaque calibrated token",
                     1f,
                     frostedColors.inactiveStroke.alpha,
@@ -325,6 +332,13 @@ class WorldRadialPieMenuTest {
                     frostedColors.inactiveText.alpha,
                     0.0001f,
                 )
+                val activeStrokeRatio = ColorContrast.contrastRatio(
+                    frostedColors.activeStroke,
+                    frostedColors.activeFill.copy(alpha = 1f),
+                )
+                if (activeStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} frosted activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < 3.0:1"
+                }
 
                 val baseTint = if (look.paletteOverlayEnabled) {
                     ColorContrast.applyLiquidGlassOverlayTint(
@@ -360,7 +374,7 @@ class WorldRadialPieMenuTest {
                     }
                 }
 
-                // Glass disabled on frosted packs falls back to opaque fill and standard non-glass tokens
+                // Glass disabled on frosted packs falls back to opaque fills and calibrated opaque chrome strokes
                 val fallbackColors = resolveRadialPieSliceColors(
                     colorScheme = cs,
                     extra = extra,
@@ -368,7 +382,32 @@ class WorldRadialPieMenuTest {
                     glassEnabled = false,
                 )
                 assertEquals(1f, fallbackColors.inactiveFill.alpha, 0.0001f)
-                assertEquals(cs.onSurface.copy(alpha = 0.16f), fallbackColors.inactiveStroke)
+                assertEquals(
+                    "${pack.key}/${palette.key} fallback inactiveStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} fallback activeStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val fallbackInactiveStrokeRatio = ColorContrast.contrastRatio(
+                    fallbackColors.inactiveStroke,
+                    fallbackColors.inactiveFill.copy(alpha = 1f),
+                )
+                if (fallbackInactiveStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} fallback inactiveStroke=${"%.2f".format(fallbackInactiveStrokeRatio)}:1 < 3.0:1"
+                }
+                val fallbackActiveStrokeRatio = ColorContrast.contrastRatio(
+                    fallbackColors.activeStroke,
+                    fallbackColors.activeFill.copy(alpha = 1f),
+                )
+                if (fallbackActiveStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} fallback activeStroke=${"%.2f".format(fallbackActiveStrokeRatio)}:1 < 3.0:1"
+                }
                 assertEquals(cs.onSurface, fallbackColors.inactiveText)
             }
         }
@@ -391,6 +430,7 @@ class WorldRadialPieMenuTest {
             look = look,
             glassEnabled = true,
         )
+        assertEquals(cs.onPrimaryContainer.copy(alpha = 0.28f), metroColors.activeStroke)
         assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
         assertEquals(cs.onSurface, metroColors.inactiveText)
     }
@@ -417,6 +457,19 @@ class WorldRadialPieMenuTest {
                     glassEnabled = true,
                     highContrast = true,
                 )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC frosted activeStroke must be opaque calibrated token",
+                    1f,
+                    colors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val activeStrokeRatio = ColorContrast.contrastRatio(
+                    colors.activeStroke,
+                    colors.activeFill.copy(alpha = 1f),
+                )
+                if (activeStrokeRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC frosted activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < 4.5:1"
+                }
 
                 val baseTint = if (look.paletteOverlayEnabled) {
                     ColorContrast.applyLiquidGlassOverlayTint(
@@ -451,6 +504,40 @@ class WorldRadialPieMenuTest {
                     if (textRatio < 7.0 - 0.01) {
                         failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 7.0:1"
                     }
+                }
+
+                val fallbackColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = false,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC fallback inactiveStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC fallback activeStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val fallbackInactiveRatio = ColorContrast.contrastRatio(
+                    fallbackColors.inactiveStroke,
+                    fallbackColors.inactiveFill.copy(alpha = 1f),
+                )
+                if (fallbackInactiveRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC fallback inactiveStroke=${"%.2f".format(fallbackInactiveRatio)}:1 < 4.5:1"
+                }
+                val fallbackActiveRatio = ColorContrast.contrastRatio(
+                    fallbackColors.activeStroke,
+                    fallbackColors.activeFill.copy(alpha = 1f),
+                )
+                if (fallbackActiveRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC fallback activeStroke=${"%.2f".format(fallbackActiveRatio)}:1 < 4.5:1"
                 }
             }
         }
@@ -881,7 +968,26 @@ class WorldRadialPieMenuTest {
         )
         assertEquals(pipBoyLook.buttonShape, resolveRadialPieSliceFocusRingShape(pipBoyLook))
 
-        for (circularPack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS)) {
+        val terminalLook = LookResolver.resolve(
+            LayoutPacks.TERMINAL,
+            buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL),
+            buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL),
+        )
+        assertEquals(terminalLook.buttonShape, resolveRadialPieSliceFocusRingShape(terminalLook))
+        assertFalse(
+            "Terminal radial pie slice focus ring must use angular buttonShape rather than CircleShape",
+            resolveRadialPieSliceFocusRingShape(terminalLook) == CircleShape,
+        )
+
+        for (
+        circularPack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.POLISHED,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.MAC_AQUA,
+        )
+        ) {
             val look = LookResolver.resolve(
                 circularPack,
                 buildLinkpointColorScheme(palette, circularPack),
@@ -893,6 +999,119 @@ class WorldRadialPieMenuTest {
                 resolveRadialPieSliceFocusRingShape(look),
             )
         }
+    }
+
+    @Test
+    fun resolveRadialPieSliceStrokeWidthUsesControlBorderWidthInTerminalStandardAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
+
+        val standardLook = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = false)
+        val highContrastLook = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = true)
+
+        assertEquals(1.dp, resolveRadialPieSliceStrokeWidth(standardLook))
+        assertEquals(standardLook.controlBorderWidth, resolveRadialPieSliceStrokeWidth(standardLook))
+        assertEquals(2.dp, resolveRadialPieSliceStrokeWidth(highContrastLook))
+        assertEquals(highContrastLook.controlBorderWidth, resolveRadialPieSliceStrokeWidth(highContrastLook))
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsEnforcesTerminalTextContrastAcrossAllPalettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
+
+            for (highContrast in listOf(false, true)) {
+                val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = highContrast)
+                val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+                val mode = if (highContrast) "HC" else "STD"
+
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = highContrast,
+                )
+
+                val activeBackdrops = if (colors.activeFill.alpha >= 1f) {
+                    listOf(colors.activeFill.copy(alpha = 1f))
+                } else {
+                    listOf(
+                        colors.activeFill.copy(alpha = 1f),
+                        ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                        ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                    )
+                }
+                for ((idx, bg) in activeBackdrops.withIndex()) {
+                    val activeTextRatio = ColorContrast.contrastRatio(colors.activeText, bg)
+                    if (activeTextRatio < textFloor - 0.01) {
+                        failures += "$mode/${palette.key} activeText[$idx]=${"%.2f".format(activeTextRatio)}:1 < $textFloor:1"
+                    }
+                }
+
+                val inactiveBackdrops = if (colors.inactiveFill.alpha >= 1f) {
+                    listOf(colors.inactiveFill.copy(alpha = 1f))
+                } else {
+                    listOf(
+                        colors.inactiveFill.copy(alpha = 1f),
+                        ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                        ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                    )
+                }
+                for ((idx, bg) in inactiveBackdrops.withIndex()) {
+                    val inactiveTextRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                    if (inactiveTextRatio < textFloor - 0.01) {
+                        failures += "$mode/${palette.key} inactiveText[$idx]=${"%.2f".format(inactiveTextRatio)}:1 < $textFloor:1"
+                    }
+                }
+
+                if (highContrast) {
+                    val disabledBackdrops = if (colors.disabledFill.alpha >= 1f) {
+                        listOf(colors.disabledFill.copy(alpha = 1f))
+                    } else {
+                        listOf(
+                            colors.disabledFill.copy(alpha = 1f),
+                            ColorContrast.compositeOver(colors.disabledFill, ColorContrast.BLACK),
+                            ColorContrast.compositeOver(colors.disabledFill, ColorContrast.WHITE),
+                        )
+                    }
+                    for ((idx, bg) in disabledBackdrops.withIndex()) {
+                        val disabledTextRatio = ColorContrast.contrastRatio(colors.disabledText, bg)
+                        if (disabledTextRatio < textFloor - 0.01) {
+                            failures += "$mode/${palette.key} disabledText[$idx]=${"%.2f".format(disabledTextRatio)}:1 < $textFloor:1"
+                        }
+                    }
+
+                    // Verify stateTokens.highContrast = true produces the same 7.0:1 clamped colors even when
+                    // the caller omits the explicit highContrast parameter.
+                    val hcTokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = extra.trackFill,
+                        highContrast = true,
+                    )
+                    val tokenOnlyColors = resolveRadialPieSliceColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = true,
+                        stateTokens = hcTokens,
+                    )
+                    if (tokenOnlyColors != colors) {
+                        failures += "$mode/${palette.key} stateTokens.highContrast=true colors diverged from highContrast=true"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Terminal radial pie contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test

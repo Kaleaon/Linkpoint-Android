@@ -44,6 +44,12 @@ import java.util.UUID
 interface ViewerHostWorldNavigationDomain {
     val systemSearchIndexingEnabled: MutableStateFlow<Boolean>
     fun setSystemSearchIndexingEnabled(enabled: Boolean)
+    val voiceShortcutsSyncEnabled: MutableStateFlow<Boolean>
+    val voiceShortcutsConfirmRoutines: MutableStateFlow<Boolean>
+    val voiceShortcutsSyncSummary: MutableStateFlow<VoiceShortcutsSyncSummary>
+    fun setVoiceShortcutsSyncEnabled(enabled: Boolean)
+    fun setVoiceShortcutsConfirmRoutines(enabled: Boolean)
+    fun syncVoiceShortcutsNow(): VoiceShortcutsSyncSummary
     val placesDrawerOpen: MutableStateFlow<Boolean>
     val placesDrawerTab: MutableStateFlow<PlacesTab>
     val pendingMapRegionQuery: MutableStateFlow<String?>
@@ -60,6 +66,7 @@ interface ViewerHostWorldNavigationDomain {
     val joystickHorizontalMode: MutableStateFlow<app.linkpoint.viewer.data.JoystickHorizontalMode>
     val thumbstickPlacement: MutableStateFlow<app.linkpoint.viewer.data.ThumbstickPlacement>
     val hopItineraryStore: app.linkpoint.viewer.data.HopItineraryStore
+    val shoppingWishlistStore: app.linkpoint.viewer.data.ShoppingWishlistStore
     val hopItineraryController: HopItineraryController
     val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator
     val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?>
@@ -302,6 +309,9 @@ internal class ViewerHostWorldNavigationDomainImpl(
     private val systemAudioPolicyGate get() = runtime.systemAudioPolicyGate
     private val tryOnSandboxController get() = runtime.tryOnSandboxController
     override val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+    override val voiceShortcutsSyncEnabled = MutableStateFlow(prefs.voiceShortcutsSyncEnabled)
+    override val voiceShortcutsConfirmRoutines = MutableStateFlow(prefs.voiceShortcutsConfirmRoutines)
+    override val voiceShortcutsSyncSummary = MutableStateFlow(VoiceShortcutsSyncSummary())
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     override val spatialPinAccountEpoch = MutableStateFlow(0L)
@@ -323,6 +333,40 @@ internal class ViewerHostWorldNavigationDomainImpl(
                 scheduleAppSearchFullAccountSync()
             }
         }
+    }
+
+    override fun setVoiceShortcutsSyncEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.voiceShortcutsSyncEnabled = enabled
+            voiceShortcutsSyncEnabled.value = enabled
+            val _ = syncVoiceShortcutsNow()
+        }
+    }
+
+    override fun setVoiceShortcutsConfirmRoutines(enabled: Boolean) {
+        with(host) {
+            prefs.voiceShortcutsConfirmRoutines = enabled
+            voiceShortcutsConfirmRoutines.value = enabled
+        }
+    }
+
+    override fun syncVoiceShortcutsNow(): VoiceShortcutsSyncSummary = with(host) {
+        val syncEnabled = voiceShortcutsSyncEnabled.value
+        val summary = LauncherShortcutPublisher.publishAssistantShortcuts(
+            context = app,
+            favoriteLandmarks = session.favoriteLandmarks.value,
+            routines = allRoutinesState.value,
+            syncEnabled = syncEnabled,
+        )
+        // Re-publish primary launcher slots (ranks 0..1) so they stay at the front of the
+        // 4-slot Android launcher long-press menu after Assistant dynamic shortcuts are pushed.
+        LauncherShortcutPublisher.publish(
+            context = app,
+            savedAccounts = savedAccounts.value,
+            favoriteLandmarks = session.favoriteLandmarks.value,
+        )
+        voiceShortcutsSyncSummary.value = summary
+        summary
     }
 
     /** Controls the unified Places modal drawer (Favorites, Landmarks, History, Destinations). */
@@ -440,6 +484,8 @@ internal class ViewerHostWorldNavigationDomainImpl(
     override val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
 
     override val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
+
+    override val shoppingWishlistStore = ShoppingWishlistStore(app).also { runtime.shoppingWishlistStoreRef = it }
 
     override val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,
@@ -610,6 +656,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             val _ = runCatching { soundController.release() }
             val _ = runCatching { uiSounds.release() }
             val _ = runCatching { spokenReadout.release() }
+            val _ = runCatching { documentAudioReader.release() }
             val _ = runCatching { notificationTonePreview.release() }
             val _ = runCatching { inventorySoundPreview.release() }
             val _ = runCatching { incomingCallRingtone.release() }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,9 +46,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
@@ -91,57 +91,41 @@ fun LanguagePickerSheet(
         )
     }
 
+    val rawTitle = stringResource(R.string.settings_language_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(
-        stringResource(R.string.settings_language_title),
+        rawTitle,
         activeLayout,
     )
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = rawTitle,
+        onClose = onDismiss,
+        closeTestTag = "language_sheet_close",
+        closeContentDescription = stringResource(R.string.settings_language_close_cd),
+        compactBodyHeaderReserve = 240.dp,
+        playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
-        compactHeightScrollAdaptive = false,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                    },
+                )
                 .testTag("language_picker_sheet"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("language_sheet_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.settings_language_close_cd),
-                    )
-                }
-            }
-            ThemedHorizontalDivider()
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -179,9 +163,8 @@ fun LanguagePickerSheet(
                     .testTag("language_sheet_search"),
             )
             LazyColumn(
-                modifier = Modifier
+                modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
-                    .weight(1f)
                     .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

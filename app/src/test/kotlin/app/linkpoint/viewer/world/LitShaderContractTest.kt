@@ -50,6 +50,7 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend_2pass.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_refract.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
+        LitShaderSpec("prim_lit_refract_thin.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
     )
 
     private val primMaterials = listOf(
@@ -72,6 +73,7 @@ class LitShaderContractTest {
         "prim_lit_ext_proj_mask_instanced",
         "prim_lit_ext_proj_blend",
         "prim_lit_refract",
+        "prim_lit_refract_thin",
         "prim",
         "prim_mask",
         "prim_blend",
@@ -732,6 +734,7 @@ class LitShaderContractTest {
             "prim_lit_ext_fl2_blend",
             "prim_lit_ext_fl2_blend_2pass",
             "prim_lit_refract",
+            "prim_lit_refract_thin",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
             "prim_mirror",
@@ -786,6 +789,7 @@ class LitShaderContractTest {
             "prim_lit_ext_proj_blend",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
+            "prim_lit_refract_thin",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
         )
@@ -1106,7 +1110,7 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
-            if (spec.fileName == "prim_lit_refract.mat") {
+            if (spec.fileName == "prim_lit_refract.mat" || spec.fileName == "prim_lit_refract_thin.mat") {
                 val parsed = MatFileParser.parse(src)
                 val parameterNames = parsed.parameters.map { it.name }.toSet()
                 assertTrue(
@@ -1185,16 +1189,17 @@ class LitShaderContractTest {
                     src.contains("name : uKhrSpecularRotation") &&
                     src.contains("name : uSpecularMap"),
             )
-            if (matName == "prim_lit_refract") {
+            if (matName == "prim_lit_refract" || matName == "prim_lit_refract_thin") {
+                val expectedRefractionType = if (matName == "prim_lit_refract_thin") "thin" else "solid"
                 val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
                 assertTrue(
-                    "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
+                    "${spec.fileName} must stay within 9 user samplers (got $refractSamplerCount)",
                     refractSamplerCount == 9,
                 )
                 assertTrue(
-                    "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
+                    "${spec.fileName} must declare refractionMode : screenspace, refractionType : $expectedRefractionType, and transmission/volume uniforms",
                     Regex("""refractionMode\s*:\s*screenspace\b""").containsMatchIn(src) &&
-                        Regex("""refractionType\s*:\s*solid\b""").containsMatchIn(src) &&
+                        Regex("""refractionType\s*:\s*$expectedRefractionType\b""").containsMatchIn(src) &&
                         src.contains("name : uTransmission") &&
                         src.contains("name : uThickness") &&
                         src.contains("name : uAbsorption") &&
@@ -1263,7 +1268,7 @@ class LitShaderContractTest {
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
         )
-        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain")) {
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "prim_lit_refract_thin", "terrain")) {
             val raw = File(materialsDir(), "$name.mat").readText()
             val header = extractMaterialHeaderBlock(raw)
             assertFalse(
@@ -1442,6 +1447,128 @@ class LitShaderContractTest {
             assertTrue("$fileName must assign material.thickness", body.contains("material.thickness = clamp(materialParams.uSubsurfaceThickness, 0.0, 1.0);"))
             assertTrue("$fileName must assign material.subsurfacePower", body.contains("material.subsurfacePower = max(materialParams.uSubsurfacePower, 0.001);"))
             assertTrue("$fileName must assign material.subsurfaceColor", body.contains("material.subsurfaceColor = max(materialParams.uSubsurfaceColor, vec3(0.0));"))
+        }
+    }
+
+    @Test
+    fun allSixteenLocalProbeLitVariantsGateNativeIblAndEvaluateSecondaryClearcoatAndSheenLobesWithinNineSamplers() {
+        val coreLitProbeVariants = listOf(
+            "prim_lit.mat",
+            "prim_lit_instanced.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_mask_instanced.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_instanced.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_blend_2pass_instanced.mat",
+        )
+        val subsurfaceProbeVariants = listOf(
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        val extProbeVariants = listOf(
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_instanced.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_mask_instanced.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+
+        for (fileName in allSixteen) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must stay within 9-sampler Filament FL1 budget (got $samplerCount)",
+                samplerCount <= 9,
+            )
+            assertTrue(
+                "$fileName must gate local probe replacement on uLocalProbeParams.w <= 0.5 so camera-enclosing probes preserve native IBL and SSAO",
+                expanded.contains("if (materialParams.uLocalProbeWeight > 0.001 && materialParams.uLocalProbeParams.w <= 0.5)"),
+            )
+            if (fileName in subsurfaceProbeVariants) {
+                assertTrue(
+                    "$fileName must guard clearcoat/sheen lobes with #ifndef PBR_LIT_SUBSURFACE",
+                    expanded.contains("#define PBR_LIT_SUBSURFACE 1") && expanded.contains("#ifndef PBR_LIT_SUBSURFACE"),
+                )
+            } else {
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe sheen IBL lobe via pbrSheenDfg",
+                    expanded.contains("float probeSheenDfg = pbrSheenDfg(probeNdotV, probeSheenRoughness);") &&
+                        expanded.contains("probeSheenScaling = clamp(1.0 - probeSheenMax * probeSheenDfg, 0.0, 1.0);"),
+                )
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe clearcoat IBL lobe with Fresnel attenuation (1.0 - Fc)",
+                    expanded.contains("float probeCcFc = pbrClearCoatFresnel(probeCcNoV, probeCcStrength);") &&
+                        expanded.contains("probeCcAttenuation = 1.0 - probeCcFc;") &&
+                        expanded.contains("float probeBaseEnergyScale = probeSheenScaling * probeCcAttenuation;") &&
+                        expanded.contains("probeContribution *= probeBaseEnergyScale;") &&
+                        expanded.contains("probeDiffuseSh *= probeBaseEnergyScale;") &&
+                        expanded.contains("postAdd += probeSheenContribution * probeCcAttenuation + probeCcContribution;"),
+                )
+                if (fileName in extProbeVariants) {
+                    assertTrue(
+                        "$fileName must transform material.clearCoatNormal via getWorldTangentFrame()",
+                        expanded.contains("vec3 probeCcNormal = normalize(getWorldTangentFrame() * material.clearCoatNormal);"),
+                    )
+                } else {
+                    assertTrue(
+                        "$fileName must evaluate core clearcoat lobe with geometric world normal",
+                        expanded.contains("vec3 probeCcNormal = getWorldGeometricNormalVector();"),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun coreAndExtendedLocalProbeShadersShareSphericalAndBoxParallaxInclude() {
+        val includeDir = File(materialsDir(), "include")
+        val corePost = File(includeDir, "pbr_lit_normal_and_post.glsl").readText()
+        val extPost = File(includeDir, "pbr_lit_ext_post.glsl").readText()
+        assertTrue(
+            "pbr_lit_normal_and_post.glsl must include shared pbr_local_probe_post.glsl",
+            corePost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+        assertTrue(
+            "pbr_lit_ext_post.glsl must include shared pbr_local_probe_post.glsl",
+            extPost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+
+        val probeMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        for (fileName in probeMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue("$fileName must stay within 9 Filament FL1 samplers (got $samplerCount)", samplerCount <= 9)
+            assertTrue(
+                "$fileName must branch on materialParams.uLocalProbeParams.z > 0.5",
+                expanded.contains("materialParams.uLocalProbeParams.z > 0.5"),
+            )
+            assertTrue(
+                "$fileName must support radial ellipsoid smoothstep falloff and preserve box Chebyshev-norm falloff",
+                expanded.contains("length(probeSignedNormPos)") &&
+                    expanded.contains("max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)))") &&
+                    expanded.contains("1.0 - smoothstep(0.85, 1.0, probeDistNorm)"),
+            )
+            assertTrue(
+                "$fileName must implement quadratic ray-ellipsoid intersection and preserve box AABB slab intersection",
+                expanded.contains("float probeDisc = probeB * probeB - probeA * probeC;") &&
+                    expanded.contains("probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);") &&
+                    expanded.contains("vec3 probeTLargest = max(probeTMax, probeTMin);"),
+            )
         }
     }
 }

@@ -2,12 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,20 +15,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -47,8 +51,8 @@ import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,28 +65,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-
-private enum class NavigationLayoutPreviewMode {
-    WIDE_RAIL,
-    PIVOT,
-    COMPACT_BAR,
-}
-
-private fun resolveNavigationLayoutPreviewMode(
-    chromeMode: RenderedNavChromeMode,
-): NavigationLayoutPreviewMode = when (chromeMode) {
-    RenderedNavChromeMode.START_RAIL -> NavigationLayoutPreviewMode.WIDE_RAIL
-
-    RenderedNavChromeMode.PIVOT_ONLY,
-    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
-    -> NavigationLayoutPreviewMode.PIVOT
-
-    RenderedNavChromeMode.COMPACT_BAR -> NavigationLayoutPreviewMode.COMPACT_BAR
-}
 
 @Composable
 internal fun SettingsNavigationLayoutPanel(
@@ -92,19 +79,10 @@ internal fun SettingsNavigationLayoutPanel(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     collapseToggleTestTag: String,
-    effectiveNavChrome: NavChrome = resolveEffectiveNavChrome(
-        requested = LocalLinkpointLayout.current.navChrome,
-        keypadActive = LocalKeypadMode.current.isKeypadActive,
-    ),
-    useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
-    renderedNavChromeMode: RenderedNavChromeMode = resolveRenderedNavChromeMode(
-        effectiveNavChrome = effectiveNavChrome,
-        useStartRail = useWideRail,
-        isUltraCompact = false,
-        suppressPspPivotStrip = false,
-    ),
+    chromeMode: RenderedNavChromeMode = LocalRenderedNavChromeMode.current,
 ) {
     val navLayout by host.navigationLayoutSettings.collectAsStateWithLifecycle()
+    val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current
@@ -132,9 +110,8 @@ internal fun SettingsNavigationLayoutPanel(
     ) {
         NavigationLayoutEditorContent(
             settings = normalized,
-            effectiveNavChrome = effectiveNavChrome,
-            useWideRail = useWideRail,
-            renderedNavChromeMode = renderedNavChromeMode,
+            compactGroupsSlot = compactGroupsSlot,
+            chromeMode = chromeMode,
             onMoveUp = { key -> host.updateNavigationLayoutSettings { it.moveUp(key) } },
             onMoveDown = { key -> host.updateNavigationLayoutSettings { it.moveDown(key) } },
             onSwap = { first, second -> host.updateNavigationLayoutSettings { it.swap(first, second) } },
@@ -166,33 +143,32 @@ internal fun NavigationLayoutEditorContent(
     onSelectCompactSlots: (Int) -> Unit,
     onSelectPreset: (NavigationLayoutPreset) -> Unit,
     onReset: (onUndoRestored: () -> Unit) -> Unit,
-    effectiveNavChrome: NavChrome = resolveEffectiveNavChrome(
-        requested = LocalLinkpointLayout.current.navChrome,
-        keypadActive = LocalKeypadMode.current.isKeypadActive,
-    ),
-    useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
-    renderedNavChromeMode: RenderedNavChromeMode = resolveRenderedNavChromeMode(
-        effectiveNavChrome = effectiveNavChrome,
-        useStartRail = useWideRail,
-        isUltraCompact = false,
-        suppressPspPivotStrip = false,
-    ),
+    compactGroupsSlot: String = "",
+    chromeMode: RenderedNavChromeMode = LocalRenderedNavChromeMode.current,
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val activeLayout = LocalLinkpointLayout.current
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
-    val previewMode = resolveNavigationLayoutPreviewMode(renderedNavChromeMode)
-    val projection = remember(normalized) { normalized.toProjection() }
-    val previewDestinations = remember(projection, renderedNavChromeMode) {
-        resolveVisibleNavDestinations(
-            navLayout = projection,
-            chromeMode = renderedNavChromeMode,
-        )
+    val projection = remember(normalized, compactGroupsSlot) {
+        normalized.toProjection(compactGroupsSlot = compactGroupsSlot)
+    }
+    val previewDestinations = remember(projection, chromeMode) {
+        if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
+            projection.compactItems
+        } else {
+            resolveVisibleNavDestinations(
+                navLayout = projection,
+                chromeMode = chromeMode,
+            )
+        }
     }
     val activePreviewKeys = remember(previewDestinations) {
         previewDestinations.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+    }
+    val widePreviewKeys = remember(projection.wideItems) {
+        projection.wideItems.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
     }
     var pendingSwapKey by remember { mutableStateOf<String?>(null) }
     var lastEditedKey by remember { mutableStateOf<String?>(null) }
@@ -209,7 +185,35 @@ internal fun NavigationLayoutEditorContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        if (previewMode == NavigationLayoutPreviewMode.COMPACT_BAR) {
+        if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_nav_layout_desktop_notice"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_nav_layout_desktop_notice_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_nav_layout_desktop_notice_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (chromeMode != RenderedNavChromeMode.START_RAIL) {
             ThemedSectionTitle(stringResource(R.string.settings_nav_layout_compact_slots_title))
 
             FlowRow(
@@ -247,10 +251,16 @@ internal fun NavigationLayoutEditorContent(
             }
         }
 
-        val previewTitleRes = when (previewMode) {
-            NavigationLayoutPreviewMode.WIDE_RAIL -> R.string.settings_nav_layout_wide_rail_preview_title
-            NavigationLayoutPreviewMode.PIVOT -> R.string.settings_nav_layout_pivot_preview_title
-            NavigationLayoutPreviewMode.COMPACT_BAR -> R.string.settings_nav_layout_compact_preview_title
+        val previewTitleRes = when (chromeMode) {
+            RenderedNavChromeMode.START_RAIL -> R.string.settings_nav_layout_wide_rail_preview_title
+
+            RenderedNavChromeMode.PIVOT_ONLY,
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+            -> R.string.settings_nav_layout_pivot_preview_title
+
+            RenderedNavChromeMode.COMPACT_BAR -> R.string.settings_nav_layout_compact_preview_title
+
+            RenderedNavChromeMode.DESKTOP_WORKSPACE -> R.string.settings_nav_layout_saved_preview_title
         }
         ThemedSectionTitle(stringResource(previewTitleRes))
 
@@ -281,46 +291,38 @@ internal fun NavigationLayoutEditorContent(
                     interTabSpacing = density.microSpacing,
                     tabHorizontalPadding = 0.dp,
                 )
-                val minSlotWidthDp = when (previewMode) {
-                    NavigationLayoutPreviewMode.WIDE_RAIL -> 64.dp
-                    NavigationLayoutPreviewMode.PIVOT -> 56.dp
-                    NavigationLayoutPreviewMode.COMPACT_BAR -> 48.dp
+                val minSlotWidthDp = when (chromeMode) {
+                    RenderedNavChromeMode.START_RAIL -> 64.dp
+
+                    RenderedNavChromeMode.PIVOT_ONLY,
+                    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+                    -> 56.dp
+
+                    RenderedNavChromeMode.COMPACT_BAR,
+                    RenderedNavChromeMode.DESKTOP_WORKSPACE,
+                    -> 48.dp
                 }
                 val exceedsSlotBudget = previewDestinations.isNotEmpty() && slotWidthDp < minSlotWidthDp
                 val isScrollable = measuredOverflow ||
                     exceedsSlotBudget ||
                     currentEffectiveFontScale() > SHELL_LARGE_FONT_SCALE_THRESHOLD
-                val useRailLabel = !isScrollable && previewMode == NavigationLayoutPreviewMode.WIDE_RAIL
+                val useRailLabel = !isScrollable && chromeMode == RenderedNavChromeMode.START_RAIL
                 val useCompactShortLabel = shouldUseCompactShortTabLabel(
                     windowWidthDp = availableWidthDp,
                     isScrollable = isScrollable,
                     useRailLabel = useRailLabel,
                     useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
                 )
-                val previewRowModifier = if (isScrollable) {
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                }
+                val previewRowModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding)
+                    .testTag("settings_nav_layout_compact_preview_row")
 
                 CompositionLocalProvider(
                     LocalCompactNavBarAvailableWidth provides availableWidthDp,
                     LocalCompactNavBarScrollable provides isScrollable,
                 ) {
-                    Row(
-                        modifier = previewRowModifier,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (isScrollable) density.listSpacing else density.microSpacing,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val previewContent: @Composable RowScope.() -> Unit = {
                         for (destination in previewDestinations) {
                             val key = NavigationLayoutSettings.normalizeKey(destination.name)
                             val label = stringResource(
@@ -375,6 +377,21 @@ internal fun NavigationLayoutEditorContent(
                             }
                         }
                     }
+                    if (isScrollable) {
+                        LinkpointHorizontalScrollStrip(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
+                    } else {
+                        Row(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
+                    }
                 }
             }
         }
@@ -425,122 +442,126 @@ internal fun NavigationLayoutEditorContent(
 
         val order = normalized.destinationOrder
         order.forEachIndexed { index, key ->
-            val destination = resolveNavDestination(key)
-            val destinationLabel = if (destination != null) {
-                stringResource(destination.labelRes)
-            } else {
-                key
-            }
-            val isHidden = normalized.isHidden(key)
-            val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
-            val isInActivePreview = key in activePreviewKeys && !isHidden
-            val isSwapSource = pendingSwapKey == key
-            val pendingSourceLabel = pendingSwapKey?.let { pendingKey ->
-                resolveNavDestination(pendingKey)?.let { ctx.getString(it.labelRes) } ?: pendingKey
-            }
-
-            NavigationLayoutDestinationRow(
-                key = key,
-                index = index,
-                totalCount = order.size,
-                destination = destination,
-                destinationLabel = destinationLabel,
-                isHidden = isHidden,
-                isProtected = isProtected,
-                previewMode = previewMode,
-                isInActivePreview = isInActivePreview,
-                isSwapSource = isSwapSource,
-                pendingSwapSourceLabel = pendingSourceLabel,
-                inlineFeedback = if (lastEditedKey == key && lastEditedFeedback.isNotEmpty()) {
-                    lastEditedFeedback
+            key(key) {
+                val destination = resolveNavDestination(key)
+                val destinationLabel = if (destination != null) {
+                    stringResource(destination.labelRes)
                 } else {
-                    null
-                },
-                onMoveUp = {
-                    if (index > 0) {
-                        pendingSwapKey = null
-                        onMoveUp(key)
-                        val feedback = ctx.getString(
-                            R.string.settings_nav_layout_announce_moved,
-                            destinationLabel,
-                            index,
-                        )
-                        lastEditedKey = key
-                        lastEditedFeedback = feedback
-                        liveAnnouncement = feedback
-                    }
-                },
-                onMoveDown = {
-                    if (index < order.lastIndex) {
-                        pendingSwapKey = null
-                        onMoveDown(key)
-                        val feedback = ctx.getString(
-                            R.string.settings_nav_layout_announce_moved,
-                            destinationLabel,
-                            index + 2,
-                        )
-                        lastEditedKey = key
-                        lastEditedFeedback = feedback
-                        liveAnnouncement = feedback
-                    }
-                },
-                onSwapClick = {
-                    val activeSource = pendingSwapKey
-                    when {
-                        activeSource == null -> {
-                            pendingSwapKey = key
-                            val feedback = ctx.getString(
-                                R.string.settings_nav_layout_announce_swap_started,
-                                destinationLabel,
-                            )
-                            lastEditedKey = key
-                            lastEditedFeedback = feedback
-                            liveAnnouncement = feedback
-                        }
+                    key
+                }
+                val isHidden = normalized.isHidden(key)
+                val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
+                val isInActivePreview = key in activePreviewKeys && !isHidden
+                val isInWideRail = key in widePreviewKeys && !isHidden
+                val isSwapSource = pendingSwapKey == key
+                val pendingSourceLabel = pendingSwapKey?.let { pendingKey ->
+                    resolveNavDestination(pendingKey)?.let { ctx.getString(it.labelRes) } ?: pendingKey
+                }
 
-                        activeSource == key -> {
+                NavigationLayoutDestinationRow(
+                    key = key,
+                    index = index,
+                    totalCount = order.size,
+                    destination = destination,
+                    destinationLabel = destinationLabel,
+                    isHidden = isHidden,
+                    isProtected = isProtected,
+                    chromeMode = chromeMode,
+                    isInActivePreview = isInActivePreview,
+                    isInWideRail = isInWideRail,
+                    isSwapSource = isSwapSource,
+                    pendingSwapSourceLabel = pendingSourceLabel,
+                    inlineFeedback = if (lastEditedKey == key && lastEditedFeedback.isNotEmpty()) {
+                        lastEditedFeedback
+                    } else {
+                        null
+                    },
+                    onMoveUp = {
+                        if (index > 0) {
                             pendingSwapKey = null
+                            onMoveUp(key)
                             val feedback = ctx.getString(
-                                R.string.settings_nav_layout_announce_swap_cancelled,
+                                R.string.settings_nav_layout_announce_moved,
                                 destinationLabel,
+                                index,
                             )
                             lastEditedKey = key
                             lastEditedFeedback = feedback
                             liveAnnouncement = feedback
                         }
+                    },
+                    onMoveDown = {
+                        if (index < order.lastIndex) {
+                            pendingSwapKey = null
+                            onMoveDown(key)
+                            val feedback = ctx.getString(
+                                R.string.settings_nav_layout_announce_moved,
+                                destinationLabel,
+                                index + 2,
+                            )
+                            lastEditedKey = key
+                            lastEditedFeedback = feedback
+                            liveAnnouncement = feedback
+                        }
+                    },
+                    onSwapClick = {
+                        val activeSource = pendingSwapKey
+                        when {
+                            activeSource == null -> {
+                                pendingSwapKey = key
+                                val feedback = ctx.getString(
+                                    R.string.settings_nav_layout_announce_swap_started,
+                                    destinationLabel,
+                                )
+                                lastEditedKey = key
+                                lastEditedFeedback = feedback
+                                liveAnnouncement = feedback
+                            }
 
-                        else -> {
-                            val sourceLabel = resolveNavDestination(activeSource)?.let {
-                                ctx.getString(it.labelRes)
-                            } ?: activeSource
+                            activeSource == key -> {
+                                pendingSwapKey = null
+                                val feedback = ctx.getString(
+                                    R.string.settings_nav_layout_announce_swap_cancelled,
+                                    destinationLabel,
+                                )
+                                lastEditedKey = key
+                                lastEditedFeedback = feedback
+                                liveAnnouncement = feedback
+                            }
+
+                            else -> {
+                                val sourceLabel = resolveNavDestination(activeSource)?.let {
+                                    ctx.getString(it.labelRes)
+                                } ?: activeSource
+                                pendingSwapKey = null
+                                onSwap(activeSource, key)
+                                val feedback = ctx.getString(
+                                    R.string.settings_nav_layout_announce_swapped,
+                                    sourceLabel,
+                                    destinationLabel,
+                                )
+                                lastEditedKey = key
+                                lastEditedFeedback = feedback
+                                liveAnnouncement = feedback
+                            }
+                        }
+                    },
+                    onToggleHidden = {
+                        if (!isProtected) {
                             pendingSwapKey = null
-                            onSwap(activeSource, key)
-                            val feedback = ctx.getString(
-                                R.string.settings_nav_layout_announce_swapped,
-                                sourceLabel,
-                                destinationLabel,
-                            )
+                            onToggleHidden(key)
+                            val feedback = if (isHidden) {
+                                ctx.getString(R.string.settings_nav_layout_announce_shown, destinationLabel)
+                            } else {
+                                ctx.getString(R.string.settings_nav_layout_announce_hidden, destinationLabel)
+                            }
                             lastEditedKey = key
                             lastEditedFeedback = feedback
                             liveAnnouncement = feedback
                         }
-                    }
-                },
-                onToggleHidden = {
-                    if (!isProtected) {
-                        pendingSwapKey = null
-                        onToggleHidden(key)
-                        val feedback = if (isHidden) {
-                            ctx.getString(R.string.settings_nav_layout_announce_shown, destinationLabel)
-                        } else {
-                            ctx.getString(R.string.settings_nav_layout_announce_hidden, destinationLabel)
-                        }
-                        lastEditedKey = key
-                        lastEditedFeedback = feedback
-                        liveAnnouncement = feedback
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
 
         ThemedHorizontalDivider()
@@ -558,7 +579,7 @@ internal fun NavigationLayoutEditorContent(
                 }
                 liveAnnouncement = ctx.getString(R.string.settings_nav_layout_reset_undo)
             },
-            enabled = !normalized.isDefault,
+            enabled = !normalized.isDefault || compactGroupsSlot.isNotBlank(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
@@ -576,8 +597,18 @@ internal fun NavigationLayoutEditorContent(
     }
 }
 
+private enum class ReorderBoundaryFocusSource {
+    MOVE_UP,
+    MOVE_DOWN,
+}
+
+private data class PendingBoundaryFocusHandoff(
+    val source: ReorderBoundaryFocusSource,
+    val fromIndex: Int,
+)
+
 @Composable
-private fun NavigationLayoutDestinationRow(
+internal fun NavigationLayoutDestinationRow(
     key: String,
     index: Int,
     totalCount: Int,
@@ -585,8 +616,9 @@ private fun NavigationLayoutDestinationRow(
     destinationLabel: String,
     isHidden: Boolean,
     isProtected: Boolean,
-    previewMode: NavigationLayoutPreviewMode,
+    chromeMode: RenderedNavChromeMode,
     isInActivePreview: Boolean,
+    isInWideRail: Boolean,
     isSwapSource: Boolean,
     pendingSwapSourceLabel: String?,
     inlineFeedback: String?,
@@ -597,6 +629,37 @@ private fun NavigationLayoutDestinationRow(
 ) {
     val canMoveUp = index > 0
     val canMoveDown = index < totalCount - 1
+    val rowFocusRequester = remember { FocusRequester() }
+    val moveUpFocusRequester = remember { FocusRequester() }
+    val moveDownFocusRequester = remember { FocusRequester() }
+    var moveUpFocused by remember { mutableStateOf(false) }
+    var moveDownFocused by remember { mutableStateOf(false) }
+    var pendingBoundaryHandoff by remember { mutableStateOf<PendingBoundaryFocusHandoff?>(null) }
+
+    LaunchedEffect(index, canMoveUp, canMoveDown, pendingBoundaryHandoff) {
+        val handoff = pendingBoundaryHandoff ?: return@LaunchedEffect
+        when (handoff.source) {
+            ReorderBoundaryFocusSource.MOVE_UP -> {
+                if (!canMoveUp) {
+                    val target = if (canMoveDown) moveDownFocusRequester else rowFocusRequester
+                    val _ = runCatching { target.requestFocus() }
+                    pendingBoundaryHandoff = null
+                } else if (index != handoff.fromIndex) {
+                    pendingBoundaryHandoff = null
+                }
+            }
+
+            ReorderBoundaryFocusSource.MOVE_DOWN -> {
+                if (!canMoveDown) {
+                    val target = if (canMoveUp) moveUpFocusRequester else rowFocusRequester
+                    val _ = runCatching { target.requestFocus() }
+                    pendingBoundaryHandoff = null
+                } else if (index != handoff.fromIndex) {
+                    pendingBoundaryHandoff = null
+                }
+            }
+        }
+    }
     val moveUpLabel = stringResource(R.string.settings_nav_layout_move_up_cd, destinationLabel)
     val moveDownLabel = stringResource(R.string.settings_nav_layout_move_down_cd, destinationLabel)
     val swapLabel = when {
@@ -622,21 +685,33 @@ private fun NavigationLayoutDestinationRow(
 
         isHidden -> stringResource(R.string.settings_nav_layout_status_hidden)
 
-        previewMode == NavigationLayoutPreviewMode.WIDE_RAIL -> if (isInActivePreview) {
-            stringResource(R.string.settings_nav_layout_status_wide_rail)
-        } else {
-            stringResource(R.string.settings_nav_layout_status_rail_only)
+        else -> when (chromeMode) {
+            RenderedNavChromeMode.START_RAIL -> if (isInActivePreview) {
+                stringResource(R.string.settings_nav_layout_status_wide_rail)
+            } else {
+                stringResource(R.string.settings_nav_layout_status_more_hub)
+            }
+
+            RenderedNavChromeMode.PIVOT_ONLY,
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+            -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_pivot_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_pivot_overflow)
+                else -> stringResource(R.string.settings_nav_layout_status_more_hub)
+            }
+
+            RenderedNavChromeMode.COMPACT_BAR -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_rail_only)
+                else -> stringResource(R.string.settings_nav_layout_status_more_hub)
+            }
+
+            RenderedNavChromeMode.DESKTOP_WORKSPACE -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_saved_compact_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_saved_wide_rail)
+                else -> stringResource(R.string.settings_nav_layout_status_saved_more_hub)
+            }
         }
-
-        previewMode == NavigationLayoutPreviewMode.PIVOT -> if (isInActivePreview) {
-            stringResource(R.string.settings_nav_layout_status_pivot_bar)
-        } else {
-            stringResource(R.string.settings_nav_layout_status_pivot_overflow)
-        }
-
-        isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
-
-        else -> stringResource(R.string.settings_nav_layout_status_rail_only)
     }
 
     val rowActions = buildList {
@@ -677,6 +752,8 @@ private fun NavigationLayoutDestinationRow(
         role = ThemedSurfaceRole.CARD,
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(rowFocusRequester)
+            .linkpointFocusable(enabled = !canMoveUp && !canMoveDown)
             .semantics { customActions = rowActions }
             .testTag("settings_nav_layout_row_$key"),
     ) {
@@ -755,10 +832,23 @@ private fun NavigationLayoutDestinationRow(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
-                    onClick = onMoveUp,
+                    onClick = {
+                        pendingBoundaryHandoff = if (moveUpFocused) {
+                            PendingBoundaryFocusHandoff(
+                                source = ReorderBoundaryFocusSource.MOVE_UP,
+                                fromIndex = index,
+                            )
+                        } else {
+                            null
+                        }
+                        onMoveUp()
+                    },
                     enabled = canMoveUp,
                     minSize = 48.dp,
-                    modifier = Modifier.testTag("settings_nav_layout_move_up_$key"),
+                    modifier = Modifier
+                        .focusRequester(moveUpFocusRequester)
+                        .onFocusChanged { moveUpFocused = it.isFocused }
+                        .testTag("settings_nav_layout_move_up_$key"),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
@@ -766,10 +856,23 @@ private fun NavigationLayoutDestinationRow(
                     )
                 }
                 ThemedIconButton(
-                    onClick = onMoveDown,
+                    onClick = {
+                        pendingBoundaryHandoff = if (moveDownFocused) {
+                            PendingBoundaryFocusHandoff(
+                                source = ReorderBoundaryFocusSource.MOVE_DOWN,
+                                fromIndex = index,
+                            )
+                        } else {
+                            null
+                        }
+                        onMoveDown()
+                    },
                     enabled = canMoveDown,
                     minSize = 48.dp,
-                    modifier = Modifier.testTag("settings_nav_layout_move_down_$key"),
+                    modifier = Modifier
+                        .focusRequester(moveDownFocusRequester)
+                        .onFocusChanged { moveDownFocused = it.isFocused }
+                        .testTag("settings_nav_layout_move_down_$key"),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
@@ -831,7 +934,8 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     onUndoRestored: () -> Unit = {},
 ) {
     val previousLayout = host.navigationLayoutSettings.value
-    if (previousLayout.isDefault) return
+    val previousCompactGroupsSlot = host.compactGroupsSlot.value
+    if (previousLayout.isDefault && previousCompactGroupsSlot.isBlank()) return
     host.resetNavigationLayoutSettings()
     if (snackbarHost == null) return
     val msg = ctx.getString(R.string.settings_nav_layout_reset_undo)
@@ -839,6 +943,9 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateNavigationLayoutSettings { previousLayout }
+            if (previousCompactGroupsSlot.isNotBlank()) {
+                host.setCompactGroupsSlot(previousCompactGroupsSlot)
+            }
             onUndoRestored()
         }
     }

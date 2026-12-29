@@ -32,6 +32,7 @@ internal class PendingMaterialBatches {
     val pbrApplies = ArrayList<PendingPbrApply>()
     val pbrOverrides = ArrayList<PendingPbrOverride>()
     val legacyMaterials = ArrayList<PendingLegacyMaterial>()
+    val fetchedGridBaseMaterials = HashMap<UUID, GltfMaterial?>()
 
     fun isNotEmpty(): Boolean = pbrApplies.isNotEmpty() || pbrOverrides.isNotEmpty() || legacyMaterials.isNotEmpty()
 }
@@ -39,6 +40,8 @@ internal class PendingMaterialBatches {
 internal data class PrimPropertyApplyResult(
     val immediatePropertiesApplied: Boolean,
     val hasDeferredMaterials: Boolean,
+    val pbrBaseFetchFailed: Boolean = false,
+    val mediaUpdateFailed: Boolean = false,
 )
 
 internal sealed interface MaterialBatchFlushResult {
@@ -77,6 +80,8 @@ internal class StudioPlanPrimPropertyApplier(
         projectPbrMaterials: Map<UUID, GltfMaterial>,
         isInPlaceUpdate: Boolean,
         pendingMaterials: PendingMaterialBatches,
+        parentWorldTransformOverrides: Map<Long, Pair<Vec3, Quat>> = emptyMap(),
+        bundledSculptIds: Set<UUID> = emptySet(),
     ): PrimPropertyApplyResult {
         val liveObjBeforeApply = if (isInPlaceUpdate) session.scene.get(localId) else null
         val liveOverridesBeforeApply = if (isInPlaceUpdate) {
@@ -95,6 +100,7 @@ internal class StudioPlanPrimPropertyApplier(
             localId = localId,
             targetWorldPosition = targetPosition,
             targetWorldRotation = targetRotation,
+            parentWorldTransformOverrides = parentWorldTransformOverrides,
         )
         session.editObjectTransform(
             localId = localId,
@@ -115,6 +121,25 @@ internal class StudioPlanPrimPropertyApplier(
             isPhantom = flags.isPhantom,
             castShadows = flags.castShadows,
         )
+        val sculpt = prim.sculpt
+        if (sculpt != null) {
+            if (sculpt.kind == SculptKind.SCULPT && liveObjBeforeApply?.sculpt?.kind != SculptKind.MESH) {
+                val resolvedSculptId = resolveStudioTextureUuidForWire(
+                    uuid = sculpt.assetId,
+                    promotedMap = promotedTextureMap,
+                    bundledTextureIds = if (bundledSculptIds.isEmpty()) bundledTextureIds else bundledTextureIds + bundledSculptIds,
+                )
+                if (resolvedSculptId != Llsd.NIL_UUID && !LocalMeshRegistry.isLocalMeshId(resolvedSculptId)) {
+                    session.updateObjectSculpt(localId, sculpt.copy(assetId = resolvedSculptId))
+                } else {
+                    logger.warning(
+                        "Skipping unresolved local, nil, or unpromoted bundled sculpt UUID ${sculpt.assetId} on prim '${prim.name}'",
+                    )
+                }
+            }
+        } else if (isInPlaceUpdate && liveObjBeforeApply?.sculpt?.kind != SculptKind.MESH) {
+            session.updateObjectSculpt(localId, null)
+        }
         if (prim.light != null || isInPlaceUpdate) {
             session.updateObjectLight(localId, prim.light)
         }
@@ -137,7 +162,8 @@ internal class StudioPlanPrimPropertyApplier(
         if (prim.flexible != null || isInPlaceUpdate) {
             session.updateObjectFlexible(localId, prim.flexible)
         }
-        prim.textures?.let { rawTe ->
+        val rawTe = prim.textures
+        if (rawTe != null) {
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
             val disallowedBundledTextureIds = bundledTextureIds - promotedTextureMap.values.toSet()
             val sanitizedTe = session.localTextures.sanitizeForSimulator(
@@ -146,6 +172,8 @@ internal class StudioPlanPrimPropertyApplier(
                 disallowedIds = disallowedBundledTextureIds,
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
+        } else if (isInPlaceUpdate) {
+            session.updateObjectTextureEntry(localId, defaultBlankTextureEntry())
         }
         if (prim.physicsData != null || isInPlaceUpdate) {
             session.updateObjectPhysics(localId, prim.physicsData ?: ObjectPhysicsData.DEFAULT)
@@ -166,6 +194,8 @@ internal class StudioPlanPrimPropertyApplier(
 
         var immediatePropertiesApplied = true
         var hasDeferredMaterials = false
+        var pbrBaseFetchFailed = false
+        var mediaUpdateFailed = false
 
         // 1. Base PBR materials first (also resets faces whose overrides were removed on in-place updates).
         if (fullId != null && session.hasModifyMaterialParamsCapability) {
@@ -213,17 +243,49 @@ internal class StudioPlanPrimPropertyApplier(
             // 2. Per-face PBR overrides after base PBR materials (flushed in separate Modify batches).
             for ((faceIdx, override) in prim.faceMaterialOverrides.entries.sortedBy { it.key }) {
                 if (faceIdx < 0) continue
-                val baseMaterial = prim.materialIds.getOrNull(faceIdx)
-                    ?.let { projectPbrMaterials[it] }
-                    ?.let {
-                        sanitizeGltfMaterialTexturesForWire(
-                            material = it,
-                            promotedTextureMap = promotedTextureMap,
-                            bundledTextureIds = bundledTextureIds,
-                            primName = prim.name,
-                            faceIdx = faceIdx,
-                        )
+                val rawMatId = prim.materialIds.getOrNull(faceIdx)
+                val promotedMatId = rawMatId?.let { promotedMaterialMap[it] }
+                val resolvedMatId = promotedMatId ?: rawMatId
+                val bundledBase = rawMatId?.let { projectPbrMaterials[it] }
+                    ?: promotedMatId?.let { projectPbrMaterials[it] }
+                val rawBaseMaterial = if (bundledBase != null) {
+                    bundledBase
+                } else {
+                    val isGridHostedBase = resolvedMatId != null &&
+                        !MaterialFetcher.isSentinelMaterialId(resolvedMatId) &&
+                        !LocalTextureRegistry.isLocalTextureId(resolvedMatId) &&
+                        !(promotedMatId == null && rawMatId in bundledMaterialIds)
+                    if (isGridHostedBase) {
+                        val fetchedBase = if (pendingMaterials.fetchedGridBaseMaterials.containsKey(resolvedMatId)) {
+                            pendingMaterials.fetchedGridBaseMaterials[resolvedMatId]
+                        } else {
+                            currentCoroutineContext().ensureActive()
+                            session.fetchBasePbrMaterial(resolvedMatId).also {
+                                pendingMaterials.fetchedGridBaseMaterials[resolvedMatId] = it
+                            }
+                        }
+                        if (fetchedBase == null) {
+                            logger.warning(
+                                "Skipping PBR override on prim '${prim.name}' face $faceIdx: failed to fetch grid base material $resolvedMatId",
+                            )
+                            pbrBaseFetchFailed = true
+                            immediatePropertiesApplied = false
+                            continue
+                        }
+                        fetchedBase
+                    } else {
+                        null
                     }
+                }
+                val baseMaterial = rawBaseMaterial?.let {
+                    sanitizeGltfMaterialTexturesForWire(
+                        material = it,
+                        promotedTextureMap = promotedTextureMap,
+                        bundledTextureIds = bundledTextureIds,
+                        primName = prim.name,
+                        faceIdx = faceIdx,
+                    )
+                }
                 val sanitizedOverride = sanitizeMaterialOverrideForWire(
                     override = override,
                     promotedTextureMap = promotedTextureMap,
@@ -331,6 +393,7 @@ internal class StudioPlanPrimPropertyApplier(
             if (mediaFaceUpdates.isNotEmpty()) {
                 val result = session.updateObjectMedia(localId, mediaFaceUpdates)
                 if (result.isFailure) {
+                    mediaUpdateFailed = true
                     immediatePropertiesApplied = false
                 }
             }
@@ -339,13 +402,15 @@ internal class StudioPlanPrimPropertyApplier(
         return PrimPropertyApplyResult(
             immediatePropertiesApplied = immediatePropertiesApplied,
             hasDeferredMaterials = hasDeferredMaterials,
+            pbrBaseFetchFailed = pbrBaseFetchFailed,
+            mediaUpdateFailed = mediaUpdateFailed,
         )
     }
 
     suspend fun flushPendingMaterials(
         pendingMaterials: PendingMaterialBatches,
         expectedRegionId: String,
-        onChunkFlushed: suspend (Set<Long>) -> Unit = {},
+        onChunkFlushed: suspend (touchedProjectPrimIds: Set<Long>) -> Unit = {},
     ): MaterialBatchFlushResult {
         val failedMaterialPrimIds = HashSet<Long>()
         for (chunk in pendingMaterials.pbrApplies.chunked(MAX_MATERIAL_UPDATES)) {
@@ -529,11 +594,12 @@ internal class StudioPlanPrimPropertyApplier(
         localId: Long,
         targetWorldPosition: Vec3,
         targetWorldRotation: Quat,
+        parentWorldTransformOverrides: Map<Long, Pair<Vec3, Quat>> = emptyMap(),
     ): Pair<Vec3, Quat> {
         val liveObj = session.scene.get(localId)
         if (liveObj != null && liveObj.parentId != 0L) {
-            val parentObj = session.scene.get(liveObj.parentId)
-            val parentWorld = parentObj?.let { session.scene.worldTransform(it) }
+            val parentWorld = parentWorldTransformOverrides[liveObj.parentId]
+                ?: session.scene.get(liveObj.parentId)?.let { session.scene.worldTransform(it) }
             if (parentWorld != null) {
                 val (pPos, pRot) = parentWorld
                 val pRotInv = pRot.normalized().inverse()
@@ -599,6 +665,17 @@ internal class StudioPlanPrimPropertyApplier(
         }
         return toClear
     }
+
+    private fun defaultBlankTextureEntry(): TextureEntry = TextureEntry(
+        default = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        ),
+        faces = emptyMap(),
+    )
 
     companion object {
         private val logger: Logger = Logger.getLogger(StudioPlanRezCoordinator::class.java.name)

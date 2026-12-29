@@ -36,6 +36,8 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
+import app.linkpoint.viewer.world.gles.GlesWaterUniformPolicy
 import app.linkpoint.viewer.world.gles.buildGlesLocalProbeUniforms
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
@@ -3512,22 +3514,48 @@ class GlesLocalProbeAndPlanarMirrorTest {
             pbrSnippet.contains("* Fenv *"),
         )
         assertTrue(
-            "PBR planar mirror composite must compute clamped tangent-normal UV offset",
-            pbrSnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+            "PBR planar mirror composite must guard unclamped mirrorBaseUv within [0, 1]",
+            pbrSnippet.contains("mirrorBaseUv.x >= 0.0 && mirrorBaseUv.x <= 1.0 && mirrorBaseUv.y >= 0.0 && mirrorBaseUv.y <= 1.0"),
         )
         assertTrue(
-            "PBR planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
-            pbrSnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+            "PBR planar mirror composite must project n - geomN onto epsilon-normalized uMirrorViewProj XY rows",
+            pbrSnippet.contains("vec3 worldNormalDelta = n - geomN;") &&
+                pbrSnippet.contains("mirrorRowX / max(length(mirrorRowX), 1e-4)") &&
+                pbrSnippet.contains("mirrorRowY / max(length(mirrorRowY), 1e-4)") &&
+                pbrSnippet.contains("clamp(vec2(dot(worldNormalDelta, mirrorAxisX), dot(worldNormalDelta, mirrorAxisY)) * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertFalse(
+            "PBR planar mirror composite must not use raw tangentNormal.xy perturbation",
+            pbrSnippet.contains("tangentNormal.xy"),
+        )
+        assertTrue(
+            "PBR planar mirror composite must clamp perturbed mirrorUv to [0.002, 0.998] and apply edge fade",
+            pbrSnippet.contains("clamp(mirrorBaseUv + mirrorNormalOffset, vec2(0.002), vec2(0.998))") &&
+                pbrSnippet.contains("float edgeFade = smoothstep(0.0, 0.06, edgeDist);") &&
+                pbrSnippet.contains("float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0) * edgeFade;"),
         )
 
         val legacySnippet = GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("")
         assertTrue(
-            "Legacy planar mirror composite must compute clamped tangent-normal UV offset",
-            legacySnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+            "Legacy planar mirror composite must guard unclamped mirrorBaseUv within [0, 1]",
+            legacySnippet.contains("mirrorBaseUv.x >= 0.0 && mirrorBaseUv.x <= 1.0 && mirrorBaseUv.y >= 0.0 && mirrorBaseUv.y <= 1.0"),
         )
         assertTrue(
-            "Legacy planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
-            legacySnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+            "Legacy planar mirror composite must project n - geomN onto epsilon-normalized uMirrorViewProj XY rows",
+            legacySnippet.contains("vec3 worldNormalDelta = n - geomN;") &&
+                legacySnippet.contains("mirrorRowX / max(length(mirrorRowX), 1e-4)") &&
+                legacySnippet.contains("mirrorRowY / max(length(mirrorRowY), 1e-4)") &&
+                legacySnippet.contains("clamp(vec2(dot(worldNormalDelta, mirrorAxisX), dot(worldNormalDelta, mirrorAxisY)) * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertFalse(
+            "Legacy planar mirror composite must not use raw tangentNormal.xy perturbation",
+            legacySnippet.contains("tangentNormal.xy"),
+        )
+        assertTrue(
+            "Legacy planar mirror composite must clamp perturbed mirrorUv to [0.002, 0.998] and apply edge fade",
+            legacySnippet.contains("clamp(mirrorBaseUv + mirrorNormalOffset, vec2(0.002), vec2(0.998))") &&
+                legacySnippet.contains("float edgeFade = smoothstep(0.0, 0.06, edgeDist);") &&
+                legacySnippet.contains("float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0) * edgeFade;"),
         )
 
         for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
@@ -3694,5 +3722,58 @@ class GlesLocalProbeAndPlanarMirrorTest {
             listOf("frontFace:CW", "draw:beforeThrow", "offscreen:false", "frontFace:CCW", "aborted", "restoreClearColor"),
             events,
         )
+    }
+
+    @Test
+    fun downwardPlanarMirrorDecouplesUnderwaterFogAndWaterOpticsFromMirroredEye() {
+        val waterHeight = 20f
+        val viewerCameraZ = 24f
+        val downwardMirrorCamZ = 16f
+        val verticalMirrorCamZ = 24f
+
+        // Downward mirror from an above-water viewer puts mirrorCamPos below waterHeight:
+        // suppress false underwater camera fog in world shaders.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = viewerCameraZ,
+                passCameraZ = downwardMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Vertical mirror keeps mirrorCamPos above waterHeight: no suppression needed.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = viewerCameraZ,
+                passCameraZ = verticalMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Truly submerged viewer keeps underwater fog enabled even when mirrorCamPos is below waterHeight.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 18f,
+                passCameraZ = downwardMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Passing the mirrored camera Z to resolveRegionUnderwater falsely triggers underwater optics,
+        // whereas passing the real viewer camera Z keeps above-water optics.
+        val mirroredState = GlesWaterUniformPolicy.resolveRegionUnderwater(
+            cameraZ = downwardMirrorCamZ,
+            waterHeight = waterHeight,
+            rawFogDensity = 4f,
+            fogModifier = 0.0,
+            fogKS = 0.5f,
+        )
+        val viewerState = GlesWaterUniformPolicy.resolveRegionUnderwater(
+            cameraZ = viewerCameraZ,
+            waterHeight = waterHeight,
+            rawFogDensity = 4f,
+            fogModifier = 0.0,
+            fogKS = 0.5f,
+        )
+        assertTrue("Mirrored below-water eye alone would enter underwater optics", mirroredState.isUnderwater)
+        assertFalse("Above-water viewer camera Z must keep region water optics above water", viewerState.isUnderwater)
     }
 }

@@ -36,6 +36,7 @@ internal class WorldRendererSceneSyncDelegate(
     internal val occlusionTextureHasAlphaResolver: (UUID) -> Boolean? = { id -> host.gpuTextures.peekTextureHasAlpha(id) }
     internal val occlusionMeshProxyBoxResolver: (UUID) -> MeshOccluderProxyBox? = { id -> host.meshes.peekOccluderProxyBox(id) }
     internal val meshRequestTracker = WorldMeshRequestTracker()
+    internal val blendOrderScratch = DynamicBlendOrder.ScratchBuffers()
 
     companion object {
         internal fun buildOcclusionConfig(
@@ -63,7 +64,11 @@ internal class WorldRendererSceneSyncDelegate(
 
     fun update(dt: Float, now: Long) = updateImpl(dt, now)
 
-    fun syncObjects(now: Long, dt: Float = 0f) = syncObjectsImpl(now, dt)
+    fun syncObjects(
+        now: Long,
+        dt: Float = 0f,
+        preUploadedTextures: Set<UUID> = emptySet(),
+    ) = syncObjectsImpl(now, dt, preUploadedTextures)
 
     fun syncWaterPrims(nowMs: Long) = syncWaterPrimsImpl(nowMs)
 

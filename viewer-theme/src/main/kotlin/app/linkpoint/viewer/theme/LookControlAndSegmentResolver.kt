@@ -70,6 +70,7 @@ fun resolveControlAndSegmentTokens(
         CardStyle.CAP -> colorScheme.surfaceContainerHigh
         CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
         CardStyle.CRT -> colorScheme.background
+        CardStyle.TONAL -> colorScheme.surfaceContainerHighest
         else -> colorScheme.surfaceContainerHigh
     }
     val frostedChipInactiveEnvelope = if (isFrosted) {
@@ -571,6 +572,8 @@ fun resolveControlTrackShape(layout: LayoutPack): Shape = when (layout.navChrome
     -> LookResolver.PILL_CORNER_SHAPE
 }
 
+private val ART_DECO_DIAMOND_SHAPE: Shape = CutCornerShape(50)
+
 /** Resolves semantic switch/slider thumb shape for a [LayoutPack]. */
 fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
@@ -578,8 +581,9 @@ fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome
     NavChrome.TOP_PIVOT,
     NavChrome.WINAMP_CLASSIC,
     NavChrome.WIN95_CLASSIC,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,
@@ -611,8 +615,9 @@ fun resolveCheckboxShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.TOP_PIVOT,
     NavChrome.WINAMP_CLASSIC,
     NavChrome.WIN95_CLASSIC,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,
@@ -646,9 +651,9 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
-    NavChrome.WINAMP_CLASSIC,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,
@@ -664,6 +669,7 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.SKEUOMORPH,
     NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
     NavChrome.LIQUID_GLASS,
@@ -1270,6 +1276,7 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
 
     NavChrome.WIN95_CLASSIC,
     NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.SINGLE,
         typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
@@ -1282,7 +1289,6 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
     NavChrome.LIQUID_GLASS,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
-    NavChrome.BRUTALIST,
     NavChrome.SKEUOMORPH,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.NONE,

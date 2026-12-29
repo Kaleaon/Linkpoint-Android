@@ -9,8 +9,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -88,6 +88,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         d.appliedFaceAlpha[i] = 0f
                     }
                 }
+                d.pendingExtendedTextures = null
                 if (waterSplitDirty[0] || d.blendEntity != 0) {
                     syncDrawnSplitRenderables(d, o, hud)
                 }
@@ -111,13 +112,44 @@ internal class WorldRendererMaterialTextureDelegate(
             val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val budgetSnapshot = currentBudget
+            val avatarQuality = resolveAvatarQualityPolicy(budgetSnapshot)
+            val isAvatarAttachment = !hud && ownerAvatar != null
             val splitDirty = BooleanArray(1)
+            var nextPendingExtended: MutableSet<UUID>? = null
+            fun recordPendingExtended(id: UUID?) {
+                if (id != null) {
+                    val set = nextPendingExtended ?: HashSet<UUID>(4).also { nextPendingExtended = it }
+                    val _ = set.add(id)
+                }
+            }
+            fun recordUnresolvedExtendedTextures(
+                specularColorId: UUID?,
+                specularColorReady: Boolean,
+                extPlan: ExtendedPbrPlan,
+                clearcoatReady: Boolean,
+                clearcoatNormalReady: Boolean,
+                sheenReady: Boolean,
+                anisotropyReady: Boolean,
+                transmissionId: UUID?,
+                transmissionReady: Boolean,
+                thicknessId: UUID?,
+                thicknessReady: Boolean,
+            ) {
+                if (specularColorId != null && !specularColorReady) recordPendingExtended(specularColorId)
+                if (extPlan.clearcoatId != null && !clearcoatReady) recordPendingExtended(extPlan.clearcoatId)
+                if (extPlan.clearcoatNormalId != null && !clearcoatNormalReady) recordPendingExtended(extPlan.clearcoatNormalId)
+                if (extPlan.sheenId != null && !sheenReady) recordPendingExtended(extPlan.sheenId)
+                if (extPlan.anisotropyId != null && !anisotropyReady) recordPendingExtended(extPlan.anisotropyId)
+                if (transmissionId != null && !transmissionReady) recordPendingExtended(transmissionId)
+                if (thicknessId != null && !thicknessReady) recordPendingExtended(thicknessId)
+            }
             for ((i, app) in d.apps.withIndex()) {
                 val f = d.faces[i]
                 val pbr = resolvePbr(o, f)
                 val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
                 val faceTexId = if (app?.hasTexture == true) app.textureId else null
-                val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val mediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
                 val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
                 val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
@@ -167,9 +199,16 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedAnisotropy[i] != null ||
                     d.appliedTransmission[i] != null ||
                     d.appliedThickness[i] != null
-                val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
-                    budgetSnapshot.allowSecondaryMaterialMaps &&
-                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
+                val allowSecondaryMaps = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+                    tierPolicy = tierPolicy,
+                    budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
+                    baseTargetDimension = textureFetcherRef.maxDimension,
+                    distanceMeters = distMeters,
+                    currentlyBound = hadSecondaryBound,
+                ).allowSecondaryMaps &&
+                    !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, hud)
                 val normalId = if (!allowSecondaryMaps) {
                     null
                 } else {
@@ -364,15 +403,14 @@ internal class WorldRendererMaterialTextureDelegate(
                     transmissionFactor = pbr?.transmissionFactor ?: 0f,
                     appliedShaderPath = d.appliedShaderPath[i],
                     allowLitRefraction = isLitRefractionAllowed(),
+                    thicknessFactor = pbr?.thicknessFactor ?: 0f,
                 )
                 val bomSkinSssEligible = isNonPbrBomSkinFace(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
-                    legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
-                    shininess = app?.shininess ?: 0,
                 )
                 val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                     bomSkinSssEligible = bomSkinSssEligible,
@@ -519,9 +557,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     discardBoost = budgetSnapshot.distantDiscardBoost,
                     isAvatarOrAttachment = isAvatarOrAtt,
                 )
-                val secondaryTargetDim = SharedSecondaryMaterialMapPolicy.resolve(
+                val secondaryTargetDim = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                     tierPolicy = tierPolicy,
                     budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
                     baseTargetDimension = targetDim,
                     distanceMeters = distMeters,
                     currentlyBound = hadSecondaryBound,
@@ -603,6 +643,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     )
                 ) {
                     // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
+                    d.pendingExtendedTextures = null
                     if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
                     return
                 }
@@ -632,6 +673,19 @@ internal class WorldRendererMaterialTextureDelegate(
                         specularId != null && specularId != d.appliedSpecular[i] -> specularId
                         else -> null
                     }
+                    recordUnresolvedExtendedTextures(
+                        specularColorId = specularColorId,
+                        specularColorReady = specularColorId == d.appliedSpecularColor[i],
+                        extPlan = extPlan,
+                        clearcoatReady = extPlan.clearcoatId == d.appliedClearcoat[i],
+                        clearcoatNormalReady = extPlan.clearcoatNormalId == d.appliedClearcoatNormal[i],
+                        sheenReady = extPlan.sheenId == d.appliedSheen[i],
+                        anisotropyReady = extPlan.anisotropyId == d.appliedAnisotropy[i],
+                        transmissionId = transmissionId,
+                        transmissionReady = transmissionId == d.appliedTransmission[i],
+                        thicknessId = thicknessId,
+                        thicknessReady = thicknessId == d.appliedThickness[i],
+                    )
                     continue // still downloading; retry next sync
                 }
                 val texHidden = WorldRenderOptimization.shouldHideTransparentFace(
@@ -898,6 +952,19 @@ internal class WorldRendererMaterialTextureDelegate(
                         specularId != null && specAlphaTex == null -> specularId
                         else -> null
                     }
+                    recordUnresolvedExtendedTextures(
+                        specularColorId = specularColorId,
+                        specularColorReady = specColorTex != null || fetchedSpecSel.usingPackedRgba,
+                        extPlan = extPlan,
+                        clearcoatReady = fetchedExtPbr.clearcoatTex != null,
+                        clearcoatNormalReady = fetchedExtPbr.clearcoatNormalTex != null,
+                        sheenReady = fetchedExtPbr.sheenTex != null,
+                        anisotropyReady = fetchedExtPbr.anisotropyTex != null,
+                        transmissionId = transmissionId,
+                        transmissionReady = transmissionTex != null || fetchedRefractSel.usingPackedRg,
+                        thicknessId = thicknessId,
+                        thicknessReady = thicknessTex != null || fetchedRefractSel.usingPackedRg,
+                    )
                     continue
                 }
                 if (texHidden || isRiggedDisplayGated) {
@@ -1056,6 +1123,19 @@ internal class WorldRendererMaterialTextureDelegate(
                         specularId != null && liveSpecAlphaTex == null -> specularId
                         else -> null
                     }
+                    recordUnresolvedExtendedTextures(
+                        specularColorId = specularColorId,
+                        specularColorReady = liveSpecColorTex != null || liveSpecSel.usingPackedRgba,
+                        extPlan = extPlan,
+                        clearcoatReady = liveExtPbr.clearcoatTex != null,
+                        clearcoatNormalReady = liveExtPbr.clearcoatNormalTex != null,
+                        sheenReady = liveExtPbr.sheenTex != null,
+                        anisotropyReady = liveExtPbr.anisotropyTex != null,
+                        transmissionId = transmissionId,
+                        transmissionReady = liveTransmissionTex != null || liveRefractSel.usingPackedRg,
+                        thicknessId = thicknessId,
+                        thicknessReady = liveThicknessTex != null || liveRefractSel.usingPackedRg,
+                    )
                     continue
                 }
                 val applyHighlight = WorldRenderOptimization.shouldHighlightTransparentFace(
@@ -1200,6 +1280,19 @@ internal class WorldRendererMaterialTextureDelegate(
                     touchIfUnbound(d.appliedThickness[i], thicknessId)
                     d.appliedThickness[i] = thicknessId
                 }
+                recordUnresolvedExtendedTextures(
+                    specularColorId = specularColorId,
+                    specularColorReady = liveSpecColorTex != null || liveSpecSel.usingPackedRgba,
+                    extPlan = extPlan,
+                    clearcoatReady = liveExtPbr.clearcoatTex != null,
+                    clearcoatNormalReady = liveExtPbr.clearcoatNormalTex != null,
+                    sheenReady = liveExtPbr.sheenTex != null,
+                    anisotropyReady = liveExtPbr.anisotropyTex != null,
+                    transmissionId = transmissionId,
+                    transmissionReady = liveTransmissionTex != null || liveRefractSel.usingPackedRg,
+                    thicknessId = thicknessId,
+                    thicknessReady = liveThicknessTex != null || liveRefractSel.usingPackedRg,
+                )
                 d.appliedTransmissionThicknessChannelMask[i] = liveRefractSel.channelMask
                 d.appliedTransmissionThicknessPacked[i] = liveRefractSel.usingPackedRg
                 d.appliedOrmPacked[i] = liveOrmSel.usingPackedOrm
@@ -1225,6 +1318,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
             }
+            d.pendingExtendedTextures = nextPendingExtended
             d.appliedLocalProbeId = resolvedLocalProbeId
             if (splitDirty[0]) {
                 syncDrawnSplitRenderables(d, o, hud)
@@ -1485,6 +1579,7 @@ internal class WorldRendererMaterialTextureDelegate(
                             d.appliedFaceAlpha[i] = 1f
                             d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                         }
+                        d.pendingExtendedTextures = null
                         d.appliedJellyDoll = true
                     },
                     destroySilhouetteResources = {
@@ -1531,7 +1626,13 @@ internal class WorldRendererMaterialTextureDelegate(
                 val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) || mouselookHeadHidden
                 val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures, selfBomOverride)
                 val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures, selfBomOverride)
-                val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
+                val effectiveId = resolveRlvaClassicAvatarTextureId(
+                    resolvedTextureId = resolved.textureId,
+                    isJelly = false,
+                    isHiddenByBomOrMouselook = bomHidden,
+                    isInvisible = resolved.isInvisible,
+                    override = rlvaCameraTextureOverride,
+                )
                 val tex = effectiveId?.let { id ->
                     val res = gpuTextures.get(
                         id = id,

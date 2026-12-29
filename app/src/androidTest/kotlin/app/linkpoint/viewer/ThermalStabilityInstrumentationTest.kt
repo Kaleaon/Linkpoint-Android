@@ -45,10 +45,15 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1079,7 +1084,7 @@ class ThermalStabilityInstrumentationTest {
                         passed = passed,
                         violations = gateDecision.violations,
                     )
-                    val reportJson = reportJsonEncoder.encodeToString(report)
+                    val reportJson = reportJsonEncoder.encodeToString(JsonObject.serializer(), report.toJsonObject())
                     markStage("report-emitted")
                     writeArtifactFile(context, "thermal-stability-report-$backendName.json", reportJson)
                     Log.i(
@@ -1621,7 +1626,7 @@ class ThermalStabilityInstrumentationTest {
                         passed = gateDecision.passed,
                         violations = gateDecision.violations,
                     )
-                    val reportJson = reportJsonEncoder.encodeToString(report)
+                    val reportJson = reportJsonEncoder.encodeToString(JsonObject.serializer(), report.toJsonObject())
                     markStage("report-emitted")
                     writeArtifactFile(context, "thermal-live-soak-report-$backendName.json", reportJson)
                     Log.i(
@@ -1892,7 +1897,6 @@ class ThermalStabilityInstrumentationTest {
         val maxAllowedPacingRatio: Float,
     )
 
-    @Serializable
     private data class ThermalPhaseSummary(
         val phase: String,
         val budgetTier: String,
@@ -1917,9 +1921,34 @@ class ThermalStabilityInstrumentationTest {
         val gpuOverloaded: Boolean,
         val diagnosticsArtifact: String,
         val sampledBudgetTiers: List<String>,
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("phase", phase)
+            put("budgetTier", budgetTier)
+            put("emaFrameTimeMs", emaFrameTimeMs)
+            put("finalEmaFrameTimeMs", finalEmaFrameTimeMs)
+            put("maxEmaFrameTimeMs", maxEmaFrameTimeMs)
+            put("targetFrameTimeMs", targetFrameTimeMs)
+            put("pacingRatio", pacingRatio)
+            put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("pacingBudgetPassed", pacingBudgetPassed)
+            put("sampleCount", sampleCount)
+            put("jankPercent", jankPercent)
+            put("p95Ms", p95Ms)
+            put("p99Ms", p99Ms)
+            put("gpuSampleCount", gpuSampleCount)
+            put("thermalPressure", thermalPressure)
+            put("thermalHeadroom", thermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
+            put("thermalHeadroomTier", thermalHeadroomTier)
+            put("effectiveBatterySaver", effectiveBatterySaver)
+            put("androidGameMode", androidGameMode)
+            put("preferPowerEfficiency", preferPowerEfficiency)
+            put("gpuOverloaded", gpuOverloaded)
+            put("diagnosticsArtifact", diagnosticsArtifact)
+            put("sampledBudgetTiers", buildJsonArray { sampledBudgetTiers.forEach { add(JsonPrimitive(it)) } })
+        }
+    }
 
-    @Serializable
     private data class GovernorRampSummary(
         val provenance: String,
         val tierTransitions: List<String>,
@@ -1930,9 +1959,20 @@ class ThermalStabilityInstrumentationTest {
         val sawBalancedToFull: Boolean,
         val sawPreferPowerEfficiencyTrue: Boolean,
         val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("provenance", provenance)
+            put("tierTransitions", buildJsonArray { tierTransitions.forEach { add(JsonPrimitive(it)) } })
+            put("oscillationCount", oscillationCount)
+            put("sawFullToBalanced", sawFullToBalanced)
+            put("sawBalancedToConserve", sawBalancedToConserve)
+            put("sawConserveToBalanced", sawConserveToBalanced)
+            put("sawBalancedToFull", sawBalancedToFull)
+            put("sawPreferPowerEfficiencyTrue", sawPreferPowerEfficiencyTrue)
+            put("sawPreferPowerEfficiencyFalseAfterRecovery", sawPreferPowerEfficiencyFalseAfterRecovery)
+        }
+    }
 
-    @Serializable
     private data class ThermalStabilityReport(
         val schemaVersion: Int,
         val suiteName: String,
@@ -1959,18 +1999,55 @@ class ThermalStabilityInstrumentationTest {
         val governorRamp: GovernorRampSummary,
         val passed: Boolean,
         val violations: List<String> = emptyList(),
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("schemaVersion", schemaVersion)
+            put("suiteName", suiteName)
+            put("backend", backend)
+            put("activeGraphicsApi", activeGraphicsApi)
+            put("deviceSdkInt", deviceSdkInt)
+            put("deviceTier", deviceTier)
+            put("executionProfile", executionProfile)
+            put("soakClassification", soakClassification)
+            put(
+                "workloadContract",
+                reportJsonEncoder.encodeToJsonElement(CanonicalWorkloadContract.serializer(), workloadContract),
+            )
+            put("thermalOverrideActive", thermalOverrideActive)
+            put("viewportWidthPx", viewportWidthPx)
+            put("viewportHeightPx", viewportHeightPx)
+            put("pacingGateMode", pacingGateMode)
+            put("enforceStrictHardwarePacingGate", enforceStrictHardwarePacingGate)
+            put("isSoftwareEmulator", isSoftwareEmulator)
+            put("textureSizePx", textureSizePx)
+            put("phaseSampleCount", phaseSampleCount)
+            put("phaseSampleIntervalMs", phaseSampleIntervalMs)
+            put("phaseSamplingWindowMs", phaseSamplingWindowMs)
+            put("phases", buildJsonArray { phases.forEach { add(it.toJsonObject()) } })
+            put("oscillationCount", oscillationCount)
+            put("maxAllowedOscillations", maxAllowedOscillations)
+            put("governorRamp", governorRamp.toJsonObject())
+            put("passed", passed)
+            put("violations", buildJsonArray { violations.forEach { add(JsonPrimitive(it)) } })
+        }
+    }
 
-    @Serializable
     private data class LiveThermalSoakWorkload(
         val textureSizePx: Int,
         val primTexturesPerRegion: Int,
         val meshesPerRegion: Int,
         val extraAvatarsPerRegion: Int,
         val regionCount: Int,
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("textureSizePx", textureSizePx)
+            put("primTexturesPerRegion", primTexturesPerRegion)
+            put("meshesPerRegion", meshesPerRegion)
+            put("extraAvatarsPerRegion", extraAvatarsPerRegion)
+            put("regionCount", regionCount)
+        }
+    }
 
-    @Serializable
     private data class LiveThermalSoakThermalTelemetry(
         val initialThermalHeadroom: Float?,
         val finalThermalHeadroom: Float?,
@@ -1982,9 +2059,27 @@ class ThermalStabilityInstrumentationTest {
         val observedThermalPressures: List<String>,
         val observedHeadroomTiers: List<String>,
         val sawPreferPowerEfficiencyTrue: Boolean,
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("initialThermalHeadroom", initialThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
+            put("finalThermalHeadroom", finalThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
+            put("minThermalHeadroom", minThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
+            put("maxThermalHeadroom", maxThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
+            put("headroomDelta", headroomDelta?.let(::JsonPrimitive) ?: JsonNull)
+            put("validHeadroomSampleCount", validHeadroomSampleCount)
+            put("maxOsThermalStatus", maxOsThermalStatus)
+            put(
+                "observedThermalPressures",
+                buildJsonArray { observedThermalPressures.forEach { add(JsonPrimitive(it)) } },
+            )
+            put(
+                "observedHeadroomTiers",
+                buildJsonArray { observedHeadroomTiers.forEach { add(JsonPrimitive(it)) } },
+            )
+            put("sawPreferPowerEfficiencyTrue", sawPreferPowerEfficiencyTrue)
+        }
+    }
 
-    @Serializable
     private data class LiveThermalSoakFramePacing(
         val finalEmaFrameTimeMs: Float,
         val maxEmaFrameTimeMs: Float,
@@ -1996,9 +2091,21 @@ class ThermalStabilityInstrumentationTest {
         val p95Ms: Float,
         val p99Ms: Float,
         val gpuSampleCount: Int,
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("finalEmaFrameTimeMs", finalEmaFrameTimeMs)
+            put("maxEmaFrameTimeMs", maxEmaFrameTimeMs)
+            put("meanEmaFrameTimeMs", meanEmaFrameTimeMs)
+            put("targetFrameTimeMs", targetFrameTimeMs)
+            put("finalPacingRatio", finalPacingRatio)
+            put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("jankPercent", jankPercent)
+            put("p95Ms", p95Ms)
+            put("p99Ms", p99Ms)
+            put("gpuSampleCount", gpuSampleCount)
+        }
+    }
 
-    @Serializable
     private data class LiveThermalSoakReport(
         val schemaVersion: Int,
         val suiteName: String,
@@ -2026,7 +2133,39 @@ class ThermalStabilityInstrumentationTest {
         val diagnosticsArtifact: String,
         val passed: Boolean,
         val violations: List<String> = emptyList(),
-    )
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("schemaVersion", schemaVersion)
+            put("suiteName", suiteName)
+            put("mode", mode)
+            put("thermalOverrideActive", thermalOverrideActive)
+            put("backend", backend)
+            put("activeGraphicsApi", activeGraphicsApi)
+            put("deviceSdkInt", deviceSdkInt)
+            put("deviceTier", deviceTier)
+            put("executionProfile", executionProfile)
+            put("soakClassification", soakClassification)
+            put(
+                "workloadContract",
+                reportJsonEncoder.encodeToJsonElement(CanonicalWorkloadContract.serializer(), workloadContract),
+            )
+            put("viewportWidthPx", viewportWidthPx)
+            put("viewportHeightPx", viewportHeightPx)
+            put("workload", workload.toJsonObject())
+            put("durationMs", durationMs)
+            put("sampleCount", sampleCount)
+            put("teleportsCompleted", teleportsCompleted)
+            put("cameraOrbitSteps", cameraOrbitSteps)
+            put("thermalTelemetry", thermalTelemetry.toJsonObject())
+            put("framePacing", framePacing.toJsonObject())
+            put("oscillationCount", oscillationCount)
+            put("maxAllowedOscillations", maxAllowedOscillations)
+            put("tierTransitions", buildJsonArray { tierTransitions.forEach { add(JsonPrimitive(it)) } })
+            put("diagnosticsArtifact", diagnosticsArtifact)
+            put("passed", passed)
+            put("violations", buildJsonArray { violations.forEach { add(JsonPrimitive(it)) } })
+        }
+    }
 
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"

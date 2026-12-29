@@ -41,18 +41,18 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
@@ -206,13 +206,16 @@ internal fun ColumnScope.LoginBrandHeader(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.shell_login_linkpoint_os_sign_in),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(
@@ -220,6 +223,9 @@ internal fun ColumnScope.LoginBrandHeader(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
                 }
                 ThemedHorizontalDivider()
@@ -227,36 +233,24 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = look.cardSurface)
+            val headerLabel = stringResource(R.string.shell_login_sgc_dialing_console_grid_link)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_stargate"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(7) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
-                                .background(
-                                    if (idx == 0 || idx == 3 || idx == 6) {
-                                        stargateColors.chevronActive
-                                    } else {
-                                        stargateColors.chevronIdle
-                                    },
-                                ),
-                        )
-                    }
-                }
+                StargateChevronStrip(
+                    activeSector = StargateChevronSector.GATE_ROOM,
+                    destinationLabel = headerLabel,
+                    surfaceBackground = look.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp),
+                )
                 Text(
-                    text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
+                    text = headerLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = stargateColors.labelColor,
                 )
@@ -431,6 +425,13 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.MAC_AQUA_TITLEBAR -> {
+            val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                base = cs.surfaceContainerHigh,
+                stripeColor = cs.onSurface,
+                preferred = cs.onSurface,
+                alternate = cs.onBackground,
+                minRatio = look.textFloor,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,7 +446,7 @@ internal fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_linkpoint_aqua_sign_in),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = pinstripeTitleColor,
                 )
             }
         }
@@ -610,6 +611,7 @@ internal fun ColumnScope.LoginBrandHeader(
                 eyebrow = layout.localizedName().uppercase(),
                 subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
                 headerLetterSpacing = layout.headerLetterSpacing,
+                surfaceBackground = cs.background,
                 modifier = Modifier.testTag("login_header_artdeco"),
             )
         }
@@ -688,6 +690,15 @@ internal fun ColumnScope.LoginStatusBanners(
                 is PendingShortcutAction.OpenFriendProfile ->
                     stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
 
+                PendingShortcutAction.ToggleVoiceMute ->
+                    stringResource(R.string.shortcut_mute_voice_long)
+
+                PendingShortcutAction.OpenOnlineFriends ->
+                    stringResource(R.string.shortcut_online_friends_long)
+
+                is PendingShortcutAction.GetThing ->
+                    shortcut.query
+
                 null -> null
             }
 
@@ -698,40 +709,18 @@ internal fun ColumnScope.LoginStatusBanners(
             }
         }
     if (queuedActionLabel != null) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
-            contentColor = cs.primary,
-            borderColor = cs.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("login_pending_inbound_banner"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = when {
-                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
-                        pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
-                        else -> LinkpointIcons.World.Compass
-                    },
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = queuedActionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        ThemedInlineStatusBanner(
+            message = queuedActionLabel,
+            tone = StatusBadgeTone.PRIMARY,
+            icon = when {
+                pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
+                pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
+                else -> LinkpointIcons.World.Compass
+            },
+            textStyle = MaterialTheme.typography.labelMedium,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("login_pending_inbound_banner"),
+            trailingAction = {
                 ThemedIconButton(
                     onClick = { host.dismissPendingInboundActions() },
                     modifier = Modifier
@@ -744,8 +733,8 @@ internal fun ColumnScope.LoginStatusBanners(
                         tint = cs.onSurfaceVariant,
                     )
                 }
-            }
-        }
+            },
+        )
     }
 
     if (autoReconnectState.isActive) {

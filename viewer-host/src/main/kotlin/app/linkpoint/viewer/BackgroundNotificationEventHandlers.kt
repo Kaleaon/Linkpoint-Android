@@ -216,14 +216,26 @@ internal fun BackgroundNotificationManager.onIncomingConferenceMessageImpl(sessi
 }
 
 internal fun BackgroundNotificationManager.onIncomingGroupMessageImpl(groupId: UUID, groupName: String, entry: GroupChatEntry) {
+    val nowMs = clock()
+    flushPendingGroupDigests(nowMs)
     if (appInForeground.value || session.doNotDisturb.value) return
     if (isGroupMuted(groupId)) return
     val senderId = entry.fromId
     if (senderId != null && senderId in mutedIdsProvider()) return
     if (!shouldAllowIncomingGroupOrConferenceNotification(groupId, senderId, entry.fromName, canReceiveIm)) return
-    val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
-    val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
-    if (!isKeywordMatch && !notifyGroupChat.value) return
+    if (entry.outgoing || entry.isHistorical) return
+    val rule = groupNotificationRuleProvider(groupId)
+    val keywordMatcher = keywordMatcherProvider()
+    val policyDecision = GroupNotificationPolicyEvaluator.evaluate(
+        text = entry.text,
+        rule = rule,
+        isUntilRelogSnoozed = isGroupUntilRelogSnoozed(groupId),
+        nowMs = nowMs,
+        localTime = localTimeProvider(nowMs),
+        globalKeywordMatcher = keywordMatcher,
+        avatarName = selfNameProvider(),
+    )
+    if (!policyDecision.shouldAlertImmediately && !policyDecision.shouldQueueDigest) return
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val showNames = canShowNames()
@@ -241,22 +253,49 @@ internal fun BackgroundNotificationManager.onIncomingGroupMessageImpl(groupId: U
     val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
     val convoKey = groupChatKey(groupId)
     val isOpenInBubble = isConversationOpenInBubble(convoKey)
+    val replyAllowed = !privacyShieldActive && canSendIm(groupId)
+    val timestampMs = entry.timestampMs.takeIf { it > 0L } ?: nowMs
+    val deepLink = NotificationDeepLink(
+        destination = NotificationDestination.GROUP_CHAT,
+        targetId = groupId,
+        displayName = cleanGroup,
+    )
+    if (policyDecision.shouldQueueDigest) {
+        if (!notifyGroupChat.value) return
+        enqueueGroupDigestEntry(
+            entry = BackgroundNotificationManager.PendingGroupDigestEntry(
+                groupId = groupId,
+                cleanGroup = cleanGroup,
+                senderName = sender,
+                lineText = visibleText,
+                timestampMs = timestampMs,
+                deepLink = deepLink,
+                allowReply = replyAllowed,
+                isOpenInBubble = isOpenInBubble,
+            ),
+            rule = rule,
+            nowMs = nowMs,
+        )
+        return
+    }
+    val classification = AlertEventClassifier.classifyGroupChat(
+        entry = entry,
+        keywordMatcher = keywordMatcher,
+        policyDecision = policyDecision,
+    ) ?: return
+    val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+    if (!isKeywordMatch && !notifyGroupChat.value) return
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
         deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
         title = cleanGroup,
         lineText = visibleText,
-        timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
-        deepLink = NotificationDeepLink(
-            destination = NotificationDestination.GROUP_CHAT,
-            targetId = groupId,
-            displayName = cleanGroup,
-        ),
+        timestampMs = timestampMs,
+        deepLink = deepLink,
         senderName = sender,
         countAsUnread = !isOpenInBubble,
     ) ?: return
-    val replyAllowed = !privacyShieldActive && canSendIm(groupId)
     val postSnapshot = snapshot.copy(
         suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
         allowReply = replyAllowed,
@@ -270,11 +309,25 @@ internal fun BackgroundNotificationManager.onIncomingGroupMessageImpl(groupId: U
 }
 
 internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: GroupNotice) {
-    if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+    val nowMs = clock()
+    flushPendingGroupDigests(nowMs)
+    if (appInForeground.value || session.doNotDisturb.value) return
     if (isGroupMuted(notice.groupId)) return
     val classification = AlertEventClassifier.classifyGroupNotice(notice)
     val senderId = classification.senderId
     if (senderId != null && senderId in mutedIdsProvider()) return
+    val rule = groupNotificationRuleProvider(notice.groupId)
+    val policyDecision = GroupNotificationPolicyEvaluator.evaluate(
+        text = "${notice.subject} ${notice.body}".trim(),
+        rule = rule,
+        isUntilRelogSnoozed = isGroupUntilRelogSnoozed(notice.groupId),
+        nowMs = nowMs,
+        localTime = localTimeProvider(nowMs),
+        globalKeywordMatcher = keywordMatcherProvider(),
+        avatarName = selfNameProvider(),
+    )
+    if (!policyDecision.shouldAlertImmediately && !policyDecision.shouldQueueDigest) return
+    if (!policyDecision.isCritical && !notifyGroupChat.value) return
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val showNames = canShowNames()
@@ -294,27 +347,58 @@ internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: Gro
     }
     val convoKey = groupChatKey(notice.groupId)
     val isOpenInBubble = isConversationOpenInBubble(convoKey)
+    val timestampMs = notice.timestampMs.takeIf { it > 0L } ?: nowMs
+    val deepLink = NotificationDeepLink(
+        destination = NotificationDestination.GROUP_CHAT,
+        targetId = notice.groupId,
+        displayName = cleanGroup,
+        showNotices = true,
+    )
+    val lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody"
+    val allowReply = !privacyShieldActive && canSendIm(notice.groupId)
+    if (policyDecision.shouldQueueDigest) {
+        enqueueGroupDigestEntry(
+            entry = BackgroundNotificationManager.PendingGroupDigestEntry(
+                groupId = notice.groupId,
+                cleanGroup = cleanGroup,
+                senderName = null,
+                lineText = lineText,
+                timestampMs = timestampMs,
+                deepLink = deepLink,
+                entryKey = groupNoticeKey(notice),
+                allowReply = allowReply,
+                isOpenInBubble = isOpenInBubble,
+            ),
+            rule = rule,
+            nowMs = nowMs,
+        )
+        return
+    }
+    val deliveryChannel = if (policyDecision.isCritical) {
+        BackgroundNotificationChannel.KEYWORD_ALERTS
+    } else {
+        classification.backgroundChannel.toNotificationChannel()
+    }
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
-        deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
+        deliveryChannel = deliveryChannel,
         title = cleanGroup,
-        lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
-        timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
-        deepLink = NotificationDeepLink(
-            destination = NotificationDestination.GROUP_CHAT,
-            targetId = notice.groupId,
-            displayName = cleanGroup,
-            showNotices = true,
-        ),
+        lineText = lineText,
+        timestampMs = timestampMs,
+        deepLink = deepLink,
         entryKey = groupNoticeKey(notice),
         countAsUnread = !isOpenInBubble,
     ) ?: return
     val postSnapshot = snapshot.copy(
         suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
-        allowReply = !privacyShieldActive && canSendIm(notice.groupId),
+        allowReply = allowReply,
     )
-    postIncomingConversation(postSnapshot, suppressForOpenBubble = isOpenInBubble)
+    postIncomingConversation(
+        snapshot = postSnapshot,
+        bypassCooldown = policyDecision.isCritical,
+        suppressForOpenBubble = isOpenInBubble,
+    )
     syncSummary()
 }
 
@@ -616,7 +700,13 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
     reason: CompanionDisconnectReason,
     detail: String? = null,
 ) {
-    if (appInForeground.value) return
+    if (appInForeground.value || !notifyWorldAlerts.value) return
+    val classification = AlertEventClassifier.classifyCompanionDisconnect()
+    if (classification.respectDoNotDisturb &&
+        (session.doNotDisturb.value || companionFilterPolicy.isDoNotDisturb(accountScope))
+    ) {
+        return
+    }
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val title = if (privacyShieldActive) {
@@ -644,7 +734,7 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
     val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
     val snapshot = store.appendMessage(
         conversationKey = companionStatusKey(accountScope),
-        baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+        baseChannel = classification.backgroundChannel.toNotificationChannel(),
         title = title,
         lineText = line,
         timestampMs = timestampMs,

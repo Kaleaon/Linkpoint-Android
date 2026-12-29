@@ -4,9 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -40,9 +37,9 @@ internal fun wireframeOuterCornerRadius(
 ): CornerRadius = when (chrome) {
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
 
-    NavChrome.ORBITAL_HUD,
-    NavChrome.LIQUID_GLASS,
-    -> CornerRadius(10f, 10f)
+    NavChrome.ORBITAL_HUD -> (10f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
+
+    NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
 
     NavChrome.M3_EXPRESSIVE,
     NavChrome.SKEUOMORPH,
@@ -142,6 +139,69 @@ private fun DrawScope.drawChamferedRect(
     path.setChamferedRect(left = left, top = top, width = width, height = height, cut = cut)
     drawPath(path = path, color = fillColor)
     drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
+}
+
+internal data class OrbitalHudWireframeGeometry(
+    val canopyTopLeft: Offset,
+    val canopySize: Size,
+    val canopyCornerRadius: CornerRadius,
+    val viewportTopLeft: Offset,
+    val viewportSize: Size,
+    val viewportCornerRadius: CornerRadius,
+    val dockTopLeft: Offset,
+    val dockSize: Size,
+    val dockCornerRadius: CornerRadius,
+)
+
+/**
+ * Computes density-scaled canopy, viewport, and floating dock wireframe geometry for
+ * [NavChrome.ORBITAL_HUD].
+ */
+internal fun computeOrbitalHudWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+): OrbitalHudWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val canopyInsetX = (8f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val canopyTop = (2f * safeDensity).coerceAtMost(safeHeight)
+    val canopyWidth = (safeWidth - canopyInsetX * 2f).coerceAtLeast(0f)
+    val canopyHeight = (3f * safeDensity).coerceAtMost((safeHeight - canopyTop).coerceAtLeast(0f))
+    val canopyBottom = canopyTop + canopyHeight
+
+    val dockInsetX = (9f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val dockBottomInset = (2f * safeDensity).coerceAtMost(safeHeight)
+    val dockMaxBottom = (safeHeight - dockBottomInset).coerceAtLeast(canopyBottom)
+    val remainingAfterCanopy = (dockMaxBottom - canopyBottom).coerceAtLeast(0f)
+    val dockHeight = (4f * safeDensity).coerceAtMost(remainingAfterCanopy)
+    val dockTop = (dockMaxBottom - dockHeight).coerceAtLeast(canopyBottom)
+    val dockWidth = (safeWidth - dockInsetX * 2f).coerceAtLeast(0f)
+
+    val viewportInsetX = (3f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val viewportWidth = (safeWidth - viewportInsetX * 2f).coerceAtLeast(0f)
+    val spaceBetween = (dockTop - canopyBottom).coerceAtLeast(0f)
+    val verticalGap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val viewportTop = canopyBottom + verticalGap
+    val viewportHeight = (dockTop - verticalGap - viewportTop).coerceAtLeast(0f)
+
+    val canopyCorner = (3f * safeDensity).let { CornerRadius(it, it) }
+    val viewportCorner = (6f * safeDensity).let { CornerRadius(it, it) }
+    val dockCorner = (4f * safeDensity).let { CornerRadius(it, it) }
+
+    return OrbitalHudWireframeGeometry(
+        canopyTopLeft = Offset(canopyInsetX, canopyTop),
+        canopySize = Size(canopyWidth, canopyHeight),
+        canopyCornerRadius = canopyCorner,
+        viewportTopLeft = Offset(viewportInsetX, viewportTop),
+        viewportSize = Size(viewportWidth, viewportHeight),
+        viewportCornerRadius = viewportCorner,
+        dockTopLeft = Offset(dockInsetX, dockTop),
+        dockSize = Size(dockWidth, dockHeight),
+        dockCornerRadius = dockCorner,
+    )
 }
 
 internal data class CompactDockWireframeRects(
@@ -311,9 +371,35 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.ORBITAL_HUD -> {
-                drawRoundRect(color = muted, topLeft = Offset(8f, 2f), size = Size(w - 16f, 3f), cornerRadius = CornerRadius(3f, 3f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f), cornerRadius = CornerRadius(6f, 6f))
-                drawRoundRect(color = accent, topLeft = Offset(9f, h - 6f), size = Size(w - 18f, 4f), cornerRadius = CornerRadius(4f, 4f))
+                val layout = computeOrbitalHudWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                )
+                if (layout.canopySize.width > 0f && layout.canopySize.height > 0f) {
+                    drawRoundRect(
+                        color = muted,
+                        topLeft = layout.canopyTopLeft,
+                        size = layout.canopySize,
+                        cornerRadius = layout.canopyCornerRadius,
+                    )
+                }
+                if (layout.viewportSize.width > 0f && layout.viewportSize.height > 0f) {
+                    drawRoundRect(
+                        color = surface,
+                        topLeft = layout.viewportTopLeft,
+                        size = layout.viewportSize,
+                        cornerRadius = layout.viewportCornerRadius,
+                    )
+                }
+                if (layout.dockSize.width > 0f && layout.dockSize.height > 0f) {
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = layout.dockTopLeft,
+                        size = layout.dockSize,
+                        cornerRadius = layout.dockCornerRadius,
+                    )
+                }
             }
 
             NavChrome.COMPACT_DOCK -> {
@@ -737,7 +823,7 @@ internal fun PalettePolarityIcon(
     tint: Color,
 ) {
     Icon(
-        imageVector = if (isLight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+        imageVector = if (isLight) LinkpointIcons.System.LightMode else LinkpointIcons.System.DarkMode,
         contentDescription = stringResource(
             if (isLight) {
                 R.string.settings_appearance_palette_light_cd
@@ -776,7 +862,11 @@ internal fun MaterialYouPaletteTile(
         ),
     ) {
         ThemedRadioRow(
-            title = SettingsThemeStyle.formatTitle(Palettes.MATERIAL_YOU.localizedName(), activeLayout),
+            title = SettingsThemeStyle.formatTitle(
+                Palettes.MATERIAL_YOU.localizedName(),
+                activeLayout,
+                preserveProperNoun = true,
+            ),
             summary = stringResource(
                 if (isDynamicColorSupported()) {
                     R.string.settings_theme_palette_material_you_note
@@ -840,7 +930,11 @@ internal fun PaletteRow(
         ),
     ) {
         ThemedRadioRow(
-            title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
+            title = SettingsThemeStyle.formatTitle(
+                palette.localizedName(),
+                activeLayout,
+                preserveProperNoun = true,
+            ),
             summary = palette.localizedNote(),
             selected = selected,
             onClick = onClick,

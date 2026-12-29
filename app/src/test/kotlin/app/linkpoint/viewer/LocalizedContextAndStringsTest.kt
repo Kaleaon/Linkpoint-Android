@@ -1044,6 +1044,7 @@ class LocalizedContextAndStringsTest {
             "ui/PlacesCreateLandmarkDialog.kt",
             "ui/PlacesHomeActionsBar.kt",
             "ui/PlacesLandmarkCardHeader.kt",
+            "ui/PlacesDrawerTileGrid.kt",
             "ui/PlacesCreateFolderDialog.kt",
             "ui/PlacesMoveLandmarkDialog.kt",
             "ui/UriGroupInspectorDialog.kt",
@@ -1065,6 +1066,7 @@ class LocalizedContextAndStringsTest {
             "ui/ActiveOutfitHeroCard.kt",
             "ui/WornAttachmentActionSheet.kt",
             "ui/AppearanceEditorTab.kt",
+            "ui/AppearanceVisualParamSlider.kt",
             "ui/SavedOutfitLookbookCard.kt",
             "ui/InfoScreens.kt",
             "ui/InventoryScreen.kt",
@@ -1095,6 +1097,12 @@ class LocalizedContextAndStringsTest {
             "ui/PeopleRadarListSections.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
+            "ui/ChatLogHistorySheet.kt",
+            "ui/PresenceSettingsDialog.kt",
+            "ui/AltAccountSwitcherDialog.kt",
+            "ui/SavedAccountRow.kt",
+            "ui/PresenceStatusChip.kt",
+            "ui/PresenceQuickStatusMenu.kt",
             "ui/ResourceInfoComponents.kt",
         )
 

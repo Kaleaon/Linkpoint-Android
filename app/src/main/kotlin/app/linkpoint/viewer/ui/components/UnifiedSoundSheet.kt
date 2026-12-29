@@ -136,25 +136,18 @@ fun UnifiedSoundSheetDialog(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.shell_login_sound),
+        title = stringResource(R.string.shell_login_sound),
         sheetState = sheetState,
-        delegateHeaderFocus = true,
+        onClose = onDismiss,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("topbar_sound_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        Box(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
-                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-        ) {
-            UnifiedSoundSheetContent(
-                host = host,
-                onClose = onDismiss,
-            )
-        }
+        UnifiedSoundSheetContent(
+            host = host,
+            onClose = onDismiss,
+        )
     }
 }
 
@@ -170,6 +163,7 @@ fun UnifiedSoundSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
 
@@ -317,7 +311,11 @@ fun UnifiedSoundSheetContent(
                     )
                 }
                 ThemedIconButton(
-                    onClick = { host.setAudio { it.copy(musicOn = !it.musicOn) } },
+                    onClick = {
+                        LinkpointUiAudio.performToggle(performUiAudio, musicMuted)
+                        host.setAudio { it.copy(musicOn = !it.musicOn) }
+                    },
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("sound_sheet_music_mute_button"),

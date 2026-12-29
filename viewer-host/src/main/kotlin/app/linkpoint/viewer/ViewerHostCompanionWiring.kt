@@ -148,6 +148,9 @@ internal fun createViewerHostBackgroundNotifications(runtime: ViewerHostRuntime,
             notifyLindenSales = notifyLindenSales,
             lindenSalesMinThresholdProvider = { lindenSalesMinThreshold.value },
             companionFilterPolicy = companionAlertFilterPolicy,
+            groupNotificationRuleProvider = { groupId -> with(runtime.host) { groupNotificationRule(groupId) } },
+            isGroupUntilRelogSnoozed = { groupId -> with(runtime.host) { isGroupUntilRelogSnoozed(groupId) } },
+            selfNameProvider = { session.selfName },
         )
     }
 }
@@ -296,6 +299,7 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
                         "companion",
                         "Companion auto-reconnect stopped ($reason) for $accountScope",
                     )
+                    foregroundAlertRouter.onCompanionDisconnectAlert(accountScope)
                     backgroundNotifications.onCompanionDisconnectAlert(
                         accountScope = accountScope,
                         companionResidentName = residentName,

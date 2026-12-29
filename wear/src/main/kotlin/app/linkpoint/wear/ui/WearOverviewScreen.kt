@@ -115,7 +115,11 @@ internal fun WearOverviewScreen(
                         norm.onlineFriendsCount,
                     )
                     val summary = if (norm.unreadImCount > 0) {
-                        val imText = stringResource(R.string.wear_unread_im_count, norm.unreadImCount)
+                        val imText = pluralStringResource(
+                            R.plurals.wear_unread_im_count,
+                            norm.unreadImCount,
+                            norm.unreadImCount,
+                        )
                         "$friendsText · $imText"
                     } else {
                         friendsText
@@ -315,6 +319,7 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.IM) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_im_reply),
@@ -352,6 +357,7 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.RADAR) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_radar),
@@ -397,6 +403,7 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.ROUTINES) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_routines),
@@ -439,6 +446,7 @@ internal fun WearOverviewScreen(
                         ButtonDefaults.filledTonalButtonColors()
                     },
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_offers),
@@ -481,6 +489,7 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.OUTFITS) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_outfits),
@@ -509,6 +518,7 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.CAMERA) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_camera),
@@ -538,6 +548,7 @@ internal fun WearOverviewScreen(
                         secondaryContentColor = palette.onDanger,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_teleport_home),
@@ -620,6 +631,7 @@ internal fun WearOverviewScreen(
                 onClick = { onToggleLocalUiAudioMuted(!localUiAudioMuted) },
                 colors = soundColors,
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = soundLabel,

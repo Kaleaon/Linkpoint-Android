@@ -641,13 +641,14 @@ class ParcelAudioBarComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        // 3. Docked LIQUID_GLASS mode displays bottom divider (both High Contrast and standard)
+        // 3. Docked LIQUID_GLASS suppresses bottom divider in High Contrast (surfaceBorder present)
+        //    and displays it in standard frosted mode (surfaceBorder omitted)
         composeRule.runOnUiThread {
             floatingOverlay = false
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
 
         composeRule.runOnUiThread {
             highContrast = false
@@ -655,7 +656,8 @@ class ParcelAudioBarComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
 
-        // 4. Non-Liquid Glass floating bar (0.dp corner radius) retains bottom divider
+        // 4. ORBITAL suppresses bottom divider in both floating and docked modes because CardStyle.SOFT
+        //    draws a four-sided surfaceBorder
         composeRule.runOnUiThread {
             activePack = LayoutPacks.ORBITAL
             floatingOverlay = true
@@ -663,7 +665,45 @@ class ParcelAudioBarComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            floatingOverlay = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+
+        // 5. Non-capsule floating DEFAULT bar suppresses bottom divider in High Contrast (2dp surfaceBorder)
+        //    and retains it in standard contrast (null surfaceBorder)
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.DEFAULT
+            floatingOverlay = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            highContrast = false
+        }
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+
+        // 6. TERMINAL wireframe bar suppresses bottom divider in docked and floating modes across
+        //    standard and High Contrast because surfaceBorder already draws the bottom edge
+        for (floating in listOf(false, true)) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activePack = LayoutPacks.TERMINAL
+                    floatingOverlay = floating
+                    highContrast = hc
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+                composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+            }
+        }
     }
 
     @Test

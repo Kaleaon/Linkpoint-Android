@@ -658,6 +658,25 @@ class MapRadarLogoAccessibilityTest {
         val subtitlePx200 = LinkpointLogoSpec.scaledTextPx(subtitleSp, density = density, fontScale = 2.0f)
         assertEquals(subtitlePx100 * 2f, subtitlePx200, 0.001f)
 
+        val (titleSp240Terminal, subtitleSp240Terminal) = LinkpointLogoSpec.lockupFontSizesSp(
+            containerWidthDp = 240f,
+            minMetadataDp = 12,
+        )
+        assertTrue("Title sp must stay readable (>= 14sp)", titleSp240Terminal >= 14f)
+        assertEquals(12f, subtitleSp240Terminal, 0.001f)
+
+        val (_, subtitleSp260Terminal) = LinkpointLogoSpec.lockupFontSizesSp(
+            containerWidthDp = 260f,
+            minMetadataDp = 12,
+        )
+        assertEquals(12f, subtitleSp260Terminal, 0.001f)
+
+        val (_, subtitleSpLargeFloor) = LinkpointLogoSpec.lockupFontSizesSp(
+            containerWidthDp = 260f,
+            minMetadataDp = 18,
+        )
+        assertEquals(18f, subtitleSpLargeFloor, 0.001f)
+
         // Confirm LinkpointLogo.kt no longer divides by fontScale and uses composable Text nodes
         val logoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.logo")
         assertFalse(
@@ -704,6 +723,27 @@ class MapRadarLogoAccessibilityTest {
                 assertTrue(
                     "$tag lockup subtitle contrast vs surf < 4.5",
                     ColorContrast.contrastRatio(subtitleColor, colours.surf) >= 4.45,
+                )
+
+                val (hcTitleColor, hcSubtitleColor) = LinkpointLogoSpec.resolveLockupTextColours(
+                    colours = colours,
+                    minContrastRatio = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                assertTrue(
+                    "$tag high-contrast lockup title contrast vs bg < 7.0",
+                    ColorContrast.contrastRatio(hcTitleColor, colours.bg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.05,
+                )
+                assertTrue(
+                    "$tag high-contrast lockup title contrast vs surf < 7.0",
+                    ColorContrast.contrastRatio(hcTitleColor, colours.surf) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.05,
+                )
+                assertTrue(
+                    "$tag high-contrast lockup subtitle contrast vs bg < 7.0",
+                    ColorContrast.contrastRatio(hcSubtitleColor, colours.bg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.05,
+                )
+                assertTrue(
+                    "$tag high-contrast lockup subtitle contrast vs surf < 7.0",
+                    ColorContrast.contrastRatio(hcSubtitleColor, colours.surf) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.05,
                 )
             }
         }

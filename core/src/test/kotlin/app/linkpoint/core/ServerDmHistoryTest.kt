@@ -1945,4 +1945,335 @@ class ServerDmHistoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `fetchInitialServerDmHistory gates restricted peers under recvim, recvim_sec, and recvimfrom while preserving exempted and Linden Lab staff`() = runTest {
+        val blockedPeer = testPeerId(1)
+        val exemptPeer = testPeerId(2)
+        val lindenPeer = testPeerId(3)
+        val peers = listOf(blockedPeer, exemptPeer, lindenPeer)
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val requestedConvIds = Collections.synchronizedList(mutableListOf<String>())
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val _ = requestedConvIds.add(convId)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return HttpResponse(200, historyPageXml(agentId, peer, idx))
+            }
+        }
+
+        val collarId = UUID.randomUUID()
+        val convUrl = "https://sim.agni.lindenlab.com/cap/convs"
+        val histUrl = "https://sim.agni.lindenlab.com/cap/history"
+
+        // 1. @recvim=n with @recvim:<exemptPeer>=add and known Linden Lab staff name.
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId)
+        session.names[lindenPeer] = "Governor Linden"
+        session.setRlvaEnabled(true)
+        val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,recvim:$exemptPeer=add")
+        session.publishRlvaRestrictionsState()
+
+        session.fetchInitialServerDmHistory(conversationsUrl = convUrl, historyUrl = histUrl, me = agentId)
+
+        val blockedConvId = ServerDmHistoryClient.directConversationId(agentId, blockedPeer)
+        assertFalse("Blocked peer must not be fetched under @recvim=n", blockedConvId in requestedConvIds)
+        assertEquals(setOf(exemptPeer, lindenPeer), session.serverDmHistory.value.keys)
+        assertFalse("Skipped restricted peer must not be marked terminal", session.isServerDmTerminalPeer(blockedPeer))
+
+        // 2. @recvim_sec=n blocks non-exempt peers as well.
+        requestedConvIds.clear()
+        val secSession = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        secSession.configureConnectedForServerDmTest(agentId = agentId)
+        secSession.names[lindenPeer] = "Governor Linden"
+        secSession.setRlvaEnabled(true)
+        val _ = secSession.rlva.processCommand(collarId, "Collar", "@recvim_sec=n")
+        secSession.publishRlvaRestrictionsState()
+
+        secSession.fetchInitialServerDmHistory(conversationsUrl = convUrl, historyUrl = histUrl, me = agentId)
+        assertEquals(setOf(lindenPeer), secSession.serverDmHistory.value.keys)
+        assertFalse(secSession.isServerDmTerminalPeer(blockedPeer))
+        assertFalse(secSession.isServerDmTerminalPeer(exemptPeer))
+
+        // 3. @recvimfrom:<blockedPeer>=n blocks only blockedPeer.
+        requestedConvIds.clear()
+        val fromSession = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        fromSession.configureConnectedForServerDmTest(agentId = agentId)
+        fromSession.setRlvaEnabled(true)
+        val _ = fromSession.rlva.processCommand(collarId, "Collar", "@recvimfrom:$blockedPeer=n")
+        fromSession.publishRlvaRestrictionsState()
+
+        fromSession.fetchInitialServerDmHistory(conversationsUrl = convUrl, historyUrl = histUrl, me = agentId)
+        assertFalse("Blocked peer must not be fetched under @recvimfrom", blockedConvId in requestedConvIds)
+        assertEquals(setOf(exemptPeer, lindenPeer), fromSession.serverDmHistory.value.keys)
+        assertFalse(fromSession.isServerDmTerminalPeer(blockedPeer))
+    }
+
+    @Test
+    fun `requestServerDmPage blocks on-demand and pagination fetches under recvim and keeps skipped peers non-terminal`() = runTest {
+        val postCount = AtomicInteger(0)
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postCount.incrementAndGet()
+                return HttpResponse(200, historyPageXml(agentId, peerId, 0))
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(
+            agentId = agentId,
+            capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history"),
+        )
+        val collarId = UUID.randomUUID()
+        session.setRlvaEnabled(true)
+        val _ = session.rlva.processCommand(collarId, "Collar", "@recvimfrom:$peerId=n")
+        session.publishRlvaRestrictionsState()
+
+        session.ensureServerDmThreadLoaded(peerId)
+        session.requestOlderServerDmPage(peerId)
+
+        assertEquals("Blocked peer must not trigger HTTP fetches", 0, postCount.get())
+        assertFalse("Blocked peer must not be added to serverDmTerminalPeers", session.isServerDmTerminalPeer(peerId))
+        assertTrue("Blocked peer must be recorded for re-sync on release", peerId in session.serverDmRlvaSkippedPeers)
+    }
+
+    @Test
+    fun `applyServerDmHistoryPages drops incoming restricted rows while keeping outgoing and Linden Lab rows and avoiding terminal mark`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val blockedPeer = testPeerId(10)
+            val lindenPeer = testPeerId(11)
+            val exemptPeer = testPeerId(12)
+            val mockHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, ByteArray(0))
+            }
+
+            val session = createTestViewerSession(http = mockHttp, scope = scope)
+            session.configureConnectedForServerDmTest(agentId = agentId)
+            val collarId = UUID.randomUUID()
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,recvim:$exemptPeer=add")
+            session.publishRlvaRestrictionsState()
+
+            val blockedConvId = ServerDmHistoryClient.directConversationId(agentId, blockedPeer)
+            val blockedPage = ServerDmHistoryPage(
+                residentId = blockedPeer,
+                conversationId = blockedConvId,
+                messages = listOf(
+                    ServerDmMessage(
+                        conversationId = blockedConvId,
+                        msgId = msgId1,
+                        key = ServerDmHistoryClient.parseTimeUuid(msgId1)!!,
+                        fromId = blockedPeer,
+                        fromName = "Blocked Sender",
+                        message = "Secret blocked incoming",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:30:01Z",
+                        timestampMs = 1_700_000_001_000L,
+                    ),
+                    ServerDmMessage(
+                        conversationId = blockedConvId,
+                        msgId = msgId2,
+                        key = ServerDmHistoryClient.parseTimeUuid(msgId2)!!,
+                        fromId = agentId,
+                        fromName = "Me Resident",
+                        message = "My outgoing message",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:30:02Z",
+                        timestampMs = 1_700_000_002_000L,
+                    ),
+                ),
+                nextCursor = null,
+                terminal = true,
+            )
+            val lindenConvId = ServerDmHistoryClient.directConversationId(agentId, lindenPeer)
+            val lindenPage = ServerDmHistoryPage(
+                residentId = lindenPeer,
+                conversationId = lindenConvId,
+                messages = listOf(
+                    ServerDmMessage(
+                        conversationId = lindenConvId,
+                        msgId = msgId3,
+                        key = ServerDmHistoryClient.parseTimeUuid(msgId3)!!,
+                        fromId = lindenPeer,
+                        fromName = "Support Linden",
+                        message = "Linden support notice",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:30:03Z",
+                        timestampMs = 1_700_000_003_000L,
+                    ),
+                ),
+                nextCursor = null,
+                terminal = true,
+            )
+            val exemptMsgId = "40000000-0000-11f1-8000-000000000004"
+            val exemptConvId = ServerDmHistoryClient.directConversationId(agentId, exemptPeer)
+            val exemptPage = ServerDmHistoryPage(
+                residentId = exemptPeer,
+                conversationId = exemptConvId,
+                messages = listOf(
+                    ServerDmMessage(
+                        conversationId = exemptConvId,
+                        msgId = exemptMsgId,
+                        key = ServerDmHistoryClient.parseTimeUuid(exemptMsgId)!!,
+                        fromId = exemptPeer,
+                        fromName = "Exempt Friend",
+                        message = "Allowed under exception",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:30:04Z",
+                        timestampMs = 1_700_000_004_000L,
+                    ),
+                ),
+                nextCursor = null,
+                terminal = true,
+            )
+
+            session.applyServerDmHistoryPages(agentId, listOf(blockedPage, lindenPage, exemptPage))
+
+            val blockedHistory = session.serverDmHistory.value[blockedPeer].orEmpty()
+            assertEquals("Only outgoing message should remain for blocked peer", listOf(msgId2), blockedHistory.map { it.msgId })
+            assertFalse("Blocked peer with dropped incoming rows must not be terminal", session.isServerDmTerminalPeer(blockedPeer))
+            assertTrue("Blocked peer must be tracked for re-sync", blockedPeer in session.serverDmRlvaSkippedPeers)
+
+            assertEquals(listOf(msgId3), session.serverDmHistory.value[lindenPeer].orEmpty().map { it.msgId })
+            assertTrue("Linden peer terminal page should remain terminal", session.isServerDmTerminalPeer(lindenPeer))
+            assertEquals(listOf(exemptMsgId), session.serverDmHistory.value[exemptPeer].orEmpty().map { it.msgId })
+
+            val chatTexts = session.chat.value.map { it.text }
+            assertFalse("Blocked incoming text must not enter _chat", "Secret blocked incoming" in chatTexts)
+            assertTrue("Outgoing text must remain in _chat", "My outgoing message" in chatTexts)
+            assertTrue("Linden Lab text must remain in _chat", "Linden support notice" in chatTexts)
+            assertTrue("Exempt sender text must remain in _chat", "Allowed under exception" in chatTexts)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `releasing recvim restriction or disabling RLVa re-syncs previously skipped server DM threads`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val blockedPeer = testPeerId(20)
+            val convUrl = "https://sim.agni.lindenlab.com/cap/convs"
+            val histUrl = "https://sim.agni.lindenlab.com/cap/history"
+            val postCalls = AtomicInteger(0)
+
+            val mockHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, conversationsXml(agentId, listOf(blockedPeer)))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = postCalls.incrementAndGet()
+                    return HttpResponse(200, historyPageXml(agentId, blockedPeer, 0))
+                }
+            }
+
+            // Case 1: Releasing @recvim=y triggers re-sync after skipped initial prefetch.
+            val session1 = createTestViewerSession(http = mockHttp, scope = scope)
+            session1.configureConnectedForServerDmTest(
+                agentId = agentId,
+                capabilities = mapOf(
+                    Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS to convUrl,
+                    Caps.CAP_PERSISTENT_CHAT_HISTORY to histUrl,
+                ),
+            )
+            val collarId = UUID.randomUUID()
+            session1.setRlvaEnabled(true)
+            val _ = session1.rlva.processCommand(collarId, "Collar", "@recvim=n")
+            session1.publishRlvaRestrictionsState()
+
+            session1.fetchInitialServerDmHistory(conversationsUrl = convUrl, historyUrl = histUrl, me = agentId)
+            assertEquals("Blocked peer must not be fetched initially", 0, postCalls.get())
+            assertTrue(session1.serverDmHistory.value.isEmpty())
+
+            val _ = session1.rlva.processCommand(collarId, "Collar", "@recvim=y")
+            session1.publishRlvaRestrictionsState()
+
+            withTimeout(2_000L) {
+                val _ = session1.serverDmHistory.first { blockedPeer in it }
+                val _ = session1.chat.first { list -> list.any { it.fromId == blockedPeer && it.isHistorical } }
+            }
+            assertTrue("Releasing @recvim must hydrate skipped peer", blockedPeer in session1.serverDmHistory.value)
+            assertTrue("Restored thread must appear in _chat", session1.chat.value.any { it.fromId == blockedPeer && it.isHistorical })
+
+            // Case 2: Disabling RLVa via setRlvaEnabled(false) triggers re-sync for skipped on-demand peer.
+            postCalls.set(0)
+            val session2 = createTestViewerSession(http = mockHttp, scope = scope)
+            session2.configureConnectedForServerDmTest(
+                agentId = agentId,
+                capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to histUrl),
+            )
+            session2.setRlvaEnabled(true)
+            val _ = session2.rlva.processCommand(collarId, "Collar", "@recvimfrom:$blockedPeer=n")
+            session2.publishRlvaRestrictionsState()
+
+            session2.ensureServerDmThreadLoaded(blockedPeer)
+            assertEquals(0, postCalls.get())
+
+            session2.setRlvaEnabled(false)
+            withTimeout(2_000L) {
+                val _ = session2.serverDmHistory.first { blockedPeer in it }
+            }
+            assertTrue("Disabling RLVa must hydrate previously skipped peer", blockedPeer in session2.serverDmHistory.value)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

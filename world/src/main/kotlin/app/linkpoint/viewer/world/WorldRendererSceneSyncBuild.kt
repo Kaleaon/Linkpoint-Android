@@ -786,6 +786,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         val initialPbrAlpha = arrayOfNulls<String>(faces.size)
         val initialInvisibleTex = BooleanArray(faces.size)
         val initialFaceAlpha = FloatArray(faces.size) { 1f }
+        val initialFaceLocalSortCenters = FloatArray(faces.size * 3)
         val ownerAvatar = if (!o.isAvatar && !hud && ownerAvatarLocalId != null) {
             session.scene.get(ownerAvatarLocalId)
         } else {
@@ -832,6 +833,10 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             val bx = f.bounds
             val ctr = bx.center
             val h = bx.halfExtent
+            val centerBase = i * 3
+            initialFaceLocalSortCenters[centerBase] = if (ctr[0].isFinite()) ctr[0] else 0f
+            initialFaceLocalSortCenters[centerBase + 1] = if (ctr[1].isFinite()) ctr[1] else 0f
+            initialFaceLocalSortCenters[centerBase + 2] = if (ctr[2].isFinite()) ctr[2] else 0f
             minX = minOf(minX, ctr[0] - h[0])
             minY = minOf(minY, ctr[1] - h[1])
             minZ = minOf(minZ, ctr[2] - h[2])
@@ -908,10 +913,24 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             null
         }
         val wireframe = !hud && renderDebugFilter.showWireframe
+        val assignPrimaryBlendOrder = !hud &&
+            !splitPlan.isMixed &&
+            splitPlan.primaryPriority == FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES &&
+            splitPlan.primaryFaceIndices.size >= 2
+        val initialPrimaryBlendOrders = if (assignPrimaryBlendOrder) {
+            IntArray(splitPlan.primaryFaceIndices.size) { idx ->
+                idx.coerceAtMost(WorldRenderOptimization.DynamicBlendOrder.MAX_BLEND_ORDER)
+            }
+        } else {
+            null
+        }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
             bindFaceGeometry(b, primIdx, f, wireframe)
             b.material(primIdx, initialMaterials[faceIdx]!!)
+            if (initialPrimaryBlendOrders != null) {
+                b.blendOrder(primIdx, initialPrimaryBlendOrders[primIdx])
+            }
             if (morphFaceOffsets != null) {
                 b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
             }
@@ -936,6 +955,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         }
 
         var blendEntity = 0
+        var initialCompanionBlendOrders: IntArray? = null
         if (splitPlan.isMixed) {
             blendEntity = EntityManager.get().create()
             tm.create(blendEntity)
@@ -946,10 +966,18 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             if (effectiveMorphTargetBuffer != null) {
                 bb.morphing(effectiveMorphTargetBuffer)
             }
+            if (!hud && splitPlan.blendFaceIndices.size >= 2) {
+                initialCompanionBlendOrders = IntArray(splitPlan.blendFaceIndices.size) { idx ->
+                    idx.coerceAtMost(WorldRenderOptimization.DynamicBlendOrder.MAX_BLEND_ORDER)
+                }
+            }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
                 bindFaceGeometry(bb, primIdx, f, wireframe)
                 bb.material(primIdx, initialMaterials[faceIdx]!!)
+                if (initialCompanionBlendOrders != null) {
+                    bb.blendOrder(primIdx, initialCompanionBlendOrders[primIdx])
+                }
                 if (morphFaceOffsets != null) {
                     bb.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
                 }
@@ -1009,6 +1037,26 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             d.primaryFaceIndices = splitPlan.primaryFaceIndices
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
+            initialFaceLocalSortCenters.copyInto(d.faceLocalSortCenters)
+            val blendOrderTargetEntity = WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+                primaryEntity = d.entity,
+                blendEntity = blendEntity,
+                primaryFaceIndices = splitPlan.primaryFaceIndices,
+                blendFaceIndices = splitPlan.blendFaceIndices,
+                plan = splitPlan,
+                hud = hud,
+            )
+            if (blendOrderTargetEntity != 0) {
+                d.blendOrderEntity = blendOrderTargetEntity
+                d.blendOrderFaceIndices = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                    primaryFaceIndices = splitPlan.primaryFaceIndices,
+                    blendFaceIndices = splitPlan.blendFaceIndices,
+                    plan = splitPlan,
+                    hud = hud,
+                )
+                d.appliedBlendOrders = initialCompanionBlendOrders ?: initialPrimaryBlendOrders
+                d.blendOrderState = DynamicBlendOrder.ObjectSortState()
+            }
             if (skinningSlice != null) {
                 avatarRenderer.bindAttachmentSkinningSlice(skinningSlice) { newBuffer, newOffset ->
                     d.skinningBuffer = newBuffer
@@ -1072,7 +1120,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveObjectLocalProbeIdImpl(o: Sim
         pointY = objectLocalProbePosScratch[1],
         pointZ = objectLocalProbePosScratch[2],
         candidates = activeLocalProbes,
-        boxOnly = true,
+        boxOnly = false,
     )?.localId ?: 0L
 }
 

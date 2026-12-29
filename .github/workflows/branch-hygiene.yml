@@ -1,11 +1,12 @@
 name: Branch Hygiene
 
 # Scheduled and manual branch reconciliation:
-# - Delete only current Git ancestry or verified merge-tree no-op branches.
-# - Report unique/unproven closed, PR-less, orphan follow-up and post-merge
-#   branches irrespective of age, drift, recovery comments or archive settings.
-# - Protect open PR heads and bases; re-check base/head identity before any
-#   proven no-op/merged deletion. Preserve every other branch for review.
+# - Delete current Git ancestry or verified merge-tree no-op branches.
+# - Archive-before-delete bounded TTL expiry for aged post-merge, closed-unmerged/
+#   SHA-mismatch, and PR-less orphan branches (pushing verified lightweight tags
+#   under `refs/tags/archive/<category>/<branch>` with standard `GITHUB_TOKEN`).
+# - Protect open PR heads and bases; re-check open PRs, base SHA, archive ref,
+#   and exact head SHA (`--force-with-lease`) before every remote deletion.
 
 on:
   schedule:
@@ -17,7 +18,7 @@ on:
         type: boolean
         default: true
       prune_stale:
-        description: 'Also report stale unmerged PR-less branches (preserve refs)'
+        description: 'Archive and expire stale unmerged PR-less branches past min_commits_behind and max_age_days'
         type: boolean
         default: true
       min_commits_behind:
@@ -29,11 +30,11 @@ on:
         type: number
         default: 2
       closed_sha_mismatch_max_age_days:
-        description: 'Legacy age input for closed-PR reporting; unique unmerged branches are preserved'
+        description: 'Maximum age in days before closed-unmerged or SHA-mismatch branches undergo archive-backed expiry'
         type: number
         default: 14
       archive_ref_prefix:
-        description: 'Optional lightweight archive ref/tag prefix pushed before expiring clean post-merge branches when PR_AUTOMATION_TOKEN is unset'
+        description: 'Lightweight archive ref/tag prefix pushed and verified before expiring non-noop branches'
         type: string
         default: 'archive/post-merge/'
       expire_stale_automated_prs:
@@ -245,6 +246,9 @@ jobs:
               --protect tests-only
               --report-json "${STALE_REPORT}"
             )
+            if [ -n "${ARCHIVE_REF_PREFIX}" ]; then
+              STALE_ARGS+=(--archive-ref-prefix "${ARCHIVE_REF_PREFIX}")
+            fi
             if [ "${DRY_RUN}" = "true" ]; then
               STALE_ARGS+=(--dry-run)
             fi
@@ -450,7 +454,7 @@ jobs:
                   f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
                   f"`archive_ref_prefix=`{archive_summary}"
               ),
-              f"- **Report stale PR-less branches (no deletion):** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge; closed-unmerged unique branches preserved)",
+              f"- **Archive-backed stale PR-less expiry:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for PR-less orphans, `14` for conflicting/clean post-merge and closed-unmerged/SHA-mismatch branches)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

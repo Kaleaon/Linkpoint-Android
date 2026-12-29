@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,36 +39,28 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.BuildGridSettings
-import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.CameraFocusTarget
-import app.linkpoint.core.scene.ObjectPhysicsData
-import app.linkpoint.core.scene.PrimParams
-import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.EditHistoryStack
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
@@ -79,339 +69,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
-import kotlin.math.abs
-
-@Composable
-internal fun BuildStudioSizeSection(
-    host: ViewerHost? = null,
-    transformFields: BuildStudioTransformFields,
-    gridSettings: BuildGridSettings,
-    decimals: Int,
-    copiedSize: Vec3?,
-    isObjectLocked: Boolean,
-    invalidNumberMsg: String,
-    fixInvalidNumbersStatus: String,
-    copiedSizeStatus: String,
-    pastedSizeStatus: String,
-    sizeRatioLockedStatus: String,
-    sizeRatioUnlockedStatus: String,
-    onCopySize: (Vec3) -> Unit = { size ->
-        host?.buildTransformClipboard?.let { clipboard ->
-            clipboard.value = clipboard.value.copy(size = size)
-        }
-    },
-    onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
-        host?.updateBuildGridSettings(transform)
-    },
-    onStatus: (String, Boolean) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val onSizeAxisChange: (ScaleAxis, String) -> Unit = { axis, raw ->
-        if (!transformFields.lockSizeAspectRatio) {
-            when (axis) {
-                ScaleAxis.X -> {
-                    transformFields.sx = raw
-                    if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
-                }
-
-                ScaleAxis.Y -> {
-                    transformFields.sy = raw
-                    if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
-                }
-
-                ScaleAxis.Z -> {
-                    transformFields.sz = raw
-                    if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
-                }
-            }
-        } else {
-            val parsed = if (hasTrailingDecimalSeparator(raw)) null else LocaleFormatters.parseDecimalFloat(raw)
-            if (parsed == null || parsed <= 0f) {
-                when (axis) {
-                    ScaleAxis.X -> {
-                        transformFields.sx = raw
-                        if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
-                    }
-
-                    ScaleAxis.Y -> {
-                        transformFields.sy = raw
-                        if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
-                    }
-
-                    ScaleAxis.Z -> {
-                        transformFields.sz = raw
-                        if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
-                    }
-                }
-            } else {
-                val scaled = computeProportionalScale(
-                    editedAxis = axis,
-                    newValue = parsed,
-                    anchor = transformFields.scaleRatioAnchor,
-                    range = BUILD_SIZE_RANGE,
-                )
-                val scaledEdited = when (axis) {
-                    ScaleAxis.X -> scaled.x
-                    ScaleAxis.Y -> scaled.y
-                    ScaleAxis.Z -> scaled.z
-                }
-                val wasClamped = abs(scaledEdited - parsed) > 1e-4f
-                val editedText = if (wasClamped) LocaleFormatters.formatDecimal(scaledEdited, decimals = decimals) else raw
-                transformFields.sx = if (axis == ScaleAxis.X) editedText else LocaleFormatters.formatDecimal(scaled.x, decimals = decimals)
-                transformFields.sy = if (axis == ScaleAxis.Y) editedText else LocaleFormatters.formatDecimal(scaled.y, decimals = decimals)
-                transformFields.sz = if (axis == ScaleAxis.Z) editedText else LocaleFormatters.formatDecimal(scaled.z, decimals = decimals)
-                if (transformFields.errors.sx != null || transformFields.errors.sy != null || transformFields.errors.sz != null) {
-                    transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
-                }
-            }
-        }
-    }
-    TransformSectionHeader(
-        title = stringResource(R.string.world_build_studio_size_section),
-        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
-        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
-        pasteEnabled = !isObjectLocked && copiedSize != null,
-        copyTag = "build_copy_size",
-        pasteTag = "build_paste_size",
-        leadingActions = {
-            ThemedIconButton(
-                onClick = {
-                    val nextLocked = !transformFields.lockSizeAspectRatio
-                    if (nextLocked) {
-                        val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
-                        val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
-                        val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
-                        if (parsedSx != null && parsedSx > 0f &&
-                            parsedSy != null && parsedSy > 0f &&
-                            parsedSz != null && parsedSz > 0f
-                        ) {
-                            transformFields.reanchorScaleRatio(Vec3(parsedSx, parsedSy, parsedSz))
-                        }
-                    }
-                    transformFields.lockSizeAspectRatio = nextLocked
-                    onStatus(
-                        if (nextLocked) sizeRatioLockedStatus else sizeRatioUnlockedStatus,
-                        false,
-                    )
-                },
-                enabled = !isObjectLocked,
-                checked = transformFields.lockSizeAspectRatio,
-                stateDescription = stringResource(
-                    if (transformFields.lockSizeAspectRatio) {
-                        R.string.world_build_studio_size_lock_ratio_state_on
-                    } else {
-                        R.string.world_build_studio_size_lock_ratio_state_off
-                    },
-                ),
-                modifier = Modifier.testTag("build_size_lock_ratio"),
-            ) {
-                Icon(
-                    imageVector = if (transformFields.lockSizeAspectRatio) {
-                        LinkpointIcons.Action.LinkSlurl
-                    } else {
-                        LinkpointIcons.Action.Unlink
-                    },
-                    contentDescription = stringResource(
-                        if (transformFields.lockSizeAspectRatio) {
-                            R.string.world_build_studio_size_unlock_ratio_cd
-                        } else {
-                            R.string.world_build_studio_size_lock_ratio_cd
-                        },
-                    ),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        },
-        onCopy = {
-            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
-            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
-            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
-            transformFields.errors = transformFields.errors.copy(
-                sx = if (parsedSx == null) invalidNumberMsg else null,
-                sy = if (parsedSy == null) invalidNumberMsg else null,
-                sz = if (parsedSz == null) invalidNumberMsg else null,
-            )
-            if (parsedSx == null || parsedSy == null || parsedSz == null) {
-                onStatus(fixInvalidNumbersStatus, true)
-            } else {
-                onCopySize(Vec3(parsedSx, parsedSy, parsedSz))
-                onStatus(copiedSizeStatus, false)
-            }
-        },
-        onPaste = {
-            val copied = copiedSize ?: return@TransformSectionHeader
-            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = decimals)
-            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = decimals)
-            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = decimals)
-            transformFields.reanchorScaleRatio(copied)
-            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
-            onStatus(pastedSizeStatus, false)
-        },
-    )
-    BuildStudioSizeStretchToggles(
-        stretchBothSides = gridSettings.stretchBothSides,
-        stretchTextures = gridSettings.stretchTextures,
-        enabled = !isObjectLocked,
-        onToggleBothSides = { enabled ->
-            onUpdateGridSettings { it.copy(stretchBothSides = enabled) }
-        },
-        onToggleStretchTextures = { enabled ->
-            onUpdateGridSettings { it.copy(stretchTextures = enabled) }
-        },
-    )
-    val snapStepOption = if (gridSettings.snapEnabled) {
-        val stepVal = gridSettings.effectiveLinearStepMeters
-        AxisStepOption(
-            step = stepVal,
-            label = "${LocaleFormatters.formatTrimmedDecimal(stepVal.toDouble(), maxDecimals = 3)}m",
-        )
-    } else {
-        null
-    }
-    ResponsiveAxisTripleRow(
-        firstValue = transformFields.sx,
-        onFirstChange = { onSizeAxisChange(ScaleAxis.X, it) },
-        firstLabel = stringResource(R.string.world_build_studio_size_x),
-        secondValue = transformFields.sy,
-        onSecondChange = { onSizeAxisChange(ScaleAxis.Y, it) },
-        secondLabel = stringResource(R.string.world_build_studio_size_y),
-        thirdValue = transformFields.sz,
-        onThirdChange = { onSizeAxisChange(ScaleAxis.Z, it) },
-        thirdLabel = stringResource(R.string.world_build_studio_size_z),
-        host = host,
-        firstTag = "build_size_x",
-        secondTag = "build_size_y",
-        thirdTag = "build_size_z",
-        firstError = transformFields.errors.sx,
-        secondError = transformFields.errors.sy,
-        thirdError = transformFields.errors.sz,
-        stepOptions = POSITION_SIZE_STEPS,
-        overrideStepOption = snapStepOption,
-        decimals = decimals,
-        valueRange = BUILD_SIZE_RANGE,
-        stepTagPrefix = "build_size",
-        enabled = !isObjectLocked,
-        onCustomNudge = if (gridSettings.snapEnabled) {
-            { axis, direction, step ->
-                val raw = when (axis) {
-                    TransformAxis.X -> transformFields.sx
-                    TransformAxis.Y -> transformFields.sy
-                    TransformAxis.Z -> transformFields.sz
-                }
-                val current = LocaleFormatters.parseDecimalFloat(raw) ?: BUILD_SIZE_RANGE.start
-                val snapped = BuildTransformGridSolver.quantize(current + direction * step, step)
-                    .coerceIn(BUILD_SIZE_RANGE.start, BUILD_SIZE_RANGE.endInclusive)
-                val formatted = LocaleFormatters.formatDecimal(snapped, decimals = decimals)
-                val scaleAxis = when (axis) {
-                    TransformAxis.X -> ScaleAxis.X
-                    TransformAxis.Y -> ScaleAxis.Y
-                    TransformAxis.Z -> ScaleAxis.Z
-                }
-                onSizeAxisChange(scaleAxis, formatted)
-            }
-        } else {
-            null
-        },
-    )
-    if (transformFields.lockSizeAspectRatio) {
-        Text(
-            text = stringResource(R.string.world_build_studio_size_ratio_locked_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("build_size_lock_ratio_hint"),
-        )
-    }
-}
-
-private data class BuildHistoryUiState(
-    val canUndo: Boolean,
-    val canRedo: Boolean,
-    val nextUndoKind: BuildEditKind?,
-    val nextRedoKind: BuildEditKind?,
-)
-
-private fun resolveBuildHistoryUiState(
-    activeHistory: EditHistoryStack<BuildObjectSnapshot>?,
-): BuildHistoryUiState {
-    val canUndo = activeHistory?.canUndo == true
-    val canRedo = activeHistory?.canRedo == true
-    return BuildHistoryUiState(
-        canUndo = canUndo,
-        canRedo = canRedo,
-        nextUndoKind = if (canUndo) activeHistory.current?.kind else null,
-        nextRedoKind = activeHistory?.nextRedo?.kind,
-    )
-}
-
-private fun createBuildStudioTransformFields(
-    restoredSnapshot: BuildObjectSnapshot?,
-    baselineObject: SimObject?,
-    initialEuler: Vec3,
-    posSizeDecimals: Int = BuildGridSettings.DEFAULT_DECIMAL_PRECISION,
-    rotDecimals: Int = 1,
-): BuildStudioTransformFields = BuildStudioTransformFields(
-    initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
-    initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
-    initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler,
-    posSizeDecimals = posSizeDecimals,
-    rotDecimals = rotDecimals,
-)
-
-private fun initialBuildStudioShapeParams(
-    restoredSnapshot: BuildObjectSnapshot?,
-    baselineObject: SimObject?,
-): PrimParams = restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams()
-
-private fun initialBuildStudioSculpt(
-    restoredSnapshot: BuildObjectSnapshot?,
-    baselineObject: SimObject?,
-): SculptInfo? = if (restoredSnapshot != null) restoredSnapshot.sculpt else baselineObject?.sculpt
-
-internal fun createBuildStudioExtendedFields(
-    restoredSnapshot: BuildObjectSnapshot?,
-    baselineObject: SimObject?,
-    inspectInfo: ObjectInspectInfo?,
-): BuildStudioExtendedFields {
-    val initialFlags =
-        restoredSnapshot?.flags ?: BuildObjectFlagsSnapshot.fromUpdateFlags(baselineObject?.updateFlags ?: 0L)
-    val initialSaleType = inspectInfo?.saleType ?: restoredSnapshot?.sale?.saleType ?: 0
-    val initialSalePrice = inspectInfo?.salePrice ?: restoredSnapshot?.sale?.salePrice ?: 0
-    val initialTexture = restoredSnapshot?.texture ?: BuildTextureSnapshot.from(baselineObject?.textures)
-    val initialFeatures =
-        restoredSnapshot?.features
-            ?: baselineObject?.let { BuildFeaturesSnapshot.from(it) }
-            ?: BuildFeaturesSnapshot(null, null, null, ObjectPhysicsData())
-    val initialSnapshot =
-        restoredSnapshot ?: baselineObject?.let { obj ->
-            BuildObjectSnapshot(
-                position = obj.position,
-                rotationEulerDeg = obj.rotation.toEulerDegrees(),
-                scale = obj.scale,
-                params = obj.params,
-                texture = initialTexture,
-                features = initialFeatures,
-                flags = initialFlags,
-                sale = BuildSaleSnapshot(
-                    saleType = initialSaleType,
-                    salePrice = initialSalePrice,
-                ),
-                kind = BuildEditKind.TRANSFORM,
-                sculpt = obj.sculpt,
-            )
-        }
-    val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
-    val initialPbrMaterial = restoredSnapshot?.pbrMaterial ?: BuildPbrMaterialSnapshot.from(baselineObject)
-    return BuildStudioExtendedFields(
-        initialFlags = initialFlags,
-        initialSaleType = initialSaleType,
-        initialSalePrice = initialSalePrice,
-        initialTexture = initialTexture,
-        initialFeatures = initialFeatures,
-        initialSnapshot = initialSnapshot,
-        initialLegacyMaterial = initialLegacyMaterial,
-        initialPbrMaterial = initialPbrMaterial,
-    )
-}
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
@@ -422,39 +79,6 @@ internal fun createBuildStudioExtendedFields(
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
  * - Contents (Task Inventory: New Script, Add Item, Edit Script, Read Notecard, Remove)
  */
-private fun syncBuildTransformFieldsFromSimObject(
-    transformFields: BuildStudioTransformFields,
-    obj: SimObject,
-) {
-    val latestEuler = obj.rotation.toEulerDegrees()
-    transformFields.px = LocaleFormatters.formatDecimal(obj.position.x, decimals = 3)
-    transformFields.py = LocaleFormatters.formatDecimal(obj.position.y, decimals = 3)
-    transformFields.pz = LocaleFormatters.formatDecimal(obj.position.z, decimals = 3)
-    transformFields.sx = LocaleFormatters.formatDecimal(obj.scale.x, decimals = 3)
-    transformFields.sy = LocaleFormatters.formatDecimal(obj.scale.y, decimals = 3)
-    transformFields.sz = LocaleFormatters.formatDecimal(obj.scale.z, decimals = 3)
-    transformFields.rx = LocaleFormatters.formatDecimal(latestEuler.x, decimals = 1)
-    transformFields.ry = LocaleFormatters.formatDecimal(latestEuler.y, decimals = 1)
-    transformFields.rz = LocaleFormatters.formatDecimal(latestEuler.z, decimals = 1)
-}
-
-@Composable
-private fun SyncExternalBuildTransformEffect(
-    selectedObjectId: Long?,
-    externalTransformSyncRevision: Int,
-    resolveObject: (Long) -> SimObject?,
-    transformFields: BuildStudioTransformFields,
-    batchPositionHistory: BuildBatchPositionHistory,
-    onSynced: (Boolean) -> Unit,
-) {
-    LaunchedEffect(selectedObjectId, externalTransformSyncRevision) {
-        if (externalTransformSyncRevision > 0) {
-            selectedObjectId?.let(resolveObject)?.let { syncBuildTransformFieldsFromSimObject(transformFields, it) }
-            onSynced(batchPositionHistory.canUndo)
-        }
-    }
-}
-
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -482,6 +106,8 @@ fun BuildStudioSheet(
     onStartFaceDropper: (() -> Unit)? = null,
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
+    onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    includePanelChrome: Boolean = true,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -599,7 +225,7 @@ fun BuildStudioSheet(
 
     val availableTabs =
         if (selectedObject == null) {
-            listOf(BuildStudioTab.CREATE)
+            listOf(BuildStudioTab.CREATE, BuildStudioTab.ARRAY)
         } else {
             listOf(
                 BuildStudioTab.CREATE,
@@ -610,6 +236,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.CONTENTS,
                 BuildStudioTab.FEATURES,
                 BuildStudioTab.ALIGN,
+                BuildStudioTab.ARRAY,
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -618,7 +245,7 @@ fun BuildStudioSheet(
     var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(initialTab, hasSelectedObject) {
         val target = when {
-            !hasSelectedObject -> BuildStudioTab.CREATE
+            !hasSelectedObject -> if (initialTab in availableTabs) initialTab else BuildStudioTab.CREATE
 
             lastAppliedInitialTab != initialTab || lastHasSelectedObject == false ->
                 if (initialTab in availableTabs) initialTab else availableTabs.first()
@@ -664,9 +291,21 @@ fun BuildStudioSheet(
     }
     val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
         is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel.asString())
-        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary.asString())
+
+        is UnpackProgressState.Done -> {
+            val summaryText = progress.summary.asString()
+            val wearWarningText = progress.wearWarning?.asString()
+            if (wearWarningText != null) {
+                AsyncActionFeedback.Error(stringResource(R.string.unpack_done_with_wear_warning, summaryText, wearWarningText))
+            } else {
+                AsyncActionFeedback.Success(summaryText)
+            }
+        }
+
         is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason.asString())
+
         is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason.asString())
+
         UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
@@ -817,6 +456,9 @@ fun BuildStudioSheet(
     }
     val canUndoBuild = historyUiState.canUndo
     val canRedoBuild = historyUiState.canRedo
+    val batchCreationHistory = remember { BuildBatchCreationHistory() }
+    var batchCreationRevision by remember { mutableIntStateOf(0) }
+    val canUndoBatchCreation = remember(batchCreationHistory, batchCreationRevision) { batchCreationHistory.canUndo }
     val canUndoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canUndo }
     val canRedoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canRedo }
     val nextUndoKind = historyUiState.nextUndoKind
@@ -832,6 +474,7 @@ fun BuildStudioSheet(
         lastEditWasBatch = lastEditWasBatch,
         nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
         nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
+        canUndoBatchCreation = canUndoBatchCreation,
     )
     val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     LaunchedEffect(host, undoRedoUi.canUndo, undoRedoUi.canRedo) {
@@ -889,6 +532,10 @@ fun BuildStudioSheet(
     }
 
     fun handleBuildUndo() {
+        if (undoRedoUi.preferBatchCreationUndo) {
+            replayBuildStudioBatchCreationUndo(backend, resources, batchCreationHistory, { performHaptic(HapticEffect.REJECT) }, { m, e -> setStatus(m, isError = e) }) { batchCreationRevision += 1 }
+            return
+        }
         if (undoRedoUi.preferBatchUndo) {
             replayBuildStudioBatchHistory(
                 isRedo = false,
@@ -1132,57 +779,10 @@ fun BuildStudioSheet(
     }
     RegisterDockedToolDismissGuard(canDismissNow)
 
-    ThemedToolPanel(
-        title =
-        if (selectedObject ==
-            null
-        ) {
-            stringResource(R.string.world_build_studio_title)
-        } else {
-            inspectInfo?.name?.ifBlank { null }
-                ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
-        },
-        subtitle =
-        if (liveSelectedObject == null) {
-            stringResource(R.string.world_build_studio_create_rez_subtitle)
-        } else {
-            val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
-            val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
-            val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
-            if (isChildPrim) {
-                stringResource(
-                    R.string.world_build_studio_local_offset_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            } else {
-                stringResource(
-                    R.string.world_build_studio_region_pos_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            }
-        },
-        accentColor = cs.primary,
-        onClose = requestClose,
-        showBody = !collapsed,
-        headerActions = {
-            if (hasUnsavedEdits) {
-                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
-            }
-            ThemedToolPanelCollapseButton(
-                collapsed = collapsed,
-                onToggle = toggleCollapsed,
-                testTag = "build_studio_collapse_toggle",
-            )
-        },
-        scrollableBody = false,
-        embeddedInSheet = embeddedInSheet,
-        applyReadingMeasure = false,
-        modifier = modifier.testTag("build_studio_sheet"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (!includePanelChrome && hasUnsavedEdits) {
+            StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+        }
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
@@ -1207,6 +807,7 @@ fun BuildStudioSheet(
                                 BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
                                 BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                                 BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                                BuildStudioTab.ARRAY -> stringResource(R.string.world_build_studio_tab_array)
                             }
                         app.linkpoint.viewer.SubViewEntry(
                             id = tab.name.lowercase(),
@@ -1245,8 +846,7 @@ fun BuildStudioSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(tabScrollState)
+                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
                 .testTag("build_studio_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -1678,12 +1278,83 @@ fun BuildStudioSheet(
                         },
                     )
                 }
+
+                BuildStudioTab.ARRAY -> BuildStudioArrayTabHost(
+                    session = session, backend = backend, selectedObject = liveSelectedObject, isConnected = isConnected, rlvaAllowsRez = rlvaAllowsRez,
+                    sourceObjectModifiable = !isObjectLocked && canModifyObject, batchCreationHistory = batchCreationHistory,
+                    onBatchCreated = { batchCreationRevision += 1 }, onSelectObject = onSelectObject,
+                    onUpdateArrayGhostPreview = onUpdateArrayGhostPreview, onStatus = { m, e -> setStatus(m, isError = e) },
+                )
             }
         }
 
         status?.let { currentStatus ->
             BuildStudioStatusBanner(status = currentStatus)
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title =
+            if (selectedObject ==
+                null
+            ) {
+                stringResource(R.string.world_build_studio_title)
+            } else {
+                inspectInfo?.name?.ifBlank { null }
+                    ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
+            },
+            subtitle =
+            if (liveSelectedObject == null) {
+                stringResource(R.string.world_build_studio_create_rez_subtitle)
+            } else {
+                val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
+                val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
+                val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
+                if (isChildPrim) {
+                    stringResource(
+                        R.string.world_build_studio_local_offset_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                } else {
+                    stringResource(
+                        R.string.world_build_studio_region_pos_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                }
+            },
+            accentColor = cs.primary,
+            onClose = requestClose,
+            showBody = !collapsed,
+            headerActions = {
+                if (hasUnsavedEdits) {
+                    StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+                }
+                ThemedToolPanelCollapseButton(
+                    collapsed = collapsed,
+                    onToggle = toggleCollapsed,
+                    testTag = "build_studio_collapse_toggle",
+                )
+            },
+            scrollableBody = false,
+            compactBodyHeaderReserve = 180.dp,
+            embeddedInSheet = embeddedInSheet,
+            applyReadingMeasure = false,
+            modifier = modifier.testTag("build_studio_sheet"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("build_studio_sheet"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 
     if (showDeleteConfirm && selectedObject != null) {
@@ -1758,6 +1429,7 @@ fun BuildStudioSheet(
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             oxpBackupTrimEvent = host.oxpBackupTrimEvent,
+            materialFetcher = host.materials,
         )
     }
 
@@ -1893,6 +1565,7 @@ fun BuildStudioSheet(
                 )
             },
             translationController = host.chatTranslationController,
+            documentAudioReader = host.documentAudioReader,
         )
     }
 
@@ -1967,6 +1640,3 @@ fun BuildStudioSheet(
         )
     }
 }
-
-internal val BuildStudioPasteIcon
-    get() = LinkpointIcons.Action.Paste

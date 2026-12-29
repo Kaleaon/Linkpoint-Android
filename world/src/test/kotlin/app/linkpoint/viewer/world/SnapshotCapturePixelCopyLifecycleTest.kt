@@ -38,6 +38,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 framingDispatcher = StandardTestDispatcher(testScheduler),
             ) { bmp, onFinished ->
                 allocatedBitmap = bmp
@@ -70,6 +71,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 framingDispatcher = StandardTestDispatcher(testScheduler),
             ) { bmp, onFinished ->
                 allocatedBitmap = bmp
@@ -97,6 +99,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 framingDispatcher = dispatcher,
             ) { bmp, onFinished ->
                 allocatedBitmap = bmp
@@ -127,6 +130,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val result = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 64,
             srcH = 48,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { bmp, onFinished ->
             allocatedBitmap = bmp
@@ -145,6 +149,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val result = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 64,
             srcH = 48,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { bmp, _ ->
             allocatedBitmap = bmp
@@ -166,6 +171,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 targetWidth = 32,
                 targetHeight = 32,
                 framingDispatcher = framingDispatcher,
@@ -202,6 +208,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 targetWidth = 32,
                 targetHeight = 32,
                 framingDispatcher = framingDispatcher,
@@ -240,6 +247,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
                 SnapshotCapture.captureSurfaceBitmapInternal(
                     srcW = 64,
                     srcH = 48,
+                    capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                     targetWidth = 32,
                     targetHeight = 32,
                     framingDispatcher = framingDispatcher,
@@ -270,6 +278,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val result = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 64,
             srcH = 48,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { bmp, onFinished ->
             allocatedSource = bmp
@@ -296,6 +305,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 targetWidth = 32,
                 targetHeight = 32,
                 framingMode = SnapshotFramingMode.CROP,
@@ -329,6 +339,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 64,
                 srcH = 48,
+                capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
                 targetWidth = 32,
                 targetHeight = 32,
                 framingDispatcher = framingDispatcher,
@@ -356,12 +367,14 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val invalidSurface = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 64,
             srcH = 48,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             isSurfaceValid = false,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { _, _ -> requested = true }
         val zeroWidth = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 0,
             srcH = 48,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             isSurfaceValid = true,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { _, _ -> requested = true }
@@ -384,7 +397,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val result = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = src.first,
                 srcH = src.second,
-                maxLongEdgePx = maxLongEdge,
+                capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(maxLongEdge),
                 framingDispatcher = StandardTestDispatcher(testScheduler),
             ) { bmp, onFinished ->
                 allocatedBitmap = bmp
@@ -407,7 +420,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val nativeResult = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 1080,
             srcH = 2400,
-            maxLongEdgePx = 0,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { _, onFinished -> onFinished(PixelCopy.SUCCESS) }
         val nativeBmp = assertNotNullAndReturn(nativeResult)
@@ -421,7 +434,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
         val smallerSurfaceResult = SnapshotCapture.captureSurfaceBitmapInternal(
             srcW = 640,
             srcH = 480,
-            maxLongEdgePx = 1080,
+            capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(1080),
             framingDispatcher = StandardTestDispatcher(testScheduler),
         ) { _, onFinished -> onFinished(PixelCopy.SUCCESS) }
         val smallerBmp = assertNotNullAndReturn(smallerSurfaceResult)
@@ -448,7 +461,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             val _ = SnapshotCapture.captureSurfaceBitmapInternal(
                 srcW = 1080,
                 srcH = 2400,
-                maxLongEdgePx = 640,
+                capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(640),
                 framingDispatcher = StandardTestDispatcher(testScheduler),
             ) { bmp, onFinished ->
                 allocatedBitmap = bmp
@@ -605,6 +618,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             hasWindow = true,
             srcW = 64,
             srcH = 36,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = dispatcher,
             requestWindowPixelCopy = { bmp, onFinished ->
                 windowCopyCalled = true
@@ -635,6 +649,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             hasWindow = false,
             srcW = 64,
             srcH = 36,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = dispatcher,
             requestWindowPixelCopy = { _, onFinished ->
                 windowCopyCalled = true
@@ -658,6 +673,7 @@ class SnapshotCapturePixelCopyLifecycleTest {
             hasWindow = true,
             srcW = 64,
             srcH = 36,
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
             framingDispatcher = dispatcher,
             requestWindowPixelCopy = { bmp, onFinished ->
                 windowBitmap = bmp

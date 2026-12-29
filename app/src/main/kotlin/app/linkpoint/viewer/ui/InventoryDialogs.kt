@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,11 +73,10 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -113,7 +113,7 @@ internal fun ResidentPickerDialog(
     mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -489,14 +489,14 @@ internal fun ResidentPickerDialog(
                             }
                         },
                         leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(rowEnabled)
-                            .testTag("inventory_share_recipient_${option.id}")
-                            .audioClickable(enabled = rowEnabled, role = Role.Button) {
-                                selectRecipient(option)
-                            },
+                            .testTag("inventory_share_recipient_${option.id}"),
+                        enabled = rowEnabled,
+                        role = Role.Button,
+                        onClick = {
+                            selectRecipient(option)
+                        },
                     )
                 }
             }
@@ -862,18 +862,13 @@ internal fun InventoryPropertiesSheet(
                     InventoryPropertiesReadOnlyReason.TRASH -> R.string.inventory_properties_readonly_trash_notice
                     InventoryPropertiesReadOnlyReason.CURRENT_OUTFIT -> R.string.inventory_properties_readonly_current_outfit_notice
                 }
-                ThemedSurface(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("inventory_properties_readonly_banner"),
-                ) {
-                    Text(
-                        text = stringResource(readOnlyNoticeRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(readOnlyNoticeRes),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    liveRegionMode = null,
+                    modifier = Modifier.testTag("inventory_properties_readonly_banner"),
+                )
             }
 
             ThemedHorizontalDivider()

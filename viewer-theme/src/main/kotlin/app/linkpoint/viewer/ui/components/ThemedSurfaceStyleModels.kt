@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -23,6 +25,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
 
@@ -68,7 +72,8 @@ fun resolveThemedDividerStyle(
     surfaceColor: Color = look.cardSurface,
     highContrast: Boolean = false,
 ): ResolvedThemedDividerStyle {
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+    val effectiveHighContrast = highContrast || look.highContrast
+    val chromeFloor = if (effectiveHighContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
     val bgRef = when {
         surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
             look.cardContrastSurface.copy(alpha = 1f)
@@ -83,7 +88,11 @@ fun resolveThemedDividerStyle(
         bgRef,
         chromeFloor,
     )
-    val baseThickness = look.controlBorderWidth
+    val baseThickness = if (effectiveHighContrast) {
+        look.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        look.controlBorderWidth
+    }
     return when (style) {
         ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
             color = verifiedColor,
@@ -103,13 +112,17 @@ fun resolveThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
                 secondaryColor = verifiedColor,
-                secondaryThickness = 0.5.dp,
+                secondaryThickness = if (effectiveHighContrast) baseThickness else 0.5.dp,
                 doubleRuleGap = 2.dp,
             )
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            val subtleThickness = if (effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
+                baseThickness
+            } else {
+                (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            }
             ResolvedThemedDividerStyle(
                 color = verifiedColor,
                 thickness = subtleThickness,
@@ -172,6 +185,63 @@ fun resolveThemedButtonGlossStyle(
     )
 }
 
+fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.background.copy(alpha = 1f)
+
+internal fun isSemanticContainerRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.errorContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.primaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.secondaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.tertiaryContainer.copy(alpha = 1f)
+
+internal fun resolveSteppedTonalCardContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    parentTonalTier: TonalSurfaceTier,
+): Color = when (parentTonalTier) {
+    TonalSurfaceTier.HIGH -> colorScheme.surfaceContainer
+    TonalSurfaceTier.STANDARD -> colorScheme.surfaceContainerLow
+    TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> look.cardSurface
+}
+
+/**
+ * Resolves the [TonalSurfaceTier] that a [ThemedSurface] or [ThemedCard] should provide to nested
+ * descendants via [app.linkpoint.viewer.theme.LocalTonalContainerTier].
+ */
+fun resolveThemedSurfaceChildTonalTier(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    role: ThemedSurfaceRole,
+    containerColor: Color?,
+    resolvedContainerColor: Color,
+    parentTonalTier: TonalSurfaceTier,
+): TonalSurfaceTier {
+    if (
+        containerColor == null &&
+        role == ThemedSurfaceRole.CARD &&
+        look.look.card == CardStyle.TONAL &&
+        !look.highContrast
+    ) {
+        return when (parentTonalTier) {
+            TonalSurfaceTier.HIGH -> TonalSurfaceTier.STANDARD
+            TonalSurfaceTier.STANDARD -> TonalSurfaceTier.LOW
+            TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.HIGH
+        }
+    }
+    return resolveTonalSurfaceTier(
+        containerColor = resolvedContainerColor,
+        colorScheme = colorScheme,
+        fallback = parentTonalTier,
+    )
+}
+
 fun resolveThemedSurfaceStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -182,12 +252,14 @@ fun resolveThemedSurfaceStyle(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
+    parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -201,9 +273,11 @@ fun resolveThemedSurfaceStyle(
         role = role,
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val usesDefaultCardSurface = role == ThemedSurfaceRole.CARD &&
-        (containerColor == null || resolvedContainer != containerColor)
+        (containerColor == null || resolvedContainer != containerColor) &&
+        resolvedContainer == look.cardSurface
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
         resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
@@ -221,7 +295,7 @@ fun resolveThemedSurfaceStyle(
                 colorScheme.onSurface
             },
             alternate = colorScheme.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else if (usesDefaultCardSurface) {
         look.cardContentColor
@@ -229,7 +303,7 @@ fun resolveThemedSurfaceStyle(
         ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
             contrastBg,
-            ColorContrast.WCAG_AA_TEXT,
+            look.textFloor,
         )
     }
     val defaultBorder = when (role) {
@@ -277,7 +351,9 @@ fun resolveThemedSurfaceStyle(
             )
         }
     }
-    val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
+    val enforceDefaultBorder = useDefaultBorder ||
+        (look.chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+    val resolvedBorder = effectiveBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -466,10 +542,21 @@ data class ArtDecoMetallicStyle(
  * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
  * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
  *
- * When [surfaceBackground] is non-null (and specified), `solidColor`, `subtleColor` (after
- * compositing its preferred alpha over [surfaceBackground]), and every stop in `gradientStops`
- * are calibrated to opaque colors meeting [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
- * mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
+ * When [surfaceBackground] is non-null, specified, and visible (`alpha > 0f`):
+ * - For opaque surfaces (`alpha >= 1f`), `solidColor`, `subtleColor` (after compositing its
+ *   preferred alpha over [surfaceBackground]), every stop in `gradientStops`, and an opaque
+ *   `perimeterColor` are calibrated to meet [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
+ *   mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
+ * - For translucent surfaces (`0f < alpha < 1f`), `solidColor`, `subtleColor` (after compositing
+ *   its preferred alpha over `surfaceBackground.copy(alpha = 1f)`), every stop in `gradientStops`,
+ *   and an opaque `perimeterColor` are calibrated against [surfaceBackground] composited over both
+ *   [ColorContrast.BLACK] and [ColorContrast.WHITE] using
+ *   [ColorContrast.ensureMinContrastAgainstAll] at the active contrast floor. In standard mode,
+ *   multi-stop metallic gradients remain enabled when [metallic] is active and [reducedMotion] is
+ *   `false`. When [highContrast] is `true`, that calibrated `perimeterColor` is applied to
+ *   `solidColor`, `subtleColor`, and `gradientStops`, with `useGradient = false`.
+ * - `null`, [Color.Unspecified], and fully transparent (`alpha <= 0f`) surfaces are ignored so
+ *   raw accent/metallic colors are preserved without coercing transparent surfaces to black.
  */
 fun resolveArtDecoMetallicStyle(
     metallic: MetallicEffect?,
@@ -479,16 +566,54 @@ fun resolveArtDecoMetallicStyle(
     isFocused: Boolean = true,
     surfaceBackground: Color? = null,
 ): ArtDecoMetallicStyle {
-    val calibrationSurface = surfaceBackground?.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
-    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-    fun calibrate(color: Color): Color = if (calibrationSurface != null) {
-        ColorContrast.ensureMinContrast(
-            fg = ColorContrast.compositeOver(color, calibrationSurface),
-            bg = calibrationSurface,
-            minRatio = contrastFloor,
+    val visibleSurface = surfaceBackground?.takeIf { it != Color.Unspecified && it.alpha > 0f }
+    val opaqueSurface = visibleSurface?.copy(alpha = 1f)
+    val translucentBackgrounds = visibleSurface?.takeIf { it.alpha < 1f }?.let { surface ->
+        listOf(
+            ColorContrast.compositeOver(surface, ColorContrast.BLACK),
+            ColorContrast.compositeOver(surface, ColorContrast.WHITE),
         )
-    } else {
-        color
+    }
+    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+    fun calibrate(color: Color): Color = when {
+        translucentBackgrounds != null && opaqueSurface != null -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.compositeOver(color, opaqueSurface),
+                backgrounds = translucentBackgrounds,
+                minRatio = contrastFloor,
+            )
+        }
+
+        opaqueSurface != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = ColorContrast.compositeOver(color, opaqueSurface),
+                bg = opaqueSurface,
+                minRatio = contrastFloor,
+            )
+        }
+
+        else -> color
+    }
+
+    fun applyPerimeter(style: ArtDecoMetallicStyle): ArtDecoMetallicStyle {
+        val surface = opaqueSurface ?: return style
+        val backgrounds = translucentBackgrounds ?: listOf(surface)
+        val perimeter = ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.solidColor.copy(alpha = 1f),
+            backgrounds = backgrounds,
+            minRatio = contrastFloor,
+        ).copy(alpha = 1f)
+        return if (highContrast) {
+            style.copy(
+                solidColor = perimeter,
+                subtleColor = perimeter,
+                useGradient = false,
+                gradientStops = listOf(perimeter),
+                perimeterColor = perimeter,
+            )
+        } else {
+            style.copy(perimeterColor = perimeter)
+        }
     }
 
     val active = metallic?.takeIf { it.enabled && isFocused }
@@ -500,13 +625,15 @@ fun resolveArtDecoMetallicStyle(
             fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f))
         }
         val subtleColor = if (highContrast) solidColor else calibrate(rawSubtle)
-        return ArtDecoMetallicStyle(
-            useGradient = false,
-            solidColor = solidColor,
-            subtleColor = subtleColor,
-            gradientStops = listOf(solidColor),
-            variant = null,
-            intensity = 0f,
+        return applyPerimeter(
+            ArtDecoMetallicStyle(
+                useGradient = false,
+                solidColor = solidColor,
+                subtleColor = subtleColor,
+                gradientStops = listOf(solidColor),
+                variant = null,
+                intensity = 0f,
+            ),
         )
     }
 
@@ -534,12 +661,14 @@ fun resolveArtDecoMetallicStyle(
         calibrate(preferredSubtle)
     }
 
-    return ArtDecoMetallicStyle(
-        useGradient = useGradient,
-        solidColor = baseColor,
-        subtleColor = subtleColor,
-        gradientStops = stops,
-        variant = active.variant,
-        intensity = clampedIntensity,
+    return applyPerimeter(
+        ArtDecoMetallicStyle(
+            useGradient = useGradient,
+            solidColor = baseColor,
+            subtleColor = subtleColor,
+            gradientStops = stops,
+            variant = active.variant,
+            intensity = clampedIntensity,
+        ),
     )
 }

@@ -2,14 +2,13 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
-import android.view.PixelCopy
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import androidx.core.graphics.createBitmap
+import android.view.Surface
+import android.view.TextureView
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
@@ -54,7 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 interface DressingRoomViewportRenderer :
     RenderMemoryTrimmable,
     GpuCacheInvalidatable {
-    fun attach(surfaceView: SurfaceView)
+    fun attach(textureView: TextureView)
 
     fun updateSettings(settings: DressingRoomRenderSettings)
 
@@ -64,7 +63,10 @@ interface DressingRoomViewportRenderer :
 
     fun setLightingPreset(preset: DressingRoomLightingPreset)
 
-    fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit)
+    fun capturePortraitBitmap(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    )
 
     fun destroy()
 }
@@ -92,7 +94,7 @@ class OfflineDressingRoomRenderer(
     settings: DressingRoomRenderSettings = DressingRoomRenderSettings(),
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
-) : SurfaceHolder.Callback,
+) : TextureView.SurfaceTextureListener,
     Choreographer.FrameCallback,
     DressingRoomViewportRenderer {
 
@@ -146,6 +148,7 @@ class OfflineDressingRoomRenderer(
     private val frameScheduler = DressingRoomFrameScheduler(
         postFrameCallback = { Choreographer.getInstance().postFrameCallback(this) },
         removeFrameCallback = { Choreographer.getInstance().removeFrameCallback(this) },
+        onResetPresentationPacing = { pacingCoordinator.resetPresentationPacing() },
     )
 
     private val trimDispatcher = RenderThreadTrimDispatcher(
@@ -243,8 +246,9 @@ class OfflineDressingRoomRenderer(
     }
 
     @Volatile
-    private var attachedSurface: SurfaceView? = null
-    private var attachedHolder: SurfaceHolder? = null
+    private var attachedTextureView: TextureView? = null
+    private var attachedSurfaceTexture: SurfaceTexture? = null
+    private var attachedSurface: Surface? = null
     private var width: Int = 1
     private var height: Int = 1
     private var lastFrameNs: Long = 0L
@@ -724,7 +728,7 @@ class OfflineDressingRoomRenderer(
                 decision.historySize,
                 decision.vsyncInterval,
             )
-            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            surfaceFrameRateApplier.apply(attachedSurface, decision)
             performanceHintController.updateTargetFps(decision.targetFps)
         }
         if (sync.preferPowerEfficiencyChanged || forceSync) {
@@ -733,15 +737,21 @@ class OfflineDressingRoomRenderer(
         return qualityChanged
     }
 
-    override fun attach(surfaceView: SurfaceView) {
+    override fun attach(textureView: TextureView) {
         if (destroyed) return
-        if (attachedSurface === surfaceView) return
+        if (attachedTextureView === textureView) return
         SurfaceCallbackPolicy.attach(
-            previousSurface = attachedSurface,
-            newSurface = surfaceView,
-            holderOf = { it.holder },
-            removeCallback = { it.removeCallback(this) },
-            addCallback = { it.addCallback(this) },
+            previousSurface = attachedTextureView,
+            newSurface = textureView,
+            holderOf = { it },
+            removeCallback = { view ->
+                if (view.surfaceTextureListener === this) {
+                    view.surfaceTextureListener = null
+                }
+            },
+            addCallback = { view ->
+                view.surfaceTextureListener = this
+            },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
                 val _ = pacingCoordinator.resetOnLifecycleTransition(
@@ -749,25 +759,23 @@ class OfflineDressingRoomRenderer(
                     resetLoadState = true,
                 )
                 frameScheduler.onSurfaceDestroyed()
-                swapChainCoordinator.onSurfaceDestroyed()
+                releaseAttachedSurfaceAndSwapChain()
                 trimDispatcher.onStopped()
                 if (pendingGpuCacheFlush.isPending && !frameScheduler.isFrameCallbackScheduled) {
                     scheduleStoppedGpuCacheFlushDrain()
                 }
             },
-            onAttachSurface = { nextSurfaceView ->
-                attachedSurface = nextSurfaceView
-                attachedHolder = nextSurfaceView.holder
-                displayPowerMonitor.start(nextSurfaceView.display)
+            onAttachSurface = { nextTextureView ->
+                attachedTextureView = nextTextureView
+                displayPowerMonitor.start(nextTextureView.display)
                 vsyncDirty = true
             },
         )
-        val holder = surfaceView.holder
-        val surface = holder.surface
-        if (surface != null && surface.isValid) {
-            width = surfaceView.width.coerceAtLeast(1)
-            height = surfaceView.height.coerceAtLeast(1)
-            recreateSwapChain(holder)
+        val surfaceTexture = textureView.surfaceTexture
+        if (textureView.isAvailable && surfaceTexture != null) {
+            width = textureView.width.coerceAtLeast(1)
+            height = textureView.height.coerceAtLeast(1)
+            recreateSwapChain(surfaceTexture)
         }
         frameScheduler.onStarted()
     }
@@ -792,87 +800,83 @@ class OfflineDressingRoomRenderer(
     }
 
     /**
-     * Captures a portrait [Bitmap] from the active 3D [SurfaceView] via [PixelCopy] without
-     * blocking the main thread. Ensures at least one frame renders before capture even when
-     * the renderer is idle. Invokes [onResult] with `null` if the surface is not ready.
+     * Captures a portrait [Bitmap] from the active 3D [TextureView] via [TextureView.getBitmap],
+     * bounded by [capturePolicy]. Ensures at least one frame renders before capture even when the
+     * renderer is idle. Invokes [onResult] with `null` if the texture surface is not ready.
      */
-    override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
-        val surfaceView = attachedSurface
-        val surface = surfaceView?.holder?.surface
-        if (destroyed || !frameScheduler.started || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
+    override fun capturePortraitBitmap(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    ) {
+        val textureView = attachedTextureView
+        val surface = attachedSurface
+        if (
+            destroyed ||
+            !frameScheduler.started ||
+            textureView == null ||
+            !textureView.isAvailable ||
+            surface == null ||
+            !surface.isValid ||
+            width <= 1 ||
+            height <= 1
+        ) {
             onResult(null)
             return
         }
-        executePixelCopyCapture(onResult)
-    }
-
-    private fun executePixelCopyCapture(onResult: (Bitmap?) -> Unit) {
-        val surfaceView = attachedSurface
-        val surface = surfaceView?.holder?.surface
-        if (destroyed || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
-            onResult(null)
-            return
-        }
-        // Ensure a valid frame is rendered to the surface before PixelCopy runs, even when idle.
+        // Ensure a valid frame is rendered to the surface before reading back the TextureView, even when idle.
         renderFrameForCapture(System.nanoTime())
-        val bitmap = runCatching {
-            createBitmap(width, height)
-        }.getOrNull()
-        if (bitmap == null) {
-            onResult(null)
+        executeBoundedDressingRoomTextureCapture(
+            srcWidth = width,
+            srcHeight = height,
+            capturePolicy = capturePolicy,
+            captureBitmap = { targetWidth, targetHeight ->
+                textureView.getBitmap(targetWidth, targetHeight)
+            },
+            onResult = onResult,
+        )
+    }
+
+    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, attachedTextureView?.surfaceTexture)) {
             return
         }
-        runCatching {
-            PixelCopy.request(
-                surfaceView,
-                bitmap,
-                { code ->
-                    if (code == PixelCopy.SUCCESS) {
-                        onResult(bitmap)
-                    } else {
-                        bitmap.recycle()
-                        onResult(null)
-                    }
-                },
-                mainHandler,
-            )
-        }.onFailure {
-            bitmap.recycle()
-            onResult(null)
-        }
-    }
-
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        displayPowerMonitor.start(attachedSurface?.display)
+        this.width = width.coerceAtLeast(1)
+        this.height = height.coerceAtLeast(1)
+        displayPowerMonitor.start(attachedTextureView?.display)
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         vsyncDirty = true
-        recreateSwapChain(holder)
+        recreateSwapChain(surfaceTexture)
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+    override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
         updateProjection()
-        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        displayPowerMonitor.updateDisplay(attachedTextureView?.display)
         vsyncDirty = true
         frameScheduler.markSurfaceDirty()
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+        val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return true
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
         val _ = pacingCoordinator.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
         frameScheduler.onSurfaceDestroyed()
-        swapChainCoordinator.onSurfaceDestroyed()
+        releaseAttachedSurfaceAndSwapChain()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !frameScheduler.isFrameCallbackScheduled) {
             scheduleStoppedGpuCacheFlushDrain()
         }
+        return true
     }
+
+    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
 
     override fun doFrame(frameTimeNanos: Long) {
         if (destroyed) return
@@ -931,6 +935,7 @@ class OfflineDressingRoomRenderer(
                 needPose = needPose,
                 needScene = needScene,
                 needCamera = true,
+                capturingPortrait = true,
             )
         }
     }
@@ -944,6 +949,7 @@ class OfflineDressingRoomRenderer(
         needPose: Boolean,
         needScene: Boolean,
         needCamera: Boolean,
+        capturingPortrait: Boolean = false,
     ): Boolean {
         val workStartNs = System.nanoTime()
         val dt = if (lastFrameNs == 0L) {
@@ -1001,6 +1007,12 @@ class OfflineDressingRoomRenderer(
             updateCameraTransform()
         }
         if (r.beginFrame(sc, frameTimeNanos)) {
+            val telemetry = pacingCoordinator.appliedDisplayTelemetry ?: displayPowerMonitor.telemetry.value
+            pacingCoordinator.computePresentationTimeNanos(
+                frameTimeNanos = frameTimeNanos,
+                telemetry = telemetry,
+                bypassForCapture = capturingPortrait,
+            )?.let(r::setPresentationTime)
             r.render(v)
             r.endFrame()
             val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
@@ -1016,10 +1028,23 @@ class OfflineDressingRoomRenderer(
         return false
     }
 
-    private fun recreateSwapChain(holder: SurfaceHolder) {
-        val surface = holder.surface ?: return
-        if (!surface.isValid) return
-        val _ = swapChainCoordinator.onSurfaceCreated {
+    private fun recreateSwapChain(surfaceTexture: SurfaceTexture) {
+        if (destroyed) return
+        if (attachedSurfaceTexture === surfaceTexture && attachedSurface?.isValid == true && swapChainCoordinator.windowSwapChain != null) {
+            view?.viewport = Viewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
+            updateProjection()
+            frameScheduler.onSurfaceReady()
+            return
+        }
+        releaseAttachedSurfaceAndSwapChain()
+        val surface = runCatching { Surface(surfaceTexture) }.getOrNull() ?: return
+        if (!surface.isValid) {
+            surface.release()
+            return
+        }
+        attachedSurfaceTexture = surfaceTexture
+        attachedSurface = surface
+        val created = swapChainCoordinator.onSurfaceCreated {
             createSwapChainGuarded(
                 isDestroyed = destroyed,
                 isSurfaceValid = surface.isValid,
@@ -1029,9 +1054,24 @@ class OfflineDressingRoomRenderer(
                 },
             )
         }
+        if (created == null && !swapChainCoordinator.hasPendingWindowCreate) {
+            releaseAttachedSurface()
+            return
+        }
         view?.viewport = Viewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
         updateProjection()
         frameScheduler.onSurfaceReady()
+    }
+
+    private fun releaseAttachedSurfaceAndSwapChain() {
+        val _ = swapChainCoordinator.onSurfaceDestroyed()
+        releaseAttachedSurface()
+    }
+
+    private fun releaseAttachedSurface() {
+        attachedSurface?.release()
+        attachedSurface = null
+        attachedSurfaceTexture = null
     }
 
     private fun updateProjection() {
@@ -1107,56 +1147,62 @@ class OfflineDressingRoomRenderer(
         stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         setDecodedAssets(null)
-        attachedHolder?.removeCallback(this)
-        attachedHolder = null
-        attachedSurface?.holder?.removeCallback(this)
-        attachedSurface = null
-        val _ = destroyFilamentRendererBounded(
-            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-            flushAndWait = { ns -> engine.flushAndWait(ns) },
-            hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
-            onInitialFlushTimeout = { waitedNanos ->
-                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room renderer destroy")
-            },
-            onPostSwapChainFlushTimeout = { waitedNanos ->
-                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room swapchain destroy")
-            },
-            destroySceneResources = {
-                clearDrawnScene()
-                shadowCatcherFloor.destroy(engine, scene)
-                avatarRenderer.clear()
-                setDecodedAssets(null)
-                lightingRig.destroy(engine, scene)
-                view?.colorGrading = null
-                colorGrading?.let { engine.destroyColorGrading(it) }
-                colorGrading = null
-                materials?.destroy()
-                materials = null
-                val _ = textureBudgetController.evictAll(
-                    onBeforeDestroyTexture = {},
-                    destroyTexture = { tex -> engine.destroyTexture(tex) },
-                )
-                true
-            },
-            abandonResourcesCpuOnly = {
-                abandonDressingRoomResourcesCpuOnly()
-            },
-            destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
-            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
-            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
-            destroyEngineAndCoreHandles = {
-                coreHandles.destroyAll(engine)
-                engine.destroy()
-            },
-            onAbandonStalledBackend = { stage ->
-                teardownAbandoned = true
-                coreHandles.clearReferences()
-                Log.e(
-                    TAG,
-                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
-                )
-            },
-        )
+        attachedTextureView?.let { view ->
+            if (view.surfaceTextureListener === this) {
+                view.surfaceTextureListener = null
+            }
+        }
+        attachedTextureView = null
+        try {
+            val _ = destroyFilamentRendererBounded(
+                timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                flushAndWait = { ns -> engine.flushAndWait(ns) },
+                hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+                onInitialFlushTimeout = { waitedNanos ->
+                    Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room renderer destroy")
+                },
+                onPostSwapChainFlushTimeout = { waitedNanos ->
+                    Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room swapchain destroy")
+                },
+                destroySceneResources = {
+                    clearDrawnScene()
+                    shadowCatcherFloor.destroy(engine, scene)
+                    avatarRenderer.clear()
+                    setDecodedAssets(null)
+                    lightingRig.destroy(engine, scene)
+                    view?.colorGrading = null
+                    colorGrading?.let { engine.destroyColorGrading(it) }
+                    colorGrading = null
+                    materials?.destroy()
+                    materials = null
+                    val _ = textureBudgetController.evictAll(
+                        onBeforeDestroyTexture = {},
+                        destroyTexture = { tex -> engine.destroyTexture(tex) },
+                    )
+                    true
+                },
+                abandonResourcesCpuOnly = {
+                    abandonDressingRoomResourcesCpuOnly()
+                },
+                destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+                abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+                releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+                destroyEngineAndCoreHandles = {
+                    coreHandles.destroyAll(engine)
+                    engine.destroy()
+                },
+                onAbandonStalledBackend = { stage ->
+                    teardownAbandoned = true
+                    coreHandles.clearReferences()
+                    Log.e(
+                        TAG,
+                        "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                    )
+                },
+            )
+        } finally {
+            releaseAttachedSurface()
+        }
     }
 
     private fun abandonDressingRoomResourcesCpuOnly() {
@@ -1178,4 +1224,45 @@ class OfflineDressingRoomRenderer(
         internal const val DEFAULT_AVATAR_HEIGHT = 1.8f
         internal val DEFAULT_FACE_APPEARANCE = DEFAULT_OFFLINE_FACE_APPEARANCE
     }
+}
+
+internal fun executeBoundedDressingRoomTextureCapture(
+    srcWidth: Int,
+    srcHeight: Int,
+    capturePolicy: PixelCopyCapturePolicy,
+    captureBitmap: (targetWidth: Int, targetHeight: Int) -> Bitmap?,
+    onResult: (Bitmap?) -> Unit,
+) {
+    if (srcWidth <= 1 || srcHeight <= 1) {
+        onResult(null)
+        return
+    }
+    val (copyWidth, copyHeight) = SnapshotCapture.computeBoundedCaptureDimensions(
+        srcW = srcWidth,
+        srcH = srcHeight,
+        capturePolicy = capturePolicy,
+    )
+    val captured = runCatching {
+        captureBitmap(copyWidth, copyHeight)
+    }.getOrNull()
+    if (captured == null || captured.isRecycled) {
+        onResult(null)
+        return
+    }
+    if (captured.width <= copyWidth && captured.height <= copyHeight) {
+        onResult(captured)
+        return
+    }
+    val scaled = runCatching {
+        Bitmap.createScaledBitmap(captured, copyWidth, copyHeight, true)
+    }.getOrNull()
+    if (scaled == null) {
+        captured.recycle()
+        onResult(null)
+        return
+    }
+    if (scaled !== captured) {
+        captured.recycle()
+    }
+    onResult(scaled)
 }

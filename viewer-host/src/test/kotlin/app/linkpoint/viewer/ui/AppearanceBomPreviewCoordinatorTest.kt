@@ -934,7 +934,7 @@ class AppearanceBomPreviewCoordinatorTest {
         val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Shirt")
         draftController.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
         val editedShirt = baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
-        draftController.onWearableEdited(
+        val _ = draftController.onWearableEdited(
             WearableType.SHIRT,
             editedShirt,
             draftController.state.value.params,
@@ -1345,7 +1345,7 @@ class AppearanceBomPreviewCoordinatorTest {
         val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Shape")
         val editedShape = baseShape.withParameter(33, 0.75f)
         draftController.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
-        draftController.onWearableEdited(
+        val _ = draftController.onWearableEdited(
             WearableType.SHAPE,
             editedShape,
             draftController.state.value.params,
@@ -1709,7 +1709,7 @@ class AppearanceBomPreviewCoordinatorTest {
         )
         draftController.onWearableLoaded(WearableType.SKIN, savedSkin, skinItemId)
         val editedSkin = savedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, editedSkinTexId)
-        draftController.onWearableEdited(
+        val _ = draftController.onWearableEdited(
             WearableType.SKIN,
             editedSkin,
             draftController.state.value.params,

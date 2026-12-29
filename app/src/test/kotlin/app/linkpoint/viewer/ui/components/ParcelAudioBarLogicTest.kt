@@ -1,17 +1,23 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveChatComposerBarShape
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -448,6 +454,24 @@ class ParcelAudioBarLogicTest {
 
     @Test
     fun bottomDividerSuppressedOnlyForRoundedFloatingPill() {
+        val palette = Palettes.ALL.first()
+        fun resolveBorderPresent(
+            pack: LayoutPack,
+            floatingOverlay: Boolean,
+            frostedActive: Boolean,
+            highContrast: Boolean = false,
+        ): Boolean {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(layout = pack, colorScheme = cs, extra = extra, highContrast = highContrast)
+            return resolveParcelAudioBarSurfaceBorder(
+                look = look,
+                layout = pack,
+                floatingOverlay = floatingOverlay,
+                frostedActive = frostedActive,
+            ) != null
+        }
+
         val liquidGlassFloatingRadius = resolveParcelAudioBarCornerRadius(
             floatingOverlay = true,
             layout = LayoutPacks.LIQUID_GLASS,
@@ -457,6 +481,7 @@ class ParcelAudioBarLogicTest {
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = true,
                 barCornerRadius = liquidGlassFloatingRadius,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.LIQUID_GLASS, floatingOverlay = true, frostedActive = true),
             ),
         )
 
@@ -469,6 +494,20 @@ class ParcelAudioBarLogicTest {
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = false,
                 barCornerRadius = liquidGlassDockedRadius,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.LIQUID_GLASS, floatingOverlay = false, frostedActive = true),
+            ),
+        )
+        assertFalse(
+            "Docked LIQUID_GLASS with non-null surface border (e.g. High Contrast) must suppress bottom divider",
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = false,
+                barCornerRadius = liquidGlassDockedRadius,
+                hasSurfaceBorder = resolveBorderPresent(
+                    LayoutPacks.LIQUID_GLASS,
+                    floatingOverlay = false,
+                    frostedActive = false,
+                    highContrast = true,
+                ),
             ),
         )
 
@@ -476,12 +515,241 @@ class ParcelAudioBarLogicTest {
             floatingOverlay = true,
             layout = LayoutPacks.ORBITAL,
         )
-        assertEquals(0.dp, orbitalFloatingRadius)
-        assertTrue(
+        assertEquals(LayoutPacks.ORBITAL.cornerLarge, orbitalFloatingRadius)
+        assertEquals(26.dp, orbitalFloatingRadius)
+        assertFalse(
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = true,
                 barCornerRadius = orbitalFloatingRadius,
+                frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.ORBITAL, floatingOverlay = true, frostedActive = false),
             ),
         )
+
+        val orbitalDockedRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = false,
+            layout = LayoutPacks.ORBITAL,
+        )
+        assertEquals(0.dp, orbitalDockedRadius)
+        assertFalse(
+            "Docked ORBITAL draws a four-sided surface border so it must suppress the bottom divider",
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = false,
+                barCornerRadius = orbitalDockedRadius,
+                frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.ORBITAL, floatingOverlay = false, frostedActive = false),
+            ),
+        )
+
+        // Terminal (NavChrome.BOTTOM_TERMINAL, CardStyle.BOX) draws a four-sided wireframe border in
+        // docked and floating modes across standard and High Contrast, so it must suppress the divider.
+        val terminalFrameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.TERMINAL).frameOwnsOuterBorder
+        assertFalse(terminalFrameOwnsOuterBorder)
+        for (floating in listOf(false, true)) {
+            val radius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = floating,
+                layout = LayoutPacks.TERMINAL,
+            )
+            assertEquals(0.dp, radius)
+            for (highContrast in listOf(false, true)) {
+                val hasSurfaceBorder = resolveBorderPresent(
+                    LayoutPacks.TERMINAL,
+                    floatingOverlay = floating,
+                    frostedActive = false,
+                    highContrast = highContrast,
+                )
+                assertTrue(
+                    "TERMINAL (floating=$floating, highContrast=$highContrast) must keep a four-sided surface border",
+                    hasSurfaceBorder,
+                )
+                assertFalse(
+                    "TERMINAL (floating=$floating, highContrast=$highContrast) must suppress bottom divider when surfaceBorder is present",
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floating,
+                        barCornerRadius = radius,
+                        frameOwnsOuterBorder = terminalFrameOwnsOuterBorder,
+                        hasSurfaceBorder = hasSurfaceBorder,
+                    ),
+                )
+            }
+        }
+
+        // Borderless docked bars (METRO CardStyle.FLAT, DEFAULT CardStyle.TONAL standard) keep the bottom divider.
+        for (borderlessPack in listOf(LayoutPacks.METRO, LayoutPacks.DEFAULT)) {
+            val hasSurfaceBorder = resolveBorderPresent(
+                borderlessPack,
+                floatingOverlay = false,
+                frostedActive = false,
+                highContrast = false,
+            )
+            assertFalse("${borderlessPack.key} docked standard must have null surfaceBorder", hasSurfaceBorder)
+            assertTrue(
+                "${borderlessPack.key} borderless docked bar must keep bottom divider",
+                shouldShowParcelAudioBarBottomDivider(
+                    floatingOverlay = false,
+                    barCornerRadius = resolveParcelAudioBarCornerRadius(floatingOverlay = false, layout = borderlessPack),
+                    frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(borderlessPack).frameOwnsOuterBorder,
+                    hasSurfaceBorder = hasSurfaceBorder,
+                ),
+            )
+        }
+
+        for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            val frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(frameOwnedPack).frameOwnsOuterBorder
+            assertTrue("${frameOwnedPack.key} must own outer border", frameOwnsOuterBorder)
+            for (floating in listOf(false, true)) {
+                val radius = resolveParcelAudioBarCornerRadius(
+                    floatingOverlay = floating,
+                    layout = frameOwnedPack,
+                )
+                assertFalse(
+                    "${frameOwnedPack.key} (floating=$floating) must suppress bottom divider when frameOwnsOuterBorder is true",
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floating,
+                        barCornerRadius = radius,
+                        frameOwnsOuterBorder = frameOwnsOuterBorder,
+                        hasSurfaceBorder = false,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun parcelAudioBarHorizontalPaddingClearsCapsuleEndcapsOnlyWhenFloatingRounded() {
+        val basePadding = 9.dp
+        val minRowHeight = 48.dp
+        val verticalPadding = 5.dp
+        val expectedInset = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = minRowHeight + verticalPadding * 2,
+            verticalPadding = verticalPadding,
+        )
+        assertTrue("Capsule endcap inset ($expectedInset) must exceed base padding ($basePadding)", expectedInset > basePadding)
+
+        assertEquals(
+            expectedInset,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = true,
+                barCornerRadius = LayoutPacks.ORBITAL.cornerLarge,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+        assertEquals(
+            basePadding,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = false,
+                barCornerRadius = LayoutPacks.ORBITAL.cornerLarge,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+        assertEquals(
+            basePadding,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = true,
+                barCornerRadius = 0.dp,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+    }
+
+    @Test
+    fun parcelAudioBarShapeUsesCutCornerForStargateRoundedForFloatingCapsuleChromeAndRectangleOtherwise() {
+        val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
+        for (floatingOverlay in listOf(false, true)) {
+            val stargateRadius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = floatingOverlay,
+                layout = LayoutPacks.STARGATE,
+            )
+            assertEquals(0.dp, stargateRadius)
+            assertEquals(
+                "Stargate (floating=$floatingOverlay) must resolve CutCornerShape matching chamferSize",
+                CutCornerShape(stargateChamfer),
+                resolveParcelAudioBarShape(
+                    barCornerRadius = stargateRadius,
+                    layout = LayoutPacks.STARGATE,
+                    chamferSize = stargateChamfer,
+                ),
+            )
+        }
+
+        for (capsulePack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.ORBITAL)) {
+            val floatingRadius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = true,
+                layout = capsulePack,
+            )
+            assertEquals(capsulePack.cornerLarge, floatingRadius)
+            assertEquals(
+                RoundedCornerShape(floatingRadius),
+                resolveParcelAudioBarShape(
+                    barCornerRadius = floatingRadius,
+                    layout = capsulePack,
+                    chamferSize = capsulePack.cornerSmall.coerceAtLeast(4.dp),
+                ),
+            )
+
+            assertEquals(
+                RectangleShape,
+                resolveParcelAudioBarShape(
+                    barCornerRadius = resolveParcelAudioBarCornerRadius(
+                        floatingOverlay = false,
+                        layout = capsulePack,
+                    ),
+                    layout = capsulePack,
+                    chamferSize = capsulePack.cornerSmall.coerceAtLeast(4.dp),
+                ),
+            )
+        }
+
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+        )) {
+            val chamferSize = pack.cornerSmall.coerceAtLeast(4.dp)
+            for (floatingOverlay in listOf(false, true)) {
+                assertEquals(
+                    "${pack.key} (floating=$floatingOverlay) must remain RectangleShape",
+                    RectangleShape,
+                    resolveParcelAudioBarShape(
+                        barCornerRadius = resolveParcelAudioBarCornerRadius(
+                            floatingOverlay = floatingOverlay,
+                            layout = pack,
+                        ),
+                        layout = pack,
+                        chamferSize = chamferSize,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun chatComposerBarShapeUsesCutCornerOnlyForStargateTacticalFrame() {
+        val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
+        assertEquals(
+            CutCornerShape(stargateChamfer),
+            resolveChatComposerBarShape(
+                surfaceCornerFrame = SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                chamferSize = stargateChamfer,
+            ),
+        )
+
+        for (frame in SurfaceCornerFrame.entries.filter { it != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME }) {
+            assertEquals(
+                "Expected $frame to resolve RectangleShape",
+                RectangleShape,
+                resolveChatComposerBarShape(
+                    surfaceCornerFrame = frame,
+                    chamferSize = stargateChamfer,
+                ),
+            )
+        }
     }
 }

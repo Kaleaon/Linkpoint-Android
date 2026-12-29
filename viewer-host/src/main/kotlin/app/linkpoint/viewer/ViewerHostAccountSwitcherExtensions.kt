@@ -102,12 +102,12 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     val _ = trackJournalStore.clearAccount(removedScope)
     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
     val _ = offlineOutboxStore.clearAccount(removedScope)
-    lindenLedger.clearAccount(removedScope)
+    lindenLedger.evictAccountInMemory(removedScope)
     performanceDeckController.clearAccount(removedScope)
-    landWatchdog.clearAccount(removedScope)
+    val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
-    hopItineraryController.clearAccount(removedScope)
-    shoppingWishlistController.clearAccount(removedScope)
+    hopItineraryController.evictAccountInMemory(removedScope)
+    shoppingWishlistController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
     offlineInventorySnapshotStore.clearAccount(removedScope)
@@ -120,6 +120,10 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
     cachedFavoritesRevision.value += 1L
     lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
+        lindenLedger.clearAccountAndAwait(removedScope)
+        landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)
+        hopItineraryController.clearAccountAndAwait(removedScope)
+        shoppingWishlistController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
@@ -475,7 +479,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             return StudioBuildSyncGatewayResult.Failed(targetMismatch)
         }
         val coordinator = StudioPlanRezCoordinator(
-            session = ViewerSessionStudioPlanAdapter(session),
+            session = ViewerSessionStudioPlanAdapter(session = session, materialFetcher = materials),
             manifestStore = studioBuildSyncManifestStore,
             accountScope = activeAccountKey(),
             assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,

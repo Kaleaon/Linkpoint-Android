@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
@@ -31,9 +32,11 @@ import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
+import app.linkpoint.viewer.world.gles.combineGlesReflectionCacheVersion
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.filterTransparentDrawItemsForReflectionPass
+import app.linkpoint.viewer.world.gles.handleGlesWaterPlanarReflectionDisabled
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -173,6 +176,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             batterySaver: Boolean = false,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
             allowOptionalPostFx: Boolean = true,
+            allowPlanarMirrorsBudget: Boolean = true,
             gpuOverloaded: Boolean = false,
             pip: Boolean = false,
             stereo: Boolean = false,
@@ -198,6 +202,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             isolatedLocalId = isolatedLocalId,
             cameraZ = cameraZ,
             waterHeight = waterHeight,
+            allowPlanarMirrorsBudget = allowPlanarMirrorsBudget,
         )
 
         assertTrue("Standard ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.STANDARD))
@@ -209,6 +214,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse("Battery Saver must disable planar reflection", eligible(batterySaver = true))
         assertFalse("GPU overload must disable planar reflection", eligible(gpuOverloaded = true))
         assertFalse("Governor optional post shedding must disable planar reflection", eligible(allowOptionalPostFx = false))
+        assertFalse("Governor planar mirror budget shedding must disable planar reflection", eligible(allowPlanarMirrorsBudget = false))
         assertFalse("PiP mode must disable planar reflection", eligible(pip = true))
         assertFalse("Stereo preview must disable planar reflection", eligible(stereo = true))
         assertFalse("Cubemap capture must disable planar reflection", eligible(cubemap = true))
@@ -216,6 +222,57 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse("Isolated object view must disable planar reflection", eligible(isolatedLocalId = 42L))
         assertFalse("Underwater camera must disable planar reflection", eligible(cameraZ = 18f, waterHeight = 20f))
         assertFalse("Camera on water plane must disable planar reflection", eligible(cameraZ = 20.02f, waterHeight = 20f))
+
+        // Verify integration with AdaptiveFrameGovernor FULL, BALANCED, and CONSERVE snapshots.
+        val governor = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val fullBudget = governor.currentSnapshot
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullBudget.tier)
+        assertTrue(
+            "Governor FULL budget must allow water planar reflection on STANDARD",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                allowPlanarMirrorsBudget = fullBudget.allowPlanarMirrors,
+            ),
+        )
+
+        val balancedBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedBudget.tier)
+        assertTrue("BALANCED keeps optional post FX enabled", balancedBudget.allowOptionalPostFx)
+        assertFalse("BALANCED disables planar mirrors", balancedBudget.allowPlanarMirrors)
+        assertFalse(
+            "Governor BALANCED budget must disable water planar reflection",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = balancedBudget.allowOptionalPostFx,
+                allowPlanarMirrorsBudget = balancedBudget.allowPlanarMirrors,
+            ),
+        )
+
+        val conserveBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 10_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveBudget.tier)
+        assertFalse(
+            "Governor CONSERVE budget must disable water planar reflection",
+            eligible(
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
+                allowPlanarMirrorsBudget = conserveBudget.allowPlanarMirrors,
+            ),
+        )
     }
 
     @Test
@@ -1441,5 +1498,450 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(waterEs2.fragmentSource.contains("uPlanarReflectionMatrix"))
         assertFalse(waterEs2.fragmentSource.contains("uPlanarReflectionParams"))
         assertFalse(waterEs2.fragmentSource.contains("shoreFoam"))
+    }
+
+    @Test
+    fun waterReflectionSuppressesUnderwaterCameraFogAndPacksFrameUniformSlot43() {
+        val waterHeight = 20f
+
+        // Above-water viewer + mirrored reflection camera below water -> suppress underwater fog.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 25f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Exact waterline passCameraZ with above-water viewer -> suppress underwater fog.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 20.1f,
+                passCameraZ = 20f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Main pass above water -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 25f,
+                passCameraZ = 25f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Truly submerged viewer -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 18f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Viewer at waterline -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 20f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // NaN inputs fail closed to false.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = Float.NaN,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // FrameUniforms UBO packs suppressUnderwaterCamFog into slot 43 (uLightColorPad.w).
+        val packed = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
+        val ident = FloatArray(16)
+        val v3 = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val lights = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
+
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 15f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+        )
+        assertEquals(0f, packed[43], 1e-6f)
+
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 15f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+            waterClipZ = 19.97f,
+            suppressUnderwaterCamFog = true,
+        )
+        assertEquals(1f, packed[43], 1e-6f)
+
+        // Restoring main pass resets slot 43 back to 0f.
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 25f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+            suppressUnderwaterCamFog = false,
+        )
+        assertEquals(0f, packed[43], 1e-6f)
+    }
+
+    @Test
+    fun planarReflectionFrustumVisibilityAndDisabledTargetReleaseContract() {
+        val waterHeight = 20f
+        val lookingAtWaterPose = CameraPose(
+            eye = Vec3(128f, 128f, 24f),
+            center = Vec3(128f, 148f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val skyboxLookingUpPose = CameraPose(
+            eye = Vec3(128f, 128f, 600f),
+            center = Vec3(128f, 138f, 620f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        assertTrue(
+            "Water slab in front of camera must be visible in frustum",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = lookingAtWaterPose,
+                aspect = 16f / 9f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+                near = 0.1f,
+            ),
+        )
+        assertFalse(
+            "Elevated skybox camera looking upward must cull off-screen region water",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxLookingUpPose,
+                aspect = 16f / 9f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+                near = 0.1f,
+            ),
+        )
+
+        val cullingState = GlesPlanarReflectionCullingState()
+        cullingState.updateFrustum(
+            eligible = true,
+            pose = lookingAtWaterPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+            waterHeight = waterHeight,
+        )
+        assertNotNull(cullingState.reflectionFrustumCuller)
+        cullingState.updateFrustum(
+            eligible = false,
+            pose = skyboxLookingUpPose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.1f,
+            farDist = 128f,
+            waterHeight = waterHeight,
+        )
+        assertNull("Off-screen water or BALANCED budget must clear reflectionFrustumCuller", cullingState.reflectionFrustumCuller)
+
+        // Verify handleGlesWaterPlanarReflectionDisabled releases allocated FBO targets on disable.
+        val glFramebufferComplete = 0x8CD5
+        var nextId = 1
+        var deleteCalls = 0
+        val pass = GlesWaterPlanarReflectionPass(
+            isEs3 = true,
+            gpuMipmapsSupported = true,
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteFramebuffers = { _, _, _ -> deleteCalls++ },
+                glGenTextures = { _, out, off -> out[off] = nextId++ },
+                glDeleteTextures = { _, _, _ -> deleteCalls++ },
+                glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteRenderbuffers = { _, _, _ -> deleteCalls++ },
+                glFramebufferTexture2D = { _, _, _, _, _ -> },
+                glCheckFramebufferStatus = { glFramebufferComplete },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, _ -> },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                glGenerateMipmap = { },
+            ),
+        )
+        assertTrue(pass.beginPass(1920, 1080, wantHdrColorTarget = true, restoreFbo = 0))
+        pass.endPass(
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1920,
+            restoreHeight = 1080,
+            cameraPose = lookingAtWaterPose,
+            waterHeight = waterHeight,
+            structuralVersion = 1L,
+        )
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.allocatedTargetBytes > 0L)
+
+        // Enabled pass is a no-op.
+        assertFalse(
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = true,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertTrue(pass.hasAllocatedTargets)
+        assertEquals(0, deleteCalls)
+
+        // Transition to disabled (e.g. BALANCED) releases FBO targets immediately.
+        assertTrue(
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = false,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        assertFalse(pass.isReadyThisFrame)
+        assertEquals(0, pass.reflectionTextureId)
+        assertEquals(3, deleteCalls)
+
+        // Subsequent disabled frames mark skipped without issuing extra GL deletes.
+        assertFalse(
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = false,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertEquals(3, deleteCalls)
+    }
+
+    @Test
+    fun planarReflectionTemporalReuseCachesStaticFramesAndInvalidatesOnStateChanges() {
+        val glFramebufferComplete = 0x8CD5
+        var nextId = 10
+        var invalidateCalls = 0
+        var mipmapCalls = 0
+        var deleteCalls = 0
+        val pass = GlesWaterPlanarReflectionPass(
+            isEs3 = true,
+            gpuMipmapsSupported = true,
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> invalidateCalls++ },
+                glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteFramebuffers = { _, _, _ -> deleteCalls++ },
+                glGenTextures = { _, out, off -> out[off] = nextId++ },
+                glDeleteTextures = { _, _, _ -> deleteCalls++ },
+                glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteRenderbuffers = { _, _, _ -> deleteCalls++ },
+                glFramebufferTexture2D = { _, _, _, _, _ -> },
+                glCheckFramebufferStatus = { glFramebufferComplete },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, _ -> },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                glGenerateMipmap = { mipmapCalls++ },
+            ),
+        )
+
+        val vw = 1920
+        val vh = 1080
+        val waterHeight = 20f
+        val pose = CameraPose(
+            eye = Vec3(128f, 128f, 24f),
+            center = Vec3(128f, 148f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val verEpoch0 = combineGlesReflectionCacheVersion(structuralVersion = 1L, rlvaVisualEpoch = 0L)
+        val verEpoch1 = combineGlesReflectionCacheVersion(structuralVersion = 1L, rlvaVisualEpoch = 1L)
+
+        fun renderOnce(
+            width: Int = vw,
+            height: Int = vh,
+            hdr: Boolean = true,
+            hWater: Float = waterHeight,
+            camPose: CameraPose = pose,
+            version: Long = verEpoch0,
+        ) {
+            assertTrue(pass.beginPass(width, height, wantHdrColorTarget = hdr, restoreFbo = 5))
+            pass.endPass(
+                restoreFbo = 5,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = width,
+                restoreHeight = height,
+                cameraPose = camPose,
+                waterHeight = hWater,
+                structuralVersion = version,
+            )
+        }
+
+        // Frame 0: initial redraw.
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+        renderOnce()
+        val initialTex = pass.reflectionTextureId
+        assertTrue(initialTex > 0)
+        assertTrue(pass.isReadyThisFrame)
+        assertTrue(pass.wasRenderedThisFrame)
+        assertFalse(pass.wasReusedThisFrame)
+        assertTrue(pass.hasValidCachedTarget)
+        assertEquals(0, pass.framesSinceRedraw)
+        assertEquals(1, invalidateCalls)
+        assertEquals(1, mipmapCalls)
+
+        // Frames 1..(WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES - 1): reuse cached target with zero GL redraws.
+        val expectedReuseFrames = FilamentRenderPolicy.WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES - 1
+        assertTrue(expectedReuseFrames > 0)
+        for (reuseIndex in 1..expectedReuseFrames) {
+            assertFalse(
+                "Stationary frame $reuseIndex must reuse cached water reflection target",
+                pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false),
+            )
+            assertTrue(pass.reuseCachedTarget())
+            assertTrue(pass.isReadyThisFrame)
+            assertFalse(pass.wasRenderedThisFrame)
+            assertTrue(pass.wasReusedThisFrame)
+            assertEquals(initialTex, pass.reflectionTextureId)
+            assertEquals(reuseIndex, pass.framesSinceRedraw)
+        }
+        assertEquals("Zero extra depth invalidations during reuse frames", 1, invalidateCalls)
+        assertEquals("Zero extra glGenerateMipmap calls during reuse frames", 1, mipmapCalls)
+
+        // Frame WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES: triggers fresh redraw and resets staleness counter.
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+        renderOnce()
+        assertTrue(pass.wasRenderedThisFrame)
+        assertFalse(pass.wasReusedThisFrame)
+        assertEquals(0, pass.framesSinceRedraw)
+        assertEquals(2, invalidateCalls)
+        assertEquals(2, mipmapCalls)
+
+        // Baseline stationary reuse holds.
+        assertFalse(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 1. Water height change forces redraw.
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight + 1f, pose, verEpoch0, moderateLoad = false))
+
+        // 2. Camera snap forces redraw even under moderate load.
+        val snappedPose = pose.copy(eye = Vec3(132f, 128f, 24f))
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, snappedPose, verEpoch0, moderateLoad = true))
+
+        // 3. Viewport resize invalidates cached target.
+        assertFalse(pass.hasValidTargetFor(1280, 720, wantHdrColorTarget = true))
+        assertTrue(pass.shouldRedrawForFrame(1280, 720, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 4. HDR target toggle invalidates cached target.
+        assertFalse(pass.hasValidTargetFor(vw, vh, wantHdrColorTarget = false))
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, false, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 5. Structural / RLVa version change forces redraw.
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch1, moderateLoad = false))
+
+        // 6. RLVa invalidation clears cached readiness while retaining allocated FBOs.
+        val deletesBeforeInvalidate = deleteCalls
+        pass.invalidateCachedReflection()
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.isReadyThisFrame)
+        assertEquals(0, pass.reflectionTextureId)
+        assertTrue(pass.hasAllocatedTargets)
+        assertEquals(deletesBeforeInvalidate, deleteCalls)
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 7. Off-screen skip (markSkippedThisFrame) invalidates cached readiness while preserving FBOs.
+        renderOnce()
+        assertFalse(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+        val deletesBeforeSkip = deleteCalls
+        pass.markSkippedThisFrame()
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.isReadyThisFrame)
+        assertEquals(0, pass.reflectionTextureId)
+        assertTrue(pass.hasAllocatedTargets)
+        assertEquals(deletesBeforeSkip, deleteCalls)
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 8. releaseTargets frees GPU handles and invalidates cached readiness.
+        renderOnce()
+        pass.releaseTargets()
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.hasAllocatedTargets)
+        assertFalse(pass.reuseCachedTarget())
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
+
+        // 9. resetAfterContextLoss clears cached readiness without issuing glDelete*.
+        renderOnce()
+        val deletesBeforeContextLoss = deleteCalls
+        pass.resetAfterContextLoss()
+        assertEquals(deletesBeforeContextLoss, deleteCalls)
+        assertFalse(pass.hasValidCachedTarget)
+        assertFalse(pass.hasAllocatedTargets)
+        assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
     }
 }

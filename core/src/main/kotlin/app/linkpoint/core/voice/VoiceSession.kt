@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -211,9 +210,6 @@ class VoiceChannelSession(
     private val spatialWake = Channel<Unit>(Channel.CONFLATED)
     private val _spatialTickerWakeCount = MutableStateFlow(0L)
     internal val spatialTickerWakeCount: Long get() = _spatialTickerWakeCount.value
-
-    /** [spatialTickerWakeCount] as a flow, so tests await the emission instead of polling it. */
-    internal val spatialTickerWakeCountFlow: StateFlow<Long> = _spatialTickerWakeCount.asStateFlow()
 
     // ------------------------------------------------------------------
     // Lifecycle

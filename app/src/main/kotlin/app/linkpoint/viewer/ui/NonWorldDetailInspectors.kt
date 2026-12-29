@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -198,7 +197,7 @@ private fun DetailHydratingSkeleton(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .compactChromeAdaptiveVerticalScroll(),
     ) {
         SkeletonDetail(modifier = Modifier.fillMaxWidth())
     }
@@ -215,7 +214,7 @@ internal fun DetailEmptySummaryCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .compactChromeAdaptiveVerticalScroll()
             .testTag("detail_inspector_empty"),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
@@ -254,7 +253,7 @@ internal fun ChatDetailInspector(
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
@@ -265,6 +264,8 @@ internal fun ChatDetailInspector(
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
+        ChatDetailSelection.ImList -> stringResource(R.string.chat_im_inbox_heading)
+        ChatDetailSelection.GroupList -> stringResource(R.string.inbound_share_dest_group_chat)
         is ChatDetailSelection.Im -> thread.peerName.ifBlank { "—" }
         is ChatDetailSelection.Conference -> thread.name.ifBlank { "—" }
         is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
@@ -273,7 +274,7 @@ internal fun ChatDetailInspector(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .compactChromeAdaptiveVerticalScroll()
             .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())
             .testTag("detail_inspector_chat"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
@@ -303,6 +304,31 @@ internal fun ChatDetailInspector(
         }
 
         when (thread) {
+            ChatDetailSelection.ImList -> ChatDetailListContextCard(
+                isConnected = isConnected,
+                countLabelRes = R.string.chat_im_inbox_heading,
+                count = remember(chat, conferenceChat) {
+                    chat.asSequence().filter { it.kind == ChatKind.IM }.mapNotNull { it.sessionId }.distinct().count() +
+                        conferenceChat.size
+                },
+                secondaryLabelRes = R.string.tab_friends,
+                secondaryCount = remember(friends) { friends.count { it.online == true } },
+                emptyMessageRes = R.string.chat_im_empty_message,
+                showEmpty = remember(chat, conferenceChat) {
+                    chat.none { it.kind == ChatKind.IM } && conferenceChat.isEmpty()
+                },
+            )
+
+            ChatDetailSelection.GroupList -> ChatDetailListContextCard(
+                isConnected = isConnected,
+                countLabelRes = R.string.tab_groups,
+                count = groups.size,
+                secondaryLabelRes = R.string.chat_group_session_active,
+                secondaryCount = remember(groupChat) { groupChat.count { it.value.isNotEmpty() } },
+                emptyMessageRes = R.string.chat_group_empty,
+                showEmpty = groups.isEmpty(),
+            )
+
             ChatDetailSelection.Local -> {
                 val recentSpeakerNames = remember(chat) {
                     chat
@@ -471,7 +497,7 @@ internal fun ChatDetailInspector(
                 GroupRosterStateCollector(
                     lines = groupLines,
                     friendsFlow = host.session.friends,
-                    nearbyFlow = host.session.nearby,
+                    nearbyFlow = host.visibleNearby,
                     contactsFlow = host.contacts,
                     mutedIds = mutedIds,
                     selfId = selfId,
@@ -972,7 +998,7 @@ internal fun InventoryDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1363,7 +1389,7 @@ internal fun OutfitsDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1694,12 +1720,15 @@ internal fun ObjectsDetailInspector(
             LocaleFormatters.formatInteger(liveWorldPos.z.toInt())
 
         val isAttachment = selected.isAttachment || (selectedSceneObj != null && host.session.scene.isAttached(selectedSceneObj))
-        val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
+        val isSelfAvatar = selected.isAvatar &&
+            host.session.selfId != null &&
+            (targetFullId ?: selectedFullId) == host.session.selfId
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
-        val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
-        val salePrice = if (liveProps?.isForSale == true) liveProps.salePrice else selected.salePrice
-        val saleType = if (liveProps?.isForSale == true) liveProps.saleType else selected.saleType
+        val props = liveProps
+        val isForSale = !selected.isAvatar && (props?.isForSale ?: selected.isForSale)
+        val salePrice = if (props?.isForSale == true) props.salePrice else selected.salePrice
+        val saleType = if (props?.isForSale == true) props.saleType else selected.saleType
         val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
@@ -1707,7 +1736,7 @@ internal fun ObjectsDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1820,6 +1849,8 @@ internal fun ParcelDetailInspector(
             return@Column
         }
 
+        val activeTabKey = selectionState.selectedParcelTabKey
+        val activeTabLabel = stringResource(parcelDetailTabLabelRes(activeTabKey))
         val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
             objectOwners.firstOrNull { it.ownerId == ownerId }
         }
@@ -1856,7 +1887,7 @@ internal fun ParcelDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1871,6 +1902,11 @@ internal fun ParcelDetailInspector(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("detail_parcel_name"),
+                    )
+                    DetailMetadataRow(
+                        label = stringResource(R.string.split_detail_label_type),
+                        value = activeTabLabel,
+                        modifier = Modifier.testTag("detail_parcel_active_tab"),
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_owner),
@@ -1892,6 +1928,12 @@ internal fun ParcelDetailInspector(
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_description),
                             value = currentParcel.description,
+                        )
+                    }
+                    if (activeTabKey == "objects" && selectedOwner == null) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.enum_parcel_admin_tab_objects),
+                            value = LocaleFormatters.formatInteger(objectOwners.size),
                         )
                     }
                     if (selectedOwner != null) {

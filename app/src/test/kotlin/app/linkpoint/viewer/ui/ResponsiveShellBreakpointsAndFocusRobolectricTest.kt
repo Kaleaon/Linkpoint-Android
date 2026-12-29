@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
@@ -259,10 +261,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Compact (360dp): bottom app bar present, vertical wide rail absent, 5 canonical compactPivotSections
+        // Compact (360dp): bottom app bar present, vertical wide rail absent, default pivot items rendered
         val _ = composeRule.onNodeWithTag("shell_metro_appbar").assertExists()
         composeRule.onNodeWithTag("shell_metro_rail").assertDoesNotExist()
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
 
@@ -528,8 +530,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                 } else if (chrome == NavChrome.TOP_PIVOT) {
-                    // Metro compact pivot exposes the 5 canonical compactPivotSections + app bar overflow menu
-                    for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                    // Metro compact pivot exposes default pivot items + app bar overflow menu
+                    for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                     val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertExists()
@@ -649,11 +651,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Exactly the 5 canonical compactPivotSections are rendered in the top pivot strip
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        // Exactly the default projected pivot items are rendered in the top pivot strip
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
-        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavigationLayoutProjection.DEFAULT.pivotItems }
         for (dest in secondaryDestinations) {
             composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertDoesNotExist()
         }
@@ -670,9 +672,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val _ = composeRule.onNodeWithTag("metro_appbar_dest_${dest.testTagKey}").assertExists()
         }
 
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").performClick()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.MAP, selected)
+        assertEquals(NavDestination.OUTFITS, selected)
     }
 
     @Test
@@ -1162,7 +1164,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco shell title must be centered", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco shell title must be start-aligned", TextAlign.Start, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1233,9 +1235,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco compact shell title must be centered", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco compact shell title must be start-aligned", TextAlign.Start, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
-        assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
+        assertEquals("Art Deco compact shell title tracking must be 0.25.em", 0.25.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
         val compactSubtitleBounds = composeRule.onNodeWithTag("shell_rule_rail_subtitle").getUnclippedBoundsInRoot()
         val compactBottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").getUnclippedBoundsInRoot()
@@ -1284,8 +1286,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             compactHeightTitleLayout.layoutInput.text.text,
         )
         assertEquals(
-            "Art Deco compact-height shell title must be centered",
-            TextAlign.Center,
+            "Art Deco compact-height shell title must be start-aligned",
+            TextAlign.Start,
             compactHeightTitleLayout.layoutInput.style.textAlign,
         )
     }
@@ -3566,6 +3568,177 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 .getUnclippedBoundsInRoot()
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
+    }
+
+    @Test
+    fun orbitalHudLayoutWireframePreview_scalesGeometryAndCornerRadiusByDisplayDensity() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val base = computeOrbitalHudWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+            )
+
+            // 1x baseline must match historical raw-pixel proportions exactly.
+            assertEquals(Offset(8f, 2f), base.canopyTopLeft)
+            assertEquals(Size(widthDp - 16f, 3f), base.canopySize)
+            assertEquals(CornerRadius(3f, 3f), base.canopyCornerRadius)
+            assertEquals(Offset(3f, 7f), base.viewportTopLeft)
+            assertEquals(Size(widthDp - 6f, heightDp - 15f), base.viewportSize)
+            assertEquals(CornerRadius(6f, 6f), base.viewportCornerRadius)
+            assertEquals(Offset(9f, heightDp - 6f), base.dockTopLeft)
+            assertEquals(Size(widthDp - 18f, 4f), base.dockSize)
+            assertEquals(CornerRadius(4f, 4f), base.dockCornerRadius)
+
+            for (density in listOf(1f, 2f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val geom = computeOrbitalHudWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                )
+
+                assertEquals(base.canopyTopLeft.x * density, geom.canopyTopLeft.x, 0.01f)
+                assertEquals(base.canopyTopLeft.y * density, geom.canopyTopLeft.y, 0.01f)
+                assertEquals(base.canopySize.width * density, geom.canopySize.width, 0.01f)
+                assertEquals(base.canopySize.height * density, geom.canopySize.height, 0.01f)
+                assertEquals(base.canopyCornerRadius.x * density, geom.canopyCornerRadius.x, 0.01f)
+                assertEquals(base.canopyCornerRadius.y * density, geom.canopyCornerRadius.y, 0.01f)
+
+                assertEquals(base.viewportTopLeft.x * density, geom.viewportTopLeft.x, 0.01f)
+                assertEquals(base.viewportTopLeft.y * density, geom.viewportTopLeft.y, 0.01f)
+                assertEquals(base.viewportSize.width * density, geom.viewportSize.width, 0.01f)
+                assertEquals(base.viewportSize.height * density, geom.viewportSize.height, 0.01f)
+                assertEquals(base.viewportCornerRadius.x * density, geom.viewportCornerRadius.x, 0.01f)
+                assertEquals(base.viewportCornerRadius.y * density, geom.viewportCornerRadius.y, 0.01f)
+
+                assertEquals(base.dockTopLeft.x * density, geom.dockTopLeft.x, 0.01f)
+                assertEquals(base.dockTopLeft.y * density, geom.dockTopLeft.y, 0.01f)
+                assertEquals(base.dockSize.width * density, geom.dockSize.width, 0.01f)
+                assertEquals(base.dockSize.height * density, geom.dockSize.height, 0.01f)
+                assertEquals(base.dockCornerRadius.x * density, geom.dockCornerRadius.x, 0.01f)
+                assertEquals(base.dockCornerRadius.y * density, geom.dockCornerRadius.y, 0.01f)
+
+                val canopyBottom = geom.canopyTopLeft.y + geom.canopySize.height
+                val viewportBottom = geom.viewportTopLeft.y + geom.viewportSize.height
+                val dockBottom = geom.dockTopLeft.y + geom.dockSize.height
+                assertTrue(
+                    "Canopy ($canopyBottom) must sit strictly above viewport (${geom.viewportTopLeft.y}) at ${density}x",
+                    canopyBottom < geom.viewportTopLeft.y,
+                )
+                assertTrue(
+                    "Viewport ($viewportBottom) must sit strictly above dock (${geom.dockTopLeft.y}) at ${density}x",
+                    viewportBottom < geom.dockTopLeft.y,
+                )
+                assertTrue(
+                    "Dock ($dockBottom) must stay inside canvas height ($heightPx) at ${density}x",
+                    dockBottom <= heightPx,
+                )
+            }
+        }
+
+        // Outer corner radius scales by density for ORBITAL_HUD and clamps non-positive densities,
+        // while leaving LIQUID_GLASS unchanged.
+        assertEquals(CornerRadius(10f, 10f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD))
+        assertEquals(CornerRadius(20f, 20f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD, density = 2f))
+        assertEquals(CornerRadius(30f, 30f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD, density = 3f))
+        assertEquals(CornerRadius(40f, 40f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.ORBITAL_HUD, density = -2f))
+        assertEquals(CornerRadius(10f, 10f), wireframeOuterCornerRadius(NavChrome.LIQUID_GLASS, density = 3f))
+
+        // Degenerate zero, negative, narrow, or short canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(30f, 20f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            val edge = computeOrbitalHudWireframeGeometry(widthPx = w, heightPx = h, density = d)
+            assertTrue("Canopy width must be >= 0", edge.canopySize.width >= 0f)
+            assertTrue("Canopy height must be >= 0", edge.canopySize.height >= 0f)
+            assertTrue("Canopy corner radius must be >= 0", edge.canopyCornerRadius.x >= 0f && edge.canopyCornerRadius.y >= 0f)
+            assertTrue("Viewport width must be >= 0", edge.viewportSize.width >= 0f)
+            assertTrue("Viewport height must be >= 0", edge.viewportSize.height >= 0f)
+            assertTrue("Viewport corner radius must be >= 0", edge.viewportCornerRadius.x >= 0f && edge.viewportCornerRadius.y >= 0f)
+            assertTrue("Dock width must be >= 0", edge.dockSize.width >= 0f)
+            assertTrue("Dock height must be >= 0", edge.dockSize.height >= 0f)
+            assertTrue("Dock corner radius must be >= 0", edge.dockCornerRadius.x >= 0f && edge.dockCornerRadius.y >= 0f)
+
+            assertTrue(
+                "Canopy must stay within canvas bounds [0..$safeW, 0..$safeH]",
+                edge.canopyTopLeft.x >= 0f &&
+                    edge.canopyTopLeft.x + edge.canopySize.width <= safeW &&
+                    edge.canopyTopLeft.y >= 0f &&
+                    edge.canopyTopLeft.y + edge.canopySize.height <= safeH,
+            )
+            assertTrue(
+                "Viewport must stay within canvas bounds [0..$safeW, 0..$safeH]",
+                edge.viewportTopLeft.x >= 0f &&
+                    edge.viewportTopLeft.x + edge.viewportSize.width <= safeW &&
+                    edge.viewportTopLeft.y >= 0f &&
+                    edge.viewportTopLeft.y + edge.viewportSize.height <= safeH,
+            )
+            assertTrue(
+                "Dock must stay within canvas bounds [0..$safeW, 0..$safeH]",
+                edge.dockTopLeft.x >= 0f &&
+                    edge.dockTopLeft.x + edge.dockSize.width <= safeW &&
+                    edge.dockTopLeft.y >= 0f &&
+                    edge.dockTopLeft.y + edge.dockSize.height <= safeH,
+            )
+            assertTrue(
+                "Canopy bottom must not exceed viewport top",
+                edge.canopyTopLeft.y + edge.canopySize.height <= edge.viewportTopLeft.y,
+            )
+            assertTrue(
+                "Viewport bottom must not exceed dock top",
+                edge.viewportTopLeft.y + edge.viewportSize.height <= edge.dockTopLeft.y,
+            )
+        }
+
+        // Compose rendering across 1x..4x display densities and selection states.
+        val orbitalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableFloatStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.ORBITAL_HUD,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("orbital_hud_wireframe_preview_hdpi"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(1f, 2f, 3f, 4f)) {
+            for (isSelected in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    previewDensity = d
+                    selected = isSelected
+                }
+                composeRule.waitForIdle()
+                val previewBounds = composeRule
+                    .onNodeWithTag("orbital_hud_wireframe_preview_hdpi")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertEquals(72f, previewBounds.width.value, 0.5f)
+                assertEquals(48f, previewBounds.height.value, 0.5f)
+            }
         }
     }
 

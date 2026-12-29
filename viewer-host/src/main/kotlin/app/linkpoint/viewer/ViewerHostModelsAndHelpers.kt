@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import android.os.Build
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
-import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
@@ -95,23 +94,6 @@ fun resolveLocalLoginTarget(
     val effectiveGrid = if (hosting != null) grid.copy(loginUrl = hosting.loginUrl) else grid
     val effectivePassword = if (hosting != null) activeSecret ?: enteredPassword else enteredPassword
     return ResolvedLoginTarget(grid = effectiveGrid, password = effectivePassword)
-}
-
-/** What the login screen shows after an attempt. */
-sealed class LoginUi {
-    data object Idle : LoginUi()
-    data object Working : LoginUi()
-    data class NeedsMfa(
-        val message: String,
-        val rejectedCode: Boolean = false,
-        val typedReason: LoginFailureReason? = null,
-    ) : LoginUi()
-
-    data class Failed(
-        val message: String,
-        val code: String = "login_failed",
-        val typedReason: LoginFailureReason? = null,
-    ) : LoginUi()
 }
 
 /**

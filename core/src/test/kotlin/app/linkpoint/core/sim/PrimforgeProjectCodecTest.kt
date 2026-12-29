@@ -4,6 +4,8 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -404,10 +406,11 @@ class PrimforgeProjectCodecTest {
             PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
         )
 
-        // 1. Version 1 fixture automatically migrates to v3 via DEFAULT_MIGRATIONS with unknown optional fields ignored.
+        // 1. Version 1 fixture automatically migrates to v4 via DEFAULT_MIGRATIONS with unknown optional fields ignored.
         val defaultMigrated = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
-        assertEquals(listOf(2, 3), defaultMigrated.appliedMigrations)
-        assertEquals(3, defaultMigrated.project.manifest.schemaVersion)
+        assertEquals(listOf(2, 3, 4), defaultMigrated.appliedMigrations)
+        assertEquals(4, defaultMigrated.project.manifest.schemaVersion)
+        assertEquals(null, defaultMigrated.project.workspaceSettings)
         assertEquals("Legacy Build", defaultMigrated.project.manifest.projectName)
         assertEquals(1, defaultMigrated.project.prims.size)
         assertEquals("Legacy Pillar", defaultMigrated.project.prims[0].name)
@@ -416,6 +419,7 @@ class PrimforgeProjectCodecTest {
         assertTrue(defaultMigrated.project.prims[0].taskInventory.isEmpty())
         assertTrue(defaultMigrated.project.prims[0].faceMaterialOverrides.isEmpty())
         assertTrue(defaultMigrated.project.prims[0].faceLegacyMaterials.isEmpty())
+        assertEquals(null, defaultMigrated.project.workspaceSettings)
 
         // 2. Registered custom forward migration v1 -> v2 runs in order.
         val v1ToV2 = object : PfsSchemaMigration {
@@ -799,7 +803,7 @@ class PrimforgeProjectCodecTest {
         assertTrue(primJson.indexOf("\"0\"") < primJson.indexOf("\"2\""))
         assertEquals(prim, PrimforgeProjectCodec.decodePrimJson(primJson))
 
-        // 5. Schema v2 archive migrates cleanly to v3 with empty faceLegacyMaterials.
+        // 5. Schema v2 archive migrates cleanly to v4 with empty faceLegacyMaterials and null workspaceSettings.
         val v2Manifest = """
             {
               "schemaVersion": 2,
@@ -829,9 +833,121 @@ class PrimforgeProjectCodecTest {
             PrimforgeProjectCodec.SCENE_ENTRY to v2Scene.toByteArray(Charsets.UTF_8),
         )
         val v2Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v2Zip))
-        assertEquals(listOf(3), v2Migrated.appliedMigrations)
-        assertEquals(3, v2Migrated.project.manifest.schemaVersion)
+        assertEquals(listOf(3, 4), v2Migrated.appliedMigrations)
+        assertEquals(4, v2Migrated.project.manifest.schemaVersion)
         assertTrue(v2Migrated.project.prims.single().faceLegacyMaterials.isEmpty())
+        assertEquals(null, v2Migrated.project.workspaceSettings)
+    }
+
+    @Test
+    fun roundTripSchemaV4WorkspaceSettingsMigratesV3AndSanitizesOutOfRangeValues() {
+        val workspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 22.5f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = true,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 96.0f,
+            ),
+            targetParcelBudget = 1250,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "v4-workspace", projectName = "V4 Workspace"),
+            regionName = "V4 Workspace",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1001L,
+                    name = "Bench",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            workspaceSettings = workspace,
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(4, imported.project.manifest.schemaVersion)
+        assertTrue(imported.appliedMigrations.isEmpty())
+        assertEquals(workspace, imported.project.workspaceSettings)
+
+        // Schema v3 archive migrates cleanly to v4 with null workspaceSettings.
+        val v3Manifest = """
+            {
+              "schemaVersion": 3,
+              "projectId": "v3-to-v4",
+              "projectName": "V3 Legacy",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val v3Scene = """{"regionName":"V3 Legacy","prims":[]}"""
+        val v3Zip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v3Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to v3Scene.toByteArray(Charsets.UTF_8),
+        )
+        val v3Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v3Zip))
+        assertEquals(listOf(4), v3Migrated.appliedMigrations)
+        assertEquals(4, v3Migrated.project.manifest.schemaVersion)
+        assertEquals(null, v3Migrated.project.workspaceSettings)
+
+        // Untrusted schema v4 archive with out-of-range grid settings, unknown frame, and non-positive parcel budget is sanitized.
+        val v4Manifest = """
+            {
+              "schemaVersion": 4,
+              "projectId": "v4-sanitize",
+              "projectName": "V4 Sanitize",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val untrustedScene = """
+            {
+              "regionName": "V4 Sanitize",
+              "prims": [],
+              "workspaceSettings": {
+                "gridSettings": {
+                  "frame": "UNKNOWN_FRAME",
+                  "snapEnabled": true,
+                  "gridUnitMeters": 99.0,
+                  "snapToSubUnits": true,
+                  "rotationStepDegrees": -15.0,
+                  "decimalPrecision": 42,
+                  "maxSelectDistanceMeters": 0.1
+                },
+                "targetParcelBudget": -50,
+                "copySelectionKeepTool": true,
+                "copySelectionCenterCopy": false,
+                "copySelectionRotateCopy": true
+              }
+            }
+        """.trimIndent()
+        val untrustedZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v4Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to untrustedScene.toByteArray(Charsets.UTF_8),
+        )
+        val sanitized = PrimforgeProjectCodec.read(ByteArrayInputStream(untrustedZip)).project.workspaceSettings!!
+        assertEquals(BuildCoordinateFrame.WORLD, sanitized.gridSettings.frame)
+        assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, sanitized.gridSettings.gridUnitMeters, 1e-6f)
+        assertEquals(BuildGridSettings.MIN_ROTATION_STEP_DEGREES, sanitized.gridSettings.rotationStepDegrees, 1e-6f)
+        assertEquals(BuildGridSettings.MAX_DECIMAL_PRECISION, sanitized.gridSettings.decimalPrecision)
+        assertEquals(BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS, sanitized.gridSettings.maxSelectDistanceMeters, 1e-6f)
+        assertEquals(null, sanitized.targetParcelBudget)
+        assertTrue(sanitized.copySelectionKeepTool)
+        assertFalse(sanitized.copySelectionCenterCopy)
+        assertTrue(sanitized.copySelectionRotateCopy)
     }
 
     @Test
@@ -1105,6 +1221,330 @@ class PrimforgeProjectCodecTest {
         )
         assertFalse(scriptAssetId in liveWithoutInventory.referencedAssetIds)
         assertTrue(livePbrTexId in liveWithoutInventory.referencedAssetIds)
+    }
+
+    @Test
+    fun roundTripSchemaV4WorkspaceSettingsAndMigratesV3AndSanitizesOutOfRangeValues() {
+        val customSettings = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 45f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = true,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 64f,
+            ),
+            targetParcelBudget = 750,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Schema V4 Studio"),
+            regionName = "Schema V4 Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 11L,
+                    name = "V4 Prim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            workspaceSettings = customSettings,
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(4, imported.project.manifest.schemaVersion)
+        assertTrue(imported.appliedMigrations.isEmpty())
+        assertEquals(customSettings, imported.project.workspaceSettings)
+
+        // Schema v3 archive migrates cleanly to v4 with null workspaceSettings.
+        val v3Manifest = """
+            {
+              "schemaVersion": 3,
+              "createdAtUtc": "2026-07-01T00:00:00Z",
+              "updatedAtUtc": "2026-07-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "dddddddd-0000-4000-8000-000000000004",
+              "projectName": "V3 Build",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val v3Scene = """
+            {
+              "regionName": "V3 Region",
+              "prims": [
+                {
+                  "localId": 12,
+                  "name": "V3 Prim",
+                  "position": { "x": 128.0, "y": 128.0, "z": 25.0 },
+                  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }
+                }
+              ]
+            }
+        """.trimIndent()
+        val v3Zip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v3Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to v3Scene.toByteArray(Charsets.UTF_8),
+        )
+        val v3Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v3Zip))
+        assertEquals(listOf(4), v3Migrated.appliedMigrations)
+        assertEquals(4, v3Migrated.project.manifest.schemaVersion)
+        assertEquals(null, v3Migrated.project.workspaceSettings)
+
+        // Untrusted schema v4 archive sanitizes out-of-range grid settings and rejects non-positive budgets.
+        val v4Manifest = """
+            {
+              "schemaVersion": 4,
+              "createdAtUtc": "2026-08-01T00:00:00Z",
+              "updatedAtUtc": "2026-08-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "eeeeeeee-0000-4000-8000-000000000005",
+              "projectName": "Untrusted Workspace",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val untrustedScene = """
+            {
+              "regionName": "Untrusted Workspace",
+              "prims": [],
+              "workspaceSettings": {
+                "gridSettings": {
+                  "frame": "INVALID_FRAME",
+                  "snapEnabled": true,
+                  "gridUnitMeters": 999.0,
+                  "snapToSubUnits": true,
+                  "rotationStepDegrees": -10.0,
+                  "decimalPrecision": 99,
+                  "stretchBothSides": false,
+                  "stretchTextures": true,
+                  "selectOwnedOnly": false,
+                  "selectMovableOnly": false,
+                  "limitSelectDistance": true,
+                  "maxSelectDistanceMeters": 0.1
+                },
+                "targetParcelBudget": -50,
+                "copySelectionKeepTool": true,
+                "copySelectionCenterCopy": false,
+                "copySelectionRotateCopy": true
+              }
+            }
+        """.trimIndent()
+        val untrustedZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v4Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to untrustedScene.toByteArray(Charsets.UTF_8),
+        )
+        val sanitizedImport = PrimforgeProjectCodec.read(ByteArrayInputStream(untrustedZip))
+        val ws = sanitizedImport.project.workspaceSettings!!
+        assertEquals(BuildCoordinateFrame.WORLD, ws.gridSettings.frame)
+        assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, ws.gridSettings.gridUnitMeters, 1e-6f)
+        assertEquals(BuildGridSettings.MIN_ROTATION_STEP_DEGREES, ws.gridSettings.rotationStepDegrees, 1e-6f)
+        assertEquals(BuildGridSettings.MAX_DECIMAL_PRECISION, ws.gridSettings.decimalPrecision)
+        assertEquals(BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS, ws.gridSettings.maxSelectDistanceMeters, 1e-6f)
+        assertEquals(null, ws.targetParcelBudget)
+        assertTrue(ws.copySelectionKeepTool)
+        assertFalse(ws.copySelectionCenterCopy)
+        assertTrue(ws.copySelectionRotateCopy)
+
+        val zeroBudgetScene = untrustedScene.replace("\"targetParcelBudget\": -50", "\"targetParcelBudget\": 0")
+        val zeroBudgetZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v4Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to zeroBudgetScene.toByteArray(Charsets.UTF_8),
+        )
+        assertEquals(null, PrimforgeProjectCodec.read(ByteArrayInputStream(zeroBudgetZip)).project.workspaceSettings?.targetParcelBudget)
+    }
+
+    @Test
+    fun roundTripPreservesIridescenceDiffuseTransmissionAndDispersionMaterials() {
+        val matId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val iridTexId = UUID.fromString("eeeeeeee-0002-4000-8000-000000000002")
+        val dtColorTexId = UUID.fromString("eeeeeeee-0003-4000-8000-000000000003")
+        val iridXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.4f)
+        val material = GltfMaterial(
+            baseColor = floatArrayOf(0.75f, 0.85f, 0.95f, 1f),
+            metallicFactor = 0f,
+            roughnessFactor = 0.12f,
+            textures = linkedMapOf(
+                TextureSlot.IRIDESCENCE to iridTexId,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorTexId,
+            ),
+            transforms = mapOf(TextureSlot.IRIDESCENCE to iridXform),
+            iridescenceFactor = 0.9f,
+            iridescenceIor = 1.4f,
+            iridescenceThicknessMinimum = 180f,
+            iridescenceThicknessMaximum = 520f,
+            diffuseTransmissionFactor = 0.7f,
+            diffuseTransmissionColorFactor = floatArrayOf(0.25f, 0.85f, 0.35f),
+            dispersion = 0.8f,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Modern PBR Extensions"),
+            regionName = "PBR Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PrismLeaf",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to material),
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val loaded = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray())).project.pbrMaterials[matId]
+        assertTrue(
+            "Expected iridescence, diffuse transmission, and dispersion fields to survive PFS round-trip",
+            loaded != null && PrimforgeProjectCodec.materialsEqual(
+                material.copy(
+                    transforms = TextureSlot.entries.associateWith { slot ->
+                        material.transforms[slot] ?: TextureTransform()
+                    },
+                ),
+                loaded,
+            ),
+        )
+    }
+
+    @Test
+    fun collectLiveAssetReferencesAndPfsRoundTripRetainPbrExtensionTexturesAndMissingAssetChecks() {
+        val defaultMatId = UUID.fromString("aaaaaaaa-0001-4000-8000-000000000001")
+        val faceMatId = UUID.fromString("aaaaaaaa-0002-4000-8000-000000000002")
+        val primMatId = UUID.fromString("aaaaaaaa-0003-4000-8000-000000000003")
+        val specTexId = UUID.fromString("aaaaaaaa-0011-4000-8000-000000000011")
+        val specColorTexId = UUID.fromString("aaaaaaaa-0012-4000-8000-000000000012")
+        val transTexId = UUID.fromString("aaaaaaaa-0013-4000-8000-000000000013")
+        val thickTexId = UUID.fromString("aaaaaaaa-0014-4000-8000-000000000014")
+        val missingTransTexId = UUID.fromString("aaaaaaaa-0015-4000-8000-000000000015")
+
+        val prim = LocalScenePrim(
+            localId = 10L,
+            name = "PBR Ext Prim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = TextureEntry(
+                default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f, materialId = defaultMatId),
+                faces = mapOf(
+                    2 to FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f, materialId = faceMatId),
+                ),
+            ),
+            materialIds = listOf(primMatId),
+        )
+        assertEquals(
+            setOf(defaultMatId, faceMatId, primMatId),
+            PrimforgeProjectCodec.collectReferencedMaterialIds(listOf(prim)),
+        )
+
+        val defaultMat = GltfMaterial(
+            specularFactor = 0.8f,
+            specularTextureId = specTexId,
+            specularColorTextureId = specColorTexId,
+        )
+        val faceMat = GltfMaterial(
+            transmissionFactor = 0.6f,
+            transmissionTextureId = transTexId,
+            thicknessFactor = 0.4f,
+            thicknessTextureId = thickTexId,
+        )
+        val primMat = GltfMaterial(
+            transmissionFactor = 0.5f,
+            transmissionTextureId = missingTransTexId,
+        )
+
+        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+            prims = listOf(prim),
+            pbrMaterials = mapOf(
+                defaultMatId to defaultMat,
+                faceMatId to faceMat,
+                primMatId to primMat,
+            ),
+        )
+        assertTrue(specTexId in liveRefs.referencedAssetIds)
+        assertTrue(specColorTexId in liveRefs.referencedAssetIds)
+        assertTrue(transTexId in liveRefs.referencedAssetIds)
+        assertTrue(thickTexId in liveRefs.referencedAssetIds)
+        assertTrue(missingTransTexId in liveRefs.referencedAssetIds)
+
+        val bundledAssets = mapOf(
+            specTexId to PfsBundledAsset(specTexId, "j2k", byteArrayOf(1, 2), PfsAssetKind.TEXTURE),
+            specColorTexId to PfsBundledAsset(specColorTexId, "j2k", byteArrayOf(3, 4), PfsAssetKind.TEXTURE),
+            transTexId to PfsBundledAsset(transTexId, "j2k", byteArrayOf(5, 6), PfsAssetKind.TEXTURE),
+            thickTexId to PfsBundledAsset(thickTexId, "j2k", byteArrayOf(7, 8), PfsAssetKind.TEXTURE),
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "PBR Ext Export"),
+                regionName = "PBR Ext Export",
+                prims = listOf(prim),
+                pbrMaterials = mapOf(
+                    defaultMatId to defaultMat,
+                    faceMatId to faceMat,
+                    primMatId to primMat,
+                ),
+                assets = bundledAssets,
+            ),
+            output = out,
+        )
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertTrue(specTexId in imported.project.assets)
+        assertTrue(specColorTexId in imported.project.assets)
+        assertTrue(transTexId in imported.project.assets)
+        assertTrue(thickTexId in imported.project.assets)
+        assertEquals(setOf(missingTransTexId), imported.missingAssetIds)
+    }
+
+    @Test
+    fun materialsEqualDetectsDifferencesInPbrExtensionProperties() {
+        val base = GltfMaterial(
+            ior = 1.5f,
+            specularFactor = 0.8f,
+            specularColorFactor = floatArrayOf(1f, 0.9f, 0.8f),
+            specularTextureId = UUID.fromString("bbbbbbbb-0001-4000-8000-000000000001"),
+            transmissionFactor = 0.5f,
+            transmissionTextureId = UUID.fromString("bbbbbbbb-0002-4000-8000-000000000002"),
+            thicknessFactor = 0.3f,
+            thicknessTextureId = UUID.fromString("bbbbbbbb-0003-4000-8000-000000000003"),
+            clearcoatFactor = 0.4f,
+            sheenColorFactor = floatArrayOf(0.5f, 0.5f, 0.5f),
+            anisotropyStrength = 0.25f,
+            attenuationDistance = 3.0f,
+            attenuationColor = floatArrayOf(0.3f, 0.6f, 0.9f),
+        )
+        assertTrue(PrimforgeProjectCodec.materialsEqual(base, base.copy()))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(ior = 1.33f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularFactor = 0.2f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularColorFactor = floatArrayOf(0.5f, 0.9f, 0.8f))))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(transmissionFactor = 0.9f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(transmissionTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(thicknessFactor = 0.8f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(thicknessTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(clearcoatFactor = 0.9f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(sheenColorFactor = floatArrayOf(0.1f, 0.5f, 0.5f))))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(anisotropyStrength = 0.75f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationDistance = 1.0f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationColor = floatArrayOf(0.9f, 0.6f, 0.9f))))
     }
 
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {

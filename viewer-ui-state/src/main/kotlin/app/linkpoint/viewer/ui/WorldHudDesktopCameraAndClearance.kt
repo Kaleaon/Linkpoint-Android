@@ -4,50 +4,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.theme.DensityProfile
-import kotlin.math.floor
-
-/**
- * Models the exact width and height (in dp) of the top-start essentials bar
- * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
- */
-fun computeTopStartBarSizeDp(
-    availableWidthDp: Float,
-    chipWidthsDp: List<Float>? = null,
-    chipHeightDp: Float = 48f,
-    spacingDp: Float = 6f,
-    isTabletViewport: Boolean = false,
-    densityProfile: DensityProfile = DensityProfile.STANDARD,
-    fontScale: Float = 1f,
-    singleRow: Boolean = !isTabletViewport,
-): Pair<Float, Float> {
-    val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
-        isTabletViewport = isTabletViewport,
-        densityProfile = densityProfile,
-        fontScale = fontScale,
-    )
-    if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
-    if (singleRow) {
-        val totalWidth = resolvedChipWidths.sum() + (resolvedChipWidths.size - 1).coerceAtLeast(0) * spacingDp
-        return totalWidth.coerceAtMost(availableWidthDp) to chipHeightDp
-    }
-    var rowCount = 1
-    var currentRowWidth = 0f
-    var maxRowWidth = 0f
-    for (chipWidth in resolvedChipWidths) {
-        val nextWidth = if (currentRowWidth == 0f) chipWidth else currentRowWidth + spacingDp + chipWidth
-        if (currentRowWidth > 0f && nextWidth > availableWidthDp) {
-            maxRowWidth = maxOf(maxRowWidth, currentRowWidth)
-            rowCount++
-            currentRowWidth = chipWidth
-        } else {
-            currentRowWidth = nextWidth
-        }
-    }
-    maxRowWidth = maxOf(maxRowWidth, currentRowWidth).coerceAtMost(availableWidthDp)
-    val totalHeight = rowCount * chipHeightDp + (rowCount - 1).coerceAtLeast(0) * spacingDp
-    return maxRowWidth to totalHeight
-}
 
 /**
  * Models the exact width and height (in dp) of the movement pad toggle toolbar.
@@ -142,7 +98,7 @@ fun computeMovementPadFallbackSizeDp(
 
 /**
  * Computes the pre-measurement fallback width (in dp) of the opposing Cam/Fly/Sit/HUD action
- * cluster matching [WorldHudSlotLayout.solveBottomSlots].
+ * cluster for bottom-zone HUD clearance calculations.
  */
 fun computeActionClusterFallbackWidthDp(
     compactActionRows: Boolean,
@@ -216,7 +172,7 @@ fun computeActionClusterFallbackWidthDp(
 
 /**
  * Computes the pre-measurement fallback height (in dp) of the opposing Cam/Fly/Sit/HUD action
- * cluster matching [WorldHudSlotLayout.solveBottomSlots].
+ * cluster for bottom-zone HUD clearance calculations.
  */
 fun computeActionClusterFallbackHeightDp(
     compactActionRows: Boolean,
@@ -376,8 +332,13 @@ fun computeDefaultMinimapBounds(
     minimapBudget: WorldMinimapBudget,
     extraHorizontalInsetDp: Dp = 0.dp,
     minimapEndPadding: Dp = 10.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): HudRect {
-    val right = (viewportWidthDp.value - (minimapEndPadding.value + extraHorizontalInsetDp.value))
+    val effectiveEndInset = maxOf(
+        minimapEndPadding.value + extraHorizontalInsetDp.value,
+        sideToolbarEndClearanceDp.value,
+    )
+    val right = (viewportWidthDp.value - effectiveEndInset)
         .coerceAtLeast(minimapBudget.widthDp.value)
         .coerceAtMost(viewportWidthDp.value)
     val left = (right - minimapBudget.widthDp.value).coerceAtLeast(0f)
@@ -427,9 +388,12 @@ fun computeDesktopCameraHudPlacement(
     hasDesktopTaskbar: Boolean = false,
     minimapBounds: HudRect? = null,
     topBannerBounds: HudRect? = null,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): DesktopCameraHudPlacement {
-    val startEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
-    val endOffset = maxOf(startEdgePadding, trailingDrawerClearance)
+    val baseEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
+    val startEdgePadding = maxOf(baseEdgePadding, sideToolbarStartClearanceDp)
+    val endOffset = maxOf(baseEdgePadding, trailingDrawerClearance, sideToolbarEndClearanceDp)
     val taskbarBottomOffset = 6.dp + extraBottomInsetDp
     val minPanelBottom = if (hasDesktopTaskbar) {
         HUD_HIDDEN_BOTTOM_CLEARANCE + extraBottomInsetDp

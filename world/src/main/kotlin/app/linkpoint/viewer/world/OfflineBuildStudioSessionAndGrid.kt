@@ -2,31 +2,39 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.view.MotionEvent
-import android.view.SurfaceView
+import android.view.TextureView
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PrimGeometryNormalizer
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedSubObjectOverlay
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SubObjectMeshProjector
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import com.google.android.filament.Viewport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
@@ -335,9 +343,20 @@ internal fun resolveBuildStudioStageAnchor(
         val (worldPos, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
         if (!worldPos.x.isFinite() || !worldPos.y.isFinite() || !worldPos.z.isFinite()) continue
 
-        val hx = if (obj.scale.x.isFinite() && obj.scale.x > 0f) obj.scale.x * 0.5f else 0f
-        val hy = if (obj.scale.y.isFinite() && obj.scale.y > 0f) obj.scale.y * 0.5f else 0f
-        val hz = if (obj.scale.z.isFinite() && obj.scale.z > 0f) obj.scale.z * 0.5f else 0f
+        val baseHx = if (obj.scale.x.isFinite()) abs(obj.scale.x) * 0.5f else 0f
+        val baseHy = if (obj.scale.y.isFinite()) abs(obj.scale.y) * 0.5f else 0f
+        val baseHz = if (obj.scale.z.isFinite()) abs(obj.scale.z) * 0.5f else 0f
+        val flexPad = obj.flexible?.let { flex ->
+            PrimGeometryNormalizer.flexibleLocalBendPadding(
+                flexible = flex,
+                scale = obj.scale,
+                worldRot = worldRot,
+                includeWindEnvelope = false,
+            )
+        }
+        val hx = baseHx + (flexPad?.x ?: 0f)
+        val hy = baseHy + (flexPad?.y ?: 0f)
+        val hz = baseHz + (flexPad?.z ?: 0f)
 
         val rotFinite = worldRot.x.isFinite() &&
             worldRot.y.isFinite() &&
@@ -465,6 +484,7 @@ class OfflineBuildStudioSession(
     val scene: SceneStore = SceneStore(),
     private val localMeshResolver: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
     private val localSculptResolver: (UUID) -> J2kImage? = { null },
+    private val editableMeshProvider: (Long) -> EditableStudioMesh? = { null },
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val onSceneMutated: () -> Unit = {},
 ) {
@@ -502,6 +522,20 @@ class OfflineBuildStudioSession(
     val gizmoState: StateFlow<ProjectedGizmoState>
         get() = gizmoController.gizmoState
 
+    private val subObjectOverlayLock = Any()
+    private val _subObjectOverlayState = MutableStateFlow(ProjectedSubObjectOverlay.INACTIVE)
+    val subObjectOverlayState: StateFlow<ProjectedSubObjectOverlay> = _subObjectOverlayState.asStateFlow()
+
+    private var subObjectOverlayLocalId: Long? = null
+    private var subObjectOverlayMode: SubObjectEditMode = SubObjectEditMode.VERTEX
+    private var subObjectOverlaySelectedIds: Set<Int> = emptySet()
+    private var lastOverlayCameraPose: CameraPose? = null
+    private var lastOverlayFovDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES
+    private var lastOverlayNearPlane: Float = 0.05f
+    private var lastOverlayFarPlane: Float = 256f
+    private var lastOverlayViewportWidth: Int = 0
+    private var lastOverlayViewportHeight: Int = 0
+
     @Volatile
     private var externalGizmoCallbacks: ViewportGizmoCallbacks = ViewportGizmoCallbacks()
 
@@ -536,6 +570,14 @@ class OfflineBuildStudioSession(
                 onBuildTransformCancel = {
                     externalGizmoCallbacks.onBuildTransformCancel()
                 },
+                onSubObjectTranslate = { localId, localDelta, isFinal ->
+                    externalGizmoCallbacks.onSubObjectTranslate(localId, localDelta, isFinal)
+                    reprojectSubObjectOverlay()
+                },
+                onSubObjectTranslateCancel = {
+                    externalGizmoCallbacks.onSubObjectTranslateCancel()
+                    reprojectSubObjectOverlay()
+                },
             ),
         )
     }
@@ -549,6 +591,71 @@ class OfflineBuildStudioSession(
         gizmoController.configure(config)
     }
 
+    fun configureSubObjectOverlay(
+        localId: Long?,
+        mode: SubObjectEditMode,
+        selectedIds: Set<Int>,
+    ) {
+        synchronized(subObjectOverlayLock) {
+            subObjectOverlayLocalId = localId
+            subObjectOverlayMode = mode
+            subObjectOverlaySelectedIds = selectedIds
+            reprojectSubObjectOverlayLocked()
+        }
+    }
+
+    fun reprojectSubObjectOverlay() {
+        synchronized(subObjectOverlayLock) {
+            reprojectSubObjectOverlayLocked()
+        }
+    }
+
+    fun pickSubObjectAtPixels(
+        xPx: Float,
+        yPx: Float,
+        density: Float = 2f,
+    ): Int? = SubObjectMeshProjector.pickElement(
+        overlay = _subObjectOverlayState.value,
+        xPx = xPx,
+        yPx = yPx,
+        density = density,
+    )
+
+    private fun reprojectSubObjectOverlayLocked() {
+        val localId = subObjectOverlayLocalId
+        val pose = lastOverlayCameraPose
+        if (localId == null || pose == null || lastOverlayViewportWidth <= 0 || lastOverlayViewportHeight <= 0) {
+            if (_subObjectOverlayState.value.isActive) {
+                _subObjectOverlayState.value = ProjectedSubObjectOverlay.INACTIVE
+            }
+            return
+        }
+        val prim = scene.get(localId)
+        val mesh = editableMeshProvider(localId)
+        if (prim == null || mesh == null) {
+            if (_subObjectOverlayState.value.isActive) {
+                _subObjectOverlayState.value = ProjectedSubObjectOverlay.INACTIVE
+            }
+            return
+        }
+        val (worldPos, worldRot) = scene.worldTransform(prim) ?: (prim.position to prim.rotation)
+        _subObjectOverlayState.value = SubObjectMeshProjector.project(
+            localId = localId,
+            mesh = mesh,
+            worldPos = worldPos,
+            worldRot = worldRot,
+            scale = prim.scale,
+            mode = subObjectOverlayMode,
+            selectedIds = subObjectOverlaySelectedIds,
+            pose = pose,
+            fovDegrees = lastOverlayFovDegrees,
+            nearPlane = lastOverlayNearPlane,
+            farPlane = lastOverlayFarPlane,
+            width = lastOverlayViewportWidth,
+            height = lastOverlayViewportHeight,
+        )
+    }
+
     fun updateGizmoFrame(
         cameraState: BuildStudioCameraState,
         fovDegrees: Float,
@@ -559,8 +666,9 @@ class OfflineBuildStudioSession(
         nowNanos: Long,
         destroyed: Boolean = false,
     ) {
+        val pose = cameraState.toCameraPose(fovDegrees)
         gizmoController.updateFrame(
-            pose = cameraState.toCameraPose(fovDegrees),
+            pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = nearPlane,
             farPlane = farPlane,
@@ -572,6 +680,22 @@ class OfflineBuildStudioSession(
             stereoPreviewEnabled = false,
             lastStereoEyes = null,
         )
+        synchronized(subObjectOverlayLock) {
+            if (destroyed || viewportWidth <= 0 || viewportHeight <= 0) {
+                lastOverlayCameraPose = null
+                if (_subObjectOverlayState.value.isActive) {
+                    _subObjectOverlayState.value = ProjectedSubObjectOverlay.INACTIVE
+                }
+            } else {
+                lastOverlayCameraPose = pose
+                lastOverlayFovDegrees = fovDegrees
+                lastOverlayNearPlane = nearPlane
+                lastOverlayFarPlane = farPlane
+                lastOverlayViewportWidth = viewportWidth
+                lastOverlayViewportHeight = viewportHeight
+                reprojectSubObjectOverlayLocked()
+            }
+        }
     }
 
     fun onStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
@@ -730,6 +854,10 @@ class OfflineBuildStudioSession(
         pickingSupport.clearSculptFaceCache()
         sharedPool.clear()
         gizmoController.reset()
+        synchronized(subObjectOverlayLock) {
+            lastOverlayCameraPose = null
+            _subObjectOverlayState.value = ProjectedSubObjectOverlay.INACTIVE
+        }
     }
 
     companion object {
@@ -754,6 +882,9 @@ internal fun replaceBuildStudioAssetResolutionJob(
     return nextJob
 }
 
+private val INACTIVE_SUB_OBJECT_OVERLAY_FLOW: StateFlow<ProjectedSubObjectOverlay> =
+    MutableStateFlow(ProjectedSubObjectOverlay.INACTIVE).asStateFlow()
+
 /**
  * Viewport-facing contract implemented by [OfflineBuildStudioRenderer] so
  * [app.linkpoint.viewer.ui.OfflineBuildStudioViewport] can be unit-tested in Robolectric
@@ -764,7 +895,10 @@ interface BuildStudioViewportRenderer :
     GpuCacheInvalidatable {
     val gizmoState: StateFlow<ProjectedGizmoState>
 
-    fun attach(surfaceView: SurfaceView)
+    val subObjectOverlayState: StateFlow<ProjectedSubObjectOverlay>
+        get() = INACTIVE_SUB_OBJECT_OVERLAY_FLOW
+
+    fun attach(textureView: TextureView)
 
     fun setPaused(paused: Boolean)
 
@@ -776,9 +910,27 @@ interface BuildStudioViewportRenderer :
 
     fun markSceneGeometryDirty()
 
+    fun markPrimGeometryDirty(localId: Long) {
+        markSceneGeometryDirty()
+    }
+
     fun markSceneTransformsDirty()
 
+    fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {}
+
     fun configureGizmo(config: ViewportGizmoConfig)
+
+    fun configureSubObjectOverlay(
+        localId: Long?,
+        mode: SubObjectEditMode,
+        selectedIds: Set<Int>,
+    ) {}
+
+    fun pickSubObjectAtPixels(
+        xPx: Float,
+        yPx: Float,
+        density: Float = 2f,
+    ): Int? = null
 
     fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?)
 

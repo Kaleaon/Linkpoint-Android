@@ -1,5 +1,13 @@
 {
   "schema_version": 1,
+  "ui_kotlin_source_roots": [
+    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui"
+  ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
     "container_alpha": "guardrail-allow-container-alpha",
@@ -10,8 +18,46 @@
     "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
     "modifier_alpha": "guardrail-allow-modifier-alpha",
     "disabled_border": "guardrail-allow-disabled-border",
-    "contrast_clamped_border": "guardrail-allow-contrast-clamped-border"
+    "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
+    "raw_bevel3d": "guardrail-allow-raw-bevel3d",
+    "disabled_alpha": "guardrail-allow-disabled-alpha"
   },
+  "non_spacing_inline_exemption_allowlists": {
+    "guardrail-allow-hardcoded-color": [
+      "CameraTextureCaptureDialog.kt",
+      "EepCameraLightingCaptureDialog.kt",
+      "LocalTextureSketchpadDialog.kt",
+      "QuickPrefsDrawer.kt",
+      "components/AccessibleControlDefaults.kt",
+      "qr/QrPairingSheet.kt"
+    ],
+    "guardrail-allow-self-tinted-fill": [],
+    "guardrail-allow-hardcoded-font-size": [],
+    "guardrail-allow-pipboy-low-alpha-stroke": [],
+    "guardrail-allow-modifier-alpha": [],
+    "guardrail-allow-disabled-border": [],
+    "guardrail-allow-contrast-clamped-border": [
+      "components/DesktopChromeControls.kt"
+    ],
+    "guardrail-allow-raw-bevel3d": [
+      "ClassicWinampShell.kt",
+      "components/DesktopChromeControls.kt",
+      "components/ParcelAudioBar.kt",
+      "components/ThemedToolChrome.kt"
+    ],
+    "guardrail-allow-disabled-alpha": []
+  },
+  "win95_chrome_bevel_guarded_files": [
+    "ClassicFrutigerAeroShell.kt",
+    "ClassicMacAquaShell.kt",
+    "ClassicPspXmbShell.kt",
+    "ClassicWin95Shell.kt",
+    "ClassicWinampShell.kt",
+    "DesktopChrome.kt",
+    "components/DesktopChromeControls.kt",
+    "components/ParcelAudioBar.kt",
+    "components/ThemedToolChrome.kt"
+  ],
   "raw_black_white_exempt_files": [
     "crystal/CrystalLoader.kt",
     "crystal/LinkpointCrystal.kt",
@@ -82,6 +128,8 @@
   ],
   "desktop_chrome_adaptive_height_files": [
     "DesktopChrome.kt",
+    "LcarsSplitFrameSections.kt",
+    "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",
     "ShellChromePrimitives.kt",
     "ShellCyberpunkTelemetry.kt",
@@ -102,6 +150,7 @@
     "DesignPackShells.kt",
     "PeopleScreens.kt",
     "PipBoyConsoleShell.kt",
+    "components/ThemedHudChrome.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [
@@ -115,7 +164,6 @@
     "components/ThemedInlineStatusBanner.kt"
   ],
   "verified_container_alpha_exemption_files": [
-    "LslScriptEditorDialog.kt",
     "WorldMovementPadOverlay.kt"
   ],
   "window_container_size_breakpoint_exempt_files": [
@@ -129,19 +177,29 @@
   ],
   "circle_shape_exempt_files": [
     "VirtualTouchJoystick.kt",
+    "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",
     "WorldViewportLabelsAndReticle.kt",
-    "components/FrutigerAeroNativeControls.kt",
     "components/LiquidGlassShaders.kt",
+    "components/RetroBevelAndSurfaceModifiers.kt",
     "components/SkinRadioControl.kt",
     "components/SkinSliderControl.kt",
-    "components/SkinSwitchControl.kt",
-    "components/ThemedSurfacesAndCards.kt"
+    "components/SkinSwitchControl.kt"
+  ],
+  "non_ui_module_lcars_contract_files": [
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt"
   ],
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
     "components/SkinNativeControlPalettes.kt": 3
+  },
+  "brutalist_ui_wash_exempt_canvas_overlays": {
+    "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
+    "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
+    "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
   },
   "tracked_live_regression_budgets": {}
 }

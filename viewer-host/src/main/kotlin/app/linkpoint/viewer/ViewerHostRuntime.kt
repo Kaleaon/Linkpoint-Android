@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost.Companion.SHARED_HTTP_POOL_MAX_IDLE_STAND
 import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
 import app.linkpoint.viewer.audio.AndroidSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.DocumentAudioReaderController
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -151,6 +152,7 @@ interface ViewerHostRuntimeApi {
     val castCoordinator: CastSessionCoordinator
     val mcpPolicy: McpPolicyController
     val spokenReadout: SpokenReadoutCoordinator
+    val documentAudioReader: DocumentAudioReaderController
     val lastDisconnectNotice: MutableStateFlow<DisconnectNotice?>
     val rentLeaseStore: app.linkpoint.viewer.data.RentLeaseStore
     val roleplayController: RoleplaySessionController
@@ -449,6 +451,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var scriptDialogShortcutsStoreRef: ScriptDialogShortcutsStore? = null
 
+    @Volatile
+    internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
+
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -685,6 +690,17 @@ internal class ViewerHostRuntime(
         canShowRadarLocation = { with(host) { !rlvaEnabled.value || session.rlva.canShowLocation() } },
     )
 
+    /** Long-form document audio reader controller for notecards and group notices. */
+    override val documentAudioReader = DocumentAudioReaderController(
+        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        audioFocusCoordinator = audioFocusCoordinator,
+        settingsProvider = { with(host) { audioSettings.value } },
+        scope = scope,
+        policyGate = systemAudioPolicyGate,
+        isVoiceOrRingingActive = { host.isVoiceOrRingingActive() },
+        contentTranslationStatesProvider = { with(host) { chatTranslationControllerRef?.contentStates?.value ?: emptyMap() } },
+    )
+
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     override val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
 
@@ -918,6 +934,7 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
     /** Persisted 3D visual comfort shield preset and individual shield switches. */
     override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
     override val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)

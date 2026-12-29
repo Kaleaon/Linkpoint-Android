@@ -10,16 +10,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -66,17 +61,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -85,6 +81,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +100,7 @@ private const val SKETCHPAD_MIN_SCALE = 0.75f
 private const val SKETCHPAD_MAX_SCALE = 6f
 private const val SKETCHPAD_ZOOM_STEP = 0.5f
 private const val SKETCHPAD_SCALE_EPSILON = 0.001f
+private const val SKETCHPAD_CANVAS_COMPACT_HEIGHT_FRACTION = 0.50f
 
 private data class SketchpadSwatch(
     val argb: Int,
@@ -679,7 +677,7 @@ internal fun LocalTextureSketchpadDialog(
                     label = stringResource(
                         if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
                     ),
-                    icon = if (isEraser) Icons.Filled.AutoFixNormal else LinkpointIcons.Action.Brush,
+                    icon = if (isEraser) LinkpointIcons.Action.AutoFixNormal else LinkpointIcons.Action.Brush,
                     selected = isEraser,
                     active = isEraser,
                     onClick = { isEraser = !isEraser },
@@ -779,44 +777,12 @@ internal fun LocalTextureSketchpadDialog(
             }
 
             if (showClearUndoBanner && canUndo) {
-                val bannerContainer = cs.inverseSurface
-                val bannerText = ColorContrast.ensureMinContrast(
-                    cs.inverseOnSurface,
-                    bannerContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                val bannerAction = ColorContrast.ensureMinContrast(
-                    cs.inversePrimary,
-                    bannerContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = bannerContainer,
-                    contentColor = bannerText,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sketchpad_clear_undo_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sketchpad_cleared_undo_banner),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = bannerText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .linkpointPoliteStatus(),
-                        )
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.sketchpad_cleared_undo_banner),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    modifier = Modifier.testTag("sketchpad_clear_undo_banner"),
+                    trailingAction = {
                         ThemedButton(
                             onClick = { performUndo() },
                             variant = ThemedButtonVariant.TEXT,
@@ -824,13 +790,10 @@ internal fun LocalTextureSketchpadDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("sketchpad_clear_undo_btn"),
                         ) {
-                            Text(
-                                text = stringResource(R.string.sketchpad_clear_undo_action),
-                                color = bannerAction,
-                            )
+                            Text(text = stringResource(R.string.sketchpad_clear_undo_action))
                         }
-                    }
-                }
+                    },
+                )
             }
 
             reloadError?.let { err ->
@@ -903,8 +866,12 @@ internal fun LocalTextureSketchpadDialog(
                 border = look.borderStroke(cs.outlineVariant, 1.dp),
                 applySurfaceTreatment = false,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
+                    .align(Alignment.CenterHorizontally)
+                    .viewportBoundedAspectRatio(
+                        ratio = 1f,
+                        compactHeightFraction = SKETCHPAD_CANVAS_COMPACT_HEIGHT_FRACTION,
+                        minHeight = 140.dp,
+                    ),
             ) {
                 Box(
                     modifier = Modifier

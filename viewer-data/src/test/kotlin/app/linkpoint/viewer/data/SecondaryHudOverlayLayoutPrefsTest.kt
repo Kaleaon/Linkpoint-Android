@@ -198,4 +198,39 @@ class SecondaryHudOverlayLayoutPrefsTest {
         assertEquals(SoundRadarMode.OFF, restarted.soundRadarMode)
         assertFalse(restarted.showSoundRadar)
     }
+
+    @Test
+    fun sideToolbarScaleClampsPersistsAndRegistersInPrefsKeyRegistryWithoutChangingClusterIds() {
+        assertEquals(10, Hud2dClusterId.entries.size)
+        assertFalse(
+            "Key 'hud_scale_side_toolbar' must not be excluded",
+            PrefsKeyRegistry.isExcludedKey("hud_scale_side_toolbar"),
+        )
+        val spec = PrefsKeyRegistry.resolve("hud_scale_side_toolbar")
+        assertNotNull("Key 'hud_scale_side_toolbar' must be registered", spec)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, spec?.category)
+        assertEquals(PrefValueType.FLOAT, spec?.valueType)
+
+        val clampedLow = HudOverlayLayoutSettings(sideToolbarScale = 0.20f).normalized()
+        assertEquals(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE, clampedLow.sideToolbarScale, 0.0001f)
+        assertEquals(75, clampedLow.sideToolbarScalePercent)
+        assertFalse(clampedLow.isDefault)
+
+        val clampedHigh = HudOverlayLayoutSettings(sideToolbarScale = 3.0f).normalized()
+        assertEquals(HudOverlayLayoutSettings.MAX_CLUSTER_SCALE, clampedHigh.sideToolbarScale, 0.0001f)
+        assertEquals(140, clampedHigh.sideToolbarScalePercent)
+        assertFalse(clampedHigh.isDefault)
+
+        val nanSanitized = HudOverlayLayoutSettings(sideToolbarScale = Float.NaN).normalized()
+        assertEquals(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE, nanSanitized.sideToolbarScale, 0.0001f)
+        assertTrue(nanSanitized.isDefault)
+
+        val sp = SecondaryHudInMemoryPrefs()
+        val prefs = Prefs(sp)
+        prefs.hudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = 1.25f)
+
+        val reloaded = Prefs(sp).hudOverlayLayoutSettings
+        assertEquals(1.25f, reloaded.sideToolbarScale, 0.0001f)
+        assertEquals(125, reloaded.sideToolbarScalePercent)
+    }
 }

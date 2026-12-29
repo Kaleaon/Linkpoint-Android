@@ -55,7 +55,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
@@ -191,7 +190,7 @@ class ViewerHost private constructor(
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
 
-    private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
+    internal val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
 
     internal val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
 
@@ -455,6 +454,7 @@ class ViewerHost private constructor(
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
+
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean, clearOutboundChat: Boolean) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()
@@ -542,6 +542,7 @@ class ViewerHost private constructor(
     internal val loadedDigestConnection get() = socialPresenceDomain.loadedDigestConnection
     internal fun currentDigestConnectionScope(): DigestConnectionScope? = socialPresenceDomain.currentDigestConnectionScope()
     internal val groupChatSilenceLock get() = socialPresenceDomain.groupChatSilenceLock
+    internal val _groupNotificationRules get() = socialPresenceDomain._groupNotificationRules
     internal val _groupChatSilence get() = socialPresenceDomain._groupChatSilence
     internal val _digestAttachmentStates get() = socialPresenceDomain._digestAttachmentStates
     internal var outboxLoadJob: Job?
@@ -824,5 +825,6 @@ class ViewerHost private constructor(
         wireAudioAndVoiceCollectors()
         wireWearAndShortcutCollectors()
         scheduleStartupPendingGridStoragePurgeDrain()
+        safUriGrantReleaser.scheduleStartupReconciliation()
     }
 }

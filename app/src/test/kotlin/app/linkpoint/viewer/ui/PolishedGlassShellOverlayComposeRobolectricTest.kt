@@ -30,27 +30,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -66,18 +74,32 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceMerchantStatus
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupParcelsState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -86,8 +108,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -124,6 +149,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         selected: NavDestination = NavDestination.WORLD,
         snack: SnackbarHostState = remember { SnackbarHostState() },
         destinationBadges: Map<NavDestination, Int> = emptyMap(),
+        compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
         subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
@@ -141,6 +167,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = {},
+        compactItems = compactItems,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
@@ -394,7 +421,9 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
                 CompositionLocalProvider(
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = keypadActive),
+                    LocalKeypadMode provides KeypadModeState(
+                        developerOverride = if (keypadActive) KeypadModeOverride.FORCE_ON else KeypadModeOverride.AUTO,
+                    ),
                 ) {
                     Box(Modifier.size(width = 411.dp, height = 700.dp)) {
                         LinkpointNavChromeShell(
@@ -619,6 +648,65 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             lastCornerReach <= dockRadiusDp + 0.5f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun compactDockAt360dpWithFittingLabelsStaysNonScrollable() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MORE,
+                            compactItems = fittingSixItems,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val scrollableNodes = composeRule.onAllNodes(
+            matcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected shell_polished_dock to stay non-scrollable at 360dp 1.0x when all six labels fit",
+            scrollableNodes.isEmpty(),
+        )
+
+        for (dest in fittingSixItems) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                    tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
+        }
     }
 
     @Test
@@ -2697,7 +2785,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
                 CompositionLocalProvider(
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                    LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
                 ) {
                     Box(Modifier.size(width = 411.dp, height = 700.dp)) {
                         LinkpointNavChromeShell(
@@ -3035,6 +3123,712 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_header_divider").getUnclippedBoundsInRoot().height.value, 0.25f)
         assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_edge_divider").getUnclippedBoundsInRoot().width.value, 0.25f)
+    }
+
+    @Test
+    fun bulkUploadBottomTrayInThemedToolPanelFooterClearsPolishedDockForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        val folderId = UUID.randomUUID()
+        val sampleQuote: (String, Int) -> AssetUploadQuote = { name, price ->
+            AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = folderId,
+                name = name,
+                description = "",
+                nextOwnerMask = AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+                uploaderUrl = "https://sim.example.test/upload/$name",
+                uploadPrice = price,
+            )
+        }
+        val items = listOf(
+            BulkUploadItem(
+                id = 1,
+                sourceUri = "content://test/brick_wall.png",
+                fileName = "brick_wall.png",
+                assetName = "brick_wall",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(1, 2, 3),
+                quote = sampleQuote("brick_wall", 10),
+            ),
+            BulkUploadItem(
+                id = 2,
+                sourceUri = "content://test/stone_floor.png",
+                fileName = "stone_floor.png",
+                assetName = "stone_floor",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(4, 5, 6),
+                quote = sampleQuote("stone_floor", 10),
+            ),
+            BulkUploadItem(
+                id = 3,
+                sourceUri = "content://test/failed_sound.wav",
+                fileName = "failed_sound.wav",
+                assetName = "failed_sound",
+                kind = UploadAssetKind.SOUND,
+                status = BulkUploadItemStatus.FAILED,
+                payloadBytes = byteArrayOf(7, 8, 9),
+                errorMessage = "Upload timed out",
+            ),
+        )
+        val batchQuoteState = BatchUploadQuoteState.Quoted(
+            itemQuotes = items.mapNotNull { item -> item.quote?.let { item.id to it } }.toMap(),
+            totalPriceLinden = 20,
+            compatibleCount = 2,
+        )
+
+        var glassEnabled by mutableStateOf(true)
+        var balanceLinden by mutableStateOf<Int?>(5)
+        var refreshClicks = 0
+        var retryClicks = 0
+        var confirmClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.INVENTORY,
+                            ),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Upload Asset",
+                                subtitle = "Bulk queue",
+                                compactHeightScrollAdaptive = true,
+                                footer = {
+                                    BulkUploadBottomTray(
+                                        items = items,
+                                        batchQuoteState = batchQuoteState,
+                                        balanceLinden = balanceLinden,
+                                        hasUploadCap = true,
+                                        preparing = false,
+                                        onQuoteOrConfirmUpload = { confirmClicks++ },
+                                        onRetryFailed = { retryClicks++ },
+                                        onRefreshBalance = {
+                                            refreshClicks++
+                                            balanceLinden = 250
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                BulkUploadStudioPane(
+                                    items = items,
+                                    thumbnails = emptyMap(),
+                                    bulkBusy = false,
+                                    initialFolderId = folderId,
+                                    currentFolderDisplayName = "My Uploads",
+                                    useCurrentFolder = true,
+                                    permModify = true,
+                                    permCopy = true,
+                                    permTransfer = true,
+                                    statusNotice = null,
+                                    receipts = emptyList(),
+                                    onAddPhotos = {},
+                                    onAddFiles = {},
+                                    onRenameItem = { _, _ -> },
+                                    onToggleSkipItem = {},
+                                    onRemoveItem = {},
+                                    onClearQueue = {},
+                                    onUseCurrentFolderChange = {},
+                                    onToggleModify = {},
+                                    onToggleCopy = {},
+                                    onToggleTransfer = {},
+                                    onCopyReceiptUuid = {},
+                                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((index, effectsEnabled) in listOf(true, false).withIndex()) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                balanceLinden = 5
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val trayBounds = composeRule.onNodeWithTag("bulk_upload_bottom_tray").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val refreshBtn = composeRule.onNodeWithTag("bulk_refresh_balance_btn").assertIsDisplayed()
+            val retryBtn = composeRule.onNodeWithTag("bulk_retry_failed_btn").assertIsDisplayed()
+            val confirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn").assertIsDisplayed()
+
+            val refreshBounds = refreshBtn.getUnclippedBoundsInRoot()
+            val retryBounds = retryBtn.getUnclippedBoundsInRoot()
+            val confirmBounds = confirmBtn.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "bulk_upload_bottom_tray bottom (${trayBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                trayBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_refresh_balance_btn bottom (${refreshBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                refreshBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_retry_failed_btn bottom (${retryBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                retryBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_confirm_upload_btn bottom (${confirmBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                confirmBounds.bottom <= dockBounds.top,
+            )
+
+            val _ = retryBtn.performClick()
+            assertEquals(index + 1, retryClicks)
+
+            val _ = refreshBtn.performClick()
+            composeRule.waitForIdle()
+            assertEquals(index + 1, refreshClicks)
+
+            val enabledConfirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn").assertIsDisplayed().assertIsEnabled()
+            val enabledConfirmBounds = enabledConfirmBtn.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Enabled bulk_confirm_upload_btn bottom (${enabledConfirmBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                enabledConfirmBounds.bottom <= dockBounds.top,
+            )
+            val _ = enabledConfirmBtn.performClick()
+            assertEquals(index + 1, confirmClicks)
+        }
+    }
+
+    @Test
+    fun bulkUploadFooterRemainsReachableInCompactHeightUnifiedScrollMode() {
+        val viewportWidth = 640.dp
+        val viewportHeight = 360.dp
+        val folderId = UUID.randomUUID()
+        val items = (1..6).map { id ->
+            BulkUploadItem(
+                id = id,
+                sourceUri = "content://test/texture_$id.png",
+                fileName = "texture_$id.png",
+                assetName = "texture_$id",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(1, 2, 3),
+                quote = AssetUploadQuote(
+                    assetType = "texture",
+                    inventoryType = "texture",
+                    assetTypeCode = 0,
+                    invTypeCode = 0,
+                    folderId = folderId,
+                    name = "texture_$id",
+                    description = "",
+                    nextOwnerMask = AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+                    uploaderUrl = "https://sim.example.test/upload/$id",
+                    uploadPrice = 10,
+                ),
+            )
+        }
+        val batchQuoteState = BatchUploadQuoteState.Quoted(
+            itemQuotes = items.associate { it.id to requireNotNull(it.quote) },
+            totalPriceLinden = 60,
+            compatibleCount = items.size,
+        )
+        var confirmClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.INVENTORY,
+                        ),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Upload Asset",
+                            subtitle = "Bulk queue",
+                            compactHeightScrollAdaptive = true,
+                            footer = {
+                                BulkUploadBottomTray(
+                                    items = items,
+                                    batchQuoteState = batchQuoteState,
+                                    balanceLinden = 500,
+                                    hasUploadCap = true,
+                                    preparing = false,
+                                    onQuoteOrConfirmUpload = { confirmClicks++ },
+                                    onRetryFailed = {},
+                                    onRefreshBalance = {},
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                            BulkUploadStudioPane(
+                                items = items,
+                                thumbnails = emptyMap(),
+                                bulkBusy = false,
+                                initialFolderId = folderId,
+                                currentFolderDisplayName = "My Uploads",
+                                useCurrentFolder = true,
+                                permModify = true,
+                                permCopy = true,
+                                permTransfer = true,
+                                statusNotice = null,
+                                receipts = emptyList(),
+                                onAddPhotos = {},
+                                onAddFiles = {},
+                                onRenameItem = { _, _ -> },
+                                onToggleSkipItem = {},
+                                onRemoveItem = {},
+                                onClearQueue = {},
+                                onUseCurrentFolderChange = {},
+                                onToggleModify = {},
+                                onToggleCopy = {},
+                                onToggleTransfer = {},
+                                onCopyReceiptUuid = {},
+                                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val confirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn")
+        val _ = confirmBtn.performScrollTo()
+        val _ = confirmBtn.assertIsDisplayed().assertIsEnabled()
+        val _ = confirmBtn.performClick()
+        assertEquals(1, confirmClicks)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionFlowValue(session: ViewerSession, fieldName: String, value: Any?) {
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        (field.get(owner) as MutableStateFlow<Any?>).value = value
+    }
+
+    @Test
+    fun marketplaceListingsListClearsFloatingDockAndRestoresBaselineWhenDockHides() {
+        val host = testHost()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000008001")
+        val mktRootId = UUID.fromString("00000000-0000-4000-8000-000000008053")
+        val folders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+        )
+        val listings = mutableListOf<MarketplaceListing>()
+        val count = 12
+        for (idx in 1..count) {
+            val folderId = UUID.fromString("00000000-0000-4000-8000-0000000081%02d".format(idx))
+            val versionId = UUID.fromString("00000000-0000-4000-8000-0000000082%02d".format(idx))
+            val title = "Listing %02d".format(idx)
+            folders[folderId] = InventoryFolder(folderId, mktRootId, title, -1, 1)
+            folders[versionId] = InventoryFolder(versionId, folderId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1)
+            listings += MarketplaceListing(
+                listingId = 3000000 + idx,
+                listingUuid = folderId,
+                versionFolderUuid = versionId,
+                isListed = idx % 2 == 0,
+                editUrl = "https://marketplace.secondlife.com/merchants/store/products/${3000000 + idx}/edit",
+                countOnHand = null,
+                title = title,
+            )
+        }
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val previousMarketplaceState = host.session.marketplaceListings.value
+        setSessionFlowValue(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = listings,
+                isLoading = false,
+            ),
+        )
+
+        var isWide by mutableStateOf(false)
+        var baselineBottomPadding = 0.dp
+        val lastCardTag = "marketplace_card_listing_${3000000 + count}"
+
+        try {
+            composeRule.setContent {
+                val boxWidth = if (isWide) 800.dp else 411.dp
+                val boxHeight = if (isWide) 600.dp else 800.dp
+                val uiScope = rememberCoroutineScope()
+                val snack = remember { SnackbarHostState() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    baselineBottomPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+                    Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isWide,
+                                viewportWidthDp = boxWidth,
+                                selected = NavDestination.INVENTORY,
+                                snack = snack,
+                            ),
+                        ) {
+                            MarketplaceListingsView(
+                                host = host,
+                                inv = inv,
+                                isConnected = false,
+                                searchQuery = "",
+                                onSearchQueryChange = {},
+                                uiScope = uiScope,
+                                snack = snack,
+                                onOpenWebUrl = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Compact portrait: last listing card must scroll clear of shell_polished_dock.
+            val _ = composeRule.onNodeWithTag("marketplace_listings_list")
+                .performScrollToNode(hasTestTag(lastCardTag))
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val lastCardBounds = composeRule.onNodeWithTag(lastCardTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Last Marketplace listing card bottom (${lastCardBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+                lastCardBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            // Wide mode hides floating dock: bottom padding returns to baseline without extra dock gap.
+            composeRule.runOnUiThread { isWide = true }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("marketplace_listings_list")
+                .performScrollToNode(hasTestTag(lastCardTag))
+            composeRule.waitForIdle()
+
+            val wideListBounds = composeRule.onNodeWithTag("marketplace_listings_list").getUnclippedBoundsInRoot()
+            val wideCardBounds = composeRule.onNodeWithTag(lastCardTag).getUnclippedBoundsInRoot()
+            val wideBottomGap = wideListBounds.bottom - wideCardBounds.bottom
+            assertEquals(
+                "Wide mode Marketplace list must keep baseline bottom padding ($baselineBottomPadding) without dock inset",
+                baselineBottomPadding.value,
+                wideBottomGap.value,
+                2.0f,
+            )
+        } finally {
+            setSessionFlowValue(host.session, "_marketplaceListings", previousMarketplaceState)
+        }
+    }
+
+    @Test
+    fun favoriteWearablesListClearsFloatingDockAndRestoresBaselineWhenDockHides() {
+        val host = testHost()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009001")
+        val firestormId = UUID.fromString("00000000-0000-4000-8000-000000009002")
+        val favsId = UUID.fromString("00000000-0000-4000-8000-000000009003")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000009004")
+
+        val targets = mutableListOf<InventoryItem>()
+        val links = mutableListOf<InventoryItem>()
+        val count = 12
+        lateinit var lastLinkId: UUID
+        for (idx in 1..count) {
+            val targetId = UUID.fromString("00000000-0000-4000-8000-0000000091%02d".format(idx))
+            val linkId = UUID.fromString("00000000-0000-4000-8000-0000000092%02d".format(idx))
+            val name = "Favorite Jacket %02d".format(idx)
+            targets += InventoryItem(
+                id = targetId,
+                parentId = clothingId,
+                name = name,
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = WearableType.JACKET.code,
+                creationDate = 1000 + idx,
+            )
+            links += InventoryItem(
+                id = linkId,
+                parentId = favsId,
+                name = name,
+                assetType = 24,
+                invType = 18,
+                description = "",
+                assetId = targetId,
+                creationDate = 1000 + idx,
+            )
+            lastLinkId = linkId
+        }
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                firestormId to InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                favsId to InventoryFolder(favsId, firestormId, "#Wearable Favorites", -1, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(
+                clothingId to targets,
+                favsId to links,
+            ),
+            loaded = setOf(rootId, firestormId, favsId, clothingId),
+        )
+        val previousConnState = host.session.state.value
+        val previousInv = host.session.inventory.value
+        setSessionFlowValue(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlowValue(host.session, "_inventory", inv)
+        host.setRlvaEnabled(false)
+
+        var isWide by mutableStateOf(false)
+        var baselineBottomPadding = 0.dp
+        val lastCardTag = "outfits_favorites_card_$lastLinkId"
+
+        try {
+            composeRule.setContent {
+                val boxWidth = if (isWide) 800.dp else 411.dp
+                val boxHeight = if (isWide) 600.dp else 800.dp
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    baselineBottomPadding = LocalLinkpointDensity.current.sectionSpacing
+                    Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isWide,
+                                viewportWidthDp = boxWidth,
+                                selected = NavDestination.MORE,
+                            ),
+                        ) {
+                            FavoriteWearablesTab(
+                                host = host,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Compact portrait: scroll to sync footer (end of list) so last wearable card and footer clear floating dock.
+            val _ = composeRule.onNodeWithTag("outfits_favorites_list")
+                .performScrollToNode(hasTestTag("outfits_favorites_sync_footer"))
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val lastCardBounds = composeRule.onNodeWithTag(lastCardTag).getUnclippedBoundsInRoot()
+            val syncFooterBounds = composeRule.onNodeWithTag("outfits_favorites_sync_footer").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Last favorite wearable card bottom (${lastCardBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+                lastCardBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+            assertTrue(
+                "Favorites sync footer bottom (${syncFooterBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+                syncFooterBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            // Wide mode hides floating dock: bottom padding returns to baseline sectionSpacing.
+            composeRule.runOnUiThread { isWide = true }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("outfits_favorites_list")
+                .performScrollToNode(hasTestTag("outfits_favorites_sync_footer"))
+            composeRule.waitForIdle()
+
+            val wideListBounds = composeRule.onNodeWithTag("outfits_favorites_list").getUnclippedBoundsInRoot()
+            val wideFooterBounds = composeRule.onNodeWithTag("outfits_favorites_sync_footer").getUnclippedBoundsInRoot()
+            val wideBottomGap = wideListBounds.bottom - wideFooterBounds.bottom
+            assertEquals(
+                "Wide mode Favorites list must keep baseline bottom padding ($baselineBottomPadding) without dock inset",
+                baselineBottomPadding.value,
+                wideBottomGap.value,
+                2.0f,
+            )
+        } finally {
+            setSessionFlowValue(host.session, "_inventory", previousInv)
+            setSessionFlowValue(host.session, "_state", previousConnState)
+        }
+    }
+
+    @Test
+    fun groupDetailFoldedActionsClearFloatingDockWithoutDoublePaddingWhenUnfoldedOrDockHidden() {
+        val host = testHost()
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000007777")
+        val group = GroupInfo(
+            id = groupId,
+            name = "Linkpoint Builders Guild",
+            acceptNotices = true,
+            powers = 0L,
+            listInProfile = true,
+        )
+        val notices = (1..15).map { idx ->
+            GroupNoticeSummary(
+                groupId = groupId,
+                noticeId = UUID.fromString("00000000-0000-4000-8000-0000000078%02d".format(idx)),
+                timestamp = 1_700_000_000L - idx * 60L,
+                fromName = "Builder $idx",
+                subject = "Notice $idx",
+                hasAttachment = false,
+                assetType = 0,
+            )
+        }
+        val lastNoticeTag = "group_notice_row_${notices.last().noticeId}"
+
+        var viewportWidth by mutableStateOf(411.dp)
+        var viewportHeight by mutableStateOf(300.dp)
+        var isCompactHeight by mutableStateOf(true)
+        var baselineScreenBottomPadding = 0.dp
+
+        composeRule.setContent {
+            val uiScope = rememberCoroutineScope()
+            val ctx = LocalContext.current
+            val modals = remember { GroupsModalState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                baselineScreenBottomPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.calculateBottomPadding()
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MORE,
+                        ),
+                    ) {
+                        GroupDetailView(
+                            host = host,
+                            current = group,
+                            activeGroupId = null,
+                            profiles = emptyMap(),
+                            titlesMap = emptyMap(),
+                            rolesMap = emptyMap(),
+                            roleMembersMap = emptyMap(),
+                            membersMap = emptyMap(),
+                            banListsMap = emptyMap(),
+                            parcelsMap = emptyMap(),
+                            accountingMap = emptyMap(),
+                            knownNames = emptyMap(),
+                            friendIds = emptySet(),
+                            noticesMap = mapOf(groupId to notices),
+                            liveNotices = emptyList(),
+                            isConnected = false,
+                            disconnectedMsg = "Disconnected",
+                            titleUpdateFailedMsg = "Failed",
+                            prefUpdateFailedMsg = "Failed",
+                            roleTitleLoadFailedMsg = "Failed",
+                            roleTitleLoadTimeoutMsg = "Timeout",
+                            rolesLoadFailedMsg = "Failed",
+                            rolesLoadTimeoutMsg = "Timeout",
+                            runGroupInlineSessionAction = { _, _ -> },
+                            showMemberSnackbar = {},
+                            uiScope = uiScope,
+                            ctx = ctx,
+                            modals = modals,
+                            initialTab = GroupDetailTab.NOTICES,
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Folded mode (< 280dp content height, < 560dp width): dock stays visible and folded footer buttons clear dock.
+        val _ = composeRule.onNodeWithTag("group_detail_list")
+            .performScrollToNode(hasTestTag("group_open_chat_$groupId"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_detail_list")
+            .performScrollToNode(hasTestTag("group_activate_tag"))
+        composeRule.waitForIdle()
+
+        val foldedDockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val foldedChatBounds = composeRule.onNodeWithTag("group_open_chat_$groupId").getUnclippedBoundsInRoot()
+        val foldedTagBounds = composeRule.onNodeWithTag("group_activate_tag").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Folded Group Chat button bottom (${foldedChatBounds.bottom}) must clear floating dock top (${foldedDockBounds.top})",
+            foldedChatBounds.bottom.value <= foldedDockBounds.top.value + 1.0f,
+        )
+        assertTrue(
+            "Folded Activate Tag button bottom (${foldedTagBounds.bottom}) must clear floating dock top (${foldedDockBounds.top})",
+            foldedTagBounds.bottom.value <= foldedDockBounds.top.value + 1.0f,
+        )
+
+        // 2. Unfolded mode (411x800dp portrait): pinned bottomActionsBar clears dock and LazyColumn adds NO duplicate dock padding.
+        composeRule.runOnUiThread {
+            viewportWidth = 411.dp
+            viewportHeight = 800.dp
+            isCompactHeight = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_detail_list")
+            .performScrollToNode(hasTestTag(lastNoticeTag))
+        composeRule.waitForIdle()
+
+        val portraitDockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val pinnedChatBounds = composeRule.onNodeWithTag("group_open_chat_$groupId").getUnclippedBoundsInRoot()
+        val pinnedTagBounds = composeRule.onNodeWithTag("group_activate_tag").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Pinned Group Chat button bottom (${pinnedChatBounds.bottom}) must clear floating dock top (${portraitDockBounds.top})",
+            pinnedChatBounds.bottom.value <= portraitDockBounds.top.value + 1.0f,
+        )
+        assertTrue(
+            "Pinned Activate Tag button bottom (${pinnedTagBounds.bottom}) must clear floating dock top (${portraitDockBounds.top})",
+            pinnedTagBounds.bottom.value <= portraitDockBounds.top.value + 1.0f,
+        )
+
+        val unfoldedListBounds = composeRule.onNodeWithTag("group_detail_list").getUnclippedBoundsInRoot()
+        val lastNoticeBounds = composeRule.onNodeWithTag(lastNoticeTag).getUnclippedBoundsInRoot()
+        val unfoldedBottomGap = unfoldedListBounds.bottom - lastNoticeBounds.bottom
+        assertEquals(
+            "Unfolded GroupDetailView LazyColumn must keep baseline bottom padding ($baselineScreenBottomPadding) with zero duplicate dock padding",
+            baselineScreenBottomPadding.value,
+            unfoldedBottomGap.value,
+            2.0f,
+        )
+
+        // 3. Dock hidden in compact-height landscape (640x260dp): rail hides dock and folded list keeps baseline padding.
+        composeRule.runOnUiThread {
+            viewportWidth = 640.dp
+            viewportHeight = 260.dp
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_detail_list")
+            .performScrollToNode(hasTestTag("group_activate_tag"))
+        composeRule.waitForIdle()
+
+        val landscapeListBounds = composeRule.onNodeWithTag("group_detail_list").getUnclippedBoundsInRoot()
+        val landscapeTagBounds = composeRule.onNodeWithTag("group_activate_tag").getUnclippedBoundsInRoot()
+        val landscapeBottomGap = landscapeListBounds.bottom - landscapeTagBounds.bottom
+        assertTrue(
+            "Compact-height landscape folded actions must not include extra dock inset (gap=$landscapeBottomGap)",
+            landscapeBottomGap < 48.dp,
+        )
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top

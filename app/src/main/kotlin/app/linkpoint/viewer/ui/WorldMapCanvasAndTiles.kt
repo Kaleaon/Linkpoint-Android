@@ -6,11 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,11 +60,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -82,11 +83,13 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -380,7 +383,7 @@ internal fun WorldMapCanvasPanel(
                 region = r,
                 trackedFriend = trackedFriend,
                 agentPositionFlow = host.session.agentPosition,
-                nearbyFlow = host.session.nearby,
+                nearbyFlow = host.visibleNearby,
                 mapItems = mapItems,
                 displayTileSizePx = viewport.tileSizePx,
                 overlayLayers = overlayLayers,
@@ -472,6 +475,7 @@ internal fun WorldMapCanvasPanel(
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
+                    allowRuleBorderRouting = false,
                     modifier = Modifier
                         .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
                         .size(28.dp)
@@ -558,13 +562,13 @@ internal fun WorldMapCanvasPanel(
 
             // 2.5. Floating Top-Left Search Overlay (compact portrait) + compact Grid Coordinate Readout
             val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
-                ThemedSurface(
+                ThemedViewportOverlay(
                     modifier = chipModifier.testTag("map_grid_hud"),
-                    role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
                     containerColor = cs.hudOverlaySurface(mapLook),
                     borderColor = cs.outlineVariant,
                 ) {
+                    val innerCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier.padding(
                             horizontal = LocalLinkpointDensity.current.listSpacing,
@@ -581,7 +585,7 @@ internal fun WorldMapCanvasPanel(
                                 worldZoomLevel,
                             ),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
+                            color = innerCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -940,8 +944,7 @@ internal fun WorldMapFloatingSearchBar(
         null
     }
     val canInvokeFind = (isConnected || parsedLocalCoordinates != null) && destination.isNotBlank() && !isSearching
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedViewportOverlay(
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
@@ -949,6 +952,7 @@ internal fun WorldMapFloatingSearchBar(
             .fillMaxWidth()
             .testTag("map_floating_search_bar"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -997,9 +1001,9 @@ internal fun WorldMapFloatingSearchBar(
                     imageVector = LinkpointIcons.Action.Search,
                     contentDescription = stringResource(R.string.world_map_find),
                     tint = if (canInvokeFind) {
-                        cs.primary
+                        innerCs.primary
                     } else {
-                        cs.onSurfaceVariant
+                        innerCs.onSurfaceVariant
                     },
                 )
             }
@@ -1025,8 +1029,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
     val look = LocalLinkpointLook.current
     when {
         parsedLocalCoordinates != null || searchResults.isNotEmpty() -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
@@ -1037,8 +1040,11 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.30f,
+                            fallbackMaxHeight = 180.dp,
+                        )
+                        .compactChromeAdaptiveVerticalScroll()
                         .selectableGroup(),
                 ) {
                     if (parsedLocalCoordinates != null) {
@@ -1068,8 +1074,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
         }
 
         isSearching -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
@@ -1077,6 +1082,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
             ) {
+                val innerCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1089,24 +1095,23 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                     Text(
                         text = stringResource(R.string.world_map_searching_regions),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                     )
                 }
             }
         }
 
         searchError != null -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
             ) {
-                ThemedInlineStatusText(
-                    text = searchError,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = searchError,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
@@ -1116,17 +1121,17 @@ internal fun WorldMapFloatingSearchResultsOverlay(
         }
 
         lastSearchQuery != null -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
             ) {
+                val innerCs = MaterialTheme.colorScheme
                 Text(
                     text = stringResource(R.string.world_map_no_regions_found, lastSearchQuery),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = innerCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("map_search_no_results"),
@@ -1168,16 +1173,18 @@ internal fun WorldMapAdaptiveZoomStack(
         }
     }
     val recenterButton: @Composable () -> Unit = {
+        val innerCs = MaterialTheme.colorScheme
         ThemedIconButton(
             onClick = onRecenter,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("map_recenter"),
         ) {
-            Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
+            Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = innerCs.primary)
         }
     }
     val controlsButton: @Composable () -> Unit = {
+        val innerCs = MaterialTheme.colorScheme
         ThemedIconButton(
             onClick = onOpenControls,
             checked = showControlsSheet,
@@ -1188,15 +1195,14 @@ internal fun WorldMapAdaptiveZoomStack(
             Icon(
                 imageVector = LinkpointIcons.System.SlidersHorizontal,
                 contentDescription = stringResource(R.string.world_map_controls_button_cd),
-                tint = if (showControlsSheet) cs.primary else cs.onSurface,
+                tint = if (showControlsSheet) innerCs.primary else innerCs.onSurface,
             )
         }
     }
 
     val look = LocalLinkpointLook.current
-    ThemedSurface(
+    ThemedViewportOverlay(
         modifier = modifier.testTag("map_zoom_stack"),
-        role = ThemedSurfaceRole.CARD,
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
@@ -1353,8 +1359,7 @@ internal fun WorldMapDirectionalPanBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedViewportOverlay(
         modifier = modifier.testTag("map_pan_bar"),
         shape = look.tileShape,
         containerColor = cs.hudOverlaySurface(look),
@@ -1692,6 +1697,15 @@ internal fun WorldMapTileLayer(
     }
 }
 
+internal fun resolveWorldMapTileBorderWidth(
+    look: ResolvedLook,
+    isCurrent: Boolean,
+): Dp = when {
+    isCurrent -> look.emphasisBorderWidth(2.dp)
+    look.usesWireframeHudChrome -> look.controlBorderWidth
+    else -> 0.5.dp
+}
+
 @Composable
 internal fun WorldMapTile(
     spec: WorldMapTileSpec,
@@ -1710,7 +1724,9 @@ internal fun WorldMapTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
+    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val gx = spec.gx
     val gy = spec.gy
     val isCurrent = spec.isCurrent
@@ -1759,7 +1775,11 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
-            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant, width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
+            .themedBorder(
+                color = if (isCurrent) cs.primary else cs.outlineVariant,
+                width = resolveWorldMapTileBorderWidth(look = look, isCurrent = isCurrent),
+                shape = RectangleShape,
+            )
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->
                     val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(

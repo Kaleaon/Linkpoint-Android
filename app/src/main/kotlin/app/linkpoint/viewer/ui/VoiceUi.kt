@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -164,11 +162,6 @@ fun VoiceCockpitPill(
         }
     }
 
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
-
     fun rejoinWithMicrophone() {
         if (!host.session.isConnected()) return
         val _ = host.voiceActionCoordinator.tryLaunch(
@@ -180,6 +173,27 @@ fun VoiceCockpitPill(
             voice.rejoinActiveWithMicrophoneResult()
         }
     }
+
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+        onGranted = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                rejoinWithMicrophone()
+            } else {
+                joinVoice(listenOnlyJoin = false)
+            }
+        },
+        onDenied = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                voice.setMicrophoneMuted(true)
+            } else {
+                joinVoice(listenOnlyJoin = true)
+            }
+        },
+    )
 
     val activeSpeakers = participants.values.count { it.speaking }
     val channelError = (channelActionState.feedback as? AsyncActionFeedback.Error)?.message
@@ -396,24 +410,7 @@ fun VoiceCockpitPill(
                             }
 
                             listenOnly -> {
-                                micPermRequester.request(
-                                    onGranted = {
-                                        val currentState = voice.state.value
-                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                            rejoinWithMicrophone()
-                                        } else {
-                                            joinVoice(listenOnlyJoin = false)
-                                        }
-                                    },
-                                    onDenied = {
-                                        val currentState = voice.state.value
-                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                            voice.setMicrophoneMuted(true)
-                                        } else {
-                                            joinVoice(listenOnlyJoin = true)
-                                        }
-                                    },
-                                )
+                                micPermRequester.request()
                             }
 
                             moderatorMuted -> Unit
@@ -433,24 +430,7 @@ fun VoiceCockpitPill(
                     VoiceSessionState.CONNECTING -> Unit
 
                     else -> {
-                        micPermRequester.request(
-                            onGranted = {
-                                val currentState = voice.state.value
-                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                    rejoinWithMicrophone()
-                                } else {
-                                    joinVoice(listenOnlyJoin = false)
-                                }
-                            },
-                            onDenied = {
-                                val currentState = voice.state.value
-                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                    voice.setMicrophoneMuted(true)
-                                } else {
-                                    joinVoice(listenOnlyJoin = true)
-                                }
-                            },
-                        )
+                        micPermRequester.request()
                     }
                 }
             }
@@ -621,7 +601,7 @@ fun IncomingVoiceCallBanner(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_decline_button"),
                 ) {
-                    Icon(Icons.Filled.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.VoiceCallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_decline), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

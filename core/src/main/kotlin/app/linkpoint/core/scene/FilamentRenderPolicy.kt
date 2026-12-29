@@ -519,6 +519,7 @@ object FilamentRenderPolicy {
         fsrUpscalingActive: Boolean = false,
         motionVectorsSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, 6) >= 4,
+        softShadowPcssRequested: Boolean = presetLevel.coerceIn(0, 6) >= 5,
     ): FilamentViewQualityPlan = resolveViewQualityImpl(
         presetLevel = presetLevel,
         dynamicSkyIbl = dynamicSkyIbl,
@@ -531,6 +532,7 @@ object FilamentRenderPolicy {
         fsrUpscalingActive = fsrUpscalingActive,
         motionVectorsSupported = motionVectorsSupported,
         directionalContactShadowsActive = directionalContactShadowsActive,
+        softShadowPcssRequested = softShadowPcssRequested,
     )
 
     /**
@@ -1338,6 +1340,47 @@ object FilamentRenderPolicy {
             gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
         ),
     ): Boolean = shouldUsePlanarMirrorShadowsFromDetailImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        cascadeReduction = cascadeReduction,
+        powerPolicy = powerPolicy,
+    )
+
+    /**
+     * Returns whether offscreen `WaterPlanarReflectionPass` reflections should enable PCF
+     * directional sun shadows so region water reflections match shadowed world geometry.
+     */
+    fun shouldUseWaterPlanarReflectionShadows(
+        sunShadowsActive: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+        ),
+    ): Boolean = shouldUseWaterPlanarReflectionShadowsImpl(
+        sunShadowsActive = sunShadowsActive,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        powerPolicy = powerPolicy,
+    )
+
+    /**
+     * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
+     * load guards before applying [shouldUseWaterPlanarReflectionShadows].
+     */
+    fun shouldUseWaterPlanarReflectionShadows(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        cascadeReduction: Int = 0,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
+        ),
+    ): Boolean = shouldUseWaterPlanarReflectionShadowsFromDetailImpl(
         shadowDetail = shadowDetail,
         deviceTier = deviceTier,
         batterySaver = batterySaver,

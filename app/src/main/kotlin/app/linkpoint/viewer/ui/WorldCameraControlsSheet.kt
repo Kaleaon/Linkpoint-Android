@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,9 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
@@ -48,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -87,12 +82,9 @@ internal fun WorldCameraControlsSheetContent(
         )
     }
     // Camera Mode selector
-    Text(
-        text = stringResource(R.string.world_cam_section_mode),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
-        modifier = Modifier.semantics { heading() },
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_cam_section_mode),
+        fillMaxWidth = true,
     )
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
@@ -144,11 +136,9 @@ internal fun WorldCameraControlsSheetContent(
     }
 
     // Angle Snap Presets & Custom Angle
-    Text(
-        text = stringResource(R.string.world_cam_section_presets),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_cam_section_presets),
+        fillMaxWidth = true,
     )
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
@@ -231,11 +221,9 @@ internal fun WorldCameraControlsSheetContent(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Single-pointer Pitch & Zoom controls (all >= 48dp)
-    Text(
-        text = stringResource(R.string.world_cam_section_adjust),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = cs.onSurfaceVariant,
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_cam_section_adjust),
+        fillMaxWidth = true,
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -278,7 +266,7 @@ internal fun WorldCameraControlsSheetContent(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_out"),
         ) {
-            Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
+            Icon(LinkpointIcons.Action.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
         }
         ThemedFilledTonalIconButton(
             onClick = {
@@ -290,7 +278,7 @@ internal fun WorldCameraControlsSheetContent(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_in"),
         ) {
-            Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
+            Icon(LinkpointIcons.Action.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
         }
     }
 
@@ -300,11 +288,8 @@ internal fun WorldCameraControlsSheetContent(
     AdaptiveContentActionRow(
         modifier = Modifier.testTag("world_hover_chip"),
         content = {
-            Text(
-                text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+            ThemedSectionTitle(
+                title = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
             )
         },
         actions = {

@@ -8,12 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,11 +57,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -72,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -79,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -298,7 +297,12 @@ internal fun GestureEditorLoaderDialogContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 96.dp, max = 220.dp),
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.35f,
+                        minHeight = 96.dp,
+                        minCapFloor = 96.dp,
+                        fallbackMaxHeight = 220.dp,
+                    ),
             ) {
                 when {
                     loading -> {
@@ -340,6 +344,7 @@ fun GestureEditorDialog(
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
 ) {
     if (rememberRlvaInventoryLocked(host)) {
         val lockedTitle = when (mode) {
@@ -402,19 +407,15 @@ fun GestureEditorDialog(
             return
         }
         onState(AssetPickerLoadState(loading = true, error = null))
-        var firstError: String? = null
-        for (folderId in foldersToLoad) {
-            try {
-                host.session.fetchInventoryFolder(folderId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() } ?: fallbackError
-                }
-            }
+        val errorMessage = try {
+            onFetchFolders(foldersToLoad)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() } ?: fallbackError
         }
-        onState(AssetPickerLoadState(loading = false, error = firstError))
+        onState(AssetPickerLoadState(loading = false, error = errorMessage))
     }
 
     // Preload Animations (typeDefault == 20) and Sounds (typeDefault == 1) folders for pickers.
@@ -920,33 +921,14 @@ internal fun GestureEditorDialogContent(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isReadOnly) {
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
-                            .testTag("gesture_editor_readonly_notice"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.System.Locked,
-                                contentDescription = null,
-                                tint = cs.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = readOnlyReason?.let { stringResource(it.messageRes) }
-                                    ?: stringResource(R.string.world_gesture_editor_readonly_generic),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSecondaryContainer,
-                            )
-                        }
-                    }
+                    ThemedInlineStatusBanner(
+                        message = readOnlyReason?.let { stringResource(it.messageRes) }
+                            ?: stringResource(R.string.world_gesture_editor_readonly_generic),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        icon = LinkpointIcons.System.Locked,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.testTag("gesture_editor_readonly_notice"),
+                    )
                 }
 
                 GestureEditorMetadataFields(
@@ -1066,7 +1048,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_wait"),
                         ) {
-                            Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_wait))
                         }
@@ -1232,7 +1214,7 @@ private fun GestureStepRow(
         is GestureStep.Animation -> LinkpointIcons.Avatar.Animation
         is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
         is GestureStep.Chat -> LinkpointIcons.Comms.ChatThread
-        is GestureStep.Wait -> Icons.Filled.HourglassBottom
+        is GestureStep.Wait -> LinkpointIcons.Status.HourglassBottom
     }
     val stepTypeLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(step))
     val stepSummaryText = GestureEditorLogic.stepSummary(

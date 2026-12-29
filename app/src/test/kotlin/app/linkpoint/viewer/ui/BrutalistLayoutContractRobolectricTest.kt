@@ -116,6 +116,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SkinControlProfile
 import app.linkpoint.viewer.theme.SliderThumbStyle
@@ -144,6 +145,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
@@ -154,6 +156,7 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.sectionTitleDividerStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3458,5 +3461,196 @@ class BrutalistLayoutContractRobolectricTest {
         val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
         val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
         assertEquals(RectangleShape, observedSliceFocusShape)
+    }
+
+    @Test
+    fun migratedEmphasisBorderWidthsClampToOneDpOnWireframeAndPreservePreferredWidthsOnNonWireframe() {
+        val firstPalette = Palettes.ALL.first()
+        val migratedPreferredWidths = listOf(1.5.dp, 2.dp, 4.dp)
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val hcLook = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+            assertTrue("${pack.key} must use wireframe HUD chrome", look.usesWireframeHudChrome)
+            for (preferred in migratedPreferredWidths) {
+                assertEquals(
+                    "${pack.key} emphasisBorderWidth($preferred) must clamp to 1.dp",
+                    1.dp,
+                    look.emphasisBorderWidth(preferred),
+                )
+                val stroke = look.borderStroke(color = cs.primary.copy(alpha = 0.25f), width = look.emphasisBorderWidth(preferred))
+                assertEquals("${pack.key} borderStroke width for $preferred", 1.dp, stroke.width)
+                val strokeColor = (stroke.brush as androidx.compose.ui.graphics.SolidColor).value
+                assertTrue(
+                    "${pack.key} borderStroke must enforce WCAG AA chrome contrast >= 3.0:1",
+                    ColorContrast.compositedContrastRatio(strokeColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val hcStroke = hcLook.borderStroke(color = cs.primary.copy(alpha = 0.25f), width = hcLook.emphasisBorderWidth(preferred))
+                assertEquals("${pack.key} high-contrast borderStroke width for $preferred", 1.dp, hcStroke.width)
+                val hcColor = (hcStroke.brush as androidx.compose.ui.graphics.SolidColor).value
+                assertTrue(
+                    "${pack.key} high-contrast borderStroke must enforce >= 4.5:1",
+                    ColorContrast.compositedContrastRatio(hcColor, hcLook.cardContrastSurface) >= 4.5,
+                )
+            }
+            assertEquals(
+                "${pack.key} current map tile border width must be 1.dp",
+                1.dp,
+                resolveWorldMapTileBorderWidth(look = look, isCurrent = true),
+            )
+            assertEquals(
+                "${pack.key} inactive map tile border width must be 1.dp",
+                1.dp,
+                resolveWorldMapTileBorderWidth(look = look, isCurrent = false),
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO)) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            for (preferred in migratedPreferredWidths) {
+                assertEquals(
+                    "${pack.key} emphasisBorderWidth($preferred) must preserve preferred width",
+                    preferred,
+                    look.emphasisBorderWidth(preferred),
+                )
+                val stroke = look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(preferred))
+                assertEquals("${pack.key} borderStroke width for $preferred", preferred, stroke.width)
+            }
+            assertEquals(
+                "${pack.key} current map tile border width must preserve 2.dp",
+                2.dp,
+                resolveWorldMapTileBorderWidth(look = look, isCurrent = true),
+            )
+            assertEquals(
+                "${pack.key} inactive map tile border width must preserve 0.5.dp",
+                0.5.dp,
+                resolveWorldMapTileBorderWidth(look = look, isCurrent = false),
+            )
+        }
+
+        // Robolectric composition check verifying LocalLinkpointLook.current under BRUTALIST, TERMINAL, and LIQUID_GLASS.
+        var observedBrutalistCurrentTile: Dp? = null
+        var observedBrutalistInactiveTile: Dp? = null
+        var observedBrutalistShutter: Dp? = null
+        var observedTerminalEmphasis: Dp? = null
+        var observedLiquidGlassInactiveTile: Dp? = null
+        var observedLiquidGlassShutter: Dp? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = firstPalette, layout = LayoutPacks.BRUTALIST) {
+                val look = LocalLinkpointLook.current
+                observedBrutalistCurrentTile = resolveWorldMapTileBorderWidth(look = look, isCurrent = true)
+                observedBrutalistInactiveTile = resolveWorldMapTileBorderWidth(look = look, isCurrent = false)
+                observedBrutalistShutter = look.emphasisBorderWidth(4.dp)
+                ContactSetFilterBar(
+                    sets = listOf(
+                        app.linkpoint.core.tools.ContactSet(
+                            id = "vip",
+                            name = "VIP",
+                            colorArgb = 0xFF336699L,
+                            memberIds = listOf("00000000-0000-0000-0000-000000000001"),
+                        ),
+                    ),
+                    selectedSetId = "vip",
+                    friends = emptyList(),
+                    onSelectSet = {},
+                    onOpenManager = {},
+                )
+            }
+            LinkpointTheme(palette = firstPalette, layout = LayoutPacks.TERMINAL) {
+                observedTerminalEmphasis = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp)
+            }
+            LinkpointTheme(palette = firstPalette, layout = LayoutPacks.LIQUID_GLASS) {
+                val look = LocalLinkpointLook.current
+                observedLiquidGlassInactiveTile = resolveWorldMapTileBorderWidth(look = look, isCurrent = false)
+                observedLiquidGlassShutter = look.emphasisBorderWidth(4.dp)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_vip").assertIsDisplayed()
+        assertEquals(1.dp, observedBrutalistCurrentTile)
+        assertEquals(1.dp, observedBrutalistInactiveTile)
+        assertEquals(1.dp, observedBrutalistShutter)
+        assertEquals(1.dp, observedTerminalEmphasis)
+        assertEquals(0.5.dp, observedLiquidGlassInactiveTile)
+        assertEquals(4.dp, observedLiquidGlassShutter)
+    }
+
+    @Test
+    fun brutalistSectionTitleRenders1dpUnderlineAndSubtleDividerEnforces1dpFloor() {
+        assertEquals(
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
+        assertEquals(
+            ThemedDividerStyle.SINGLE,
+            sectionTitleDividerStyle(NavChrome.BRUTALIST),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        composeRule.setContent {
+            LinkpointTheme(palette = firstPalette, layout = brutalistPack) {
+                ThemedSectionTitle(
+                    title = "Grid Settings",
+                    modifier = Modifier.testTag("brutalist_section_title"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("brutalist_section_title").assertIsDisplayed()
+        val dividerBounds = composeRule
+            .onNodeWithTag("section_title_single_divider", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Brutalist ThemedSectionTitle underline must render with 1.dp thickness",
+            1f,
+            (dividerBounds.bottom - dividerBounds.top).value,
+            0.25f,
+        )
+
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, brutalistPack, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(brutalistPack, stdCs, stdExtra, highContrast = false)
+            val stdSubtle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SUBTLE)
+            assertEquals(
+                "${palette.key}: Brutalist SUBTLE divider must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.thickness,
+            )
+            assertEquals(1.dp, stdSubtle.secondaryThickness)
+            val stdContrast = ColorContrast.contrastRatio(stdSubtle.color, stdLook.cardContrastSurface.copy(alpha = 1f))
+            assertTrue(
+                "${palette.key}: Brutalist SUBTLE divider must meet WCAG AA chrome contrast >= 3.0:1, got $stdContrast",
+                stdContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, brutalistPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(brutalistPack, hcCs, hcExtra, highContrast = true)
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Brutalist SUBTLE divider must be >= 2.dp, got ${hcSubtle.thickness}",
+                hcSubtle.thickness >= 2.dp,
+            )
+            val hcContrast = ColorContrast.contrastRatio(hcSubtle.color, hcLook.cardContrastSurface.copy(alpha = 1f))
+            assertTrue(
+                "${palette.key}: High-contrast Brutalist SUBTLE divider must meet 4.5:1 contrast, got $hcContrast",
+                hcContrast >= 4.5 - 0.01,
+            )
+        }
     }
 }

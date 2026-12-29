@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
@@ -39,13 +40,17 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.RezzedPrimCorrelator
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.UUID
 
 /**
@@ -238,6 +243,163 @@ class LiveSessionBuildBackend(
         session.delinkObjects(localIds)
     }
 
+    override suspend fun createProceduralArray(
+        request: ProceduralArrayCreateRequest,
+        onProgress: (ProceduralArrayCreateProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): ProceduralArrayCreateResult {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return ProceduralArrayCreateResult(
+                createdLocalIds = emptyList(),
+                errorMessage = disconnectedMessage,
+            )
+        }
+        if (!session.rlva.canRez()) {
+            onError(DEFAULT_RLVA_REZ_RESTRICTED_MESSAGE)
+            return ProceduralArrayCreateResult(
+                createdLocalIds = emptyList(),
+                errorMessage = DEFAULT_RLVA_REZ_RESTRICTED_MESSAGE,
+            )
+        }
+        val instances = request.instances
+        if (instances.isEmpty()) {
+            return ProceduralArrayCreateResult(createdLocalIds = emptyList())
+        }
+        val sourceObj = request.sourceLocalId?.let { session.scene.get(it) }?.takeIf { !it.isAvatar }
+        if (sourceObj != null && !isObjectMovable(sourceObj)) {
+            val msg = "Source object is locked or cannot be modified."
+            onError(msg)
+            return ProceduralArrayCreateResult(createdLocalIds = emptyList(), errorMessage = msg)
+        }
+
+        val rezSession = ViewerSessionStudioPlanAdapter(session = session)
+        val correlator = RezzedPrimCorrelator(session = rezSession)
+        val createdIds = ArrayList<Long>(instances.size)
+        val total = instances.size
+        val rezPreset = sourceObj?.let { inferPrimPresetForLiveArray(it.params) } ?: request.preset
+
+        for (instance in instances) {
+            currentCoroutineContext().ensureActive()
+            if (!session.isConnected()) {
+                onError(disconnectedMessage)
+                onProgress(
+                    ProceduralArrayCreateProgress(
+                        createdCount = createdIds.size,
+                        totalCount = total,
+                        phase = ProceduralArrayCreatePhase.FAILED,
+                        createdLocalIds = createdIds.toList(),
+                    ),
+                )
+                return ProceduralArrayCreateResult(
+                    createdLocalIds = createdIds,
+                    errorMessage = disconnectedMessage,
+                )
+            }
+            val knownIds = session.scene.snapshot().mapTo(HashSet()) { it.localId }
+            val rezTarget = correlator.rezPrim(preset = rezPreset, addFlags = SimObject.FLAGS_CREATE_SELECTED)
+            if (rezTarget == null) {
+                val msg = "Unable to rez prim ${createdIds.size + 1} of $total."
+                onError(msg)
+                onProgress(
+                    ProceduralArrayCreateProgress(
+                        createdCount = createdIds.size,
+                        totalCount = total,
+                        phase = ProceduralArrayCreatePhase.FAILED,
+                        createdLocalIds = createdIds.toList(),
+                    ),
+                )
+                return ProceduralArrayCreateResult(createdLocalIds = createdIds, errorMessage = msg)
+            }
+            val matched = correlator.awaitNextRezzedPrim(
+                knownLocalIds = knownIds,
+                rezTarget = rezTarget,
+                preset = rezPreset,
+            )
+            if (matched == null) {
+                val msg = "Timed out waiting for prim ${createdIds.size + 1} of $total."
+                onError(msg)
+                onProgress(
+                    ProceduralArrayCreateProgress(
+                        createdCount = createdIds.size,
+                        totalCount = total,
+                        phase = ProceduralArrayCreatePhase.FAILED,
+                        createdLocalIds = createdIds.toList(),
+                    ),
+                )
+                return ProceduralArrayCreateResult(createdLocalIds = createdIds, errorMessage = msg)
+            }
+            correlator.deselectIfNeeded(matched)
+            val localId = matched.localId
+            val _ = createdIds.add(localId)
+
+            session.editObjectTransform(
+                localId = localId,
+                position = instance.position,
+                rotationXyz = instance.rotation.toPackedXyz(),
+                scale = instance.scale,
+            )
+            if (sourceObj != null) {
+                session.updateObjectShape(localId, sourceObj.params)
+                sourceObj.sculpt?.let { session.updateObjectSculpt(localId, it) }
+                sourceObj.textures?.let { session.updateObjectTextureEntry(localId, it) }
+                sourceObj.light?.let { session.updateObjectLight(localId, it) }
+                sourceObj.lightImage?.let { session.updateObjectLightImage(localId, it) }
+                sourceObj.flexible?.let { session.updateObjectFlexible(localId, it) }
+                sourceObj.reflectionProbe?.let { session.updateObjectReflectionProbe(localId, it) }
+                session.updateObjectMaterial(localId, sourceObj.physicalMaterial)
+            }
+            onProgress(
+                ProceduralArrayCreateProgress(
+                    createdCount = createdIds.size,
+                    totalCount = total,
+                    phase = ProceduralArrayCreatePhase.REZZING,
+                    createdLocalIds = createdIds.toList(),
+                ),
+            )
+        }
+
+        currentCoroutineContext().ensureActive()
+        val maxSpan = LinksetRules.maxLinkDistanceMeters(instances.map { it.position })
+        var linked = false
+        if (request.autoLink &&
+            createdIds.size in 2..LinksetRules.MAX_LINKSET_PRIMS &&
+            maxSpan.isFinite() &&
+            maxSpan <= LinksetRules.MAX_LINK_DISTANCE_METERS
+        ) {
+            onProgress(
+                ProceduralArrayCreateProgress(
+                    createdCount = createdIds.size,
+                    totalCount = total,
+                    phase = ProceduralArrayCreatePhase.LINKING,
+                    createdLocalIds = createdIds.toList(),
+                ),
+            )
+            // ObjectLink expects root first; createdIds[0] becomes the linkset root.
+            session.linkObjects(createdIds)
+            linked = true
+        }
+        onProgress(
+            ProceduralArrayCreateProgress(
+                createdCount = createdIds.size,
+                totalCount = total,
+                phase = ProceduralArrayCreatePhase.COMPLETED,
+                createdLocalIds = createdIds.toList(),
+            ),
+        )
+        return ProceduralArrayCreateResult(
+            createdLocalIds = createdIds,
+            linked = linked,
+        )
+    }
+
+    private fun inferPrimPresetForLiveArray(params: PrimParams): PrimPreset {
+        val baseProfile = params.profileCurve and 0x0F
+        return PrimPreset.entries.firstOrNull {
+            it.pathCurve == params.pathCurve && it.profileCurve == baseProfile
+        } ?: PrimPreset.BOX
+    }
+
     override fun editObjectTransform(
         localId: Long,
         position: Vec3?,
@@ -426,7 +588,7 @@ class LiveSessionBuildBackend(
             onError(SYNTHETIC_LOCAL_TEXTURE_ERROR_MESSAGE)
             return false
         }
-        if (session.capabilities.value[BuildStudioTextureLogic.RENDER_MATERIALS_CAP].isNullOrBlank()) {
+        if (session.capabilities.value[BuildStudioTextureContracts.RENDER_MATERIALS_CAP].isNullOrBlank()) {
             onError(MISSING_RENDER_MATERIALS_CAP_MESSAGE)
             return false
         }
@@ -859,6 +1021,7 @@ class LiveSessionBuildBackend(
 
     companion object {
         const val DEFAULT_DISCONNECTED_MESSAGE: String = "Not connected to a simulator"
+        const val DEFAULT_RLVA_REZ_RESTRICTED_MESSAGE: String = "Rezzing objects is blocked by RLVa restrictions."
         const val DEFAULT_TASK_PERMISSION_ERROR_MESSAGE: String = "You do not have modify permission for this object."
         const val SYNTHETIC_LOCAL_TEXTURE_ERROR_MESSAGE: String =
             "Local preview textures cannot be saved to simulator materials. Upload the texture first."

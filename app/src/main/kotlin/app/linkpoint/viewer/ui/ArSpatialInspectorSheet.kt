@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -179,6 +180,15 @@ internal fun ArSpatialInspectorSheet(
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
+    val onCameraPermissionGranted: (String) -> Unit = {
+        state = ArSpatialInspectorReducer.onArModeReady(state)
+    }
+    val onCameraPermissionDenied: (String) -> Unit = {
+        state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
+            state = state,
+            reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
+        )
+    }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     val defaultCameraPermissionRequester = rememberCameraPermissionRequester(
         reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
@@ -190,23 +200,19 @@ internal fun ArSpatialInspectorSheet(
             effectiveMarkCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = initialPermissionGranted?.let { granted -> { granted } },
+        onGranted = onCameraPermissionGranted,
+        onDenied = onCameraPermissionDenied,
+    )
+    cameraPermissionRequester?.updateHandlers(
+        onGranted = onCameraPermissionGranted,
+        onDenied = onCameraPermissionDenied,
     )
     val activeCameraPermissionRequester = cameraPermissionRequester ?: defaultCameraPermissionRequester
     var autoCameraRequestAttempted by remember(subject) { mutableStateOf(false) }
     var arCoreAvailability by remember(subject) { mutableStateOf<ArCoreAvailabilityStatus?>(null) }
 
     val requestCameraPermission: () -> Unit = {
-        activeCameraPermissionRequester.request(
-            onGranted = {
-                state = ArSpatialInspectorReducer.onArModeReady(state)
-            },
-            onDenied = {
-                state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
-                    state = state,
-                    reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
-                )
-            },
-        )
+        activeCameraPermissionRequester.request()
     }
 
     // Non-blocking ARCore capability probe; never stalls dialog opening.
@@ -650,7 +656,7 @@ internal fun ArSpatialInspectorContent(
                             bottom = if (isCompactHeight) 4.dp else density.listSpacing,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) density.compactSpacing else density.listSpacing),
                 ) {
                     ArInspectorTopPill(
                         title = subject.title,
@@ -827,6 +833,10 @@ private fun ArInspectorMetricCallouts(
         modifier = modifier.padding(horizontal = density.cardPadding),
         contentAlignment = Alignment.Center,
     ) {
+        val minCalloutHeight = 28.dp * currentEffectiveFontScale().coerceAtLeast(1f)
+        if (constraints.hasBoundedHeight && maxHeight < minCalloutHeight) {
+            return@BoxWithConstraints
+        }
         val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = shouldUseCompactInspectorCalloutRow(
             isCompactHeight = isCompactHeight,

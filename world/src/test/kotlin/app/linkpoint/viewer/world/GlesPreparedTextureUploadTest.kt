@@ -1049,7 +1049,14 @@ class GlesPreparedTextureUploadTest {
         var generateMipmapCalls: Int = 0
         var currentBoundPbo: Int = 0
         var glGetErrorCalls: Int = 0
+        var genBufferReturnsZero: Boolean = false
+        var genBufferError: Int = GLES20.GL_OUT_OF_MEMORY
+        var bufferDataError: Int = GLES20.GL_NO_ERROR
         var mapBufferReturnsNull: Boolean = false
+        var mapBufferError: Int = GLES20.GL_OUT_OF_MEMORY
+        var unmapBufferReturnsFalse: Boolean = false
+        var unmapBufferError: Int = GLES20.GL_INVALID_OPERATION
+        var nextDirectCpuUploadError: Int = GLES20.GL_NO_ERROR
         var nextUploadError: Int = GLES20.GL_NO_ERROR
         val nextUploadExtraErrors = ArrayDeque<Int>()
         val queuedErrors = ArrayDeque<Int>()
@@ -1133,6 +1140,10 @@ class GlesPreparedTextureUploadTest {
                     boundPboAtCall = currentBoundPbo,
                 ),
             )
+            if (nextDirectCpuUploadError != GLES20.GL_NO_ERROR) {
+                queuedErrors.addLast(nextDirectCpuUploadError)
+                nextDirectCpuUploadError = GLES20.GL_NO_ERROR
+            }
         }
 
         override fun glTexSubImage2DOffset(
@@ -1208,6 +1219,10 @@ class GlesPreparedTextureUploadTest {
                     boundPboAtCall = currentBoundPbo,
                 ),
             )
+            if (nextDirectCpuUploadError != GLES20.GL_NO_ERROR) {
+                queuedErrors.addLast(nextDirectCpuUploadError)
+                nextDirectCpuUploadError = GLES20.GL_NO_ERROR
+            }
         }
 
         override fun glCompressedTexSubImage2DOffset(
@@ -1243,6 +1258,12 @@ class GlesPreparedTextureUploadTest {
         }
 
         override fun glGenBuffer(): Int {
+            if (genBufferReturnsZero) {
+                if (genBufferError != GLES20.GL_NO_ERROR) {
+                    queuedErrors.addLast(genBufferError)
+                }
+                return 0
+            }
             val id = nextBufHandle++
             val _ = generatedBuffers.add(id)
             return id
@@ -1262,6 +1283,11 @@ class GlesPreparedTextureUploadTest {
         override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) {
             if (target == GLES30.GL_PIXEL_UNPACK_BUFFER) {
                 val _ = bufferDataCalls.add(RecordedBufferData(currentBoundPbo, size, usage, data == null))
+                if (bufferDataError != GLES20.GL_NO_ERROR) {
+                    queuedErrors.addLast(bufferDataError)
+                    val _ = pboStagingBytes.remove(currentBoundPbo)
+                    return
+                }
                 pboStagingBytes[currentBoundPbo] = ByteBuffer.allocate(size)
             }
         }
@@ -1269,15 +1295,33 @@ class GlesPreparedTextureUploadTest {
         override fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? {
             if (target != GLES30.GL_PIXEL_UNPACK_BUFFER) return null
             val _ = mapRangeCalls.add(RecordedMapRange(currentBoundPbo, offset, length, access))
-            if (mapBufferReturnsNull) return null
-            val backing = pboStagingBytes[currentBoundPbo] ?: return null
+            if (mapBufferReturnsNull) {
+                if (mapBufferError != GLES20.GL_NO_ERROR) {
+                    queuedErrors.addLast(mapBufferError)
+                }
+                return null
+            }
+            val backing = pboStagingBytes[currentBoundPbo]
+            if (backing == null) {
+                if (mapBufferError != GLES20.GL_NO_ERROR) {
+                    queuedErrors.addLast(mapBufferError)
+                }
+                return null
+            }
             val _ = backing.clear()
             return backing
         }
 
         override fun glUnmapBuffer(target: Int): Boolean {
             unmapBufferCalls++
-            return target == GLES30.GL_PIXEL_UNPACK_BUFFER
+            if (target != GLES30.GL_PIXEL_UNPACK_BUFFER) return false
+            if (unmapBufferReturnsFalse) {
+                if (unmapBufferError != GLES20.GL_NO_ERROR) {
+                    queuedErrors.addLast(unmapBufferError)
+                }
+                return false
+            }
+            return true
         }
 
         override fun glGenerateMipmap(target: Int) {
@@ -1508,6 +1552,126 @@ class GlesPreparedTextureUploadTest {
             assertEquals(0, glOps.compressedTexSubImage2DCalls[0].boundPboAtCall)
             assertArrayEquals(astcData.levels[0], glOps.compressedTexSubImage2DCalls[0].payload)
             assertEquals(0, glOps.currentBoundPbo)
+            assertTrue("Queued PBO fallback errors must be drained", glOps.queuedErrors.isEmpty())
+
+            cache.destroy()
+            assertEquals(glOps.generatedBuffers.toSet(), glOps.deletedBuffers.toSet())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun es3PboFallbackDrainsQueuedPboErrorsWhilePreservingDirectCpuUploadErrors() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                compressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ASTC_4X4,
+                    alphaFormat = TexturePixelFormat.ASTC_4X4,
+                ),
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            // 1. glGenBuffer returning 0 with GL_OUT_OF_MEMORY queued falls back cleanly for uncompressed and compressed uploads.
+            glOps.genBufferReturnsZero = true
+            cache.beginFrame()
+            val genZeroRaw = makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA)
+            val genZeroRawId = UUID.randomUUID()
+            val _ = pool.putTexture(genZeroRawId, genZeroRaw, filamentPrepared = null)
+            val genZeroRawTex = cache.get(genZeroRawId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Uncompressed upload must survive glGenBuffer() == 0 with queued GL_OUT_OF_MEMORY", genZeroRawTex)
+            assertTrue(glOps.deletedTextures.isEmpty())
+            assertTrue(glOps.queuedErrors.isEmpty())
+            assertFalse(glOps.texSubImage2DCalls.last().viaPbo)
+
+            cache.beginFrame()
+            val genZeroAstc = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = true,
+                levels = listOf(ByteArray(16) { 0x3C }),
+                pixelFormat = TexturePixelFormat.ASTC_4X4,
+                usage = TextureUsage.LINEAR_DATA,
+                isTopDown = true,
+            )
+            val genZeroAstcId = UUID.randomUUID()
+            val _ = pool.putTexture(genZeroAstcId, genZeroAstc, filamentPrepared = null)
+            val genZeroAstcTex = cache.get(genZeroAstcId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Compressed upload must survive glGenBuffer() == 0 with queued GL_OUT_OF_MEMORY", genZeroAstcTex)
+            assertTrue(glOps.deletedTextures.isEmpty())
+            assertTrue(glOps.queuedErrors.isEmpty())
+            assertFalse(glOps.compressedTexSubImage2DCalls.last().viaPbo)
+
+            // 2. glBufferData OOM (leaving no backing store so glMapBufferRange returns null + queues error) falls back cleanly.
+            glOps.genBufferReturnsZero = false
+            glOps.bufferDataError = GLES20.GL_OUT_OF_MEMORY
+            cache.beginFrame()
+            val oomBufRawId = UUID.randomUUID()
+            val _ = pool.putTexture(oomBufRawId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(
+                "Upload must survive glBufferData GL_OUT_OF_MEMORY + null map fallback",
+                cache.get(oomBufRawId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false),
+            )
+            assertTrue(glOps.deletedTextures.isEmpty())
+            assertTrue(glOps.queuedErrors.isEmpty())
+            assertEquals(0, glOps.currentBoundPbo)
+
+            // 3. glUnmapBuffer returning false with GL_INVALID_OPERATION queued falls back cleanly for uncompressed and compressed uploads.
+            glOps.bufferDataError = GLES20.GL_NO_ERROR
+            glOps.unmapBufferReturnsFalse = true
+            cache.beginFrame()
+            val unmapRawId = UUID.randomUUID()
+            val _ = pool.putTexture(unmapRawId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(
+                "Uncompressed upload must survive glUnmapBuffer() == false with queued GL_INVALID_OPERATION",
+                cache.get(unmapRawId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false),
+            )
+            assertTrue(glOps.deletedTextures.isEmpty())
+            assertTrue(glOps.queuedErrors.isEmpty())
+            assertFalse(glOps.texSubImage2DCalls.last().viaPbo)
+            assertEquals(0, glOps.currentBoundPbo)
+
+            cache.beginFrame()
+            val unmapAstcId = UUID.randomUUID()
+            val _ = pool.putTexture(unmapAstcId, genZeroAstc, filamentPrepared = null)
+            assertNotNull(
+                "Compressed upload must survive glUnmapBuffer() == false with queued GL_INVALID_OPERATION",
+                cache.get(unmapAstcId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false),
+            )
+            assertTrue(glOps.deletedTextures.isEmpty())
+            assertTrue(glOps.queuedErrors.isEmpty())
+            assertFalse(glOps.compressedTexSubImage2DCalls.last().viaPbo)
+            assertEquals(0, glOps.currentBoundPbo)
+
+            // 4. A real GL error raised by uploadDirectCpu() after PBO fallback is still caught and deletes the texture.
+            glOps.unmapBufferReturnsFalse = false
+            glOps.mapBufferReturnsNull = true
+            glOps.nextDirectCpuUploadError = GLES20.GL_OUT_OF_MEMORY
+            cache.beginFrame()
+            val cpuFailRawId = UUID.randomUUID()
+            val _ = pool.putTexture(cpuFailRawId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            val cpuFailRaw = cache.get(cpuFailRawId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNull("Direct CPU fallback GL error must still reject uncompressed texture", cpuFailRaw)
+            assertEquals("Failed fallback uncompressed texture handle must be deleted", 1, glOps.deletedTextures.size)
+            assertTrue("Post-failure errors must be drained", glOps.queuedErrors.isEmpty())
+
+            glOps.nextDirectCpuUploadError = GLES20.GL_INVALID_OPERATION
+            cache.beginFrame()
+            val cpuFailAstcId = UUID.randomUUID()
+            val _ = pool.putTexture(cpuFailAstcId, genZeroAstc, filamentPrepared = null)
+            val cpuFailAstc = cache.get(cpuFailAstcId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNull("Direct CPU fallback GL error must still reject compressed texture", cpuFailAstc)
+            assertEquals("Failed fallback compressed texture handle must be deleted", 2, glOps.deletedTextures.size)
+            assertTrue("Post-failure errors must be drained", glOps.queuedErrors.isEmpty())
 
             cache.destroy()
             assertEquals(glOps.generatedBuffers.toSet(), glOps.deletedBuffers.toSet())
@@ -1848,6 +2012,239 @@ class GlesPreparedTextureUploadTest {
 
             cache.destroy()
             assertEquals(setOf(largePbo, smallPbo), glOps.deletedBuffers.toSet())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pboRingBytesTracksSlotsAndResetsOnDestroyAndContextLoss() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            assertEquals(0L, cache.pboRingBytes)
+
+            // Slot 0: 512x256 RGBA8 = 524,288 bytes.
+            cache.beginFrame()
+            val largeId = UUID.randomUUID()
+            val _ = pool.putTexture(largeId, makeBottomUpRgbaData(width = 512, height = 256, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(largeId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(512L * 256L * 4L, cache.pboRingBytes)
+
+            // Slot 1: 8x8 RGBA8 = 256 bytes.
+            cache.beginFrame()
+            val smallId = UUID.randomUUID()
+            val _ = pool.putTexture(smallId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(smallId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(512L * 256L * 4L + 8L * 8L * 4L, cache.pboRingBytes)
+
+            // destroy() deletes all PBO buffers and zeroes pboRingBytes.
+            cache.destroy()
+            assertEquals(0L, cache.pboRingBytes)
+            assertEquals(2, glOps.deletedBuffers.size)
+
+            // Re-populate one slot, then verify resetAfterContextLoss() zeroes pboRingBytes without GL calls.
+            val cache2 = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+            cache2.beginFrame()
+            val id3 = UUID.randomUUID()
+            val _ = pool.putTexture(id3, makeBottomUpRgbaData(width = 64, height = 64, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache2.get(id3, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(64L * 64L * 4L, cache2.pboRingBytes)
+
+            val deletedBeforeContextLoss = glOps.deletedBuffers.size
+            cache2.resetAfterContextLoss()
+            assertEquals(0L, cache2.pboRingBytes)
+            assertEquals(
+                "resetAfterContextLoss must not issue glDeleteBuffer calls on a lost context",
+                deletedBeforeContextLoss,
+                glOps.deletedBuffers.size,
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nonAggressiveTrimsAndRegionChangeReleaseOversizedPbosWhilePreservingSmallSlotsAndUploadPool() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            val smallBytes = 8 * 8 * 4
+            val largeBytes = 512 * 256 * 4
+
+            // 1. MODERATE trim releases oversized slot (> 256 KiB) while keeping small slot.
+            cache.beginFrame()
+            val largeId1 = UUID.randomUUID()
+            val _ = pool.putTexture(largeId1, makeBottomUpRgbaData(width = 512, height = 256, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(largeId1, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+
+            cache.beginFrame()
+            val smallId = UUID.randomUUID()
+            val _ = pool.putTexture(smallId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(smallId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+
+            val largePbo1 = glOps.generatedBuffers[0]
+            val smallPbo = glOps.generatedBuffers[1]
+            assertEquals((largeBytes + smallBytes).toLong(), cache.pboRingBytes)
+
+            cache.trimMemory(MemoryTrimTier.MODERATE)
+            assertEquals(listOf(largePbo1), glOps.deletedBuffers)
+            assertEquals(smallBytes.toLong(), cache.pboRingBytes)
+
+            // 2. NORMAL trim releases oversized slot while keeping small slot.
+            cache.beginFrame()
+            val largeId2 = UUID.randomUUID()
+            val _ = pool.putTexture(largeId2, makeBottomUpRgbaData(width = 512, height = 256, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(largeId2, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            val largePbo2 = glOps.generatedBuffers.last()
+            assertEquals((largeBytes + smallBytes).toLong(), cache.pboRingBytes)
+
+            cache.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(listOf(largePbo1, largePbo2), glOps.deletedBuffers)
+            assertEquals(smallBytes.toLong(), cache.pboRingBytes)
+
+            // 3. evictInactiveOnRegionChange() releases oversized slot while preserving steady-state small slot.
+            cache.beginFrame()
+            val largeId3 = UUID.randomUUID()
+            val _ = pool.putTexture(largeId3, makeBottomUpRgbaData(width = 512, height = 256, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(largeId3, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            val largePbo3 = glOps.generatedBuffers.last()
+            assertEquals((largeBytes + smallBytes).toLong(), cache.pboRingBytes)
+
+            cache.evictInactiveOnRegionChange()
+            assertEquals(listOf(largePbo1, largePbo2, largePbo3), glOps.deletedBuffers)
+            assertEquals(smallBytes.toLong(), cache.pboRingBytes)
+            assertFalse("Small PBO must remain resident after region change", smallPbo in glOps.deletedBuffers)
+
+            // 4. Local uploadPool is preserved on MODERATE/NORMAL trims and cleared only on AGGRESSIVE trim.
+            val localPoolCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = null,
+                blockCompressor = null,
+                glOps = Es3RecordingGlesTextureGlOps(),
+            )
+            localPoolCache.uploadPool.withScratch(1024) { _ -> }
+            assertTrue("Expected local uploadPool to retain scratch bytes", localPoolCache.localUploadPoolPooledBytes > 0L)
+            localPoolCache.trimMemory(MemoryTrimTier.MODERATE)
+            assertTrue("MODERATE trim must not clear local CPU uploadPool", localPoolCache.localUploadPoolPooledBytes > 0L)
+            localPoolCache.trimMemory(MemoryTrimTier.NORMAL)
+            assertTrue("NORMAL trim must not clear local CPU uploadPool", localPoolCache.localUploadPoolPooledBytes > 0L)
+            localPoolCache.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(0L, localPoolCache.localUploadPoolPooledBytes)
+
+            cache.destroy()
+            localPoolCache.destroy()
+            assertEquals(0L, cache.pboRingBytes)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pboUploadAndCpuFallbackCountersTrackEs3SuccessFailureAndExcludeEs2DirectUploads() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val es3Cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            assertEquals(0L, es3Cache.pboUploadCount)
+            assertEquals(0L, es3Cache.pboCpuFallbackCount)
+
+            // 1. Successful ES 3.0 PBO upload increments pboUploadCount only.
+            es3Cache.beginFrame()
+            val okId = UUID.randomUUID()
+            val _ = pool.putTexture(okId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(es3Cache.get(okId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(1L, es3Cache.pboUploadCount)
+            assertEquals(0L, es3Cache.pboCpuFallbackCount)
+
+            // 2. glGenBuffer() == 0 fallback increments pboCpuFallbackCount.
+            glOps.genBufferReturnsZero = true
+            es3Cache.beginFrame()
+            val genFailId = UUID.randomUUID()
+            val _ = pool.putTexture(genFailId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(es3Cache.get(genFailId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(1L, es3Cache.pboUploadCount)
+            assertEquals(1L, es3Cache.pboCpuFallbackCount)
+            glOps.genBufferReturnsZero = false
+
+            // 3. glMapBufferRange() == null fallback increments pboCpuFallbackCount.
+            glOps.mapBufferReturnsNull = true
+            es3Cache.beginFrame()
+            val mapFailId = UUID.randomUUID()
+            val _ = pool.putTexture(mapFailId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(es3Cache.get(mapFailId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(1L, es3Cache.pboUploadCount)
+            assertEquals(2L, es3Cache.pboCpuFallbackCount)
+            glOps.mapBufferReturnsNull = false
+
+            // 4. glUnmapBuffer() == false fallback increments pboCpuFallbackCount.
+            glOps.unmapBufferReturnsFalse = true
+            es3Cache.beginFrame()
+            val unmapFailId = UUID.randomUUID()
+            val _ = pool.putTexture(unmapFailId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(es3Cache.get(unmapFailId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(1L, es3Cache.pboUploadCount)
+            assertEquals(3L, es3Cache.pboCpuFallbackCount)
+            glOps.unmapBufferReturnsFalse = false
+
+            // 5. ES 2.0 direct CPU upload must not increment pboUploadCount or pboCpuFallbackCount.
+            val es2GlOps = Es3RecordingGlesTextureGlOps()
+            val es2Cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = false,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = es2GlOps,
+            )
+            es2Cache.beginFrame()
+            val es2Id = UUID.randomUUID()
+            val _ = pool.putTexture(es2Id, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(es2Cache.get(es2Id, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(0L, es2Cache.pboUploadCount)
+            assertEquals(0L, es2Cache.pboCpuFallbackCount)
+            assertEquals(0L, es2Cache.pboRingBytes)
+
+            es3Cache.destroy()
+            es2Cache.destroy()
         } finally {
             pool.shutdown()
             scope.cancel()

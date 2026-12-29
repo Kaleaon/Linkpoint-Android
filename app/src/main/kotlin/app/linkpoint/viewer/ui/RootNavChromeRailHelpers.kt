@@ -5,10 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import kotlin.math.ceil
 
 @Composable
 internal fun rememberRootNavigationLayoutProjection(host: ViewerHost): NavigationLayoutProjection {
@@ -34,6 +37,7 @@ internal fun DesktopMoreModalContent(
     visibleNavDestinations: List<NavDestination>,
     onDismiss: () -> Unit,
     onSelectNavDestination: (NavDestination) -> Unit,
+    destinationBadges: Map<NavDestination, Int> = emptyMap(),
 ) {
     MoreScreen(
         host = host,
@@ -44,10 +48,24 @@ internal fun DesktopMoreModalContent(
             onDismiss()
             onSelectNavDestination(target)
         },
+        destinationBadges = destinationBadges,
     )
 }
 
-internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+internal fun resolveRuleAndRailBaseHeaderHeight(
+    mergeHeaderIntoRail: Boolean,
+    fontScale: Float = 1f,
+): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    // Uncompressed header column: 2dp microSpacing + 2-line labelSmall wordmark (32dp * fontScale)
+    // + 6dp spacer + 2dp accent bar + 6dp spacer.
+    val uncompressedWordmarkBlockHeight = maxOf(56.dp, 16.dp + 32.dp * safeFontScale)
+    return if (mergeHeaderIntoRail) {
+        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + uncompressedWordmarkBlockHeight
+    } else {
+        uncompressedWordmarkBlockHeight
+    }
+}
 
 internal fun resolveRuleAndRailMinHeaderHeight(
     mergeHeaderIntoRail: Boolean,
@@ -61,6 +79,74 @@ internal fun resolveRuleAndRailMinHeaderHeight(
         SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + compressedWordmarkBlockHeight
     } else {
         compressedWordmarkBlockHeight
+    }
+}
+
+internal fun resolveRuleAndRailPrimaryItemMinHeight(fontScale: Float = 1f): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val fontScaleDelta = safeFontScale - 1f
+    val scaledFloorIncrement = if (fontScaleDelta > 0f) {
+        ceil((SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT.value * fontScaleDelta).toDouble()).toFloat().dp
+    } else {
+        0.dp
+    }
+    // Compressed badged tab: 4dp vertical padding (2dp top + 2dp bottom) + 18dp icon
+    // + ShellTabBadge top clearance + 2dp spacer + single-line labelSmall (16dp * fontScale).
+    val badgeTopClearance = resolveShellTabBadgeClearance(
+        fontScale = safeFontScale,
+        iconSize = 18.dp,
+    ).top
+    val compressedBadgedTabHeight =
+        4.dp + 18.dp + badgeTopClearance + 2.dp + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeFontScale
+    return (compressedBadgedTabHeight - scaledFloorIncrement).coerceAtLeast(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
+}
+
+internal fun resolveCompactDockPrimaryItemMinHeight(fontScale: Float = 1f): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val fontScaleDelta = safeFontScale - 1f
+    val scaledFloorIncrement = if (fontScaleDelta > 0f) {
+        ceil((SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT.value * fontScaleDelta).toDouble()).toFloat().dp
+    } else {
+        0.dp
+    }
+    // Compressed badged tab: 4dp vertical padding (2dp top + 2dp bottom) + 18dp icon
+    // + ShellTabBadge top clearance + single-line labelSmall (16dp * fontScale).
+    val badgeTopClearance = resolveShellTabBadgeClearance(
+        fontScale = safeFontScale,
+        iconSize = 18.dp,
+    ).top
+    val compressedBadgedTabHeight =
+        4.dp + 18.dp + badgeTopClearance + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeFontScale
+    return (compressedBadgedTabHeight - scaledFloorIncrement).coerceAtLeast(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
+}
+
+/**
+ * Resolves the uppercase header title letter spacing for [RuleAndRailShell].
+ *
+ * Preserves the signature architectural tracking (`0.35.em` on wide top-level headers and
+ * `0.25.em` on compact and subscreen headers) at standard `1.0x` font scale and widths
+ * `>= 360.dp`, while tightening tracking when the header collapses (`collapseHeader`), under large
+ * accessibility font scales (`>= COMPACT_FONT_SCALE_BREAKPOINT`), or on ultra-compact widths
+ * (`< 360.dp`) so uppercase titles stay legible beside header controls without premature ellipsis.
+ */
+internal fun resolveRuleAndRailTitleLetterSpacing(
+    isWide: Boolean,
+    isSubscreen: Boolean,
+    collapseHeader: Boolean,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): TextUnit {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val constrained = collapseHeader ||
+        safeFontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+        isUltraCompactWidth
+    if (!constrained) {
+        return if (isWide && !isSubscreen) 0.35.em else 0.25.em
+    }
+    return when {
+        safeFontScale >= 2.0f -> 0.04.em
+        safeFontScale >= COMPACT_FONT_SCALE_BREAKPOINT || isUltraCompactWidth -> 0.08.em
+        else -> 0.12.em
     }
 }
 

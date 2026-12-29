@@ -49,6 +49,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -308,6 +310,12 @@ class AreaSearchPanelBehaviorTest {
         assertNull(parseOptionalDistanceMeters("Infinity"))
         assertEquals(0f, parseOptionalDistanceMeters("0")!!, 0.001f)
         assertEquals(12.5f, parseOptionalDistanceMeters(" 12.5 ")!!, 0.001f)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1,5", java.util.Locale.GERMANY)!!, 0.001f)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1.5", java.util.Locale.US)!!, 0.001f)
+        assertEquals("1,5", sanitizeDistanceInput("1,5", java.util.Locale.GERMANY))
+        assertEquals("1.5", sanitizeDistanceInput("1.5", java.util.Locale.US))
+        assertEquals("1,52", sanitizeDistanceInput("1,5.2m", java.util.Locale.GERMANY))
+        assertEquals("12.59", sanitizeDistanceInput("-12.5,9", java.util.Locale.US))
 
         val selfId = UUID(50L, 1L)
         val objA = AreaSearchItem(
@@ -1479,5 +1487,88 @@ class AreaSearchPanelBehaviorTest {
             .assertIsDisplayed()
             .assertTextEquals("Object UUID: —")
         composeRule.onNodeWithTag("area_search_inspect_copy_uuid").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun tablet840dpHostsBuildStudioInContentReaderSheetAtFullWidth() {
+        assertBuildStudioSheetUsesContentReaderAtFullWidth(
+            expectedMinSheetWidthDp = 420f,
+            expectedMaxSheetWidthDp = 500f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun desktop1280dpHostsBuildStudioInContentReaderSheetAtFullWidth() {
+        assertBuildStudioSheetUsesContentReaderAtFullWidth(
+            expectedMinSheetWidthDp = 500f,
+            expectedMaxSheetWidthDp = 580f,
+        )
+    }
+
+    private fun assertBuildStudioSheetUsesContentReaderAtFullWidth(
+        expectedMinSheetWidthDp: Float,
+        expectedMaxSheetWidthDp: Float,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        session.scene.clear()
+        session.scene.putForTest(
+            SimObject(
+                localId = 701L,
+                fullId = UUID(7L, 701L),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                text = "Editable Prim",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                AreaSearchPanel(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_select_all")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_bulk_edit")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val sheetBounds = composeRule.onNodeWithTag("area_search_build_studio_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("area_search_build_studio_content")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val sheetWidth = (sheetBounds.right - sheetBounds.left).value
+        val contentWidth = (contentBounds.right - contentBounds.left).value
+
+        assertTrue(
+            "Expected CONTENT_READER sheet width in [$expectedMinSheetWidthDp, $expectedMaxSheetWidthDp]dp, got ${sheetWidth}dp",
+            sheetWidth in expectedMinSheetWidthDp..expectedMaxSheetWidthDp,
+        )
+        val widthRatio = contentWidth / sheetWidth
+        assertTrue(
+            "Expected BuildStudioSheet content (${contentWidth}dp) to fill full sheet width (${sheetWidth}dp, ratio=$widthRatio) without 0.75f cap",
+            widthRatio >= 0.85f,
+        )
+        assertTrue(
+            "Expected BuildStudioSheet content width to exceed 300dp, got ${contentWidth}dp",
+            contentWidth >= 300.dp.value,
+        )
     }
 }

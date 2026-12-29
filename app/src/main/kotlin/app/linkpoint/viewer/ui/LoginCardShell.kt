@@ -4,12 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,16 +15,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -55,35 +54,13 @@ internal fun LoginHandoffBanner(
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
-    val handoffColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.cardShape,
-        containerColor = handoffColors.container,
-        contentColor = handoffColors.content,
-        borderColor = cs.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("login_handoff_banner"),
-    ) {
-        Row(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Info,
-                contentDescription = null,
-                tint = handoffColors.content,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = handoffText,
-                style = MaterialTheme.typography.bodySmall,
-                color = handoffColors.content,
-            )
-        }
-    }
+    ThemedInlineStatusBanner(
+        message = handoffText,
+        tone = StatusBadgeTone.PRIMARY,
+        icon = LinkpointIcons.Status.Info,
+        liveRegionMode = null,
+        modifier = Modifier.testTag("login_handoff_banner"),
+    )
 }
 
 @Composable
@@ -96,19 +73,27 @@ internal fun LoginCardShell(
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
-        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
-            shape = look.cardShape,
-            role = ThemedSurfaceRole.CARD,
-            layout = layout,
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(
+    val isMacAquaWindowCard = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+        look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR ||
+        layout.navChrome == NavChrome.MAC_AQUA
+    if (isMacAquaWindowCard) {
+        val cardModifier = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+            val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+                shape = look.cardShape,
+                role = ThemedSurfaceRole.CARD,
+                layout = layout,
+            )
+            modifier.macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
                 bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
                 cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
-            ),
+            )
+        } else {
+            modifier
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = cardModifier,
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,
@@ -144,13 +129,15 @@ internal fun LoginCardShell(
 
         CardStyle.RULE -> {
             Column(modifier = modifier) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
-                        .background(look.headerDividerColor)
-                        .testTag("login_card_shell_top_rule"),
-                )
+                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                            .background(look.headerDividerColor)
+                            .testTag("login_card_shell_top_rule"),
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

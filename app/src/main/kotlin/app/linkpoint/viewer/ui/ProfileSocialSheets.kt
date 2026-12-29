@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 
 /**
@@ -395,7 +397,7 @@ internal fun InviteResidentToGroupDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (invitableGroups.isEmpty()) {
@@ -415,14 +417,21 @@ internal fun InviteResidentToGroupDialog(
                 ) {
                     invitableGroups.forEach { group ->
                         val isSelected = selectedGroupId == group.id
+                        val groupInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .themedInteractiveState(
+                                    interactionSource = groupInteractionSource,
+                                    shape = MaterialTheme.shapes.small,
+                                )
                                 .audioSelectable(
                                     selected = isSelected,
+                                    interactionSource = groupInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.RadioButton,
                                     onClick = {
                                         selectedGroupId = group.id

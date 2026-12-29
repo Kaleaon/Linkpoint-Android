@@ -768,7 +768,10 @@ class SettingsSearchAndRoutingTest {
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.CHAT_ALERTS).map { it.key },
         )
         assertEquals(
-            listOf(SETTINGS_AUDIO_VOICE_PANEL_KEY),
+            listOf(
+                SETTINGS_AUDIO_VOICE_PANEL_KEY,
+                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
+            ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.AUDIO_AND_VOICE).map { it.key },
         )
         assertEquals(

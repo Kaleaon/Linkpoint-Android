@@ -1,19 +1,24 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
@@ -34,6 +39,9 @@ import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipShape
 import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryPanelBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryTriggerBorder
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionCountBadgeColors
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderContainerColor
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -41,7 +49,10 @@ import app.linkpoint.viewer.ui.components.resolveThemedDropdownSelectorBorder
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerColors
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceChildTonalTier
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.shouldSuppressSurfaceRoleBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
@@ -52,6 +63,7 @@ import app.linkpoint.viewer.ui.resolveCommandPaletteSearchBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
+import app.linkpoint.viewer.ui.resolveM3ExpressivePortraitNavTopDividerThickness
 import app.linkpoint.viewer.ui.resolveM3ExpressiveSelectedNavLabelColor
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveMinimapResidentCalloutChrome
@@ -747,8 +759,6 @@ class TonalBorderlessSurfaceContractTest {
             val videoTimerRecordingBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.error)
             val dofStatusRowBorder = resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant)
             val sharedMediaBannerBorder = resolveWorldActionTileBorder(resolved, cs.primary)
-            val accordionNormalBorder = resolveWorldActionTileBorder(resolved, cs.outlineVariant)
-            val accordionDangerBorder = resolveWorldActionTileBorder(resolved, cs.error)
             val autopilotStripBorder = resolveAutopilotStripBorder(resolved, cs)
 
             if (pack.look.card == CardStyle.TONAL) {
@@ -757,8 +767,6 @@ class TonalBorderlessSurfaceContractTest {
                 assertNull("${pack.key} Phototools recording video timer border must be null", videoTimerRecordingBorder)
                 assertNull("${pack.key} Phototools DoF status row border must be null", dofStatusRowBorder)
                 assertNull("${pack.key} WorldActionSharedMediaBanner border must be null", sharedMediaBannerBorder)
-                assertNull("${pack.key} WorldActionAccordionSection border must be null", accordionNormalBorder)
-                assertNull("${pack.key} WorldActionAccordionSection danger border must be null", accordionDangerBorder)
                 assertNull("${pack.key} world_autopilot_strip borderOverride must be null", autopilotStripBorder)
 
                 val explicitBorder = resolved.borderStroke(cs.outlineVariant)
@@ -792,8 +800,6 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotNull("${pack.key} non-tonal Phototools recording video timer border must be preserved", videoTimerRecordingBorder)
                 assertNotNull("${pack.key} non-tonal Phototools DoF status row border must be preserved", dofStatusRowBorder)
                 assertNotNull("${pack.key} non-tonal WorldActionSharedMediaBanner border must be preserved", sharedMediaBannerBorder)
-                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection border must be preserved", accordionNormalBorder)
-                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection danger border must be preserved", accordionDangerBorder)
                 assertNotNull("${pack.key} non-tonal world_autopilot_strip borderOverride must be preserved", autopilotStripBorder)
                 assertEquals(
                     "${pack.key} non-tonal world_autopilot_strip border must match resolveAutopilotStripBorderColor",
@@ -1132,6 +1138,27 @@ class TonalBorderlessSurfaceContractTest {
                         )
                     }
 
+                    CardStyle.QUIET -> {
+                        assertEquals("${pack.key}/$tone must route to CARD role for bottom hairline", ThemedSurfaceRole.CARD, style.role)
+                        assertEquals(
+                            "${pack.key}/$tone must preserve semantic borderColor for CardStyle.QUIET",
+                            expectedColors.borderColor,
+                            style.borderColor,
+                        )
+                        val surfaceStyle = resolveThemedSurfaceStyle(
+                            look = resolved,
+                            colorScheme = cs,
+                            role = style.role,
+                            shape = style.shape,
+                            containerColor = style.containerColor,
+                            borderColor = style.borderColor,
+                        )
+                        assertNull(
+                            "${pack.key}/$tone ThemedSurface border must be null for CardStyle.QUIET",
+                            surfaceStyle.border,
+                        )
+                    }
+
                     else -> {
                         assertEquals("${pack.key}/$tone must use TILE role", ThemedSurfaceRole.TILE, style.role)
                         assertEquals(
@@ -1143,6 +1170,113 @@ class TonalBorderlessSurfaceContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun themedInlineStatusBannerTonalFillsSeparateFromSurfaceContainerLowAndMeetContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(CardStyle.TONAL, m3Pack.look.card)
+
+        val failures = mutableListOf<String>()
+        val opaqueTones = setOf(
+            StatusBadgeTone.WARNING,
+            StatusBadgeTone.POSITIVE,
+            StatusBadgeTone.NEUTRAL,
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val expectedTextFloor = ColorContrast.textFloor(highContrast)
+            val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, m3Pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, m3Pack, highContrast = highContrast)
+                val look = LookResolver.resolve(m3Pack, cs, extra, palette.effects, highContrast = highContrast)
+
+                val stylesByTone = StatusBadgeTone.entries.associateWith { tone ->
+                    resolveThemedInlineStatusBannerStyle(
+                        tone = tone,
+                        look = look,
+                        colorScheme = cs,
+                        linkpointColors = extra,
+                    )
+                }
+
+                for ((tone, style) in stylesByTone) {
+                    val tag = "${palette.key}(hc=$highContrast)/$tone"
+                    assertEquals("$tag must keep TILE role", ThemedSurfaceRole.TILE, style.role)
+                    if (style.containerColor == cs.surfaceContainerLow) {
+                        failures += "$tag containerColor must differ from surfaceContainerLow"
+                    }
+                    if (tone in opaqueTones) {
+                        assertEquals(
+                            "$tag tonal containerColor must remain opaque",
+                            1.0f,
+                            style.containerColor.alpha,
+                            0.001f,
+                        )
+                    }
+
+                    val surfaceStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = style.role,
+                        shape = style.shape,
+                        containerColor = style.containerColor,
+                        borderColor = style.borderColor,
+                    )
+                    if (!highContrast) {
+                        assertNull("$tag must omit borderColor at normal contrast", style.borderColor)
+                        assertNull("$tag ThemedSurface border must be null at normal contrast", surfaceStyle.border)
+                        assertEquals("$tag tonal elevation must be 0.dp", 0.dp, surfaceStyle.tonalElevation)
+                        assertEquals("$tag shadow elevation must be 0.dp", 0.dp, surfaceStyle.shadowElevation)
+                    } else {
+                        assertNotNull("$tag must restore borderColor in high contrast", style.borderColor)
+                        assertNotNull("$tag ThemedSurface border must be restored in high contrast", surfaceStyle.border)
+                    }
+
+                    val effectiveBackgrounds = if (style.containerColor.alpha < 1f) {
+                        listOf(
+                            ColorContrast.compositeOver(style.containerColor, cs.surfaceContainerLow),
+                            ColorContrast.compositeOver(style.containerColor, cs.surface),
+                        )
+                    } else {
+                        listOf(style.containerColor.copy(alpha = 1f))
+                    }
+                    val minTextRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.contentColor, bg)
+                    }
+                    val minIconRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.iconTint, bg)
+                    }
+                    if (minTextRatio < expectedTextFloor) {
+                        failures += "$tag text=${"%.2f".format(minTextRatio)} < ${"%.2f".format(expectedTextFloor)}"
+                    }
+                    if (minIconRatio < expectedChromeFloor) {
+                        failures += "$tag icon=${"%.2f".format(minIconRatio)} < ${"%.2f".format(expectedChromeFloor)}"
+                    }
+                }
+
+                val warningFill = stylesByTone.getValue(StatusBadgeTone.WARNING).containerColor
+                val positiveFill = stylesByTone.getValue(StatusBadgeTone.POSITIVE).containerColor
+                val neutralFill = stylesByTone.getValue(StatusBadgeTone.NEUTRAL).containerColor
+                if (warningFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from NEUTRAL"
+                }
+                if (positiveFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) POSITIVE fill must differ from NEUTRAL"
+                }
+                if (!highContrast && warningFill == positiveFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from POSITIVE"
+                }
+            }
+        }
+
+        assertTrue(
+            "Tonal inline status banner contract failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -1668,10 +1802,92 @@ class TonalBorderlessSurfaceContractTest {
             extraColors = extra,
         )
         assertNotNull("High-contrast minimap resident callout must restore border", minimapCallout.border)
+        val expectedUnfocusedChatBorder = resolveWorldChatBarBorder(pack, resolved, inputFocused = false)
         assertNotNull(
             "High-contrast unfocused WorldChatBar must restore border",
-            resolveWorldChatBarBorder(pack, resolved, inputFocused = false),
+            expectedUnfocusedChatBorder,
         )
+        val highContrastChatBarSurface = resolveWorldChatBarSurfaceConfig(
+            navChrome = pack.navChrome,
+            look = resolved,
+            inputFocused = false,
+            glassEnabled = true,
+            highContrast = true,
+        )
+        assertEquals(
+            "High-contrast unfocused WorldChatBar surface config must restore border matching resolveWorldChatBarBorder",
+            expectedUnfocusedChatBorder,
+            highContrastChatBarSurface.border,
+        )
+        val lookOnlyHighContrastChatBarSurface = resolveWorldChatBarSurfaceConfig(
+            navChrome = pack.navChrome,
+            look = resolved,
+            inputFocused = false,
+            glassEnabled = true,
+            highContrast = false,
+        )
+        assertEquals(
+            "High-contrast unfocused WorldChatBar surface config must also restore border when only look.highContrast is true",
+            expectedUnfocusedChatBorder,
+            lookOnlyHighContrastChatBarSurface.border,
+        )
+        val highContrastToastBorder = resolveNearbyChatToastBorder(pack, resolved, borderAlpha = 0.55f)
+        assertNotNull(
+            "High-contrast M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must restore border",
+            highContrastToastBorder,
+        )
+        val highContrastPortraitNavDivider = resolveM3ExpressivePortraitNavTopDividerThickness(resolved, pack.borderWidth)
+        assertNotNull(
+            "High-contrast M3_EXPRESSIVE portrait NavigationBar must render top divider",
+            highContrastPortraitNavDivider,
+        )
+        assertTrue(
+            "High-contrast M3_EXPRESSIVE portrait NavigationBar top divider must have positive thickness",
+            checkNotNull(highContrastPortraitNavDivider) > 0.dp,
+        )
+
+        val standardCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(palette, pack, highContrast = false)
+        val standardResolved = LookResolver.resolve(pack, standardCs, standardExtra, highContrast = false)
+        assertNull(
+            "Standard M3_EXPRESSIVE unfocused WorldChatBar surface config must stay borderless",
+            resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = standardResolved,
+                inputFocused = false,
+                glassEnabled = true,
+                highContrast = false,
+            ).border,
+        )
+        assertNotNull(
+            "Unfocused WorldChatBar surface config must restore border when highContrast flag is passed directly",
+            resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = standardResolved,
+                inputFocused = false,
+                glassEnabled = true,
+                highContrast = true,
+            ).border,
+        )
+        assertNull(
+            "Standard M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must stay borderless",
+            resolveNearbyChatToastBorder(pack, standardResolved, borderAlpha = 0.55f),
+        )
+        assertNull(
+            "Standard M3_EXPRESSIVE portrait NavigationBar must omit top divider",
+            resolveM3ExpressivePortraitNavTopDividerThickness(standardResolved, pack.borderWidth),
+        )
+        for (customFramedPack in LayoutPacks.ALL.filter {
+            it.navChrome == NavChrome.STARGATE_COMMAND || it.navChrome == NavChrome.LEFT_RAIL
+        }) {
+            val hcCustomCs = buildLinkpointColorScheme(palette, customFramedPack, highContrast = true)
+            val hcCustomExtra = buildLinkpointExtraColors(palette, customFramedPack, highContrast = true)
+            val hcCustomLook = LookResolver.resolve(customFramedPack, hcCustomCs, hcCustomExtra, highContrast = true)
+            assertNull(
+                "High-contrast ${customFramedPack.navChrome} toast pills must keep null border (drawn by custom frame modifier)",
+                resolveNearbyChatToastBorder(customFramedPack, hcCustomLook, borderAlpha = 0.55f),
+            )
+        }
         assertNotNull(
             "High-contrast radial pie button must restore border",
             resolveRadialPieButtonBorder(resolved, cs.outlineVariant),
@@ -1766,5 +1982,622 @@ class TonalBorderlessSurfaceContractTest {
             "High-contrast selected nav label must meet >= 7.0:1",
             ColorContrast.contrastRatio(highContrastResolved, syntheticBg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
+    }
+
+    @Test
+    fun tonalChipInactiveContainerUsesSurfaceContainerHighestWithSeparationContrastAndDisabledDimming() {
+        for (highContrast in listOf(false, true)) {
+            val textFloor = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+            } else {
+                ColorContrast.WCAG_AA_TEXT
+            }
+            val chromeFloor = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    when (pack.look.card) {
+                        CardStyle.TONAL -> {
+                            assertEquals(
+                                "$tag tonal chipInactiveContainer must use surfaceContainerHighest",
+                                cs.surfaceContainerHighest,
+                                resolved.chipInactiveContainer,
+                            )
+                            val hasDistinctTonalStep = cs.surfaceContainerHighest != cs.surfaceContainerHigh
+                            if (palette == Palettes.ALL.first() || palette.key == "material_design" || palette.key == "material_design_dark") {
+                                assertTrue(
+                                    "$tag default/Material palette must have distinct surfaceContainerHighest vs surfaceContainerHigh",
+                                    hasDistinctTonalStep,
+                                )
+                            }
+                            if (hasDistinctTonalStep) {
+                                assertNotEquals(
+                                    "$tag tonal chipInactiveContainer must differ from cardSurface",
+                                    resolved.cardSurface,
+                                    resolved.chipInactiveContainer,
+                                )
+                                assertNotEquals(
+                                    "$tag tonal chipInactiveContainer must differ from opaque panelSurface",
+                                    resolved.panelSurface.copy(alpha = 1f),
+                                    resolved.chipInactiveContainer,
+                                )
+                            }
+                            assertTrue(
+                                "$tag tonal chipInactiveContent must meet text contrast >= $textFloor",
+                                ColorContrast.contrastRatio(resolved.chipInactiveContent, resolved.chipInactiveContainer) >= textFloor,
+                            )
+                            assertTrue(
+                                "$tag tonal chipBorderColor must meet chrome contrast >= $chromeFloor",
+                                ColorContrast.contrastRatio(resolved.chipBorderColor, resolved.chipInactiveContainer) >= chromeFloor,
+                            )
+
+                            val stateTokens = ThemedControlStateTokens.resolve(
+                                look = resolved,
+                                colorScheme = cs,
+                                highContrast = highContrast,
+                            )
+                            if (hasDistinctTonalStep) {
+                                assertNotEquals(
+                                    "$tag tonal chipDisabledContainerColor must dim away from chipInactiveContainer",
+                                    resolved.chipInactiveContainer,
+                                    stateTokens.chipDisabledContainerColor,
+                                )
+                            }
+
+                            val (hudFg, hudBaseBg) = hudChipColors(
+                                active = false,
+                                accent = cs.primary,
+                                navChrome = pack.navChrome,
+                                colorScheme = cs,
+                                extra = extra,
+                                highContrast = highContrast,
+                            )
+                            val hudBg = hudChipSolidBackgroundColor(
+                                isActive = false,
+                                activeBaseBg = hudBaseBg,
+                                resolvedLook = resolved,
+                                colorScheme = cs,
+                            )
+                            assertTrue(
+                                "$tag tonal HUD chip inactive fg must meet text contrast >= $textFloor against opaque chipInactiveContainer",
+                                ColorContrast.contrastRatio(hudFg, hudBg.copy(alpha = 1f)) >= textFloor,
+                            )
+                        }
+
+                        CardStyle.CAP -> {
+                            assertEquals(
+                                "$tag CAP chipInactiveContainer must remain surfaceContainerHigh",
+                                cs.surfaceContainerHigh,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+
+                        CardStyle.BOX -> {
+                            val expected = if (!pack.uppercaseHeaders) cs.surfaceContainerHigh else cs.background
+                            assertEquals("$tag BOX chipInactiveContainer", expected, resolved.chipInactiveContainer)
+                        }
+
+                        CardStyle.CRT -> {
+                            assertEquals(
+                                "$tag CRT chipInactiveContainer must remain background",
+                                cs.background,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+
+                        else -> {
+                            assertEquals(
+                                "$tag non-tonal chipInactiveContainer must remain surfaceContainerHigh",
+                                cs.surfaceContainerHigh,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun themedAccordionSectionUsesCardQuietRulesAndBadgeRolesAcrossAllPacks() {
+        val fallbackShape = RoundedCornerShape(8.dp)
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val headerShape = resolveThemedAccordionHeaderShape(resolved, fallbackShape)
+
+            val (normalStyle, normalPolicy) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                shape = headerShape,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant,
+            )
+            val normalRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = cs.outlineVariant,
+                containerColor = normalStyle.containerColor,
+                colorScheme = cs,
+            )
+            val dangerContainer = cs.subtleContainerTint(ContainerTone.ERROR)
+            val (dangerStyle, dangerPolicy) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                shape = headerShape,
+                containerColor = dangerContainer,
+                borderColor = cs.error,
+            )
+            val dangerRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = cs.error,
+                containerColor = dangerStyle.containerColor,
+                colorScheme = cs,
+            )
+
+            // Count pills and active badges use ThemedSurfaceRole.BADGE across every pack.
+            val (normalBadgeStyle, _) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.BADGE,
+                shape = RoundedCornerShape(4.dp),
+                containerColor = cs.surfaceContainerHighest,
+            )
+            val normalBadgeRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = null,
+                containerColor = normalBadgeStyle.containerColor,
+                colorScheme = cs,
+            )
+            val (dangerBadgeStyle, _) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.BADGE,
+                shape = RoundedCornerShape(4.dp),
+                containerColor = cs.errorContainer,
+            )
+            val dangerBadgeRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = null,
+                containerColor = dangerBadgeStyle.containerColor,
+                colorScheme = cs,
+            )
+            assertEquals(
+                "${pack.key} non-danger accordion count pill must preserve surfaceContainerHighest fill",
+                cs.surfaceContainerHighest,
+                normalBadgeStyle.containerColor,
+            )
+            assertEquals(
+                "${pack.key} danger accordion count pill must preserve errorContainer fill",
+                cs.errorContainer,
+                dangerBadgeStyle.containerColor,
+            )
+            assertEquals("${pack.key} non-danger badge must omit bottom rule", 0.dp, normalBadgeRule.bottomRuleWidth)
+            assertEquals("${pack.key} danger badge must omit bottom rule", 0.dp, dangerBadgeRule.bottomRuleWidth)
+
+            when (pack.look.card) {
+                CardStyle.QUIET, CardStyle.RULE -> {
+                    assertNull("${pack.key} quiet/rule accordion shape must delegate to look.cardShape", headerShape)
+                    assertEquals("${pack.key} accordion header must resolve to RectangleShape", RectangleShape, normalStyle.shape)
+                    assertEquals("${pack.key} danger accordion header must resolve to RectangleShape", RectangleShape, dangerStyle.shape)
+                    assertNull("${pack.key} accordion header must suppress 4-sided border", normalPolicy.surfaceBorder)
+                    assertNull("${pack.key} danger accordion header must suppress 4-sided border", dangerPolicy.surfaceBorder)
+                    assertTrue(
+                        "${pack.key} quiet/rule accordion header must route to hairline rule",
+                        normalRule.topRuleWidth > 0.dp || normalRule.bottomRuleWidth > 0.dp,
+                    )
+                    assertTrue(
+                        "${pack.key} quiet/rule danger accordion header must route to hairline rule",
+                        dangerRule.topRuleWidth > 0.dp || dangerRule.bottomRuleWidth > 0.dp,
+                    )
+                    assertTrue(
+                        "${pack.key} normal accordion hairline rule must meet WCAG AA chrome contrast",
+                        ColorContrast.contrastRatio(normalRule.ruleColor, resolved.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    if (pack == LayoutPacks.PRESS) {
+                        assertEquals("PRESS non-danger accordion header must normalize to transparent", Color.Transparent, normalStyle.containerColor)
+                        assertEquals("PRESS danger accordion header must keep error tint", dangerContainer, dangerStyle.containerColor)
+                        assertEquals("PRESS accordion bottom rule must be 1.dp", 1.dp, normalRule.bottomRuleWidth)
+                        assertEquals("PRESS danger accordion bottom rule must be 1.dp", 1.dp, dangerRule.bottomRuleWidth)
+                        assertNotEquals("PRESS danger rule color must differ from normal rule color", normalRule.ruleColor, dangerRule.ruleColor)
+                        assertEquals("PRESS cardStackSpacing must be 0.dp", 0.dp, resolved.cardStackSpacing)
+                    }
+                }
+
+                CardStyle.TONAL -> {
+                    assertEquals("${pack.key} tonal accordion must preserve fallback shape", fallbackShape, headerShape)
+                    assertNull("${pack.key} tonal accordion header must be borderless", normalPolicy.surfaceBorder)
+                    assertNull("${pack.key} tonal danger accordion header must be borderless", dangerPolicy.surfaceBorder)
+                    assertEquals("${pack.key} tonal accordion must have 0.dp bottom rule", 0.dp, normalRule.bottomRuleWidth)
+                    assertEquals("${pack.key} tonal cardStackSpacing must match listSpacing", resolved.densityTokens.listSpacing, resolved.cardStackSpacing)
+                }
+
+                else -> {
+                    assertEquals("${pack.key} accordion must preserve fallback shape", fallbackShape, headerShape)
+                    assertEquals("${pack.key} cardStackSpacing must match listSpacing", resolved.densityTokens.listSpacing, resolved.cardStackSpacing)
+                    val expectsSuppressed = pack.look.card == CardStyle.FLAT ||
+                        (LookResolver.isSharpBevel(resolved) && resolved.surfaceTreatment == SurfaceTreatment.BEVEL)
+                    if (!expectsSuppressed) {
+                        assertNotNull("${pack.key} boxed accordion header must preserve 4-sided border", normalPolicy.surfaceBorder)
+                        assertNotNull("${pack.key} boxed danger accordion header must preserve 4-sided border", dangerPolicy.surfaceBorder)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tonalAccordionHeaderStepsToSurfaceContainerHighestAndSeparatesCountBadgeAcrossPalettes() {
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val headerBg = resolveThemedAccordionHeaderContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = false,
+                    )
+                    val countBadge = resolveThemedAccordionCountBadgeColors(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = false,
+                    )
+                    val (_, headerPolicy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.CARD,
+                        shape = resolveThemedAccordionHeaderShape(resolved, resolved.tileShape),
+                        containerColor = headerBg,
+                        borderColor = cs.outlineVariant,
+                    )
+                    val headerBorder = headerPolicy.surfaceBorder
+
+                    if (pack.look.card == CardStyle.TONAL) {
+                        assertEquals(
+                            "$tag tonal non-danger accordion header must use surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            headerBg,
+                        )
+                        if (cs.surfaceContainerHighest != cs.surfaceContainerHigh) {
+                            assertNotEquals(
+                                "$tag tonal accordion header must differ from cardSurface",
+                                resolved.cardSurface,
+                                headerBg,
+                            )
+                            assertNotEquals(
+                                "$tag tonal accordion header must differ from opaque panelSurface",
+                                resolved.panelSurface.copy(alpha = 1f),
+                                headerBg,
+                            )
+                        }
+                        assertNotEquals(
+                            "$tag tonal accordion count badge container must differ from headerBg",
+                            headerBg,
+                            countBadge.containerColor,
+                        )
+                        assertEquals(
+                            "$tag tonal accordion count badge container must use secondaryContainer",
+                            cs.secondaryContainer,
+                            countBadge.containerColor,
+                        )
+                        assertEquals(
+                            "$tag tonal accordion count badge text must use onSecondaryContainer",
+                            cs.onSecondaryContainer,
+                            countBadge.contentColor,
+                        )
+                        if (resolved.cardBorder == null) {
+                            assertNull("$tag borderless tonal accordion header must omit border", headerBorder)
+                        } else {
+                            assertNotNull("$tag high-contrast tonal accordion header must keep border", headerBorder)
+                        }
+                    } else {
+                        assertEquals(
+                            "$tag non-tonal non-danger accordion header must remain surfaceContainerHigh",
+                            cs.surfaceContainerHigh,
+                            headerBg,
+                        )
+                        assertEquals(
+                            "$tag non-tonal non-danger accordion count badge must remain surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            countBadge.containerColor,
+                        )
+                    }
+
+                    val dangerHeaderBg = resolveThemedAccordionHeaderContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = true,
+                    )
+                    val dangerCountBadge = resolveThemedAccordionCountBadgeColors(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = true,
+                    )
+                    assertEquals(
+                        "$tag danger accordion header must preserve subtle error tint",
+                        cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+                        dangerHeaderBg,
+                    )
+                    assertEquals(
+                        "$tag danger accordion count badge must preserve errorContainer",
+                        cs.errorContainer,
+                        dangerCountBadge.containerColor,
+                    )
+                    assertEquals(
+                        "$tag danger accordion count badge text must preserve onErrorContainer",
+                        cs.onErrorContainer,
+                        dangerCountBadge.contentColor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tonalCardsStepInwardInsideHighHostsAndStayDistinctFromHostAndControls() {
+        val typography = Typography()
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val baseContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.BASE,
+                    )
+                    val lowContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.LOW,
+                    )
+                    val highParentContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val standardParentContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+
+                    assertEquals("$tag BASE canvas card must remain look.cardSurface", resolved.cardSurface, baseContainer)
+                    assertEquals("$tag LOW parent card must remain look.cardSurface", resolved.cardSurface, lowContainer)
+
+                    val (highStyle, highPolicy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.CARD,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val highCardPolicy = resolveThemedCardSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val (nestedStyle, nestedPolicy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.CARD,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+
+                    if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                        assertEquals("$tag tonal BASE card must be surfaceContainerHigh", cs.surfaceContainerHigh, baseContainer)
+                        assertEquals("$tag tonal HIGH-parent card must step to surfaceContainer", cs.surfaceContainer, highParentContainer)
+                        assertEquals("$tag tonal HIGH-parent surface style must step to surfaceContainer", cs.surfaceContainer, highStyle.containerColor)
+                        assertEquals("$tag tonal HIGH-parent card policy must step to surfaceContainer", cs.surfaceContainer, highCardPolicy.surfaceColor)
+                        assertNull("$tag tonal HIGH-parent card must stay borderless", highPolicy.surfaceBorder)
+                        assertNull("$tag tonal HIGH-parent card policy must stay borderless", highCardPolicy.surfaceBorder)
+                        assertEquals("$tag tonal HIGH-parent card tonalElevation must stay 0.dp", 0.dp, highCardPolicy.tonalElevation)
+
+                        assertEquals("$tag tonal STANDARD-parent card must step to surfaceContainerLow", cs.surfaceContainerLow, standardParentContainer)
+                        assertEquals("$tag tonal STANDARD-parent surface style must step to surfaceContainerLow", cs.surfaceContainerLow, nestedStyle.containerColor)
+                        assertNull("$tag tonal STANDARD-parent card must stay borderless", nestedPolicy.surfaceBorder)
+
+                        val modalTokens = modalChromeTokens(
+                            pack = pack,
+                            accentColor = cs.primary,
+                            colorScheme = cs,
+                            typography = typography,
+                            extra = extra,
+                            resolvedLook = resolved,
+                        )
+                        val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+                        val accordionHeaderBg = resolveThemedAccordionHeaderContainerColor(
+                            look = resolved,
+                            colorScheme = cs,
+                            isDanger = false,
+                        )
+
+                        if (cs.surfaceContainer != cs.surfaceContainerHigh) {
+                            assertNotEquals("$tag stepped card must differ from modal host", modalTokens.opaqueSurfaceRef, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from panel host", resolved.panelSurface.copy(alpha = 1f), highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from floater host", activeFloater.windowSurface, highParentContainer)
+                        }
+                        if (cs.surfaceContainer != cs.surfaceContainerHighest) {
+                            assertNotEquals("$tag stepped card must differ from inactive chips", resolved.chipInactiveContainer, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from text inputs", resolved.inputContainer, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from accordion headers", accordionHeaderBg, highParentContainer)
+                        }
+                        if (cs.surfaceContainerLow != cs.surfaceContainer) {
+                            assertNotEquals("$tag nested card-in-card must differ from parent card", highParentContainer, standardParentContainer)
+                        }
+
+                        assertEquals(
+                            "$tag BASE card child tier must be HIGH",
+                            TonalSurfaceTier.HIGH,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, baseContainer, TonalSurfaceTier.BASE),
+                        )
+                        assertEquals(
+                            "$tag HIGH-parent card child tier must be STANDARD",
+                            TonalSurfaceTier.STANDARD,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, highParentContainer, TonalSurfaceTier.HIGH),
+                        )
+                        assertEquals(
+                            "$tag STANDARD-parent card child tier must be LOW",
+                            TonalSurfaceTier.LOW,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, standardParentContainer, TonalSurfaceTier.STANDARD),
+                        )
+
+                        val steppedRatio = ColorContrast.contrastRatio(highStyle.contentColor, highStyle.containerColor)
+                        assertTrue(
+                            "$tag stepped surfaceContainer content contrast ${"%.2f".format(steppedRatio)} must meet textFloor ${resolved.textFloor}",
+                            steppedRatio >= resolved.textFloor - 0.01,
+                        )
+                        val nestedRatio = ColorContrast.contrastRatio(nestedStyle.contentColor, nestedStyle.containerColor)
+                        assertTrue(
+                            "$tag nested surfaceContainerLow content contrast ${"%.2f".format(nestedRatio)} must meet textFloor ${resolved.textFloor}",
+                            nestedRatio >= resolved.textFloor - 0.01,
+                        )
+                    } else {
+                        assertEquals("$tag non-tonal or HC HIGH-parent card must keep look.cardSurface", resolved.cardSurface, highParentContainer)
+                        assertEquals("$tag non-tonal or HC STANDARD-parent card must keep look.cardSurface", resolved.cardSurface, standardParentContainer)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tonalParentTierPreservesExplicitSemanticContainersAndNonCardRoles() {
+        val tonalPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.TONAL }
+        assertTrue("Expected at least one CardStyle.TONAL pack", tonalPacks.isNotEmpty())
+        val palette = Palettes.ALL.first()
+        for (pack in tonalPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra, highContrast = false)
+            val semanticColors = listOf(
+                "errorContainer" to cs.errorContainer,
+                "primaryContainer" to cs.primaryContainer,
+                "secondaryContainer" to cs.secondaryContainer,
+                "tertiaryContainer" to cs.tertiaryContainer,
+            )
+            for ((name, semanticColor) in semanticColors) {
+                for (tier in listOf(TonalSurfaceTier.HIGH, TonalSurfaceTier.STANDARD)) {
+                    val actual = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = semanticColor,
+                        parentTonalTier = tier,
+                    )
+                    assertEquals(
+                        "${pack.key}/$name/$tier must preserve explicit semantic containerColor",
+                        semanticColor,
+                        actual,
+                    )
+                }
+            }
+
+            val nonCardRoles = listOf(
+                ThemedSurfaceRole.TILE to resolved.tileSurface,
+                ThemedSurfaceRole.BADGE to resolved.sectionSurface,
+                ThemedSurfaceRole.PANEL to resolved.panelSurface,
+                ThemedSurfaceRole.VIEWPORT_OVERLAY to resolved.viewportOverlaySurface,
+            )
+            for ((role, expected) in nonCardRoles) {
+                val actual = resolveThemedSurfaceContainerColor(
+                    look = resolved,
+                    colorScheme = cs,
+                    role = role,
+                    containerColor = null,
+                    parentTonalTier = TonalSurfaceTier.HIGH,
+                )
+                assertEquals(
+                    "${pack.key}/$role must not step under parentTonalTier=HIGH",
+                    expected,
+                    actual,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tonalModalPanelAndFloaterHostsResolveToHighTonalSurfaceTier() {
+        val typography = Typography()
+        val tonalPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.TONAL }
+        for (palette in Palettes.ALL) {
+            for (pack in tonalPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val tag = "${palette.key}/${pack.key}"
+
+                val modalTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+                assertEquals(
+                    "$tag modal host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(modalTokens.opaqueSurfaceRef, cs),
+                )
+                assertEquals(
+                    "$tag tool panel host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(resolved.panelSurface, cs),
+                )
+                assertEquals(
+                    "$tag floater window host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(activeFloater.windowSurface, cs),
+                )
+            }
+        }
     }
 }

@@ -18,12 +18,15 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -57,6 +60,9 @@ private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
 
 private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
     MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
+private val DefaultVisionSphere3dDepthActiveState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
 
 /**
  * Resolved native Filament graphics backend API active in [WorldRenderer].
@@ -113,6 +119,24 @@ interface WorldRenderEngine :
     var antiAliasingMode: AntiAliasingMode
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
+    var basePresetLevel: Int
+        get() = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(_) {}
+    var anisotropyLevel: Float
+        get() = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(_) {}
+    var terrainTriplanarEnabled: Boolean
+        get() = false
+        set(_) {}
+    var volumetricCloudsEnabled: Boolean
+        get() = false
+        set(_) {}
+    var softShadowPcssEnabled: Boolean
+        get() = false
+        set(_) {}
+    var effectsBudgetTier: EffectsBudgetTier
+        get() = EffectsBudgetTier.DEFAULT
+        set(_) {}
 
     /**
      * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
@@ -139,11 +163,34 @@ interface WorldRenderEngine :
     var maxNonImpostorAvatars: Int
         get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
         set(_) {}
+
+    /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    var avatarLodFactor: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(_) {}
+
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    var avatarPbrMaterialsMode: AvatarPbrMaterialsMode
+        get() = AvatarPbrMaterialsMode.DEFAULT
+        set(_) {}
+
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
+    var avatarDrawDistanceMeters: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(_) {}
+
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
+    var maxAttachmentsPerAvatar: Int
+        get() = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var frameRateCap: FrameRateCap
+    var governorDegradationPriority: GovernorDegradationPriority
+        get() = GovernorDegradationPriority.DEFAULT
+        set(_) {}
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
@@ -194,6 +241,9 @@ interface WorldRenderEngine :
     var onWorldPick: ((PickHit) -> Unit)?
     var buildModeSelectionActive: Boolean
         get() = false
+        set(_) {}
+    var arrayGhostPreview: ProceduralArrayGhostPreview?
+        get() = null
         set(_) {}
     var boxSelectModeEnabled: Boolean
         get() = false
@@ -336,10 +386,37 @@ interface WorldRenderEngine :
 
     /**
      * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
-     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual/tracked/rack distance otherwise).
      */
     val liveDofFocusDistanceMeters: StateFlow<Float>
         get() = DefaultLiveDofFocusDistanceState
+
+    /** True while Phototools Tap Focus mode is intercepting single viewport taps for 3D DoF picking. */
+    var tapFocusPickMode: Boolean
+        get() = false
+        set(_) {}
+
+    /** Callback receiving 3D tap-to-focus raycast results on the main thread. */
+    var onTapFocusPick: ((app.linkpoint.viewer.world.shared.DofTapFocusPickResult) -> Unit)?
+        get() = null
+        set(_) {}
+
+    /** Whether RLVa enforcement is currently enabled for this viewport. */
+    var rlvaEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Active RLVa `@setsphere` / `@camdraw*` vision-sphere configuration for 3D depth-buffer rendering. */
+    var rlvaVisionSphere: RlvaVisionSphereState
+        get() = RlvaVisionSphereState.INACTIVE
+        set(_) {}
+
+    /**
+     * True while the active 3D renderer is enforcing [rlvaVisionSphere] via a valid scene depth buffer.
+     * When false, the Compose 2D fallback overlay automatically engages.
+     */
+    val visionSphere3dDepthActive: StateFlow<Boolean>
+        get() = DefaultVisionSphere3dDepthActiveState
 
     val stats: WorldStats
     val isDisplayP3OutputActive: Boolean

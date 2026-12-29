@@ -210,6 +210,7 @@ internal fun GriefGuardHudBanner(
             .testTag("world_grief_guard_banner"),
     ) {
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -427,13 +428,18 @@ internal fun GriefGuardQuarantineTraySheet(
                 )
             }
         } else {
-            for (incident in griefGuardState.incidents) {
-                GriefGuardIncidentCard(
-                    incident = incident,
-                    onRestore = { onRestoreIncident(incident.targetId) },
-                    onPromotePermanent = { onPromotePermanent(incident) },
-                    onReportAbuse = { onReportAbuse(incident) },
-                )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                for (incident in griefGuardState.incidents) {
+                    GriefGuardIncidentCard(
+                        incident = incident,
+                        onRestore = { onRestoreIncident(incident.targetId) },
+                        onPromotePermanent = { onPromotePermanent(incident) },
+                        onReportAbuse = { onReportAbuse(incident) },
+                    )
+                }
             }
         }
     }

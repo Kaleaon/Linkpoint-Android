@@ -315,29 +315,29 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     val _ = offlineOutboxStore.clearGrid(gridCacheKey)
     refreshOutfitLookbookState()
     chatLogStore.clearGrid(gridCacheKey, legacyGridKey = legacyGridKey)
-    lindenLedger.clearGrid(gridCacheKey)
+    lindenLedger.clearGridAndAwait(gridCacheKey)
     performanceDeckController.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!PerformanceDeckStore.matchesGrid(accountScope, gridCacheKey)) {
             performanceDeckController.clearAccount(accountScope)
         }
     }
-    landWatchdog.clearGrid(gridCacheKey)
+    landWatchdog.clearGridAndAwait(gridCacheKey)
     notecardDraftStore.clearGrid(gridCacheKey)
     studioBuildSyncManifestStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         studioBuildSyncManifestStore.clearAccount(accountScope)
     }
-    hopItineraryController.clearGrid(gridCacheKey)
+    hopItineraryController.clearGridAndAwait(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!HopItineraryStore.matchesGrid(accountScope, gridCacheKey)) {
-            hopItineraryController.clearAccount(accountScope)
+            hopItineraryController.clearAccountAndAwait(accountScope)
         }
     }
-    shoppingWishlistController.clearGrid(gridCacheKey)
+    shoppingWishlistController.clearGridAndAwait(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!ShoppingWishlistStore.matchesGrid(accountScope, gridCacheKey)) {
-            shoppingWishlistController.clearAccount(accountScope)
+            shoppingWishlistController.clearAccountAndAwait(accountScope)
         }
     }
     cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
@@ -463,12 +463,12 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                 val _ = offlineOutboxStore.clearAccount(accountScope)
                                 chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
-                                lindenLedger.clearAccount(accountScope)
+                                lindenLedger.clearAccountAndAwait(accountScope)
                                 performanceDeckController.clearAccount(accountScope)
-                                landWatchdog.clearAccount(accountScope)
+                                landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
-                                hopItineraryController.clearAccount(accountScope)
-                                shoppingWishlistController.clearAccount(accountScope)
+                                hopItineraryController.clearAccountAndAwait(accountScope)
+                                shoppingWishlistController.clearAccountAndAwait(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
                                 cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                 offlineInventorySnapshotStore.clearAccount(accountScope)

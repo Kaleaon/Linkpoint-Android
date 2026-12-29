@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -31,7 +32,9 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -257,6 +260,40 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal val multiFaceBlendDrawn = ArrayList<Drawn>()
+
+    internal fun syncMultiFaceBlendTracking(d: Drawn) {
+        if (d.blendOrderEntity != 0 && d.blendOrderFaceIndices.size >= 2) {
+            if (d.blendOrderTrackIndex < 0) {
+                d.blendOrderTrackIndex = multiFaceBlendDrawn.size
+                multiFaceBlendDrawn.add(d)
+            }
+        } else {
+            untrackMultiFaceBlendDrawn(d)
+        }
+    }
+
+    internal fun untrackMultiFaceBlendDrawn(d: Drawn) {
+        val idx = d.blendOrderTrackIndex
+        if (idx < 0) return
+        val lastIdx = multiFaceBlendDrawn.size - 1
+        if (idx <= lastIdx) {
+            if (idx != lastIdx) {
+                val moved = multiFaceBlendDrawn[lastIdx]
+                multiFaceBlendDrawn[idx] = moved
+                moved.blendOrderTrackIndex = idx
+            }
+            val _ = multiFaceBlendDrawn.removeAt(lastIdx)
+        }
+        d.blendOrderTrackIndex = -1
+    }
+
+    internal fun clearMultiFaceBlendTracking() {
+        for (i in 0 until multiFaceBlendDrawn.size) {
+            multiFaceBlendDrawn[i].blendOrderTrackIndex = -1
+        }
+        multiFaceBlendDrawn.clear()
+    }
     internal val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false
@@ -416,7 +453,7 @@ class WorldRenderer(
     internal var appliedTransparentPassthrough: Boolean = false
     internal var appliedArCoreBackdrop: Boolean = false
     internal var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
-    internal var studioLightEntity: Int? = null
+    internal val studioLightEntities: IntArray = IntArray(app.linkpoint.core.scene.StudioLightSlot.entries.size)
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -472,6 +509,7 @@ class WorldRenderer(
      */
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
+    internal val visionSphereOverlay = VisionSphereOverlayRenderer(engine, scene, materials)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
@@ -526,6 +564,7 @@ class WorldRenderer(
     internal var waterPlanarReflectionLastMatrix: FloatArray? = null
     internal var activeBoundProjectors: List<SpotProjector> = emptyList()
     internal var activeProjectorFrustums: List<FrustumCuller> = emptyList()
+    internal val secondaryPassVisibility = SecondaryPassVisibilityVolumes()
     internal var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
     internal var projectorShadowEnabledThisFrame: Boolean = false
     internal var projectorShadowTargetValid: Boolean = false
@@ -709,6 +748,9 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
@@ -737,6 +779,8 @@ class WorldRenderer(
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
@@ -1072,6 +1116,56 @@ class WorldRenderer(
             }
         }
 
+    /** Explicit pinned base graphics preset tier (`0..6`) anchoring internal shader knobs. */
+    @Volatile override var basePresetLevel: Int = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(value) {
+            val clamped = RenderSettingBounds.clampBasePresetLevel(value)
+            if (field != clamped) {
+                field = clamped
+                qualityPostDirty = true
+            }
+        }
+
+    /** Hardware anisotropic filtering level (`0f`, `2f`, `4f`, `8f`). */
+    @Volatile override var anisotropyLevel: Float = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(value) {
+            val clamped = RenderSettingBounds.clampAnisotropyLevel(value)
+            if (field != clamped) {
+                field = clamped
+                qualityPostDirty = true
+            }
+        }
+
+    /** Slope-gated triplanar cliff projection on PBR terrain. */
+    @Volatile override var terrainTriplanarEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Volumetric cloud self-shadowing and cirrus parallax deck. */
+    @Volatile override var volumetricCloudsEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Percentage-Closer Soft Shadows (PCSS) filtering. */
+    @Volatile override var softShadowPcssEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
+    @Volatile override var effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.DEFAULT
+
     /** Whether glTF 2.0 PBR materials and PBR terrain layers are active (auto-disabled on Vulkan < 1.2). */
     @Volatile override var pbrMaterialsEnabled: Boolean = true
         set(value) {
@@ -1082,6 +1176,69 @@ class WorldRenderer(
         }
 
     internal var lastPbrMaterialsEnabled: Boolean = true
+
+    @Volatile override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+
+    @Volatile override var avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+    ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget = budget,
+        worldLodFactor = lodFactor,
+        userAvatarLodFactor = avatarLodFactor,
+        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+    )
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrEnabled
+        } else {
+            pbrMaterialsEnabled
+        }
+    }
 
     /**
      * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).
@@ -1257,6 +1414,17 @@ class WorldRenderer(
                 field = value
                 vsyncDirty = true
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
+            }
+        }
+
+    /** User-selected governor degradation priority (`Balanced`, `Protect avatars`, `Protect world`). */
+    @Volatile override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = framePacing.updateDegradationPriority(value)
+                forceSync = true
             }
         }
 

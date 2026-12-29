@@ -9,16 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import java.util.UUID
 
 /** Tab destinations inside the unified RLVa Safety Hub. */
@@ -153,6 +150,7 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
     "shownames" -> stringResource(R.string.social_rlva_desc_shownames)
     "shownametags" -> stringResource(R.string.social_rlva_desc_shownametags)
+    "shownearby" -> stringResource(R.string.social_rlva_desc_shownearby)
     "showhovertext" -> stringResource(R.string.social_rlva_desc_showhovertext)
     "showhovertextall" -> stringResource(R.string.social_rlva_desc_showhovertextall)
     "showhovertextworld" -> stringResource(R.string.social_rlva_desc_showhovertextworld)
@@ -161,6 +159,7 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
     "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
     "setenv" -> stringResource(R.string.social_rlva_desc_setenv)
+    "setgroup" -> stringResource(R.string.social_rlva_desc_setgroup)
     "rez" -> stringResource(R.string.social_rlva_desc_rez)
     "fartouch" -> stringResource(R.string.social_rlva_desc_fartouch)
     "showhud" -> stringResource(R.string.social_rlva_desc_showhud)
@@ -313,8 +312,11 @@ fun RlvaAuditSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 280.dp)
+                .adaptivePanelListHeight(
+                    columnScope = this,
+                    viewportFraction = 0.55f,
+                    fallbackMaxHeight = 280.dp,
+                )
                 .testTag("rlva_hub_scroll_list"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -384,6 +386,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canOpenWorldMap()) add(stringResource(R.string.social_rlva_flag_world_map_locked))
                 if (!rlva.canShowMinimap()) add(stringResource(R.string.social_rlva_flag_minimap_hidden))
                 if (!rlva.canShowNames()) add(stringResource(R.string.social_rlva_flag_names_hidden))
+                if (!rlva.canShowNearby()) add(stringResource(R.string.social_rlva_flag_nearby_hidden))
                 if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
@@ -400,6 +403,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 }
                 if (!rlva.canAcceptTeleportLure()) add(stringResource(R.string.social_rlva_flag_tp_lures_blocked))
                 if (!rlva.canSetEnvironment()) add(stringResource(R.string.social_rlva_flag_env_locked))
+                if (!rlva.canSetGroup()) add(stringResource(R.string.social_rlva_flag_setgroup_locked))
                 rlva.maxTouchDistanceMeters()?.let { dist ->
                     add(stringResource(R.string.social_rlva_guard_touch_max, LocaleFormatters.formatMeters(dist)))
                 }
@@ -460,7 +464,13 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("rlva_object_card_$objectId"),
-                contentPadding = PaddingValues(look.densityTokens.listSpacing),
+                contentPadding = PaddingValues(
+                    horizontal = resolveThemedCardHorizontalPadding(
+                        look = look,
+                        defaultHorizontal = look.densityTokens.listSpacing,
+                    ),
+                    vertical = look.densityTokens.listSpacing,
+                ),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
                     Row(
@@ -497,7 +507,10 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
                                 contentPadding = PaddingValues(
-                                    horizontal = look.densityTokens.itemSpacing,
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = look,
+                                        defaultHorizontal = look.densityTokens.itemSpacing,
+                                    ),
                                     vertical = look.densityTokens.microSpacing,
                                 ),
                                 containerColor = cs.surfaceContainer,
@@ -538,7 +551,13 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
             val look = LocalLinkpointLook.current
             ThemedCard(
                 onClick = onOpenCommandLog,
-                contentPadding = PaddingValues(horizontal = look.densityTokens.listSpacing, vertical = look.densityTokens.compactSpacing),
+                contentPadding = PaddingValues(
+                    horizontal = resolveThemedCardHorizontalPadding(
+                        look = look,
+                        defaultHorizontal = look.densityTokens.listSpacing,
+                    ),
+                    vertical = look.densityTokens.compactSpacing,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -691,7 +710,13 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("rlva_log_entry_${entry.outcome.name.lowercase()}"),
-                contentPadding = PaddingValues(look.densityTokens.listSpacing),
+                contentPadding = PaddingValues(
+                    horizontal = resolveThemedCardHorizontalPadding(
+                        look = look,
+                        defaultHorizontal = look.densityTokens.listSpacing,
+                    ),
+                    vertical = look.densityTokens.listSpacing,
+                ),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                     Row(
@@ -1030,7 +1055,7 @@ internal fun LovenseControlSheetContent(
             {
                 ThemedChip(
                     label = stringResource(R.string.settings_lovense_disable_action),
-                    icon = Icons.Filled.Vibration,
+                    icon = LinkpointIcons.System.Haptics,
                     onClick = onDisable,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1059,7 +1084,7 @@ internal fun LovenseControlSheetContent(
             } else {
                 stringResource(R.string.settings_lovense_panic_stop_action)
             },
-            icon = Icons.Filled.StopCircle,
+            icon = LinkpointIcons.Media.StopCircle,
             active = true,
             accent = cs.error,
             onClick = onPanicStop,

@@ -76,6 +76,10 @@
         { type : float,  name : uSheenRoughness },
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+        // KHR_materials_iridescence scalar parameters (zero-sampler analytic thin-film Fresnel shift).
+        { type : float,  name : uIridescenceFactor, default : 0.0 },
+        { type : float,  name : uIridescenceIor, default : 1.3 },
+        { type : float,  name : uIridescenceThickness, default : 400.0 },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one
@@ -131,11 +135,13 @@
         { type : float,  name : uProjSize1 },
         { type : float3, name : uProjCenter1 },
 //!ifndef PBR_LIT_SKIP_LOCAL_BOX_PROBE
-        // Oriented box reflection probe parallax (box-projected IBL):
-        // uLocalProbeWeight > 0.001 enables box-projected sampling of
-        // uLocalProbeMap using orthonormal local box axes (uLocalProbeAxisX/Y/Z),
+        // Oriented local reflection probe parallax (box-projected or ellipsoid-projected IBL):
+        // uLocalProbeWeight > 0.001 enables local-probe sampling of
+        // uLocalProbeMap using orthonormal local axes (uLocalProbeAxisX/Y/Z),
         // positive half-extents (uLocalProbeHalfExtents), world center
-        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, 0, 0).
+        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, useNativeIbl),
+        // where isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax,
+        // and useNativeIbl > 0.5 skips postLightingColor replacement for settled camera probes.
         { type : float,  name : uLocalProbeWeight },
         { type : float3, name : uLocalProbeCenter },
         { type : float3, name : uLocalProbeAxisX },

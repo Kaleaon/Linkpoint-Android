@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMade
-import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,12 +47,16 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -65,12 +66,15 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -102,7 +106,7 @@ internal fun SpendGuardrailBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = containerColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f), containerColor = containerColor),
+        border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(borderColor, alpha = 0.7f), containerColor = containerColor),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Assertive }
@@ -463,8 +467,8 @@ internal fun TransactionLedgerCard(
     }
     val badgeIcon = when {
         isFailed -> LinkpointIcons.Status.ErrorOutline
-        notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
-        notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
+        notice.direction == PaymentDirection.INCOMING -> LinkpointIcons.World.TxInboundArrow
+        notice.direction == PaymentDirection.OUTGOING -> LinkpointIcons.World.TxOutboundArrow
         else -> LinkpointIcons.Status.Info
     }
     val badgeTagSuffix = when {
@@ -529,8 +533,18 @@ internal fun TransactionLedgerCard(
     ThemedCard(
         accentBarColor = accentColor,
         contentPadding = PaddingValues(
-            start = if (look.cardAccentBarWidth > 0.dp) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
-            end = LocalLinkpointDensity.current.screenPadding,
+            start = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = if (look.cardAccentBarWidth > 0.dp) {
+                    LocalLinkpointDensity.current.listSpacing
+                } else {
+                    LocalLinkpointDensity.current.screenPadding
+                },
+            ),
+            end = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            ),
             top = LocalLinkpointDensity.current.rowVerticalPadding,
             bottom = 4.dp,
         ),
@@ -556,7 +570,7 @@ internal fun TransactionLedgerCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(look.tileShape)
-                            .background(accentColor.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.themedSurfaceTint(accentColor, alpha = 0.14f))
                             .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -753,7 +767,13 @@ internal fun TransactionsInsightsSection(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = 2.dp),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.listSpacing,
+            ),
+            vertical = 2.dp,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
@@ -781,27 +801,14 @@ internal fun TransactionsInsightsSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (isOverBudget && !expanded) {
-                    val alertPillShape = look.badgeShape
-                    ThemedSurface(
-                        shape = alertPillShape,
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                        useDefaultBorder = false,
+                    ThemedStatusBadge(
+                        label = stringResource(
+                            R.string.transactions_budget_over_pill,
+                            LocaleFormatters.formatLinden(overBy),
+                        ),
+                        tone = StatusBadgeTone.ERROR,
                         modifier = Modifier.testTag("transactions_budget_alert_pill"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.transactions_budget_over_pill,
-                                LocaleFormatters.formatLinden(overBy),
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = density.microSpacing),
-                        )
-                    }
+                    )
                 }
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
@@ -812,15 +819,17 @@ internal fun TransactionsInsightsSection(
             }
 
             AnimatedVisibility(visible = expanded) {
+                val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = density.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .testTag("transactions_insights_mode_toggle"),
                         horizontalSpacing = density.compactSpacing,
                         verticalSpacing = density.compactSpacing,
@@ -940,6 +949,7 @@ internal fun TransactionsInsightsSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(vertical = controlExtraSpacing)
                                 .testTag("transactions_30d_net_summary_line"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -961,9 +971,14 @@ internal fun TransactionsInsightsSection(
                     }
 
                     if (dailyCapLinden > 0) {
+                        if (look.look.card == CardStyle.BOX) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                         val ratio = (todayOutflow.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
-                        ThemedCard(
-                            accentBarColor = if (overBy > 0) cs.error else cs.primary,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = cs.surfaceContainerLow,
+                            useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
                         ) {
@@ -1006,7 +1021,13 @@ internal fun TransactionsInsightsSection(
 
                     val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
                     if (showTopPayers) {
-                        ThemedCard(
+                        if (look.look.card == CardStyle.BOX) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = cs.surfaceContainerLow,
+                            useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
                         ) {
@@ -1046,7 +1067,13 @@ internal fun TransactionsInsightsSection(
 
                     val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
                     if (showTopRecipients) {
-                        ThemedCard(
+                        if (look.look.card == CardStyle.BOX) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = cs.surfaceContainerLow,
+                            useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
                         ) {
@@ -1085,7 +1112,10 @@ internal fun TransactionsInsightsSection(
                     }
 
                     ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = controlExtraSpacing)
+                            .testTag("transactions_ledger_actions"),
                         horizontalSpacing = density.listSpacing,
                         verticalSpacing = density.compactSpacing,
                     ) {
@@ -1153,7 +1183,10 @@ private fun InsightsMetricTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = false,
         contentPadding = compactCardPadding,
         modifier = modifier,
     ) {

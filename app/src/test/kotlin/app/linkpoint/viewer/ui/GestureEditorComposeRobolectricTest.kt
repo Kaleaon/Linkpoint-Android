@@ -25,6 +25,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
@@ -33,12 +36,15 @@ import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringIoException
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -1309,5 +1315,84 @@ class GestureEditorComposeRobolectricTest {
         assertTrue("ON_PAUSE must invoke onStopPreview", stopPreviewCalls >= 1)
         val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
             .assertTextContains("Preview", substring = true)
+    }
+
+    @Test
+    fun gestureEditorDialogBatchesUnloadedAnimationAndSoundFolderPreloads() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val loadedAnimId = UUID.randomUUID()
+        val unloadedAnim1 = UUID.randomUUID()
+        val unloadedAnim2 = UUID.randomUUID()
+        val unloadedLibAnim = UUID.randomUUID()
+        val unloadedSound1 = UUID.randomUUID()
+        val unloadedSound2 = UUID.randomUUID()
+        val gesturesFolderId = UUID.randomUUID()
+
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                gesturesFolderId to InventoryFolder(gesturesFolderId, rootId, "Gestures", InventoryActionLogic.ASSET_GESTURE, 1),
+                loadedAnimId to InventoryFolder(loadedAnimId, rootId, "Loaded Anims", InventoryActionLogic.ASSET_ANIMATION, 1),
+                unloadedAnim1 to InventoryFolder(unloadedAnim1, rootId, "Anims A", InventoryActionLogic.ASSET_ANIMATION, 1),
+                unloadedAnim2 to InventoryFolder(unloadedAnim2, rootId, "Anims B", InventoryActionLogic.ASSET_ANIMATION, 1),
+                unloadedLibAnim to InventoryFolder(unloadedLibAnim, libRootId, "Library Anims", InventoryActionLogic.ASSET_ANIMATION, 1),
+                unloadedSound1 to InventoryFolder(unloadedSound1, rootId, "Sounds A", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedSound2 to InventoryFolder(unloadedSound2, libRootId, "Library Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, libRootId, gesturesFolderId, loadedAnimId),
+        )
+        setInventory(app.host, initialInventory)
+
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialog(
+                        host = app.host,
+                        mode = GestureEditMode.Create(folderId = gesturesFolderId),
+                        onSaved = {},
+                        onDismiss = {},
+                        filterDispatcher = filterDispatcher,
+                        onFetchFolders = { folderIds ->
+                            fetchedBatches += folderIds
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000L) { fetchedBatches.size >= 2 }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Expected 2 batched calls (1 animations + 1 sounds) instead of 5 serial calls",
+                2,
+                fetchedBatches.size,
+            )
+            assertEquals(
+                setOf(
+                    setOf(unloadedAnim1, unloadedAnim2, unloadedLibAnim),
+                    setOf(unloadedSound1, unloadedSound2),
+                ),
+                fetchedBatches.map { it.toSet() }.toSet(),
+            )
+        } finally {
+            setInventory(app.host, InventoryState())
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setInventory(host: ViewerHost, state: InventoryState) {
+        val flow = runCatching {
+            ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }.get(host.session)
+        }.getOrElse {
+            val invState = ViewerSession::class.java.getDeclaredField("inventoryState").apply { isAccessible = true }.get(host.session)
+            invState.javaClass.getDeclaredField("_inventory").apply { isAccessible = true }.get(invState)
+        } as MutableStateFlow<InventoryState>
+        flow.value = state
     }
 }

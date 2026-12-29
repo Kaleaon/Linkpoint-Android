@@ -39,7 +39,6 @@ internal enum class LoginCredentialFocusField { NAME, PASSWORD }
 internal val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 internal val LOGIN_COMPACT_MAX_WIDTH = 520.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
@@ -747,7 +746,7 @@ fun LoginScreen(host: ViewerHost) {
         onConfirmDeleteCustomGrid = { deletedKey ->
             val (deletedWasOfflineWorld, fallbackKey) = resolveCustomGridDeletionFallback(customGrids, deletedKey)
             pendingDeleteGrid = null
-            when (val result = performCustomGridDeletion(host, gridKey, deletedKey)) {
+            when (val result = performCustomGridDeletion(context, host, gridKey, deletedKey)) {
                 is CustomGridDeletionResult.Deleted -> {
                     gridSelection.resetDeletedGridReferences(deletedKey)
                     if (result.deletedActiveGrid) {
@@ -777,6 +776,7 @@ private sealed interface CustomGridDeletionResult {
 }
 
 private fun performCustomGridDeletion(
+    context: android.content.Context,
     host: ViewerHost,
     activeGridKey: String,
     deletedKey: String,
@@ -787,8 +787,10 @@ private fun performCustomGridDeletion(
     )
 } catch (e: IllegalStateException) {
     CustomGridDeletionResult.Rejected(
-        message = e.message?.takeIf { it.isNotBlank() }
-            ?: "Disconnect or cancel reconnect before deleting an active custom grid.",
+        message = e.toUserFacingError(
+            context,
+            fallbackMessage = "Disconnect or cancel reconnect before deleting an active custom grid.",
+        ),
     )
 }
 

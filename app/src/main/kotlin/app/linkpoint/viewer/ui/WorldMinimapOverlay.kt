@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -87,6 +93,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -101,6 +108,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -119,6 +127,33 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal val MINIMAP_PAN_EXCLUSION_MAX_HEIGHT = 200.dp
+
+internal fun resolveMinimapPanExclusionRect(
+    canvasSize: IntSize,
+    maxVerticalHeightPx: Float,
+): Rect {
+    if (
+        canvasSize.width <= 0 ||
+        canvasSize.height <= 0 ||
+        !maxVerticalHeightPx.isFinite() ||
+        maxVerticalHeightPx <= 0f
+    ) {
+        return Rect.Zero
+    }
+    val width = canvasSize.width.toFloat()
+    val height = canvasSize.height.toFloat()
+    val clampedHeight = height.coerceAtMost(maxVerticalHeightPx)
+    val centerY = height * 0.5f
+    val halfHeight = clampedHeight * 0.5f
+    val top = (centerY - halfHeight).coerceIn(0f, height)
+    val bottom = (centerY + halfHeight).coerceIn(0f, height)
+    if (bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = 0f, top = top, right = width, bottom = bottom)
+}
 
 /**
  * Floating 3D Mini-Map HUD overlay modeled on Firestorm & Lumiya:
@@ -331,13 +366,16 @@ fun WorldMinimapOverlay(
     perfProbe?.let { it.overlayCompositions++ }
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val highContrast = LocalHighContrastEnabled.current
+    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
+    var panelHasFocus by remember { mutableStateOf(false) }
     NonModalPanelFocusEffect(
         panelFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = state.visible,
+        panelHasFocus = { panelHasFocus },
     )
     val currentSelfPosState by rememberUpdatedState(selfPosState)
     val currentCameraYawRadState by rememberUpdatedState(cameraYawRadState)
@@ -446,6 +484,7 @@ fun WorldMinimapOverlay(
         val stackCollapsedHeader = chromeMetrics.stackCollapsedHeader
         ThemedHudSurface(
             modifier = modifier
+                .onFocusChanged { panelHasFocus = it.hasFocus }
                 .then(widthModifier)
                 .then(heightConstraintModifier)
                 .defaultMinSize(minHeight = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
@@ -565,6 +604,7 @@ fun WorldMinimapOverlay(
 
     ThemedHudSurface(
         modifier = modifier
+            .onFocusChanged { panelHasFocus = it.hasFocus }
             .then(widthModifier)
             .then(heightConstraintModifier)
             .semantics { paneTitle = miniMapLabel }
@@ -572,8 +612,21 @@ fun WorldMinimapOverlay(
         accentColor = cs.primary,
         showTopStrip = true,
     ) {
-        Box {
-            Column(modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+        BoxWithConstraints {
+            val verticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+            val chromeBudgetDp = if (stackExpandedHeader) 220.dp else 132.dp
+            val effectiveRadarCanvasSize = if (maxHeight.value.isFinite() && maxHeight < radarCanvasSize + chromeBudgetDp) {
+                (maxHeight - chromeBudgetDp).coerceIn(48.dp, radarCanvasSize)
+            } else {
+                radarCanvasSize
+            }
+            val needsCompactScroll = maxHeight.value.isFinite() && maxHeight <= effectiveRadarCanvasSize + chromeBudgetDp
+            Column(
+                modifier = Modifier
+                    .then(if (needsCompactScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(verticalPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
                 MinimapExpandedHeader(
                     stackExpandedHeader = stackExpandedHeader,
                     state = state,
@@ -615,12 +668,19 @@ fun WorldMinimapOverlay(
                 }
                 val isPipBoyScope = radarChromeTokens.radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
                 val isPipBoyRings = radarChromeTokens.radarProfile.ringStyle == RadarRingStyle.PIP_BOY
+                val maxPanExclusionHeightPx = with(LocalDensity.current) { MINIMAP_PAN_EXCLUSION_MAX_HEIGHT.toPx() }
                 Box(
                     modifier = Modifier
-                        .size(radarCanvasSize)
+                        .size(effectiveRadarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
                         .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyScope, background = cs.background))
+                        .systemGestureExclusion { layoutCoordinates ->
+                            resolveMinimapPanExclusionRect(
+                                canvasSize = layoutCoordinates.size,
+                                maxVerticalHeightPx = maxPanExclusionHeightPx,
+                            )
+                        }
                         .linkpointDpadCapture(
                             shape = look.tileShape,
                             onNavigationKeyEvent = { event ->
@@ -947,14 +1007,25 @@ fun WorldMinimapOverlay(
                     )
 
                     val haloColor = cs.background
+                    val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
                     val friendColor = lp.ok
-                    val blockedColor = cs.outlineVariant
+                    val blockedColor = if (colorVisionMode.isActive) cs.error else cs.outlineVariant
                     val residentColor = cs.secondary
                     val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
-                        resolvePipBoyMinimapShoutRingColor(
-                            shoutRingColor = radarColors.shoutRingColor,
-                            shoutRingHalo = radarColors.shoutRingHalo,
+                        resolvePipBoyMinimapRingColor(
+                            ringColor = radarColors.shoutRingColor,
+                            preferredAlpha = PIP_BOY_SHOUT_RING_ALPHA,
+                            ringHalo = radarColors.shoutRingHalo,
+                            minimapBackdrop = cs.background,
+                            highContrast = highContrast,
+                        )
+                    }
+                    val pipBoyWhisperRingColor = remember(radarColors, cs.background, highContrast) {
+                        resolvePipBoyMinimapRingColor(
+                            ringColor = radarColors.whisperRingColor,
+                            preferredAlpha = PIP_BOY_WHISPER_RING_ALPHA,
+                            ringHalo = radarColors.whisperRingHalo,
                             minimapBackdrop = cs.background,
                             highContrast = highContrast,
                         )
@@ -1153,7 +1224,7 @@ fun WorldMinimapOverlay(
                                 val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
                                 if (whisperPx > 1f) {
                                     val whisperColor = if (isPipBoyRings) {
-                                        radarColors.whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                                        pipBoyWhisperRingColor
                                     } else {
                                         radarColors.whisperRingColor
                                     }
@@ -1261,6 +1332,7 @@ fun WorldMinimapOverlay(
                             haloColor = haloColor,
                             scratchPipHaloPath = scratchPipHaloPath,
                             scratchPipFillPath = scratchPipFillPath,
+                            colorVisionMode = colorVisionMode,
                         )
 
                         // Self dot at projected user avatar position

@@ -56,9 +56,7 @@ internal fun WorldRenderer.effectiveMaxAvatarComplexity(): Int = hudDelegate.eff
 
 internal fun WorldRenderer.currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = hudDelegate.currentGraphicsQualitySnapshot()
 
-internal fun WorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
-    WorldRenderOptimization.nearestPresetLevel(currentGraphicsQualitySnapshot()),
-)
+internal fun WorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun WorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = hudDelegate.resolveEffectsBudget()
 
@@ -139,7 +137,11 @@ internal fun WorldRenderer.cpuFacesForPick(o: SimObject, distance: Float): List<
 
 internal fun WorldRenderer.update(dt: Float, now: Long) = sceneSyncDelegate.update(dt, now)
 
-internal fun WorldRenderer.syncObjects(now: Long, dt: Float = 0f) = sceneSyncDelegate.syncObjects(now, dt)
+internal fun WorldRenderer.syncObjects(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) = sceneSyncDelegate.syncObjects(now, dt, preUploadedTextures)
 
 internal fun WorldRenderer.syncWaterPrims(nowMs: Long) = sceneSyncDelegate.syncWaterPrims(nowMs)
 
@@ -201,7 +203,17 @@ internal fun WorldRenderer.setDrawnSceneHidden(
     showBatch: EntityBatchBuffer? = null,
 ) = avatarEffectsDelegate.setDrawnSceneHidden(d, hide, hideBatch, showBatch)
 
-internal fun WorldRenderer.syncBeacon(now: Long) = avatarEffectsDelegate.syncBeacon(now)
+internal fun WorldRenderer.syncBeacon(now: Long) {
+    avatarEffectsDelegate.syncBeacon(now)
+    arrayGhostOverlayRenderer.sync(
+        engine = engine,
+        scene = scene,
+        tm = tm,
+        materials = materials,
+        lighting = lighting,
+        preview = arrayGhostPreview,
+    )
+}
 
 internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelegate.clearParcelOverlayRenderables()
 

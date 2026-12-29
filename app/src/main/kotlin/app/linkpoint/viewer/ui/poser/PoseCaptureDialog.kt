@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,12 +88,13 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.defaultCameraXProviderLoader
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
@@ -393,6 +392,14 @@ fun PoseCaptureDialog(
             markCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = cameraPermissionGrantedOverride?.let { granted -> { granted } },
+        onGranted = {
+            statusMessage.value = null
+            liveCameraActive.value = true
+        },
+        onDenied = {
+            liveCameraActive.value = false
+            statusMessage.value = cameraDeniedText
+        },
     )
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -522,7 +529,7 @@ fun PoseCaptureDialog(
                             .testTag(if (isRecording) "poser_capture_record_stop_button" else "poser_capture_record_start_button"),
                     ) {
                         Icon(
-                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
+                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else LinkpointIcons.Media.RecordDot,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -753,10 +760,10 @@ fun PoseCaptureDialog(
             }
 
             currentStatus?.let { msg ->
-                ThemedInlineStatusText(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                ThemedInlineStatusBanner(
+                    message = msg,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("poser_capture_status_message"),
                 )
@@ -771,16 +778,7 @@ fun PoseCaptureDialog(
                         if (!hasCameraHardware) {
                             statusMessage.value = cameraUnavailableText
                         } else {
-                            cameraPermissionRequester.request(
-                                onGranted = {
-                                    statusMessage.value = null
-                                    liveCameraActive.value = true
-                                },
-                                onDenied = {
-                                    liveCameraActive.value = false
-                                    statusMessage.value = cameraDeniedText
-                                },
-                            )
+                            cameraPermissionRequester.request()
                         }
                     },
                     enabled = !isProcessing,

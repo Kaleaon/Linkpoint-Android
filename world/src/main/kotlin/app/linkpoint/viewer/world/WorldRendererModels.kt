@@ -117,6 +117,9 @@ internal class Drawn(
     val desiredEmissive = arrayOfNulls<UUID>(faces.size)
     val desiredSpecular = arrayOfNulls<UUID>(faces.size)
 
+    /** Lazily allocated set of pending extended, refractive, and specular-color PBR texture UUIDs awaiting GPU upload. */
+    var pendingExtendedTextures: MutableSet<UUID>? = null
+
     /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
     val appliedPreview = BooleanArray(faces.size)
 
@@ -182,6 +185,27 @@ internal class Drawn(
 
     /** Cached local-space AABB applied to both [entity] and [blendEntity] on rebuilds. */
     var localBoundingBox: Box = Box(0f, 0f, 0f, localHalfExtents.x, localHalfExtents.y, localHalfExtents.z)
+
+    /** Packed local-space sort centers (`x, y, z` per face from [GpuFace.bounds]) for dynamic blendOrder sorting. */
+    val faceLocalSortCenters: FloatArray = FloatArray(faces.size * 3)
+
+    /** Monotonic counter incremented whenever [tx] changes so dynamic blendOrder can detect object motion in O(1). */
+    var transformRevision: Int = 0
+
+    /** Entity (`[entity]` or `[blendEntity]`) currently requiring dynamic per-face `blendOrder` sorting (`0` = none). */
+    var blendOrderEntity: Int = 0
+
+    /** Face indices attached to [blendOrderEntity] (points at [primaryFaceIndices] or [blendFaceIndices], or empty). */
+    var blendOrderFaceIndices: IntArray = IntArray(0)
+
+    /** Lazily allocated per-primitive `blendOrder` ranks last applied to [blendOrderEntity] (`null` unless multi-face blended). */
+    var appliedBlendOrders: IntArray? = null
+
+    /** Lazily allocated camera/transform dirty-check state for dynamic `blendOrder` sorting (`null` unless multi-face blended). */
+    var blendOrderState: DynamicBlendOrder.ObjectSortState? = null
+
+    /** O(1) swap-remove index inside `WorldRenderer.multiFaceBlendDrawn` (`-1` when not tracked). */
+    var blendOrderTrackIndex: Int = -1
 
     /**
      * Lazily allocated per-face cache of the last UV transform

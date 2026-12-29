@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,22 +13,27 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
@@ -116,16 +122,20 @@ class MetroShellCompactChromeRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         balance: String = "L$1,250",
+        isUltraCompactWidth: Boolean = false,
+        renderedNavChromeMode: RenderedNavChromeMode? = null,
         onSelect: (NavDestination) -> Unit = {},
         onOpenBalance: () -> Unit = {},
         onOpenMyProfile: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
         onLogout: () -> Unit = {},
+        subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
         balance = balance,
         isWide = isWide,
+        isUltraCompactWidth = isUltraCompactWidth,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = onOpenBalance,
@@ -136,6 +146,8 @@ class MetroShellCompactChromeRobolectricTest {
         onSelectDestination = onSelect,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
+        renderedNavChromeMode = renderedNavChromeMode,
+        subscreenHeader = subscreenHeader,
     )
 
     @Test
@@ -187,8 +199,8 @@ class MetroShellCompactChromeRobolectricTest {
             totalChromeHeight <= 96.5.dp,
         )
 
-        // All 5 primary compact pivot tabs remain visible and >= 48.dp touch height
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        // All default compact pivot tabs remain visible and >= 48.dp touch height
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             assertTrue("Tab ${dest.testTagKey} width ${tabBounds.width} >= 48.dp", tabBounds.width >= 47.5.dp)
@@ -519,7 +531,7 @@ class MetroShellCompactChromeRobolectricTest {
             )
 
             // Every pivot tab retains >= 48.dp touch target
-            for (tabDest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            for (tabDest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                 val _ = composeRule.onAllNodesWithTag("nav_tab_${tabDest.testTagKey}").assertCountEquals(1)
                 val tabBounds = composeRule.onNodeWithTag("nav_tab_${tabDest.testTagKey}").getUnclippedBoundsInRoot()
                 assertTrue(
@@ -560,6 +572,221 @@ class MetroShellCompactChromeRobolectricTest {
                 "${destination.testTagKey}: expected at least 2 rendered header action buttons, got $checkedHeaderActions",
                 checkedHeaderActions >= 2,
             )
+        }
+    }
+
+    @Test
+    fun compactPhoneHostedSubscreen_usesPivotTypographyWithinCompactBudgetAndPreservesTopLevelEyebrow() {
+        val metroPack = LayoutPacks.byKey("metro")
+        var activeSubscreenHeader by mutableStateOf<ShellSubscreenHeader?>(null)
+        var expectedLabelMediumSize = TextUnit.Unspecified
+        var expectedHeadlineSmallSize = TextUnit.Unspecified
+        var expectedPrimary = Color.Unspecified
+        var expectedOnBackground = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                expectedLabelMediumSize = MaterialTheme.typography.labelMedium.fontSize
+                expectedHeadlineSmallSize = MaterialTheme.typography.headlineSmall.fontSize
+                expectedPrimary = MaterialTheme.colorScheme.primary
+                expectedOnBackground = MaterialTheme.colorScheme.onBackground
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.MORE,
+                            subscreenHeader = activeSubscreenHeader,
+                        ),
+                    ) {
+                        Text("Metro compact content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top-level Metro view preserves the 12sp bold accent eyebrow
+        val eyebrowLayouts = mutableListOf<TextLayoutResult>()
+        val eyebrowAction = composeRule
+            .onNodeWithText("LINKPOINT · WELCOME ISLAND", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action
+        assertTrue(
+            "Expected TextLayoutResult on top-level Metro eyebrow",
+            eyebrowAction?.invoke(eyebrowLayouts) == true && eyebrowLayouts.isNotEmpty(),
+        )
+        val eyebrowStyle = eyebrowLayouts.first().layoutInput.style
+        assertEquals(expectedLabelMediumSize, eyebrowStyle.fontSize)
+        assertEquals(FontWeight.Bold, eyebrowStyle.fontWeight)
+        assertEquals(1.4.sp, eyebrowStyle.letterSpacing)
+        if (eyebrowStyle.color != Color.Unspecified) {
+            assertEquals(expectedPrimary, eyebrowStyle.color)
+        }
+
+        // Hosted subscreen switches to 24sp Light lowercase pivot typography while staying <= 96.5.dp
+        val longTitle = "Display Names & Account Preferences"
+        composeRule.runOnUiThread {
+            activeSubscreenHeader = ShellSubscreenHeader(
+                title = longTitle,
+                onBack = {},
+                returnToTabLabel = "World",
+                onReturnToTab = {},
+            )
+        }
+        composeRule.waitForIdle()
+
+        val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected hosted subscreen shell_metro_pivot height <= 96.5.dp, got ${topPivotBounds.height}",
+            topPivotBounds.height <= 96.5.dp,
+        )
+        val returnChipBounds = composeRule.onNodeWithTag("more_return_tab_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected return chip right ${returnChipBounds.right} to remain inside 360.dp viewport",
+            returnChipBounds.right <= 360.5.dp,
+        )
+
+        val subscreenLayouts = mutableListOf<TextLayoutResult>()
+        val subscreenAction = composeRule
+            .onNodeWithText(longTitle.lowercase(), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action
+        assertTrue(
+            "Expected TextLayoutResult on hosted Metro subscreen title",
+            subscreenAction?.invoke(subscreenLayouts) == true && subscreenLayouts.isNotEmpty(),
+        )
+        val subscreenLayout = subscreenLayouts.first()
+        assertEquals(1, subscreenLayout.lineCount)
+        assertEquals(expectedHeadlineSmallSize, subscreenLayout.layoutInput.style.fontSize)
+        assertEquals(FontWeight.Light, subscreenLayout.layoutInput.style.fontWeight)
+        assertEquals(metroPack.headerLetterSpacing.sp, subscreenLayout.layoutInput.style.letterSpacing)
+        if (subscreenLayout.layoutInput.style.color != Color.Unspecified) {
+            assertEquals(expectedOnBackground, subscreenLayout.layoutInput.style.color)
+        }
+    }
+
+    @Test
+    fun compactMetroPivotStrip_rendersOverflowGutterAcrossMetroPalettesAndLargeFontScales() {
+        val metroPalettes = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        var activePaletteKey by mutableStateOf(metroPalettes.first())
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey("metro"),
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in metroPalettes) {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val pivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+                val gutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").getUnclippedBoundsInRoot()
+                val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron").assertExists()
+
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter width ${gutterBounds.width} should be > 0.dp",
+                    gutterBounds.width > 0.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter right ${gutterBounds.right} must stay inside pivot right ${pivotBounds.right}",
+                    gutterBounds.right <= pivotBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter top ${gutterBounds.top} and bottom ${gutterBounds.bottom} must stay within pivot [${pivotBounds.top}, ${pivotBounds.bottom}]",
+                    gutterBounds.top >= pivotBounds.top - 0.5.dp && gutterBounds.bottom <= pivotBounds.bottom + 0.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun ultraCompactMetroAppBar_rendersOverflowGutterAcrossMetroPalettesAndLargeFontScales() {
+        val metroPalettes = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        var activePaletteKey by mutableStateOf(metroPalettes.first())
+        var activeFontScale by mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey("metro"),
+                ) {
+                    Box(Modifier.size(width = 320.dp, height = 640.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                isUltraCompactWidth = true,
+                                renderedNavChromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                            ),
+                        ) {
+                            Text("Ultra-compact world viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in metroPalettes) {
+            for (scale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val appBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+                val gutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").getUnclippedBoundsInRoot()
+                val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron").assertExists()
+
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter width ${gutterBounds.width} should be > 0.dp",
+                    gutterBounds.width > 0.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter right ${gutterBounds.right} must stay inside appBar right ${appBarBounds.right}",
+                    gutterBounds.right <= appBarBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter vertical bounds [${gutterBounds.top}, ${gutterBounds.bottom}] must stay within appBar [${appBarBounds.top}, ${appBarBounds.bottom}]",
+                    gutterBounds.top >= appBarBounds.top - 0.5.dp && gutterBounds.bottom <= appBarBounds.bottom + 0.5.dp,
+                )
+            }
         }
     }
 }

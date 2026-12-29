@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -356,8 +357,8 @@ internal fun CustomThemeStudioTabContent(
                 .fillMaxWidth()
                 .testTag("theme_studio_two_column_layout"),
             stackedModifier = Modifier.fillMaxWidth(),
-            primaryTwoPaneModifier = { Modifier.weight(0.42f) },
-            secondaryTwoPaneModifier = { Modifier.weight(0.58f) },
+            primaryTwoPaneModifier = { Modifier.widthIn(min = 240.dp, max = 264.dp) },
+            secondaryTwoPaneModifier = { Modifier.weight(1f) },
             horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
             verticalAlignment = Alignment.Top,
             verticalArrangement = Arrangement.spacedBy(sectionSpacing),
@@ -381,6 +382,7 @@ private fun TokenSwatchTile(
     val shape = MaterialTheme.shapes.small
 
     ThemedSurface(
+        onClick = onClick,
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
@@ -388,7 +390,7 @@ private fun TokenSwatchTile(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .semantics { role = Role.Button }
             .testTag("theme_token_${token.key}"),
     ) {
         Row(
@@ -682,6 +684,7 @@ private fun StudioSecondaryFooterButton(
     val shape = MaterialTheme.shapes.small
 
     ThemedSurface(
+        onClick = onClick,
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
@@ -689,7 +692,7 @@ private fun StudioSecondaryFooterButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .semantics { role = Role.Button }
             .testTag(tag),
     ) {
         Box(
@@ -706,6 +709,7 @@ private fun StudioSecondaryFooterButton(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurface,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -882,13 +886,18 @@ internal fun TokenColorPickerDialog(
                                         .testTag("color_picker_swatch_${swatch.hex.removePrefix("#").lowercase(Locale.ROOT)}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    val look = LocalLinkpointLook.current
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(32.dp)
                                             .clip(swatchShape)
                                             .background(presetColor)
-                                            .themedBorder(color = if (isSelected) cs.primary else cs.outlineVariant, width = if (isSelected) 2.dp else 1.dp, shape = swatchShape),
+                                            .themedBorder(
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+                                                shape = swatchShape,
+                                            ),
                                     )
                                 }
                             }

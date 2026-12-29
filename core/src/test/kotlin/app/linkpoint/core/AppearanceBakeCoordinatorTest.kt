@@ -921,6 +921,14 @@ class AppearanceBakeCoordinatorTest {
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 session.rebakeAvatarTextures()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(sim.received.contains(Msg.AgentWearablesRequest))
@@ -971,6 +979,14 @@ class AppearanceBakeCoordinatorTest {
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 session.syncAppearanceToGrid()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(0, ssaPosts.get())
@@ -2612,6 +2628,14 @@ class AppearanceBakeCoordinatorTest {
                 )
 
                 earlyUpdateSent.await()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 val _ = sim.awaitPacket(Msg.AgentSetAppearance, timeoutMs = 4_000)
             } finally {
                 watcher.cancel()
@@ -4502,6 +4526,74 @@ class AppearanceBakeCoordinatorTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncSkipsSsaBakeWhenShouldSyncIsFalseOrMutationThrows(): Unit = runTest {
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            retryBaseDelayMs = 5L,
+        )
+        try {
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+
+            val failedResult = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(failedResult)
+            advanceUntilIdle()
+            assertEquals("Failed COF mutation must not trigger SSA bake", 0, ssaPosts.get())
+
+            val thrown = runCatching {
+                coordinator.runCofMutationAndSync<Boolean>(
+                    triggerSync = true,
+                    shouldSync = { it },
+                ) {
+                    throw IllegalStateException("COF unavailable")
+                }
+            }
+            assertTrue(thrown.isFailure)
+            advanceUntilIdle()
+            assertEquals("Throwing COF mutation must not trigger SSA bake", 0, ssaPosts.get())
+
+            val okResult = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                true
+            }
+            assertTrue(okResult)
+            advanceUntilIdle()
+            assertEquals("Successful COF mutation must trigger one SSA bake", 1, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
         }
     }
 }

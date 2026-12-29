@@ -19,9 +19,7 @@ import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -163,62 +161,6 @@ enum class LegacyBumpinessOption(
     }
 }
 
-/**
- * In-session clipboard snapshot of legacy face appearance parameters.
- * Deliberately excludes per-face Shared Media (`hasMedia`, `mediaReservedFlags`) and `materialId`
- * so pasting onto a target face never overwrites its media or Blinn-Phong material assignment.
- */
-data class CopiedFaceParameters(
-    val textureId: UUID,
-    val color: FloatArray,
-    val repeatU: Float,
-    val repeatV: Float,
-    val offsetU: Float,
-    val offsetV: Float,
-    val rotation: Float,
-    val glow: Float,
-    val fullbright: Boolean,
-    val bumpiness: Int,
-    val shininess: Int,
-    val texGen: Int,
-) {
-    override fun equals(other: Any?): Boolean = other is CopiedFaceParameters &&
-        textureId == other.textureId &&
-        color.contentEquals(other.color) &&
-        repeatU == other.repeatU &&
-        repeatV == other.repeatV &&
-        offsetU == other.offsetU &&
-        offsetV == other.offsetV &&
-        rotation == other.rotation &&
-        glow == other.glow &&
-        fullbright == other.fullbright &&
-        bumpiness == other.bumpiness &&
-        shininess == other.shininess &&
-        texGen == other.texGen
-
-    override fun hashCode(): Int {
-        var result = textureId.hashCode()
-        result = 31 * result + color.contentHashCode()
-        result = 31 * result + repeatU.hashCode()
-        result = 31 * result + repeatV.hashCode()
-        result = 31 * result + offsetU.hashCode()
-        result = 31 * result + offsetV.hashCode()
-        result = 31 * result + rotation.hashCode()
-        result = 31 * result + glow.hashCode()
-        result = 31 * result + fullbright.hashCode()
-        result = 31 * result + bumpiness
-        result = 31 * result + shininess
-        result = 31 * result + texGen
-        return result
-    }
-}
-
-/** Typed status banner state for Build Studio (distinguishes error vs success styling). */
-data class BuildStudioStatus(
-    val message: String,
-    val isError: Boolean = false,
-)
-
 /** Result of preparing a live PBR override edit before sending it to the simulator. */
 sealed interface PbrCommitPlan {
     data class Ready(
@@ -237,20 +179,235 @@ enum class PbrBlockReason {
 }
 
 /**
+ * Immutable 2D UV transform parameters edited by the interactive Touch UV Canvas and synchronized
+ * with the numeric Repeat U/V, Offset U/V, and Rotation controls.
+ */
+data class UvTransformState(
+    val repeatU: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+    val repeatV: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+    val offsetU: Float = BuildStudioTextureLogic.DEFAULT_UV_OFFSET,
+    val offsetV: Float = BuildStudioTextureLogic.DEFAULT_UV_OFFSET,
+    val rotationDeg: Float = BuildStudioTextureLogic.DEFAULT_UV_ROTATION_DEG,
+)
+
+/**
  * Pure, JVM-testable helpers for Build Studio's Texture tab (Legacy rotation + inline glTF PBR editing
  * + inventory asset picker filtering and transactional rollback).
  */
 object BuildStudioTextureLogic {
-    const val MODIFY_MATERIAL_PARAMS_CAP: String = "ModifyMaterialParams"
-    const val OBJECT_MEDIA_CAP: String = "ObjectMedia"
-    const val RENDER_MATERIALS_CAP: String = "RenderMaterials"
-    const val DEFAULT_PRIM_FACE_COUNT: Int = SimObject.DEFAULT_MAX_FACES
+    const val MODIFY_MATERIAL_PARAMS_CAP: String = BuildStudioTextureContracts.MODIFY_MATERIAL_PARAMS_CAP
+    const val OBJECT_MEDIA_CAP: String = BuildStudioTextureContracts.OBJECT_MEDIA_CAP
+    const val RENDER_MATERIALS_CAP: String = BuildStudioTextureContracts.RENDER_MATERIALS_CAP
+    const val DEFAULT_PRIM_FACE_COUNT: Int = BuildStudioTextureContracts.DEFAULT_PRIM_FACE_COUNT
+    const val DEFAULT_UV_REPEAT: Float = 1f
+    const val DEFAULT_UV_OFFSET: Float = 0f
+    const val DEFAULT_UV_ROTATION_DEG: Float = 0f
+    const val MIN_UV_REPEAT: Float = 0.05f
+    const val MAX_UV_REPEAT: Float = 50f
+    const val MIN_UV_OFFSET: Float = -1f
+    const val MAX_UV_OFFSET: Float = 1f
+    const val MIN_UV_ROTATION_DEG: Float = -180f
+    const val MAX_UV_ROTATION_DEG: Float = 180f
+    const val UV_ROTATION_SNAP_STEP_DEG: Float = 15f
+    const val UV_REPEAT_SNAP_STEP: Float = 0.25f
+    const val UV_OFFSET_STEP: Float = 0.05f
+    const val UV_REPEAT_STEP: Float = 0.25f
+    const val UV_ROTATION_STEP_DEG: Float = 15f
+    const val UV_LIVE_PREVIEW_DEBOUNCE_MS: Long = 200L
+    const val DEFAULT_UV_PREVIEW_MAX_PX: Int = 256
+    val DEFAULT_UV_TRANSFORM: UvTransformState = UvTransformState()
     val ALL_PRIM_FACES: List<Int> = (0 until DEFAULT_PRIM_FACE_COUNT).toList()
     val MEDIA_RESOLUTION_PRESETS: List<Pair<Int, Int>> = listOf(
         1024 to 1024,
         1280 to 720,
         1024 to 512,
     )
+
+    /** Clamps a UV repeat scale to `[MIN_UV_REPEAT, MAX_UV_REPEAT]`, returning `1f` for non-finite inputs. */
+    fun clampUvRepeat(value: Float): Float {
+        if (!value.isFinite()) return DEFAULT_UV_REPEAT
+        return value.coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+    }
+
+    /** Clamps a UV offset to `[-1f, 1f]`, returning `0f` for non-finite inputs. */
+    fun clampUvOffset(value: Float): Float {
+        if (!value.isFinite()) return DEFAULT_UV_OFFSET
+        return value.coerceIn(MIN_UV_OFFSET, MAX_UV_OFFSET)
+    }
+
+    /** Normalizes a UV rotation angle in degrees into `[-180f, 180f]`, returning `0f` for non-finite inputs. */
+    fun normalizeUvRotationDeg(degrees: Float): Float {
+        if (!degrees.isFinite()) return DEFAULT_UV_ROTATION_DEG
+        var wrapped = ((degrees + 180f) % 360f + 360f) % 360f - 180f
+        if (wrapped == -180f && degrees > 0f) wrapped = 180f
+        if (wrapped == -0f) wrapped = 0f
+        return wrapped.coerceIn(MIN_UV_ROTATION_DEG, MAX_UV_ROTATION_DEG)
+    }
+
+    /** Quantizes a UV repeat value to the nearest positive multiple of [step] within repeat bounds. */
+    fun snapUvRepeat(value: Float, step: Float = UV_REPEAT_SNAP_STEP): Float {
+        val clamped = clampUvRepeat(value)
+        if (!step.isFinite() || step <= 0f) return clamped
+        val minStep = step.coerceAtLeast(MIN_UV_REPEAT)
+        val snapped = (clamped / step).roundToInt() * step
+        return snapped.coerceIn(minStep, MAX_UV_REPEAT)
+    }
+
+    /** Quantizes a UV rotation angle in degrees to the nearest multiple of [stepDeg] in `[-180f, 180f]`. */
+    fun snapUvRotationDeg(degrees: Float, stepDeg: Float = UV_ROTATION_SNAP_STEP_DEG): Float {
+        val normalized = normalizeUvRotationDeg(degrees)
+        if (!stepDeg.isFinite() || stepDeg <= 0f) return normalized
+        val snapped = (normalized / stepDeg).roundToInt() * stepDeg
+        return normalizeUvRotationDeg(snapped)
+    }
+
+    /** Returns the canonical identity UV transform (`1.00 x 1.00` repeat, `0.00, 0.00` offset, `0°` rotation). */
+    fun resetUvTransform(): UvTransformState = DEFAULT_UV_TRANSFORM
+
+    /** Clamps and optionally quantizes [state] according to the active snap chips. */
+    fun quantizeUvTransform(
+        state: UvTransformState,
+        snapRotation15: Boolean,
+        snapRepeatQuarter: Boolean,
+    ): UvTransformState = UvTransformState(
+        repeatU = if (snapRepeatQuarter) snapUvRepeat(state.repeatU) else clampUvRepeat(state.repeatU),
+        repeatV = if (snapRepeatQuarter) snapUvRepeat(state.repeatV) else clampUvRepeat(state.repeatV),
+        offsetU = clampUvOffset(state.offsetU),
+        offsetV = clampUvOffset(state.offsetV),
+        rotationDeg = if (snapRotation15) snapUvRotationDeg(state.rotationDeg) else normalizeUvRotationDeg(state.rotationDeg),
+    )
+
+    /**
+     * Applies a multi-touch transform gesture delta (`pan`, `zoom`, `rotation`) onto the unsnapped
+     * [raw] UV transform accumulator:
+     * - Drag shifts Offset U/V proportionally to [canvasSizePx].
+     * - Pinch (`zoomChange > 1` enlarges texture -> fewer repeats; `zoomChange < 1` shrinks texture -> more repeats).
+     *   When [lockAspect] is true, Repeat U and Repeat V scale proportionally while preserving aspect ratio.
+     *   When [lockAspect] is false, [scaleUBias] and [scaleVBias] allow independent axis scaling.
+     * - Two-finger twist rotates [UvTransformState.rotationDeg] within `[-180f, 180f]`.
+     */
+    fun applyUvTransformGesture(
+        raw: UvTransformState,
+        panDeltaX: Float,
+        panDeltaY: Float,
+        canvasSizePx: Float,
+        zoomChange: Float,
+        rotationDeltaDeg: Float,
+        lockAspect: Boolean,
+        scaleUBias: Float = 1f,
+        scaleVBias: Float = 1f,
+    ): UvTransformState {
+        val safeCanvas = if (canvasSizePx.isFinite() && canvasSizePx > 0f) canvasSizePx else 1f
+        val dx = if (panDeltaX.isFinite()) panDeltaX / safeCanvas else 0f
+        val dy = if (panDeltaY.isFinite()) panDeltaY / safeCanvas else 0f
+        val nextOffU = clampUvOffset(raw.offsetU + dx)
+        val nextOffV = clampUvOffset(raw.offsetV - dy)
+
+        val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+        val baseRepU = clampUvRepeat(raw.repeatU)
+        val baseRepV = clampUvRepeat(raw.repeatV)
+        val (nextRepU, nextRepV) = if (lockAspect) {
+            val invZoom = 1f / safeZoom
+            val candidateU = baseRepU * invZoom
+            val candidateV = baseRepV * invZoom
+            val clampedFactor = when {
+                candidateU < MIN_UV_REPEAT || candidateV < MIN_UV_REPEAT -> {
+                    maxOf(MIN_UV_REPEAT / baseRepU, MIN_UV_REPEAT / baseRepV)
+                }
+
+                candidateU > MAX_UV_REPEAT || candidateV > MAX_UV_REPEAT -> {
+                    minOf(MAX_UV_REPEAT / baseRepU, MAX_UV_REPEAT / baseRepV)
+                }
+
+                else -> invZoom
+            }
+            clampUvRepeat(baseRepU * clampedFactor) to clampUvRepeat(baseRepV * clampedFactor)
+        } else {
+            val safeUBias = if (scaleUBias.isFinite() && scaleUBias > 0f) scaleUBias else 1f
+            val safeVBias = if (scaleVBias.isFinite() && scaleVBias > 0f) scaleVBias else 1f
+            val zoomDelta = (1f / safeZoom) - 1f
+            val factorU = (1f + zoomDelta * safeUBias).coerceAtLeast(0.1f)
+            val factorV = (1f + zoomDelta * safeVBias).coerceAtLeast(0.1f)
+            clampUvRepeat(baseRepU * factorU) to clampUvRepeat(baseRepV * factorV)
+        }
+
+        val safeRotDelta = if (rotationDeltaDeg.isFinite()) rotationDeltaDeg else 0f
+        val nextRot = normalizeUvRotationDeg(raw.rotationDeg + safeRotDelta)
+        return UvTransformState(
+            repeatU = nextRepU,
+            repeatV = nextRepV,
+            offsetU = nextOffU,
+            offsetV = nextOffV,
+            rotationDeg = nextRot,
+        )
+    }
+
+    /**
+     * Adjusts Repeat U or Repeat V independently from an unlocked axis drag handle.
+     * Dragging the U handle right decreases repeat (stretches tile wider); dragging left increases repeat.
+     */
+    fun applyUvAxisDrag(
+        raw: UvTransformState,
+        deltaPxU: Float,
+        deltaPxV: Float,
+        canvasSizePx: Float,
+    ): UvTransformState {
+        val safeCanvas = if (canvasSizePx.isFinite() && canvasSizePx > 0f) canvasSizePx else 1f
+        val du = if (deltaPxU.isFinite()) deltaPxU / safeCanvas else 0f
+        val dv = if (deltaPxV.isFinite()) deltaPxV / safeCanvas else 0f
+        val nextRepU = clampUvRepeat(raw.repeatU * (1f - du * 1.5f).coerceIn(0.5f, 2f))
+        val nextRepV = clampUvRepeat(raw.repeatV * (1f - dv * 1.5f).coerceIn(0.5f, 2f))
+        return raw.copy(repeatU = nextRepU, repeatV = nextRepV)
+    }
+
+    /** Discrete TalkBack / keyboard offset step helper. */
+    fun stepUvOffset(
+        current: UvTransformState,
+        deltaU: Float,
+        deltaV: Float,
+    ): UvTransformState = current.copy(
+        offsetU = clampUvOffset(current.offsetU + if (deltaU.isFinite()) deltaU else 0f),
+        offsetV = clampUvOffset(current.offsetV + if (deltaV.isFinite()) deltaV else 0f),
+    )
+
+    /** Discrete TalkBack / keyboard repeat step helper honoring aspect lock and optional 0.25 snap. */
+    fun stepUvRepeat(
+        current: UvTransformState,
+        deltaU: Float,
+        deltaV: Float,
+        lockAspect: Boolean,
+        snapRepeatQuarter: Boolean,
+    ): UvTransformState {
+        val safeDu = if (deltaU.isFinite()) deltaU else 0f
+        val safeDv = if (deltaV.isFinite()) deltaV else 0f
+        val baseU = clampUvRepeat(current.repeatU)
+        val baseV = clampUvRepeat(current.repeatV)
+        val (nextU, nextV) = if (lockAspect) {
+            val primaryDelta = if (safeDu != 0f) safeDu else safeDv
+            val targetU = clampUvRepeat(baseU + primaryDelta)
+            val ratio = if (baseU > 0f) targetU / baseU else 1f
+            targetU to clampUvRepeat(baseV * ratio)
+        } else {
+            clampUvRepeat(baseU + safeDu) to clampUvRepeat(baseV + safeDv)
+        }
+        return current.copy(
+            repeatU = if (snapRepeatQuarter) snapUvRepeat(nextU) else nextU,
+            repeatV = if (snapRepeatQuarter) snapUvRepeat(nextV) else nextV,
+        )
+    }
+
+    /** Discrete TalkBack / keyboard rotation step helper honoring optional 15° snap. */
+    fun stepUvRotation(
+        current: UvTransformState,
+        deltaDeg: Float,
+        snapRotation15: Boolean,
+    ): UvTransformState {
+        val safeDelta = if (deltaDeg.isFinite()) deltaDeg else 0f
+        val rawRot = normalizeUvRotationDeg(current.rotationDeg + safeDelta)
+        return current.copy(
+            rotationDeg = if (snapRotation15) snapUvRotationDeg(rawRot) else rawRot,
+        )
+    }
 
     /**
      * Converts a radian angle (such as [app.linkpoint.core.scene.FaceAppearance.rotation] in `[0, 2π)`)
@@ -275,10 +432,7 @@ object BuildStudioTextureLogic {
      * [app.linkpoint.core.scene.MaterialWriter.isValid] (which rejects negative sides), bounded
      * by the object's resolved [faceCount].
      */
-    fun resolveTargetFaces(faceIdx: Int, faceCount: Int = DEFAULT_PRIM_FACE_COUNT): List<Int> {
-        val count = faceCount.coerceAtLeast(1)
-        return if (faceIdx < 0) (0 until count).toList() else listOf(faceIdx.coerceIn(0, count - 1))
-    }
+    fun resolveTargetFaces(faceIdx: Int, faceCount: Int = DEFAULT_PRIM_FACE_COUNT): List<Int> = BuildStudioTextureContracts.resolveTargetFaces(faceIdx, faceCount)
 
     /**
      * Resolves which face index to inspect for PBR material state when `All Faces` (`faceIdx < 0`)
@@ -296,11 +450,7 @@ object BuildStudioTextureLogic {
     }
 
     /** Returns the face's base glTF material ID, or null if absent or [Llsd.NIL_UUID]. */
-    fun resolveFaceMaterialId(materialIds: List<UUID>, faceIndex: Int): UUID? {
-        if (faceIndex < 0) return null
-        val id = materialIds.getOrNull(faceIndex) ?: return null
-        return id.takeIf { it != Llsd.NIL_UUID }
-    }
+    fun resolveFaceMaterialId(materialIds: List<UUID>, faceIndex: Int): UUID? = BuildStudioTextureContracts.resolveFaceMaterialId(materialIds, faceIndex)
 
     /** Parses a required UUID string (e.g. Legacy Texture UUID or Base Material UUID). Returns null if blank or malformed. */
     fun parseRequiredUuid(input: String): UUID? {
@@ -322,13 +472,13 @@ object BuildStudioTextureLogic {
     }
 
     /** True when the current region advertises the `ModifyMaterialParams` capability. */
-    fun hasModifyMaterialCapability(capabilities: Map<String, String>): Boolean = !capabilities[MODIFY_MATERIAL_PARAMS_CAP].isNullOrBlank()
+    fun hasModifyMaterialCapability(capabilities: Map<String, String>): Boolean = BuildStudioTextureContracts.hasModifyMaterialCapability(capabilities)
 
     /** True when the current region advertises the `ObjectMedia` capability. */
-    fun hasObjectMediaCapability(capabilities: Map<String, String>): Boolean = !capabilities[OBJECT_MEDIA_CAP].isNullOrBlank()
+    fun hasObjectMediaCapability(capabilities: Map<String, String>): Boolean = BuildStudioTextureContracts.hasObjectMediaCapability(capabilities)
 
     /** True when the current region advertises the `RenderMaterials` capability. */
-    fun hasRenderMaterialsCapability(capabilities: Map<String, String>): Boolean = !capabilities[RENDER_MATERIALS_CAP].isNullOrBlank()
+    fun hasRenderMaterialsCapability(capabilities: Map<String, String>): Boolean = BuildStudioTextureContracts.hasRenderMaterialsCapability(capabilities)
 
     /**
      * Resolves the current face's [LegacyMaterial] for inspection in Build Studio:
@@ -370,17 +520,7 @@ object BuildStudioTextureLogic {
     }
 
     /** Returns true if [material] matches the implicit default (no Blinn-Phong material assigned). */
-    fun isDefaultLegacyMaterial(material: LegacyMaterial): Boolean = material.normMap == null &&
-        material.specMap == null &&
-        material.diffuseAlphaMode == LegacyAlphaMode.BLEND &&
-        material.alphaMaskCutoff == 0 &&
-        material.specExp == LegacyMaterial.DEFAULT_SPEC_EXP &&
-        material.envIntensity == LegacyMaterial.DEFAULT_ENV_INTENSITY &&
-        material.normTransform == TextureTransform() &&
-        material.specTransform == TextureTransform() &&
-        abs(material.specColorR - 1f) < 1e-4f &&
-        abs(material.specColorG - 1f) < 1e-4f &&
-        abs(material.specColorB - 1f) < 1e-4f
+    fun isDefaultLegacyMaterial(material: LegacyMaterial): Boolean = BuildStudioTextureContracts.isDefaultLegacyMaterial(material)
 
     /** Returns true when [draft] differs from [baseline] and should be committed via `RenderMaterials`. */
     fun shouldCommitLegacyMaterial(
@@ -813,25 +953,7 @@ object BuildStudioTextureLogic {
     }
 
     /** Captures legacy appearance parameters from [face] into an in-session clipboard snapshot. */
-    fun copyFaceParameters(face: FaceAppearance): CopiedFaceParameters = CopiedFaceParameters(
-        textureId = face.textureId,
-        color = floatArrayOf(
-            face.color.getOrNull(0) ?: 1f,
-            face.color.getOrNull(1) ?: 1f,
-            face.color.getOrNull(2) ?: 1f,
-            face.color.getOrNull(3) ?: 1f,
-        ),
-        repeatU = face.repeatU,
-        repeatV = face.repeatV,
-        offsetU = face.offsetU,
-        offsetV = face.offsetV,
-        rotation = face.rotation,
-        glow = face.glow,
-        fullbright = face.fullbright,
-        bumpiness = face.bumpiness and FaceAppearance.TEM_BUMP_MASK,
-        shininess = face.shininess and FaceAppearance.TEM_SHINY_MASK,
-        texGen = face.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
-    )
+    fun copyFaceParameters(face: FaceAppearance): CopiedFaceParameters = BuildStudioTextureContracts.copyFaceParameters(face)
 
     /**
      * Pastes [clipboard] legacy appearance parameters onto [target], preserving [target]'s

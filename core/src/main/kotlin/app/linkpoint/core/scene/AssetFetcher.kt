@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.image.J2kDecoder
@@ -505,8 +506,6 @@ class MeshFetcher(
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
     internal val decodedMapEntryCount: Int get() = decoded.size
     internal val decodeFailureEntryCount: Int get() = decodeFailures.size
-    internal val downloadCacheEntryCount: Int get() = downloads.cacheEntryCount
-    internal val downloadFailureEntryCount: Int get() = downloads.failureEntryCount
     internal val metadataEntryCount: Int get() = metadata.size
 
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD
@@ -1085,33 +1084,84 @@ class MeshFetcher(
     }
 
     /** Drop completed raw and decoded meshes from RAM under OS memory pressure. */
-    fun trimMemory() {
-        downloads.trimMemory()
-        clearPhysicsGeometryCache()
-        var clearedMetadata = false
-        synchronized(decodedLruLock) {
-            // A job has already allocated its mesh when tracked, but its Deferred may not be
-            // complete until metadata publication returns. Detach that exact cache owner
-            // without cancelling the caller's request or genuinely in-flight untracked decodes.
-            for ((key, tracked) in decodedLru) {
-                val _ = decoded.remove(key, tracked.owner)
-            }
-            decodedLru.clear()
-            decodedLruBytes = 0L
-            for ((key, deferred) in decoded.entries) {
-                if (deferred.completedValueOrNull() != null) {
-                    val _ = decoded.remove(key, deferred)
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    /**
+     * Tier-aware mesh RAM trim (in-flight downloads/decodes and disk cache payloads are preserved).
+     *
+     * - [MemoryTrimTier.MODERATE]: no-op.
+     * - [MemoryTrimTier.NORMAL]: evict oldest completed raw, decoded, and physics entries down to
+     *   50% of their configured ceilings while retaining hot entries and failure cooldowns.
+     * - [MemoryTrimTier.AGGRESSIVE]: evict all completed raw, decoded, and physics entries as today.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> return
+
+            MemoryTrimTier.NORMAL -> {
+                downloads.trimMemory(MemoryTrimTier.NORMAL)
+                val targetPhysicsEntries = maxPhysicsEntries / 2
+                val targetPhysicsBytes = maxPhysicsCacheBytes / 2L
+                synchronized(decodedPhysicsLruLock) {
+                    val it = decodedPhysicsLru.entries.iterator()
+                    while (it.hasNext() && (
+                            (maxPhysicsEntries > 0 && decodedPhysicsLru.size > targetPhysicsEntries) ||
+                                (maxPhysicsCacheBytes > 0L && decodedPhysicsLruBytes > targetPhysicsBytes)
+                            )
+                    ) {
+                        val entry = it.next()
+                        decodedPhysicsLruBytes = (decodedPhysicsLruBytes - entry.value.bytes).coerceAtLeast(0L)
+                        val _ = decodedPhysics.remove(entry.key, entry.value.owner)
+                        it.remove()
+                    }
+                }
+                val targetDecodedEntries = maxDecodedEntries / 2
+                val targetDecodedBytes = maxDecodedCacheBytes / 2L
+                synchronized(decodedLruLock) {
+                    val it = decodedLru.entries.iterator()
+                    while (it.hasNext() && (
+                            (maxDecodedEntries > 0 && decodedLru.size > targetDecodedEntries) ||
+                                (maxDecodedCacheBytes > 0L && decodedLruBytes > targetDecodedBytes)
+                            )
+                    ) {
+                        val entry = it.next()
+                        decodedLruBytes = (decodedLruBytes - entry.value.bytes).coerceAtLeast(0L)
+                        val _ = decoded.remove(entry.key, entry.value.owner)
+                        it.remove()
+                    }
+                    pruneInactiveMetadataLocked()
                 }
             }
-            decodeFailures.clear()
-            if (metadataLru.isNotEmpty() || metadata.isNotEmpty()) {
-                clearedMetadata = true
-                metadataLru.clear()
-                metadata.clear()
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                downloads.trimMemory(MemoryTrimTier.AGGRESSIVE)
+                clearPhysicsGeometryCache()
+                var clearedMetadata = false
+                synchronized(decodedLruLock) {
+                    // A job has already allocated its mesh when tracked, but its Deferred may not be
+                    // complete until metadata publication returns. Detach that exact cache owner
+                    // without cancelling the caller's request or genuinely in-flight untracked decodes.
+                    for ((key, tracked) in decodedLru) {
+                        val _ = decoded.remove(key, tracked.owner)
+                    }
+                    decodedLru.clear()
+                    decodedLruBytes = 0L
+                    for ((key, deferred) in decoded.entries) {
+                        if (deferred.completedValueOrNull() != null) {
+                            val _ = decoded.remove(key, deferred)
+                        }
+                    }
+                    decodeFailures.clear()
+                    if (metadataLru.isNotEmpty() || metadata.isNotEmpty()) {
+                        clearedMetadata = true
+                        metadataLru.clear()
+                        metadata.clear()
+                    }
+                }
+                if (clearedMetadata) {
+                    _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
+                }
             }
-        }
-        if (clearedMetadata) {
-            _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
         }
     }
 
@@ -1448,11 +1498,7 @@ class MaterialFetcher(
      * thickness texture ids ride the same material, so refusing the sentinel
      * material id here covers every slot at once.
      */
-    private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-        AvatarTextureSlots.isBomSentinel(id)
+    private fun isSentinelMaterialId(id: UUID): Boolean = Companion.isSentinelMaterialId(id)
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
@@ -1525,7 +1571,9 @@ class MaterialFetcher(
         return cache.evict(sanitized)
     }
 
-    fun trimMemory() = cache.trimMemory()
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    fun trimMemory(tier: MemoryTrimTier) = cache.trimMemory(tier)
 
     fun clear() = cache.clear()
 
@@ -1533,6 +1581,12 @@ class MaterialFetcher(
         const val DEFAULT_MAX_CONCURRENT: Int = 4
         const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
         const val DEFAULT_MAX_MATERIAL_CACHE_BYTES: Long = 4L * 1024 * 1024
+
+        internal fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
 
         /** Construct a [MaterialFetcher] configured with the limits of [tier]. */
         fun forStreamingTier(

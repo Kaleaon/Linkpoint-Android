@@ -88,6 +88,7 @@ import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
 import app.linkpoint.viewer.data.loadCameraBookmarks
@@ -108,6 +109,7 @@ import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxTextureDimension
+import app.linkpoint.viewer.data.migrateUnifiedLindenSalesThresholdIfNeeded
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
@@ -160,6 +162,8 @@ import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.vsyncModeKey
+import app.linkpoint.viewer.data.wayfindingHapticsEnabled
+import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsEnabled
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsQuietMode
@@ -221,6 +225,8 @@ class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.colorVisionModeKey.value = prefs.colorVisionModeKey
+        host.dyslexiaReadingModeEnabled.value = prefs.dyslexiaReadingModeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
@@ -397,6 +403,8 @@ class ViewerHostSettingsBackupController(
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
         host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
         host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
+        host.wayfindingHapticsEnabled.value = prefs.wayfindingHapticsEnabled
+        host.wayfindingHapticsIntensity.value = prefs.wayfindingHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }
@@ -422,8 +430,10 @@ class ViewerHostSettingsBackupController(
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
+        val _ = prefs.migrateUnifiedLindenSalesThresholdIfNeeded()
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
+        host.uiSounds.preloadConfiguredSounds(host.audioSettings.value)
         if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
             prevEffectiveUiInteractionOn != host.audioSettings.value.effectiveUiInteractionOn
         ) {
@@ -537,6 +547,7 @@ class ViewerHostSettingsBackupController(
 
         // Advanced & Storage (preserves disk caches and Keystore secrets)
         host.developerModeEnabled.value = prefs.developerModeEnabled
+        host.keypadModeOverride.value = prefs.keypadModeOverride
         host.performanceMonitorEnabled.value = prefs.performanceMonitorEnabled
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden

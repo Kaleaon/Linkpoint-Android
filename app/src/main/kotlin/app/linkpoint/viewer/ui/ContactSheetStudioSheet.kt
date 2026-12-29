@@ -29,9 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,12 +50,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetOptions
@@ -261,7 +263,7 @@ fun ContactSheetStudioSheet(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.focusRequester(headerFocusRequester),
+                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                     )
                     Text(
                         text = sheetSubtitle,
@@ -300,12 +302,30 @@ fun ContactSheetStudioSheet(
                     ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                if (sheetSpec.twoColumn) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
-                        verticalAlignment = Alignment.Top,
-                    ) {
+                val handleTileTap: (Int) -> Unit = { idx ->
+                    val pendingSwap = swapSourceIndex
+                    if (pendingSwap != null) {
+                        if (pendingSwap != idx) {
+                            onSwapTiles(pendingSwap, idx)
+                            selectedTileIndex = idx
+                            performHaptic(HapticEffect.CONFIRM)
+                        }
+                        swapSourceIndex = null
+                    } else {
+                        selectedTileIndex = idx
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                }
+                val handleRetakeTile: (Int) -> Unit = { idx ->
+                    swapSourceIndex = null
+                    onRetakeTile(idx)
+                }
+                val handleToggleSwapTile: (Int) -> Unit = { idx ->
+                    swapSourceIndex = if (swapSourceIndex == idx) null else idx
+                    performHaptic(HapticEffect.CONFIRM)
+                }
+                MovableTwoPaneLayout(
+                    primaryContent = { paneModifier ->
                         ContactSheetGridPreview(
                             tiles = tiles,
                             preset = preset,
@@ -315,32 +335,15 @@ fun ContactSheetStudioSheet(
                             swapSourceIndex = swapSourceIndex,
                             retakingTileIndex = retakingTileIndex,
                             controlsEnabled = !isBusy,
-                            onTileTap = { idx ->
-                                val pendingSwap = swapSourceIndex
-                                if (pendingSwap != null) {
-                                    if (pendingSwap != idx) {
-                                        onSwapTiles(pendingSwap, idx)
-                                        selectedTileIndex = idx
-                                        performHaptic(HapticEffect.CONFIRM)
-                                    }
-                                    swapSourceIndex = null
-                                } else {
-                                    selectedTileIndex = idx
-                                    performHaptic(HapticEffect.CONFIRM)
-                                }
-                            },
-                            onRetakeTile = { idx ->
-                                swapSourceIndex = null
-                                onRetakeTile(idx)
-                            },
-                            onToggleSwapTile = { idx ->
-                                swapSourceIndex = if (swapSourceIndex == idx) null else idx
-                                performHaptic(HapticEffect.CONFIRM)
-                            },
-                            modifier = Modifier.weight(1.1f),
+                            onTileTap = handleTileTap,
+                            onRetakeTile = handleRetakeTile,
+                            onToggleSwapTile = handleToggleSwapTile,
+                            modifier = paneModifier,
                         )
+                    },
+                    secondaryContent = { paneModifier ->
                         Column(
-                            modifier = Modifier.weight(0.9f),
+                            modifier = paneModifier,
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             ContactSheetControlsPanel(
@@ -363,59 +366,22 @@ fun ContactSheetStudioSheet(
                                 onIncludePostcardFooterChange = { includePostcardFooter = it },
                             )
                         }
+                    },
+                    layoutKey = sheetSpec.twoColumn,
+                ) { movablePreview, movableControls ->
+                    if (sheetSpec.twoColumn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            movablePreview(Modifier.weight(1.1f))
+                            movableControls(Modifier.weight(0.9f))
+                        }
+                    } else {
+                        movablePreview(Modifier.fillMaxWidth())
+                        movableControls(Modifier.fillMaxWidth())
                     }
-                } else {
-                    ContactSheetGridPreview(
-                        tiles = tiles,
-                        preset = preset,
-                        studioBackdrop = studioBackdrop,
-                        showAngleLabels = showAngleLabels,
-                        selectedTileIndex = selectedTileIndex,
-                        swapSourceIndex = swapSourceIndex,
-                        retakingTileIndex = retakingTileIndex,
-                        controlsEnabled = !isBusy,
-                        onTileTap = { idx ->
-                            val pendingSwap = swapSourceIndex
-                            if (pendingSwap != null) {
-                                if (pendingSwap != idx) {
-                                    onSwapTiles(pendingSwap, idx)
-                                    selectedTileIndex = idx
-                                    performHaptic(HapticEffect.CONFIRM)
-                                }
-                                swapSourceIndex = null
-                            } else {
-                                selectedTileIndex = idx
-                                performHaptic(HapticEffect.CONFIRM)
-                            }
-                        },
-                        onRetakeTile = { idx ->
-                            swapSourceIndex = null
-                            onRetakeTile(idx)
-                        },
-                        onToggleSwapTile = { idx ->
-                            swapSourceIndex = if (swapSourceIndex == idx) null else idx
-                            performHaptic(HapticEffect.CONFIRM)
-                        },
-                    )
-                    ContactSheetControlsPanel(
-                        preset = preset,
-                        tiles = tiles,
-                        showAngleLabels = showAngleLabels,
-                        transparentCutout = transparentCutout,
-                        chromaKeyAvailable = chromaKeyAvailable,
-                        includePostcardFooter = includePostcardFooter,
-                        swapSourceIndex = swapSourceIndex,
-                        inlineStatus = inlineStatus,
-                        inlineStatusIsError = inlineStatusIsError,
-                        controlsEnabled = !isBusy,
-                        onSelectPreset = { next ->
-                            swapSourceIndex = null
-                            onSelectGridPreset(next)
-                        },
-                        onShowAngleLabelsChange = { showAngleLabels = it },
-                        onTransparentCutoutChange = { transparentCutout = it },
-                        onIncludePostcardFooterChange = { includePostcardFooter = it },
-                    )
                 }
             }
 
@@ -526,8 +492,9 @@ fun ContactSheetStudioSheet(
                                         thermalProtectionActive = thermalProtectionActive,
                                     )
                                     if (savedFrames.isNotEmpty()) {
-                                        val msg = ctx.getString(
-                                            R.string.contact_sheet_status_saved_frames,
+                                        val msg = ctx.resources.getQuantityString(
+                                            R.plurals.contact_sheet_status_saved_frames,
+                                            savedFrames.size,
                                             savedFrames.size,
                                         )
                                         performHaptic(HapticEffect.CONFIRM)
@@ -574,7 +541,11 @@ fun ContactSheetStudioSheet(
                             text = if (savingFrames) {
                                 stringResource(R.string.contact_sheet_action_saving_frames)
                             } else {
-                                stringResource(R.string.contact_sheet_action_save_all_frames, tiles.size)
+                                pluralStringResource(
+                                    R.plurals.contact_sheet_action_save_all_frames,
+                                    tiles.size,
+                                    tiles.size,
+                                )
                             },
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

@@ -124,6 +124,16 @@ data class RenderTierPolicy(
      * vertex morphs ([UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS] = unlimited).
      */
     val avatarMorphMaxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+    /**
+     * Maximum effective avatar attachment mesh LOD factor permitted on this tier
+     * ([UNRESTRICTED_MAX_AVATAR_LOD_FACTOR] = 4.0f).
+     */
+    val maxAvatarLodFactor: Float = UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
+    /**
+     * Maximum number of rendered body attachments per non-self remote avatar permitted on this
+     * tier ([UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR] = unlimited).
+     */
+    val maxAttachmentsPerAvatar: Int = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -186,6 +196,44 @@ data class RenderTierPolicy(
     )
 
     /**
+     * Resolve the active per-avatar body attachment cap for remote avatars by scaling
+     * [maxAttachmentsPerAvatar] with [scale] (from `AdaptiveFrameGovernor`) and clamping to
+     * [ceiling], preserving [UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR] when both tier and
+     * governor are unrestricted.
+     */
+    fun resolveEffectiveMaxAttachmentsPerAvatar(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        minCap: Int = MIN_SCALED_ATTACHMENTS_PER_AVATAR,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxAttachmentsPerAvatar,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+    )
+
+    /**
+     * Resolve the active maximum avatar attachment mesh LOD factor ceiling combining this tier's
+     * [maxAvatarLodFactor] with any governor/thermal [ceiling].
+     */
+    fun resolveEffectiveMaxAvatarLodFactor(
+        ceiling: Float = UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
+    ): Float {
+        val tierCap = if (maxAvatarLodFactor.isFinite() && maxAvatarLodFactor > 0f) {
+            maxAvatarLodFactor
+        } else {
+            UNRESTRICTED_MAX_AVATAR_LOD_FACTOR
+        }
+        val govCap = if (ceiling.isFinite() && ceiling > 0f) {
+            ceiling
+        } else {
+            UNRESTRICTED_MAX_AVATAR_LOD_FACTOR
+        }
+        return minOf(tierCap, govCap)
+    }
+
+    /**
      * Resolve the active world Animesh skinning cap by scaling [maxActiveWorldAnimesh]
      * with [scale] (from `AdaptiveFrameGovernor`) and clamping to [ceiling], preserving
      * [UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH] when both tier and governor are unrestricted.
@@ -204,12 +252,22 @@ data class RenderTierPolicy(
 
     /**
      * Resolve the active minimum fraction of `effectiveMaxDrawnObjects` reserved for tier-2
-     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare].
+     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare]
+     * and lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when
+     * [degradationPriority] is [GovernorDegradationPriority.PROTECT_AVATARS].
      */
-    fun resolveEffectiveMinWorldGeometryShare(floorShare: Float = 0f): Float {
+    fun resolveEffectiveMinWorldGeometryShare(
+        floorShare: Float = 0f,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
+    ): Float {
         val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
         val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
-        return maxOf(tierShare, safeFloor)
+        val baseShare = maxOf(tierShare, safeFloor)
+        return if (degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS && baseShare > 0f) {
+            minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
+        } else {
+            baseShare
+        }
     }
 
     /**
@@ -343,7 +401,9 @@ data class RenderTierPolicy(
         MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
         -> allowLitBlend && allowTwoPassBlend && tier != DeviceTier.CONSTRAINED
 
-        MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
+        MATERIAL_PRIM_LIT_REFRACT,
+        MATERIAL_PRIM_LIT_REFRACT_THIN,
+        -> allowScreenSpaceRefraction
 
         MATERIAL_AVATAR_SKIN_SSS,
         MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -459,6 +519,7 @@ data class RenderTierPolicy(
         const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
         const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
         const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
+        const val PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE: Float = 0.15f
 
         const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
         const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2
@@ -477,6 +538,15 @@ data class RenderTierPolicy(
         const val CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 20f
         const val CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 24f
         const val DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS: Float = 4f
+
+        const val UNRESTRICTED_MAX_AVATAR_LOD_FACTOR: Float = 4.0f
+        const val CONSTRAINED_MAX_AVATAR_LOD_FACTOR: Float = 1.5f
+        const val CONSERVE_MAX_AVATAR_LOD_FACTOR: Float = 1.25f
+
+        const val UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR: Int = Int.MAX_VALUE
+        const val CONSTRAINED_MAX_ATTACHMENTS_PER_AVATAR: Int = 16
+        const val CONSERVE_MAX_ATTACHMENTS_PER_AVATAR: Int = 12
+        const val MIN_SCALED_ATTACHMENTS_PER_AVATAR: Int = 4
 
         fun allowsAvatarVertexMorphAtDistance(
             distanceMeters: Float,
@@ -539,6 +609,7 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_LIT_EXT_FL2_BLEND: String = "prim_lit_ext_fl2_blend"
         const val MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS: String = "prim_lit_ext_fl2_blend_2pass"
         const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
+        const val MATERIAL_PRIM_LIT_REFRACT_THIN: String = "prim_lit_refract_thin"
         const val MATERIAL_AVATAR_SKIN_SSS: String = "avatar_skin_sss"
         const val MATERIAL_AVATAR_SKIN_SSS_MASK: String = "avatar_skin_sss_mask"
 
@@ -593,6 +664,8 @@ data class RenderTierPolicy(
             exemptMaxAvatarComplexity = CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
             maxMorphedRemoteAvatars = CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS,
             avatarMorphMaxDistanceMeters = CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS,
+            maxAvatarLodFactor = CONSTRAINED_MAX_AVATAR_LOD_FACTOR,
+            maxAttachmentsPerAvatar = CONSTRAINED_MAX_ATTACHMENTS_PER_AVATAR,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -32,14 +33,18 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import kotlin.math.ceil
 
 internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
 internal val LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING: Dp = 2.dp
 internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
+internal val LCARS_TERMINATOR_MAX_HEIGHT: Dp = 48.dp
+internal val LCARS_TERMINATOR_VERTICAL_PADDING: Dp = 3.dp
 
 internal data class LcarsWorldChromePolicy(
     val mergeHeaderIntoRail: Boolean,
@@ -148,6 +153,68 @@ internal fun resolveLcarsRailBaseHeaderHeight(
         (safeLabelLineHeight * safeFontScale).dp + (safeBadgeVerticalPadding * 2),
     )
     return scaledBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+}
+
+/**
+ * Computes the minimum height required to display the decorative `"47-OK"` label inside the
+ * lower-spine LCARS terminator without vertical clipping.
+ *
+ * Caps effective font scaling at [maxFontScale] (default [LCARS_ELBOW_LABEL_MAX_FONT_SCALE],
+ * `1.35f`) so the label remains proportional inside the `48.dp` terminator cap, and returns
+ * `ceil(labelSmallLineHeightSp * cappedScale).dp + (verticalPadding * 2)`.
+ */
+internal fun resolveLcarsTerminatorMinLabelHeight(
+    effectiveFontScale: Float = 1f,
+    labelSmallLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
+    verticalPadding: Dp = LCARS_TERMINATOR_VERTICAL_PADDING,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): Dp {
+    val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeMaxFontScale = maxFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val cappedScale = safeFontScale.coerceAtMost(safeMaxFontScale)
+    val safeLineHeightSp = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+    val safeVerticalPadding = verticalPadding
+        .takeIf { it.value.isFinite() }
+        ?.coerceAtLeast(0.dp)
+        ?: 0.dp
+    return ceil(safeLineHeightSp * cappedScale).dp + (safeVerticalPadding * 2)
+}
+
+/**
+ * Caps decorative font scaling on the lower-spine LCARS terminator label [TextStyle] when
+ * [fontScale] exceeds [maxFontScale] (default [LCARS_ELBOW_LABEL_MAX_FONT_SCALE], `1.35f`),
+ * scaling `fontSize` and `lineHeight` down by `cappedScale / safeFontScale` to match
+ * `resolveLcarsElbowLabelStyle`.
+ */
+internal fun resolveLcarsTerminatorLabelStyle(
+    baseStyle: TextStyle,
+    fontScale: Float,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): TextStyle {
+    val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeMaxFontScale = maxFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val cappedScale = safeFontScale.coerceAtMost(safeMaxFontScale)
+    val glyphScaleFactor = if (safeFontScale > safeMaxFontScale) {
+        cappedScale / safeFontScale
+    } else {
+        1f
+    }
+    if (glyphScaleFactor >= 1f) return baseStyle
+    val adjustedFontSize = if (baseStyle.fontSize.isSp) {
+        baseStyle.fontSize * glyphScaleFactor
+    } else {
+        baseStyle.fontSize
+    }
+    val adjustedLineHeight = if (baseStyle.lineHeight.isSp) {
+        baseStyle.lineHeight * glyphScaleFactor
+    } else {
+        baseStyle.lineHeight
+    }
+    return baseStyle.copy(
+        fontSize = adjustedFontSize,
+        lineHeight = adjustedLineHeight,
+    )
 }
 
 internal const val LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP = 44f
@@ -327,6 +394,7 @@ internal fun LcarsSplitFrameShell(
                         } else {
                             safeSnackbarInsets()
                         },
+                        applyWorldBottomClearance = true,
                     )
                 },
                 bottomBar = { LcarsCompactBottomNavBar(lcarsCtx) },

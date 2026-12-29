@@ -115,9 +115,51 @@ var Prefs.uiSoundCustomUuids: Map<String, String>
             putString("ui_sound_custom_uuids", normalized.joinToString("\n"))
         }
     }
+var Prefs.uiSoundImSplitMigrated: Boolean
+    get() = sp.getBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, v) }
+
+/**
+ * One-time idempotent migration that copies legacy `IM_RECEIVED` mute and custom UUID entries
+ * to the newly split chat stream sound effects (`VIP_FRIEND_IM`, `GROUP_CHAT_MESSAGE`,
+ * `CONFERENCE_CHAT_MESSAGE`) without overwriting any already-configured per-stream custom UUIDs.
+ */
+fun Prefs.migrateLegacyImUiSoundSettingsOnce(
+    legacyEffectName: String,
+    splitEffectNames: Iterable<String>,
+): Boolean {
+    if (uiSoundImSplitMigrated) return false
+    val currentMuted = uiSoundMutedEventNames
+    if (legacyEffectName in currentMuted) {
+        val nextMuted = LinkedHashSet(currentMuted)
+        for (name in splitEffectNames) {
+            val _ = nextMuted.add(name)
+        }
+        if (nextMuted != currentMuted) {
+            uiSoundMutedEventNames = nextMuted
+        }
+    }
+    val currentUuids = uiSoundCustomUuids
+    val legacyUuid = currentUuids[legacyEffectName]
+    if (!legacyUuid.isNullOrBlank()) {
+        val nextUuids = LinkedHashMap(currentUuids)
+        var changed = false
+        for (name in splitEffectNames) {
+            if (name !in nextUuids) {
+                nextUuids[name] = legacyUuid
+                changed = true
+            }
+        }
+        if (changed) {
+            uiSoundCustomUuids = nextUuids
+        }
+    }
+    uiSoundImSplitMigrated = true
+    return true
+}
 var Prefs.uiSoundMoneyThreshold: Int
-    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
-    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
+    get() = resolveUnifiedLindenSalesThreshold()
+    set(v) = writeUnifiedLindenSalesThreshold(v)
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }
@@ -127,6 +169,15 @@ var Prefs.headTrackedSpatialAudio: Boolean
 var Prefs.environmentAcousticsEnabled: Boolean
     get() = sp.getBoolean("environment_acoustics_enabled", deviceTierDefaults.environmentAcousticsEnabled)
     set(v) = editPrefs { putBoolean("environment_acoustics_enabled", v) }
+var Prefs.audioRolloffFactor: Float
+    get() = sp.getFloat("audio_rolloff_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_rolloff_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
+var Prefs.audioUnderwaterRolloffFactor: Float
+    get() = sp.getFloat("audio_underwater_rolloff_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_underwater_rolloff_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
+var Prefs.audioDopplerFactor: Float
+    get() = sp.getFloat("audio_doppler_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_doppler_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
 var Prefs.soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
     get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
         sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
@@ -159,6 +210,17 @@ var Prefs.spokenReadoutRadarAlerts: Boolean
 var Prefs.spokenReadoutScriptDialogs: Boolean
     get() = sp.getBoolean("spoken_readout_script_dialogs", true)
     set(v) = editPrefs { putBoolean("spoken_readout_script_dialogs", v) }
+var Prefs.sleepTimerDefaultMinutes: Int
+    get() = sp.getInt("sleep_timer_default_minutes", 30).coerceIn(1, 480)
+    set(v) = editPrefs { putInt("sleep_timer_default_minutes", v.coerceIn(1, 480)) }
+var Prefs.sleepTimerFadeSeconds: Int
+    get() = sp.getInt("sleep_timer_fade_seconds", 30).coerceIn(10, 120)
+    set(v) = editPrefs { putInt("sleep_timer_fade_seconds", v.coerceIn(10, 120)) }
+var Prefs.sleepTimerPostFadeAction: app.linkpoint.viewer.audio.SleepTimerPostFadeAction
+    get() = app.linkpoint.viewer.audio.SleepTimerPostFadeAction.fromKey(
+        sp.getString("sleep_timer_post_fade_action", app.linkpoint.viewer.audio.SleepTimerPostFadeAction.PAUSE_STREAM.key),
+    )
+    set(v) = editPrefs { putString("sleep_timer_post_fade_action", v.key) }
 var Prefs.voicePttEnabled: Boolean
     get() = sp.getBoolean("voice_ptt_enabled", false)
     set(v) = editPrefs { putBoolean("voice_ptt_enabled", v) }

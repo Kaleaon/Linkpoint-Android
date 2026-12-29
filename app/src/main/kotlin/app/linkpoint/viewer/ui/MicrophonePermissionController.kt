@@ -10,8 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,11 +65,6 @@ internal enum class RuntimePermissionAction {
     REQUEST_RUNTIME_PERMISSION,
 }
 
-private data class PendingPermissionRequest(
-    val onGranted: () -> Unit,
-    val onDenied: () -> Unit,
-)
-
 internal data class RuntimePermissionRecoveryConfig(
     val icon: ImageVector,
     @StringRes val titleRes: Int,
@@ -102,7 +96,7 @@ internal fun microphoneRecoveryConfig(
 internal fun cameraRecoveryConfig(
     reason: CameraPermissionReason,
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
-    icon = Icons.Filled.VideocamOff,
+    icon = LinkpointIcons.Media.VideoOff,
     titleRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_title
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_title
@@ -210,20 +204,29 @@ internal fun launchAppDetailsSettings(context: Context): Boolean = runCatching {
  */
 class RuntimePermissionRequester internal constructor(
     private val checkPermission: () -> Boolean,
-    private val requestPermission: (onGranted: () -> Unit, onDenied: () -> Unit) -> Unit,
+    private val requestPermission: (actionKey: String) -> Unit,
     private val dismissRecoveryDialog: () -> Unit = {},
+    private val registerHandlers: (onGranted: (String) -> Unit, onDenied: (String) -> Unit) -> Unit = { _, _ -> },
 ) {
     fun hasPermission(): Boolean = checkPermission()
 
-    fun request(
-        onGranted: () -> Unit,
-        onDenied: () -> Unit = {},
-    ) {
-        requestPermission(onGranted, onDenied)
+    fun request(actionKey: String = DEFAULT_ACTION_KEY) {
+        requestPermission(actionKey)
     }
 
     fun dismissRecovery() {
         dismissRecoveryDialog()
+    }
+
+    internal fun updateHandlers(
+        onGranted: (String) -> Unit,
+        onDenied: (String) -> Unit,
+    ) {
+        registerHandlers(onGranted, onDenied)
+    }
+
+    companion object {
+        const val DEFAULT_ACTION_KEY: String = "default"
     }
 }
 
@@ -237,32 +240,53 @@ typealias CameraPermissionRequester = RuntimePermissionRequester
  *    [android.app.Activity.shouldShowRequestPermissionRationale] is `false` on the safely unwrapped
  *    host `Activity`.
  * 3. Displays a [ThemedAlertDialog] routing the user to Android App Settings.
- * 4. Observes [Lifecycle.Event.ON_RESUME] and resumes the pending continuation automatically if
- *    `RECORD_AUDIO` was granted in App Settings, or invokes `onDenied` if it remains ungranted.
+ * 4. Persists pending action keys, recovery dialog visibility, and Settings-return tracking via
+ *    [rememberSaveable] so results and `ON_RESUME` continuations survive Activity recreation.
  */
 @Composable
 fun rememberMicrophonePermissionRequester(
     host: ViewerHost,
     reason: MicrophonePermissionReason,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
+): MicrophonePermissionRequester = rememberMicrophonePermissionRequester(
+    reason = reason,
+    hasRequestedPermission = { host.hasRequestedMicrophonePermission() },
+    markPermissionRequested = { host.markMicrophonePermissionRequested() },
+    onGranted = onGranted,
+    onDenied = onDenied,
+)
+
+@Composable
+internal fun rememberMicrophonePermissionRequester(
+    reason: MicrophonePermissionReason,
+    hasRequestedPermission: () -> Boolean,
+    markPermissionRequested: () -> Unit,
+    checkPermissionOverride: (() -> Boolean)? = null,
+    shouldShowRationaleOverride: (() -> Boolean)? = null,
+    openSettingsOverride: (() -> Boolean)? = null,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
 ): MicrophonePermissionRequester {
     val context = LocalContext.current
-    var onResultCallback by remember { mutableStateOf<(Boolean) -> Unit>({}) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        onResultCallback(granted)
-    }
     return rememberRuntimePermissionRequester(
         recoveryConfig = microphoneRecoveryConfig(reason),
-        hasRequestedPermission = { host.hasRequestedMicrophonePermission() },
-        markPermissionRequested = { host.markMicrophonePermissionRequested() },
-        checkPermission = { hasRecordAudioPermission(context) },
-        shouldShowRationale = { shouldShowRecordAudioRationale(context) },
-        launchPermissionRequest = { onResult ->
-            onResultCallback = onResult
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        hasRequestedPermission = hasRequestedPermission,
+        markPermissionRequested = markPermissionRequested,
+        checkPermission = checkPermissionOverride ?: { hasRecordAudioPermission(context) },
+        shouldShowRationale = shouldShowRationaleOverride ?: { shouldShowRecordAudioRationale(context) },
+        openSettings = openSettingsOverride ?: { launchAppDetailsSettings(context) },
+        onGranted = onGranted,
+        onDenied = onDenied,
+        rememberPermissionLauncher = { onResult ->
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+                onResult = onResult,
+            )
+            remember(permissionLauncher) {
+                { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            }
         },
-        openSettings = { launchAppDetailsSettings(context) },
     )
 }
 
@@ -275,14 +299,24 @@ internal fun rememberMicrophonePermissionRequester(
     shouldShowRationale: () -> Boolean,
     launchPermissionRequest: ((Boolean) -> Unit) -> Unit,
     openSettings: () -> Boolean,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
 ): MicrophonePermissionRequester = rememberRuntimePermissionRequester(
     recoveryConfig = microphoneRecoveryConfig(reason),
     hasRequestedPermission = hasRequestedPermission,
     markPermissionRequested = markPermissionRequested,
     checkPermission = checkPermission,
     shouldShowRationale = shouldShowRationale,
-    launchPermissionRequest = launchPermissionRequest,
     openSettings = openSettings,
+    onGranted = onGranted,
+    onDenied = onDenied,
+    rememberPermissionLauncher = { onResult ->
+        val currentLaunch by rememberUpdatedState(launchPermissionRequest)
+        val currentOnResult by rememberUpdatedState(onResult)
+        remember {
+            { currentLaunch(currentOnResult) }
+        }
+    },
 )
 
 /**
@@ -293,10 +327,14 @@ internal fun rememberMicrophonePermissionRequester(
 fun rememberCameraPermissionRequester(
     host: ViewerHost,
     reason: CameraPermissionReason,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
 ): CameraPermissionRequester = rememberCameraPermissionRequester(
     reason = reason,
     hasRequestedPermission = { host.hasRequestedCameraPermission() },
     markPermissionRequested = { host.markCameraPermissionRequested() },
+    onGranted = onGranted,
+    onDenied = onDenied,
 )
 
 /**
@@ -309,25 +347,47 @@ fun rememberCameraPermissionRequester(
     hasRequestedPermission: () -> Boolean,
     markPermissionRequested: () -> Unit,
     checkPermissionOverride: (() -> Boolean)? = null,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
+): CameraPermissionRequester = rememberCameraPermissionRequesterWithOverrides(
+    reason = reason,
+    hasRequestedPermission = hasRequestedPermission,
+    markPermissionRequested = markPermissionRequested,
+    checkPermissionOverride = checkPermissionOverride,
+    onGranted = onGranted,
+    onDenied = onDenied,
+)
+
+@Composable
+internal fun rememberCameraPermissionRequesterWithOverrides(
+    reason: CameraPermissionReason,
+    hasRequestedPermission: () -> Boolean,
+    markPermissionRequested: () -> Unit,
+    checkPermissionOverride: (() -> Boolean)? = null,
+    shouldShowRationaleOverride: (() -> Boolean)? = null,
+    openSettingsOverride: (() -> Boolean)? = null,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
 ): CameraPermissionRequester {
     val context = LocalContext.current
-    var onResultCallback by remember { mutableStateOf<(Boolean) -> Unit>({}) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        onResultCallback(granted)
-    }
     return rememberRuntimePermissionRequester(
         recoveryConfig = cameraRecoveryConfig(reason),
         hasRequestedPermission = hasRequestedPermission,
         markPermissionRequested = markPermissionRequested,
         checkPermission = checkPermissionOverride ?: { hasCameraPermission(context) },
-        shouldShowRationale = { shouldShowCameraRationale(context) },
-        launchPermissionRequest = { onResult ->
-            onResultCallback = onResult
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+        shouldShowRationale = shouldShowRationaleOverride ?: { shouldShowCameraRationale(context) },
+        openSettings = openSettingsOverride ?: { launchAppDetailsSettings(context) },
+        onGranted = onGranted,
+        onDenied = onDenied,
+        rememberPermissionLauncher = { onResult ->
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+                onResult = onResult,
+            )
+            remember(permissionLauncher) {
+                { permissionLauncher.launch(Manifest.permission.CAMERA) }
+            }
         },
-        openSettings = { launchAppDetailsSettings(context) },
     )
 }
 
@@ -340,14 +400,24 @@ internal fun rememberCameraPermissionRequester(
     shouldShowRationale: () -> Boolean,
     launchPermissionRequest: ((Boolean) -> Unit) -> Unit,
     openSettings: () -> Boolean,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
 ): CameraPermissionRequester = rememberRuntimePermissionRequester(
     recoveryConfig = cameraRecoveryConfig(reason),
     hasRequestedPermission = hasRequestedPermission,
     markPermissionRequested = markPermissionRequested,
     checkPermission = checkPermission,
     shouldShowRationale = shouldShowRationale,
-    launchPermissionRequest = launchPermissionRequest,
     openSettings = openSettings,
+    onGranted = onGranted,
+    onDenied = onDenied,
+    rememberPermissionLauncher = { onResult ->
+        val currentLaunch by rememberUpdatedState(launchPermissionRequest)
+        val currentOnResult by rememberUpdatedState(onResult)
+        remember {
+            { currentLaunch(currentOnResult) }
+        }
+    },
 )
 
 @Composable
@@ -357,42 +427,61 @@ internal fun rememberRuntimePermissionRequester(
     markPermissionRequested: () -> Unit,
     checkPermission: () -> Boolean,
     shouldShowRationale: () -> Boolean,
-    launchPermissionRequest: ((Boolean) -> Unit) -> Unit,
     openSettings: () -> Boolean,
+    onGranted: (actionKey: String) -> Unit = {},
+    onDenied: (actionKey: String) -> Unit = {},
+    rememberPermissionLauncher: @Composable (onResult: (Boolean) -> Unit) -> () -> Unit,
 ): RuntimePermissionRequester {
-    var pendingRequest by remember { mutableStateOf<PendingPermissionRequest?>(null) }
-    var showRecoveryDialog by remember { mutableStateOf(false) }
-    var awaitingSettingsResume by remember { mutableStateOf(false) }
+    var pendingActionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRecoveryDialog by rememberSaveable { mutableStateOf(false) }
+    var awaitingSettingsResume by rememberSaveable { mutableStateOf(false) }
+
+    val grantedHandlerState = remember { mutableStateOf(onGranted) }
+    val deniedHandlerState = remember { mutableStateOf(onDenied) }
+    val hasOverriddenHandlers = remember { mutableStateOf(false) }
+    if (!hasOverriddenHandlers.value) {
+        grantedHandlerState.value = onGranted
+        deniedHandlerState.value = onDenied
+    }
 
     val currentMarkPermissionRequested by rememberUpdatedState(markPermissionRequested)
     val currentCheckPermission by rememberUpdatedState(checkPermission)
     val currentShouldShowRationale by rememberUpdatedState(shouldShowRationale)
-    val currentLaunchPermissionRequest by rememberUpdatedState(launchPermissionRequest)
     val currentOpenSettings by rememberUpdatedState(openSettings)
 
     fun handlePermissionResult(granted: Boolean) {
         currentMarkPermissionRequested()
-        val request = pendingRequest
+        val actionKey = pendingActionKey
         if (granted) {
-            pendingRequest = null
+            pendingActionKey = null
             showRecoveryDialog = false
             awaitingSettingsResume = false
-            request?.onGranted?.invoke()
+            if (actionKey != null) {
+                grantedHandlerState.value(actionKey)
+            }
             return
         }
         val permanentlyDenied = isRuntimePermissionPermanentlyDenied(
             granted = false,
             shouldShowRationale = currentShouldShowRationale(),
         )
-        if (permanentlyDenied) {
+        if (permanentlyDenied && actionKey != null) {
             showRecoveryDialog = true
         } else {
-            pendingRequest = null
+            pendingActionKey = null
             showRecoveryDialog = false
             awaitingSettingsResume = false
-            request?.onDenied?.invoke()
+            if (actionKey != null) {
+                deniedHandlerState.value(actionKey)
+            }
         }
     }
+
+    val currentHandlePermissionResult by rememberUpdatedState(::handlePermissionResult)
+    val launchPermissionRequest = rememberPermissionLauncher { granted ->
+        currentHandlePermissionResult(granted)
+    }
+    val currentLaunchPermissionRequest by rememberUpdatedState(launchPermissionRequest)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -401,27 +490,28 @@ internal fun rememberRuntimePermissionRequester(
                 if (awaitingSettingsResume) {
                     awaitingSettingsResume = false
                     showRecoveryDialog = false
-                    val request = pendingRequest
-                    pendingRequest = null
-                    if (currentCheckPermission()) {
-                        request?.onGranted?.invoke()
-                    } else {
-                        request?.onDenied?.invoke()
+                    val actionKey = pendingActionKey
+                    pendingActionKey = null
+                    if (actionKey != null) {
+                        if (currentCheckPermission()) {
+                            grantedHandlerState.value(actionKey)
+                        } else {
+                            deniedHandlerState.value(actionKey)
+                        }
                     }
                 } else if (showRecoveryDialog && currentCheckPermission()) {
                     showRecoveryDialog = false
-                    val request = pendingRequest
-                    pendingRequest = null
-                    request?.onGranted?.invoke()
+                    val actionKey = pendingActionKey
+                    pendingActionKey = null
+                    if (actionKey != null) {
+                        grantedHandlerState.value(actionKey)
+                    }
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            pendingRequest = null
-            awaitingSettingsResume = false
-            showRecoveryDialog = false
         }
     }
 
@@ -434,17 +524,21 @@ internal fun rememberRuntimePermissionRequester(
                 val launched = currentOpenSettings()
                 if (!launched) {
                     awaitingSettingsResume = false
-                    val request = pendingRequest
-                    pendingRequest = null
-                    request?.onDenied?.invoke()
+                    val actionKey = pendingActionKey
+                    pendingActionKey = null
+                    if (actionKey != null) {
+                        deniedHandlerState.value(actionKey)
+                    }
                 }
             },
             onDismiss = {
                 showRecoveryDialog = false
                 awaitingSettingsResume = false
-                val request = pendingRequest
-                pendingRequest = null
-                request?.onDenied?.invoke()
+                val actionKey = pendingActionKey
+                pendingActionKey = null
+                if (actionKey != null) {
+                    deniedHandlerState.value(actionKey)
+                }
             },
         )
     }
@@ -452,31 +546,33 @@ internal fun rememberRuntimePermissionRequester(
     return remember {
         RuntimePermissionRequester(
             checkPermission = { currentCheckPermission() },
-            requestPermission = { onGranted, onDenied ->
+            requestPermission = { actionKey ->
                 when (resolveRuntimePermissionAction(isGranted = currentCheckPermission())) {
                     RuntimePermissionAction.GRANTED -> {
-                        pendingRequest = null
+                        pendingActionKey = null
                         showRecoveryDialog = false
                         awaitingSettingsResume = false
-                        onGranted()
+                        grantedHandlerState.value(actionKey)
                     }
 
                     RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION -> {
-                        pendingRequest = PendingPermissionRequest(
-                            onGranted = onGranted,
-                            onDenied = onDenied,
-                        )
+                        pendingActionKey = actionKey
                         showRecoveryDialog = false
                         awaitingSettingsResume = false
                         currentMarkPermissionRequested()
-                        currentLaunchPermissionRequest(::handlePermissionResult)
+                        currentLaunchPermissionRequest()
                     }
                 }
             },
             dismissRecoveryDialog = {
                 showRecoveryDialog = false
-                pendingRequest = null
+                pendingActionKey = null
                 awaitingSettingsResume = false
+            },
+            registerHandlers = { granted, denied ->
+                hasOverriddenHandlers.value = true
+                grantedHandlerState.value = granted
+                deniedHandlerState.value = denied
             },
         )
     }

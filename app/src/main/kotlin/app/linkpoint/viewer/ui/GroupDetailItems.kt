@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,9 +13,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.group.GroupMemberInactivityFilter
+import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
@@ -34,12 +36,14 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -48,13 +52,12 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -78,6 +81,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
     totalRolesCount: Int,
     totalContributedTier: Int?,
     isActive: Boolean,
+    canSetGroup: Boolean = true,
     canChangeIdentity: Boolean,
     canSendNotices: Boolean,
     canInvite: Boolean,
@@ -120,6 +124,27 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     skeletonMinHeight = 0.dp,
                 )
             } else {
+                if (!canSetGroup) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_detail_titles_rlva_lock"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_group_locked_notice),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                        )
+                    }
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -129,8 +154,10 @@ internal fun LazyListScope.groupDetailOverviewItems(
                         val label = roleTitle.title.ifBlank { "—" }
                         ThemedChip(
                             label = label,
-                            icon = LinkpointIcons.Avatar.Badge,
+                            icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                             selected = roleTitle.selected,
+                            enabled = canSetGroup,
+                            stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                             onClick = {
                                 runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
@@ -182,6 +209,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             )
             ThemedHorizontalDivider()
             val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
+            val groupRulesState by host.groupNotificationRules.collectAsStateWithLifecycle()
             var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(groupSilenceState, current.id) {
                 while (true) {
@@ -200,6 +228,8 @@ internal fun LazyListScope.groupDetailOverviewItems(
                 nowMs = silenceClockMs,
                 onSilence = { duration -> host.silenceGroup(current.id, duration) },
                 onUnmute = { host.unmuteGroup(current.id) },
+                notificationRule = groupRulesState.ruleFor(current.id),
+                onSaveRule = { rule -> host.updateGroupNotificationRule(current.id, rule) },
             )
         }
     }
@@ -230,17 +260,47 @@ internal fun LazyListScope.groupDetailOverviewItems(
     }
 
     item(key = "grp_leave_section") {
-        Row(
+        val canLeaveGroup = canSetGroup || !isActive
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            ThemedChip(
-                label = stringResource(R.string.group_action_leave),
-                icon = LinkpointIcons.System.Logout,
-                accent = cs.error,
-                onClick = { modals.confirmLeave = current },
-                modifier = Modifier.testTag("group_leave_button"),
-            )
+            if (!canLeaveGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_leave_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                    Text(
+                        text = stringResource(R.string.social_rlva_leave_active_group_locked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedChip(
+                    label = stringResource(R.string.group_action_leave),
+                    icon = if (canLeaveGroup) LinkpointIcons.System.Logout else LinkpointIcons.System.Locked,
+                    accent = cs.error,
+                    enabled = canLeaveGroup,
+                    stateDescription = if (!canLeaveGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
+                    onClick = { modals.confirmLeave = current },
+                    modifier = Modifier.testTag("group_leave_button"),
+                )
+            }
         }
     }
 }
@@ -249,6 +309,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
     host: ViewerHost,
     current: GroupInfo,
     canSendNotices: Boolean,
+    isConnected: Boolean = true,
+    scheduledNotices: List<ScheduledGroupNotice> = emptyList(),
+    onSendScheduledNoticeNow: (ScheduledGroupNotice) -> Unit = {},
+    onCancelScheduledNotice: (ScheduledGroupNotice) -> Unit = {},
     noticeSearch: String,
     onNoticeSearchChange: (String) -> Unit,
     noticeAttachmentsOnly: Boolean,
@@ -287,6 +351,17 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_post_notice))
             }
+        }
+    }
+
+    if (scheduledNotices.isNotEmpty()) {
+        item(key = "grp_scheduled_notices_queue") {
+            ScheduledNoticesQueueCard(
+                scheduledNotices = scheduledNotices,
+                isConnected = isConnected,
+                onSendNow = onSendScheduledNoticeNow,
+                onCancelNotice = onCancelScheduledNotice,
+            )
         }
     }
 
@@ -405,7 +480,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         onClick = { onNoticeSortMenuExpandedChange(true) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.SortByAlpha,
+                                imageVector = LinkpointIcons.Action.SortAlpha,
                                 contentDescription = stringResource(
                                     R.string.group_notices_sort_cd,
                                 ),
@@ -515,6 +590,27 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSurface(
+                    onClick = {
+                        if (isExpanded) {
+                            onExpandedNoticeIdChange(null)
+                            if (loadingNoticeId == n.noticeId) {
+                                onLoadingNoticeIdChange(null)
+                            }
+                            if (noticeLoadError?.first == n.noticeId) {
+                                onNoticeLoadErrorChange(null)
+                            }
+                        } else {
+                            onExpandedNoticeIdChange(n.noticeId)
+                            if (loadedNotice == null) {
+                                requestNoticeBodySafe(n.noticeId)
+                            } else {
+                                onLoadingNoticeIdChange(null)
+                                if (noticeLoadError?.first == n.noticeId) {
+                                    onNoticeLoadErrorChange(null)
+                                }
+                            }
+                        }
+                    },
                     role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
@@ -526,28 +622,8 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_notice_row_${n.noticeId}")
-                        .audioClickable(role = Role.Button) {
-                            if (isExpanded) {
-                                onExpandedNoticeIdChange(null)
-                                if (loadingNoticeId == n.noticeId) {
-                                    onLoadingNoticeIdChange(null)
-                                }
-                                if (noticeLoadError?.first == n.noticeId) {
-                                    onNoticeLoadErrorChange(null)
-                                }
-                            } else {
-                                onExpandedNoticeIdChange(n.noticeId)
-                                if (loadedNotice == null) {
-                                    requestNoticeBodySafe(n.noticeId)
-                                } else {
-                                    onLoadingNoticeIdChange(null)
-                                    if (noticeLoadError?.first == n.noticeId) {
-                                        onNoticeLoadErrorChange(null)
-                                    }
-                                }
-                            }
-                        },
+                        .semantics { role = Role.Button }
+                        .testTag("group_notice_row_${n.noticeId}"),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
@@ -666,10 +742,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            ThemedInlineStatusText(
-                                text = noticeError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
+                            ThemedInlineStatusBanner(
+                                message = noticeError,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
                                 liveRegionMode = LiveRegionMode.Assertive,
                                 modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
                             )
@@ -707,12 +783,27 @@ internal fun LazyListScope.groupDetailMembersItems(
     canEject: Boolean,
     canBanAccess: Boolean,
     canManageMemberRoles: Boolean,
+    scheduledNotices: List<ScheduledGroupNotice> = emptyList(),
+    onManageScheduledNotices: () -> Unit = {},
     memberSearch: String,
     onMemberSearchChange: (String) -> Unit,
     selectedRoleFilter: String?,
     onSelectedRoleFilterChange: (String?) -> Unit,
     roleFilterExpanded: Boolean,
     onRoleFilterExpandedChange: (Boolean) -> Unit,
+    inactivityFilter: GroupMemberInactivityFilter = GroupMemberInactivityFilter.ALL,
+    onInactivityFilterChange: (GroupMemberInactivityFilter) -> Unit = {},
+    memberSortMode: GroupMemberSortMode = GroupMemberSortMode.DEFAULT,
+    onMemberSortModeChange: (GroupMemberSortMode) -> Unit = {},
+    canBulkTriage: Boolean = false,
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {},
+    selectedMemberIds: Set<UUID> = emptySet(),
+    onToggleMemberSelected: (UUID) -> Unit = {},
+    eligibleVisibleCount: Int = 0,
+    allEligibleSelected: Boolean = false,
+    onToggleSelectAllVisible: () -> Unit = {},
+    skippedProtectedCount: Int = 0,
     visibleMemberLimit: Int,
     onVisibleMemberLimitChange: (Int) -> Unit,
     filteredMembers: List<GroupMember>,
@@ -723,6 +814,15 @@ internal fun LazyListScope.groupDetailMembersItems(
     ctx: android.content.Context,
     cs: ColorScheme,
 ) {
+    if (scheduledNotices.isNotEmpty()) {
+        item(key = "grp_members_scheduled_strip") {
+            ScheduledNoticesSummaryStrip(
+                scheduledNotices = scheduledNotices,
+                onManageClick = onManageScheduledNotices,
+            )
+        }
+    }
+
     item(key = "grp_members_role_card") {
         GroupActiveRoleCard(
             activeRoleTitle = activeRoleTitle,
@@ -807,12 +907,43 @@ internal fun LazyListScope.groupDetailMembersItems(
         }
     }
 
+    item(key = "grp_members_inactivity_filters") {
+        GroupMembersInactivityFilterRow(
+            inactivityFilter = inactivityFilter,
+            onInactivityFilterChange = onInactivityFilterChange,
+            sortMode = memberSortMode,
+            onSortModeChange = onMemberSortModeChange,
+            canBulkTriage = canBulkTriage,
+            selectionMode = selectionMode,
+            onToggleSelectionMode = onToggleSelectionMode,
+            eligibleVisibleCount = eligibleVisibleCount,
+            allEligibleSelected = allEligibleSelected,
+            onToggleSelectAllVisible = onToggleSelectAllVisible,
+        )
+    }
+
+    if (selectionMode && skippedProtectedCount > 0) {
+        item(key = "grp_members_protected_excluded_notice") {
+            ThemedInlineStatusBanner(
+                message = pluralStringResource(
+                    R.plurals.group_bulk_protected_skipped_warning,
+                    skippedProtectedCount,
+                    skippedProtectedCount,
+                ),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("group_members_protected_excluded_banner"),
+            )
+        }
+    }
+
     if (modals.ejectError != null) {
         item(key = "grp_eject_error") {
-            ThemedInlineStatusText(
-                text = modals.ejectError.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = modals.ejectError.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_eject_error"),
             )
@@ -937,6 +1068,10 @@ internal fun LazyListScope.groupDetailMembersItems(
                 },
                 onEject = { modals.confirmEject = current to member },
                 onBan = { modals.confirmBanTarget = Triple(current, member.agentId, resolvedName) },
+                selectionMode = selectionMode,
+                isSelected = member.agentId in selectedMemberIds,
+                isProtected = member.isOwner || isSelfMember,
+                onToggleSelect = { onToggleMemberSelected(member.agentId) },
             )
         }
 
@@ -976,6 +1111,11 @@ internal fun LazyListScope.groupDetailAdminTabItems(
     canBanAccess: Boolean,
     knownNames: Map<UUID, String>,
     unbanFailedMsg: String,
+    banSelectionMode: Boolean = false,
+    onToggleBanSelectionMode: () -> Unit = {},
+    selectedBanIds: Set<UUID> = emptySet(),
+    onToggleBanSelected: (UUID) -> Unit = {},
+    onClearBanSelection: () -> Unit = {},
     parcelsState: GroupParcelsState,
     accountingState: GroupAccountingState,
     totalContributedTier: Int?,
@@ -1028,6 +1168,21 @@ internal fun LazyListScope.groupDetailAdminTabItems(
                     val _ = uiScope.launch {
                         val ok = host.session.unbanGroupMembers(current.id, listOf(entry.agentId))
                         if (!ok) modals.banActionError = unbanFailedMsg
+                    }
+                },
+                selectionMode = banSelectionMode,
+                onToggleSelectionMode = onToggleBanSelectionMode,
+                selectedBanIds = selectedBanIds,
+                onToggleBanSelected = onToggleBanSelected,
+                onBulkUnban = { ids ->
+                    modals.banActionError = null
+                    val _ = uiScope.launch {
+                        val ok = host.session.unbanGroupMembers(current.id, ids)
+                        if (ok) {
+                            onClearBanSelection()
+                        } else {
+                            modals.banActionError = unbanFailedMsg
+                        }
                     }
                 },
             )

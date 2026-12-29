@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +33,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
@@ -114,8 +115,9 @@ fun RegisterSoftKeys(
 }
 
 /**
- * Combines [BackHandler] with [RegisterSoftKeys] so hardware right-soft-key presses on keypad
- * devices follow the same LIFO interception lifecycle as system back presses.
+ * Combines [PredictiveBackHandler] with [RegisterSoftKeys] so hardware right-soft-key presses on
+ * keypad devices follow the same LIFO interception lifecycle as system back presses without
+ * opting the activity out of Android's predictive back pipeline.
  */
 @Composable
 fun BackHandlerWithSoftKey(
@@ -129,8 +131,13 @@ fun BackHandlerWithSoftKey(
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
     // ui-audio-quiet: BackHandlerWithSoftKey delegates back audio policy to caller's onBack callback
-    BackHandler(enabled = enabled) {
-        currentOnBack()
+    PredictiveBackHandler(enabled = enabled) { progressFlow ->
+        try {
+            progressFlow.collect {}
+            currentOnBack()
+        } catch (e: CancellationException) {
+            throw e
+        }
     }
     val defaultCenterSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val defaultBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)

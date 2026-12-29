@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -883,8 +884,17 @@ class InventoryRepositoryTest {
     }
 
     @Test
-    fun createLinksWithVersionsResumesOnlyUncommittedChunkOverUdpOnMidBatch503() = runBlocking {
+    fun createLinksWithVersionsReconcilesCommittedChunkOnMidBatch503WithoutUdpReplay() = runBlocking {
         var chunkCalls = 0
+        val requests = (1..75).map { i ->
+            AisLinkRequest(
+                targetId = UUID(0L, i.toLong()).toString(),
+                name = "Item $i",
+            )
+        }
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val chunk1Ids = (1..50).map { i -> UUID(1L, i.toLong()) }
+        val chunk2CommittedIds = (51..75).map { i -> UUID(2L, i.toLong()) }
         val ais = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
             override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
@@ -898,7 +908,94 @@ class InventoryRepositoryTest {
                 chunkCalls++
                 if (chunkCalls == 1) {
                     return AisMutationResult(
-                        value = links.map { "ais-link-${it.targetId}" },
+                        value = chunk1Ids.map { it.toString() },
+                        categoryVersions = mapOf(folderId to 42),
+                        usedAis = true,
+                    )
+                }
+                throw AisHttpException(503, "Service Unavailable after commit")
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        var refreshCalls = 0
+        val reconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot {
+                refreshCalls++
+                val items = (1..50).map { i ->
+                    app.linkpoint.core.model.InventoryItem(
+                        id = chunk1Ids[i - 1],
+                        parentId = cofUuid,
+                        name = "Item $i",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = UUID(0L, i.toLong()),
+                    )
+                } + (51..75).map { i ->
+                    app.linkpoint.core.model.InventoryItem(
+                        id = chunk2CommittedIds[i - 51],
+                        parentId = cofUuid,
+                        name = "Item $i",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = UUID(0L, i.toLong()),
+                    )
+                }
+                return FolderReconciliationSnapshot(items = items)
+            }
+        }
+
+        val udpMutated = mutableListOf<String>()
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { udpMutated += it },
+            folderReconciler = reconciler,
+        )
+
+        val result = repo.createLinksWithVersions(cofUuid.toString(), requests)
+
+        assertEquals(2, chunkCalls)
+        assertEquals(1, refreshCalls)
+        assertEquals(75, result.value.size)
+        assertEquals(chunk1Ids.map { it.toString() }, result.value.subList(0, 50))
+        assertEquals(chunk2CommittedIds.map { it.toString() }, result.value.subList(50, 75))
+        assertEquals(mapOf(cofUuid.toString() to 42), result.categoryVersions)
+        assertTrue("Reconciled AIS commits must keep usedAis=true when no UDP replay occurred", result.usedAis)
+        assertTrue("Committed links found during reconciliation must not be replayed over UDP", udpDataSource.operationLog.isEmpty())
+        assertTrue("No UDP mutation callback should fire when no links were replayed over UDP", udpMutated.isEmpty())
+    }
+
+    @Test
+    fun createLinksWithVersionsReplaysOnlyMissingLinksOverUdpAfterReconciliation() = runBlocking {
+        var chunkCalls = 0
+        val requests = (1..75).map { i ->
+            AisLinkRequest(
+                targetId = UUID(0L, i.toLong()).toString(),
+                name = "Item $i",
+            )
+        }
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val chunk1Ids = (1..50).map { i -> UUID(1L, i.toLong()) }
+        // Only the first 10 links of chunk 2 (items 51..60) actually committed before the 503
+        val chunk2CommittedIds = (51..60).map { i -> UUID(2L, i.toLong()) }
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                chunkCalls++
+                if (chunkCalls == 1) {
+                    return AisMutationResult(
+                        value = chunk1Ids.map { it.toString() },
                         categoryVersions = mapOf(folderId to 42),
                         usedAis = true,
                     )
@@ -908,25 +1005,279 @@ class InventoryRepositoryTest {
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
         }
 
-        val udpMutated = mutableListOf<String>()
-        val repo = InventoryRepository(ais, udpDataSource, onUdpFolderMutated = { udpMutated += it })
-        val requests = (1..75).map { i -> AisLinkRequest(targetId = "target-$i", name = "Item $i") }
+        val reconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot {
+                val items = (1..50).map { i ->
+                    app.linkpoint.core.model.InventoryItem(
+                        id = chunk1Ids[i - 1],
+                        parentId = cofUuid,
+                        name = "Item $i",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = UUID(0L, i.toLong()),
+                    )
+                } + (51..60).map { i ->
+                    app.linkpoint.core.model.InventoryItem(
+                        id = chunk2CommittedIds[i - 51],
+                        parentId = cofUuid,
+                        name = "Item $i",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = UUID(0L, i.toLong()),
+                    )
+                }
+                return FolderReconciliationSnapshot(items = items)
+            }
+        }
 
-        val result = repo.createLinksWithVersions("cof-1", requests)
+        val udpMutated = mutableListOf<String>()
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { udpMutated += it },
+            folderReconciler = reconciler,
+        )
+
+        val result = repo.createLinksWithVersions(cofUuid.toString(), requests)
 
         assertEquals(2, chunkCalls)
         assertEquals(75, result.value.size)
-        // First 50 came from committed AIS chunk 1
-        assertEquals((1..50).map { "ais-link-target-$it" }, result.value.subList(0, 50))
-        // Remaining 25 came from UDP fallback (null without sender)
-        assertEquals(List(25) { null }, result.value.subList(50, 75))
-        // Authoritative AIS version from chunk 1 is preserved
-        assertEquals(mapOf("cof-1" to 42), result.categoryVersions)
-        // Only the 25 uncommitted links were sent over UDP and triggered onUdpFolderMutated
-        assertEquals(25, udpDataSource.operationLog.size)
-        assertEquals(25, udpMutated.size)
-        assertTrue(udpDataSource.operationLog[0].contains("targetId=target-51"))
-        assertTrue(udpDataSource.operationLog[24].contains("targetId=target-75"))
+        assertEquals(chunk1Ids.map { it.toString() }, result.value.subList(0, 50))
+        assertEquals(chunk2CommittedIds.map { it.toString() }, result.value.subList(50, 60))
+        assertEquals(List(15) { null }, result.value.subList(60, 75))
+        assertEquals(mapOf(cofUuid.toString() to 42), result.categoryVersions)
+        assertFalse(result.usedAis)
+        // Only the 15 confirmed-missing links (items 61..75) were sent over UDP
+        assertEquals(15, udpDataSource.operationLog.size)
+        assertEquals(15, udpMutated.size)
+        assertTrue(udpDataSource.operationLog[0].contains("targetId=${UUID(0L, 61L)}"))
+        assertTrue(udpDataSource.operationLog[14].contains("targetId=${UUID(0L, 75L)}"))
+    }
+
+    @Test
+    fun createLinksWithVersionsFailsClosedWhenReconciliationFailsOrIsUnavailable() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val requests = (1..75).map { i ->
+            AisLinkRequest(targetId = UUID(0L, i.toLong()).toString(), name = "Item $i")
+        }
+        val chunk1Ids = (1..50).map { i -> UUID(1L, i.toLong()).toString() }
+
+        fun failingChunk2Ais(): AisOperations = object : AisOperations {
+            var calls = 0
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                calls++
+                if (calls == 1) {
+                    return AisMutationResult(
+                        value = chunk1Ids,
+                        categoryVersions = mapOf(folderId to 42),
+                        usedAis = true,
+                    )
+                }
+                throw AisHttpException(503, "Service Unavailable")
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val reconcilers: List<Pair<String, FolderReconciler?>> = listOf(
+            "throwing reconciler" to object : FolderReconciler {
+                override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = throw java.io.IOException("refresh failed")
+            },
+            "null-returning reconciler" to object : FolderReconciler {
+                override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot? = null
+            },
+            "missing reconciler" to null,
+        )
+
+        for ((label, reconciler) in reconcilers) {
+            val udp = UdpInventoryDataSource()
+            val repo = InventoryRepository(
+                aisClient = failingChunk2Ais(),
+                udpDataSource = udp,
+                folderReconciler = reconciler,
+            )
+            try {
+                val _ = repo.createLinksWithVersions(cofUuid.toString(), requests)
+                fail("Expected PartialBatchCreateLinksException for $label")
+            } catch (e: PartialBatchCreateLinksException) {
+                assertEquals("$label must preserve chunk 1 committed IDs", chunk1Ids, e.partialResult.value)
+                assertEquals("$label must preserve chunk 1 category versions", mapOf(cofUuid.toString() to 42), e.partialResult.categoryVersions)
+                assertTrue("$label must preserve usedAis=true", e.partialResult.usedAis)
+                assertEquals((50 until 75).toSet(), e.failedIndices)
+                assertTrue(e.firstError is AisHttpException)
+                assertEquals(503, (e.firstError as AisHttpException).statusCode)
+            }
+            assertTrue("$label must fail closed without any UDP replay", udp.operationLog.isEmpty())
+        }
+    }
+
+    @Test
+    fun createFolderReconcilesParentFolderBeforeUdpFallbackAndFailsClosed() = runBlocking {
+        val parentUuid = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val existingOtherId = UUID.fromString("00000000-0000-4000-8000-000000000011")
+        val committedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000012")
+        val existingWrongTypeId = UUID.fromString("00000000-0000-4000-8000-000000000013")
+
+        val failingAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(503, "Service Unavailable")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        // 1. Committed folder found on parent refresh -> returned without UDP creation
+        val beforeFolders = listOf(
+            app.linkpoint.core.model.InventoryFolder(existingOtherId, parentUuid, "My Outfit", 47, 1),
+        )
+        val afterWithCommitted = beforeFolders + app.linkpoint.core.model.InventoryFolder(committedOutfitId, parentUuid, "My Outfit", 47, 0)
+        val udp1 = UdpInventoryDataSource()
+        val mutated1 = mutableListOf<String>()
+        val repoCommitted = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp1,
+            onUdpFolderMutated = { mutated1 += it },
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot(folders = beforeFolders)
+                override suspend fun refreshFolder(folderId: String) = FolderReconciliationSnapshot(folders = afterWithCommitted)
+            },
+        )
+        assertEquals(committedOutfitId.toString(), repoCommitted.createFolder(parentUuid.toString(), "My Outfit", folderType = 47))
+        assertTrue("Already-committed folder must not trigger UDP createFolder", udp1.operationLog.isEmpty())
+        assertTrue(mutated1.isEmpty())
+
+        // 2. Folder confirmed absent (only a subfolder with wrong folderType appeared) -> falls back to UDP
+        val udp2 = UdpInventoryDataSource()
+        val mutated2 = mutableListOf<String>()
+        val repoAbsent = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp2,
+            onUdpFolderMutated = { mutated2 += it },
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot(folders = beforeFolders)
+                override suspend fun refreshFolder(folderId: String) = FolderReconciliationSnapshot(
+                    folders = beforeFolders + app.linkpoint.core.model.InventoryFolder(existingWrongTypeId, parentUuid, "My Outfit", -1, 0),
+                )
+            },
+        )
+        assertEquals("udp-folder-My Outfit-$parentUuid", repoAbsent.createFolder(parentUuid.toString(), "My Outfit", folderType = 47))
+        assertEquals(1, udp2.operationLog.size)
+        assertEquals(listOf(parentUuid.toString()), mutated2)
+
+        // 3. Reconciliation fails -> fail closed without UDP creation
+        val udp3 = UdpInventoryDataSource()
+        val repoFailClosed = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp3,
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot(folders = beforeFolders)
+                override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = throw java.io.IOException("cannot refresh parent")
+            },
+        )
+        try {
+            val _ = repoFailClosed.createFolder(parentUuid.toString(), "My Outfit", folderType = 47)
+            fail("Expected SERVICE_FAULT to propagate when reconciliation fails")
+        } catch (e: AisHttpException) {
+            assertEquals(503, e.statusCode)
+        }
+        assertTrue("Failed reconciliation must not fall back to UDP createFolder", udp3.operationLog.isEmpty())
+    }
+
+    @Test
+    fun createLinkWithVersionsReconcilesBeforeUdpFallbackAndFailsClosed() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val targetUuid = UUID.fromString("00000000-0000-4000-8000-0000000000a1")
+        val committedLinkUuid = UUID.fromString("00000000-0000-4000-8000-0000000000b1")
+
+        val failingAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun createLinkWithVersions(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): AisMutationResult<String?> = throw java.io.IOException("read timeout after commit")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        // 1. Committed link found -> returned without UDP
+        val udp1 = UdpInventoryDataSource()
+        val repoCommitted = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp1,
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String) = FolderReconciliationSnapshot(
+                    items = listOf(
+                        app.linkpoint.core.model.InventoryItem(
+                            id = committedLinkUuid,
+                            parentId = cofUuid,
+                            name = "Jacket",
+                            assetType = 24,
+                            invType = 18,
+                            description = "",
+                            assetId = targetUuid,
+                        ),
+                    ),
+                )
+            },
+        )
+        val res1 = repoCommitted.createLinkWithVersions(cofUuid.toString(), targetUuid.toString(), name = "Jacket")
+        assertEquals(committedLinkUuid.toString(), res1.value)
+        assertTrue(res1.usedAis)
+        assertTrue(udp1.operationLog.isEmpty())
+
+        // 2. Link confirmed absent -> falls back to UDP
+        val udp2 = UdpInventoryDataSource()
+        val repoAbsent = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp2,
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String) = FolderReconciliationSnapshot()
+            },
+        )
+        val res2 = repoAbsent.createLinkWithVersions(cofUuid.toString(), targetUuid.toString(), name = "Jacket")
+        assertNull(res2.value)
+        assertFalse(res2.usedAis)
+        assertEquals(1, udp2.operationLog.size)
+
+        // 3. Reconciliation returns null -> fails closed without UDP
+        val udp3 = UdpInventoryDataSource()
+        val repoFailClosed = InventoryRepository(
+            aisClient = failingAis,
+            udpDataSource = udp3,
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot? = null
+            },
+        )
+        try {
+            val _ = repoFailClosed.createLinkWithVersions(cofUuid.toString(), targetUuid.toString(), name = "Jacket")
+            fail("Expected IOException to propagate when reconciliation cannot confirm state")
+        } catch (e: java.io.IOException) {
+            assertEquals("read timeout after commit", e.message)
+        }
+        assertTrue(udp3.operationLog.isEmpty())
     }
 
     @Test
@@ -1772,6 +2123,10 @@ class InventoryRepositoryTest {
             aisClient = failingAis,
             udpDataSource = UdpInventoryDataSource(packetSender = throwingSender),
             onUdpFolderMutated = { fallbackMutated += it },
+            folderReconciler = object : FolderReconciler {
+                override fun snapshotFolder(folderId: String) = FolderReconciliationSnapshot()
+                override suspend fun refreshFolder(folderId: String) = FolderReconciliationSnapshot()
+            },
         )
         assertThrowsNoCircuit("fallback createFolder") { val _ = fallbackRepo.createFolder(parentId, "Sub", -1) }
         assertThrowsNoCircuit("fallback renameFolder") { val _ = fallbackRepo.renameFolder(folderId, parentId, "Renamed", -1) }
@@ -2519,5 +2874,244 @@ class InventoryRepositoryTest {
             caughtCancellation = e
         }
         assertEquals("cancelled mid-batch", caughtCancellation?.message)
+    }
+
+    @Test
+    fun createLinksWithVersionsRecoversFromHttp404ViaUdpAndOpensBreakerWhenConfirmed() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val target1 = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val target2 = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val target3 = UUID.fromString("00000000-0000-4000-8000-000000000003")
+        val udpLink1 = UUID.fromString("00000000-0000-4000-8000-000000001001")
+        val udpLink2 = UUID.fromString("00000000-0000-4000-8000-000000001002")
+        val udpLink3 = UUID.fromString("00000000-0000-4000-8000-000000001003")
+        val linkIdsByTarget = mapOf(
+            target1 to udpLink1.toString(),
+            target2 to udpLink2.toString(),
+            target3 to udpLink3.toString(),
+        )
+
+        var aisCalls = 0
+        val aisClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                aisCalls++
+                AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxLinksPerBatch = 2,
+        )
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = linkIdsByTarget[targetId]
+        }
+        // Simulate FetchInventoryDescendents2 cap also failing during a cap outage.
+        val failingReconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = throw java.io.IOException("FetchInventoryDescendents2 cap also returned 404")
+        }
+        val udp = UdpInventoryDataSource(packetSender = udpSender)
+        val mutatedFolders = mutableListOf<String>()
+        val repo = InventoryRepository(
+            aisClient = aisClient,
+            udpDataSource = udp,
+            onUdpFolderMutated = { mutatedFolders += it },
+            folderReconciler = failingReconciler,
+        )
+
+        val requests = listOf(
+            AisLinkRequest(targetId = target1.toString(), name = "Shirt"),
+            AisLinkRequest(targetId = target2.toString(), name = "Pants"),
+            AisLinkRequest(targetId = target3.toString(), name = "Boots"),
+        )
+        val result = repo.createLinksWithVersions(cofUuid.toString(), requests)
+
+        assertEquals("Chunk 2 must route directly to UDP after chunk 1 404 fallback", 1, aisCalls)
+        assertFalse(result.usedAis)
+        assertEquals(listOf(udpLink1.toString(), udpLink2.toString(), udpLink3.toString()), result.value)
+        assertEquals(3, udp.operationLog.size)
+        assertEquals(List(3) { cofUuid.toString() }, mutatedFolders)
+        assertTrue("Confirmed UDP recovery after AIS 404 must open AIS circuit breaker", repo.isAisDisabled)
+    }
+
+    @Test
+    fun createLinksWithVersionsAfterTransientFaultThen404ReconcilesAndFailsClosed() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val target1 = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val target2 = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val committedLink1 = UUID.fromString("00000000-0000-4000-8000-000000002001")
+        val udpLink2 = UUID.fromString("00000000-0000-4000-8000-000000002002")
+        val requests = listOf(
+            AisLinkRequest(targetId = target1.toString(), name = "Shirt"),
+            AisLinkRequest(targetId = target2.toString(), name = "Pants"),
+        )
+
+        // 1. When reconciliation succeeds, already-committed link1 is not duplicated and only link2 replays over UDP.
+        var attempts = 0
+        val aisWithRetry404 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                attempts++
+                if (attempts == 1) {
+                    AisHttpResponse(503, "Service Unavailable")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            baseBackoffMs = 1L,
+            delayFn = {},
+            jitterFraction = { 0.0 },
+        )
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = if (targetId == target2) udpLink2.toString() else null
+        }
+        val reconciler = object : FolderReconciler {
+            override fun snapshotFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot()
+            override suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot = FolderReconciliationSnapshot(
+                items = listOf(
+                    app.linkpoint.core.model.InventoryItem(
+                        id = committedLink1,
+                        parentId = cofUuid,
+                        name = "Shirt",
+                        assetType = 24,
+                        invType = 18,
+                        description = "",
+                        assetId = target1,
+                    ),
+                ),
+            )
+        }
+        val udp1 = UdpInventoryDataSource(packetSender = udpSender)
+        val repo1 = InventoryRepository(aisWithRetry404, udp1, folderReconciler = reconciler)
+        val res = repo1.createLinksWithVersions(cofUuid.toString(), requests)
+        assertEquals(listOf(committedLink1.toString(), udpLink2.toString()), res.value)
+        assertEquals("Only missing link2 must replay over UDP", 1, udp1.operationLog.size)
+        assertTrue(udp1.operationLog[0].contains("targetId=$target2"))
+
+        // 2. When reconciliation fails after a transient-fault-then-404, must fail closed without UDP replay.
+        var attempts2 = 0
+        val aisWithRetry404FailClosed = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                attempts2++
+                if (attempts2 == 1) {
+                    AisHttpResponse(503, "Service Unavailable")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            baseBackoffMs = 1L,
+            delayFn = {},
+            jitterFraction = { 0.0 },
+        )
+        val udp2 = UdpInventoryDataSource(packetSender = udpSender)
+        val repo2 = InventoryRepository(aisWithRetry404FailClosed, udp2, folderReconciler = null)
+        try {
+            val _ = repo2.createLinksWithVersions(cofUuid.toString(), requests)
+            fail("Expected AisHttpException(404) when post-retry 404 cannot be reconciled")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertTrue(e.afterTransientFault)
+        }
+        assertTrue("Post-retry 404 without reconciler must fail closed without UDP replay", udp2.operationLog.isEmpty())
+    }
+
+    @Test
+    fun createLinkAndCreateLinksPropagatePermanentFailureWhenUdpRejectsAfter404AndNeverFallbackOn400() = runBlocking {
+        val cofUuid = UUID.fromString("00000000-0000-4000-8000-000000000c0f")
+        val missingTarget = UUID.fromString("00000000-0000-4000-8000-000000009999")
+
+        val ais404 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(404, "Target item not found") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val rejectingUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = throw java.io.IOException("Simulator rejected inventory link for $targetId")
+        }
+        val repo404 = InventoryRepository(ais404, UdpInventoryDataSource(packetSender = rejectingUdpSender))
+
+        // Single createLinkWithVersions propagates UDP rejection with AIS 404 suppressed and keeps breaker closed.
+        try {
+            val _ = repo404.createLinkWithVersions(cofUuid.toString(), missingTarget.toString(), name = "Deleted Item")
+            fail("Expected IOException when UDP also rejects after AIS 404")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("Simulator rejected inventory link"))
+            assertTrue(
+                "Original AIS 404 must be attached as suppressed",
+                e.suppressed.any { it is AisHttpException && it.statusCode == 404 },
+            )
+        }
+        assertFalse("Permanent failure where UDP also rejected must not open AIS breaker", repo404.isAisDisabled)
+
+        // Batch createLinksWithVersions also propagates UDP rejection without opening breaker.
+        try {
+            val _ = repo404.createLinksWithVersions(
+                cofUuid.toString(),
+                listOf(AisLinkRequest(targetId = missingTarget.toString(), name = "Deleted Item")),
+            )
+            fail("Expected IOException when UDP also rejects batch link after AIS 404")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message.orEmpty().contains("Simulator rejected inventory link"))
+            assertTrue(e.suppressed.any { it is AisHttpException && it.statusCode == 404 })
+        }
+        assertFalse(repo404.isAisDisabled)
+
+        // HTTP 400 Bad Request must still propagate directly without UDP fallback.
+        val ais400 = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(400, "Bad Request") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val udp400 = UdpInventoryDataSource()
+        val repo400 = InventoryRepository(ais400, udp400)
+        try {
+            val _ = repo400.createLinksWithVersions(
+                cofUuid.toString(),
+                listOf(AisLinkRequest(targetId = missingTarget.toString(), name = "Bad")),
+            )
+            fail("Expected AisHttpException(400)")
+        } catch (e: AisHttpException) {
+            assertEquals(400, e.statusCode)
+        }
+        assertTrue("HTTP 400 must not fall back to UDP", udp400.operationLog.isEmpty())
     }
 }

@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -42,12 +38,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
@@ -63,7 +59,6 @@ import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -73,24 +68,23 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -254,27 +248,15 @@ internal fun CacheOperationStatusBanner(
     state: CacheOperationState,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     when (state) {
         CacheOperationState.Idle -> Unit
 
         is CacheOperationState.Running -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(state.label, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = state.label,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(
                         modifier = Modifier
                             .size(16.dp)
@@ -282,83 +264,33 @@ internal fun CacheOperationStatusBanner(
                         variant = CrystalLoaderVariant.Inline,
                         contentDescription = null,
                     )
-                    Text(
-                        text = state.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.label,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
 
         is CacheOperationState.Succeeded -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(state.message, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.CheckCircle,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.primary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = state.message,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.CheckCircle,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.message,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
 
         is CacheOperationState.Failed -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointAssertiveAlert(state.message, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        tint = cs.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = state.message,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.message,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
     }
 }
@@ -724,6 +656,15 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS ->
         stringResource(R.string.settings_cache_shared_script_dialog_shortcuts_label)
 
+    AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS ->
+        stringResource(R.string.settings_cache_shared_shopping_wishlists_label)
+
+    AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE ->
+        stringResource(R.string.settings_cache_shared_mute_list_cache_label)
+
+    AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS ->
+        stringResource(R.string.settings_cache_shared_prefs_user_blobs_label)
+
     else ->
         contributorId
             .split('_', '-')
@@ -965,39 +906,43 @@ private fun CacheBudgetAndLocationControls(
     }
     val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                cacheLimitField(Modifier.fillMaxWidth())
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    gbUnitChip()
-                    mbUnitChip()
-                    applyLimitButton()
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                cacheLimitField(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+        val isCompactCacheControls = isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)
+        MovableReflowRowOrColumn(
+            useRow = !isCompactCacheControls,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            rowVerticalAlignment = Alignment.Top,
+            primaryRowModifier = { Modifier.weight(1f) },
+            secondaryRowModifier = { Modifier },
+            primaryColumnModifier = { Modifier.fillMaxWidth() },
+            secondaryColumnModifier = { Modifier.fillMaxWidth() },
+            primaryContent = cacheLimitField,
+            secondaryContent = { actionsModifier ->
+                if (isCompactCacheControls) {
+                    ThemedFlowActionRow(
+                        modifier = actionsModifier,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         gbUnitChip()
                         mbUnitChip()
+                        applyLimitButton()
                     }
-                    applyLimitButton()
+                } else {
+                    Column(
+                        modifier = actionsModifier,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                            gbUnitChip()
+                            mbUnitChip()
+                        }
+                        applyLimitButton()
+                    }
                 }
-            }
-        }
+            },
+        )
     }
     FlowRow(
         modifier =
@@ -1039,7 +984,7 @@ private fun CacheBudgetAndLocationControls(
             Icon(
                 imageVector =
                 if (overview.externalLocation) {
-                    Icons.Filled.SdStorage
+                    LinkpointIcons.System.SdStorage
                 } else {
                     LinkpointIcons.System.StorageCache
                 },
@@ -1222,8 +1167,8 @@ private fun CacheBackgroundMaintenancePanel(
                 )
             }
         }
-        Text(
-            text =
+        ThemedInlineStatusBanner(
+            message =
             if (overview.diskPressureActive) {
                 stringResource(
                     R.string.settings_cache_disk_pressure_low,
@@ -1235,8 +1180,14 @@ private fun CacheBackgroundMaintenancePanel(
                     AssetCacheManager.formatBytes(overview.freeDiskBytes),
                 )
             },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
+            tone =
+            if (overview.diskPressureActive) {
+                StatusBadgeTone.ERROR
+            } else {
+                StatusBadgeTone.NEUTRAL
+            },
+            textStyle = MaterialTheme.typography.labelSmall,
+            liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
         )
         val bgWritesLabel =
@@ -1469,7 +1420,7 @@ private fun CacheSavedPasswordsCard(
                 .testTag("settings_clear_saved_passwords"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.LockReset, contentDescription = null)
+            Icon(LinkpointIcons.System.LockReset, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
         }

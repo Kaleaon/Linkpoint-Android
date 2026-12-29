@@ -23,27 +23,6 @@ android {
     namespace = "app.linkpoint.viewer.host"
 }
 
-// Align transitive AndroidX artifacts pulled by fragment/core/lifecycle to the
-// exact versions already verified in gradle/verification-metadata.xml (which
-// :app resolves via compose-bom / activity-compose).
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        when ("${requested.group}:${requested.name}") {
-            "androidx.activity:activity",
-            "androidx.activity:activity-ktx",
-            -> useVersion(libs.versions.activityCompose.get())
-
-            "androidx.core:core-ktx" -> useVersion("1.18.0")
-
-            "androidx.emoji2:emoji2-views-helper" -> useVersion("1.4.0")
-
-            "androidx.lifecycle:lifecycle-service",
-            "androidx.lifecycle:lifecycle-viewmodel",
-            -> useVersion(libs.versions.lifecycle.get())
-        }
-    }
-}
-
 dependencies {
     // api: ViewerHost exposes domain facade interfaces from :viewer-contracts in its public API.
     api(project(":viewer-contracts"))
@@ -52,6 +31,7 @@ dependencies {
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(libs.androidx.core)
+    implementation(libs.androidx.core.google.shortcuts)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)
@@ -61,6 +41,12 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.fragment)
+    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget in :app)
+    // to :viewer-host without widening :app's compileClasspath or introducing unverified
+    // transitive lifecycle-service 2.1.0 POM.
+    implementation(libs.androidx.work.runtime) {
+        isTransitive = false
+    }
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.media3.session)

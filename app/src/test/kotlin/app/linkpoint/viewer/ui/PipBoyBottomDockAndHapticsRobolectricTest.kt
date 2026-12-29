@@ -34,6 +34,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.ViewerSession
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -363,6 +366,111 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
 
         // Horizontal swipe scrolls the dock without triggering tab scrubbing.
         val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_at411dpFontScale13xOverflowScroll_disablesDragScrubbingOnDockAndOverflowGutter() {
+        RuntimeEnvironment.setQualifiers("w411dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.3f)
+        assertFalse(
+            "411dp at 1.3x font scale must be outside static scroll breakpoints",
+            shouldScrollCompactNavBar(windowWidthDp = 411.dp, fontScale = 1.3f),
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Measured label overflow activates horizontal scrolling even though static breakpoints are false.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Swiping on the dock or its non-scrolling overflow gutter must not trigger tab scrubbing.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_sixCompactTabsOutsideStaticBreakpoints_disablesDragScrubbing() {
+        RuntimeEnvironment.setQualifiers("w411dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        assertFalse(
+            "411dp at 1.0x font scale must be outside static scroll breakpoints",
+            shouldScrollCompactNavBar(windowWidthDp = 411.dp, fontScale = 1.0f),
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sixTabLayout = NavigationLayoutProjection(
+            compactItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
+                NavDestination.MAP,
+                NavDestination.GROUPS,
+            ),
+        )
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+                navLayout = sixTabLayout,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Six compact tabs overflow the equal-weight slot budget and activate horizontal scrolling.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Swiping on the dock or its overflow gutter must not switch tabs while scrolling is active.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
     }
@@ -831,5 +939,251 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
             matcher = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("201,115,40"),
             useUnmergedTree = true,
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun compactHeightNarrowFlipPhone320dpPipBoyRestoresNonWorldTelemetryInTwoRowGrid() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128f, 64f, 25f))
+            var selected by mutableStateOf(NavDestination.INVENTORY)
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                CompositionLocalProvider(LocalCrtEffectsEnabled provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                        val state = ShellChromeState(
+                            title = selected.name,
+                            subtitle = "Connected",
+                            balance = "L$ 1,250",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = 320.dp,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = selected,
+                            onSelectDestination = { selected = it },
+                            layout = LayoutPacks.PIP_BOY,
+                            look = LocalLinkpointLook.current,
+                        )
+                        PipBoyConsoleShell(state) {
+                            Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                                Text("PipBoy flip-phone body")
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+            val dock = composeRule.onNodeWithTag("shell_pipboy_bottom_dock")
+            val body = composeRule.onNodeWithTag("pipboy_test_body")
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+            composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            val _ = dock.assertIsDisplayed()
+            val _ = toggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+
+            // Verify single-line header keeps title and action icons within 320dp bounds without overlap.
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val toggleBounds = toggle.getUnclippedBoundsInRoot()
+            val soundBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+            val accountBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
+            assertTrue("Header title slot must remain legible at 320dp", titleBounds.width > 0.dp)
+            assertTrue("Title must not overlap telemetry toggle", titleBounds.right <= toggleBounds.left + 1.dp)
+            assertTrue("Telemetry toggle must not overlap sound button", toggleBounds.right <= soundBounds.left + 1.dp)
+            assertTrue("Header action icons must stay within 320dp root bounds", accountBounds.right <= rootBounds.right + 1.dp)
+
+            val collapsedBody = body.getUnclippedBoundsInRoot()
+            val originalDock = dock.getUnclippedBoundsInRoot()
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
+            val expandedBar = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+            val expandedBody = body.getUnclippedBoundsInRoot()
+            assertTrue("Expanded telemetry must not cover the body", expandedBar.bottom <= expandedBody.top + 1.dp)
+            assertTrue("Expanded telemetry reserves measured top-bar height", expandedBody.top > collapsedBody.top)
+            assertEquals("Navigation dock stays fixed while telemetry is open", originalDock, dock.getUnclippedBoundsInRoot())
+
+            val inTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val posNode = composeRule.onNode(inTelemetry and hasText("128,64,25"), useUnmergedTree = true)
+            val linkNode = composeRule.onNode(inTelemetry and hasTestTag("shell_pipboy_link_gauge_bars"), useUnmergedTree = true)
+            val balanceNode = composeRule.onNode(inTelemetry and hasText("1,250"), useUnmergedTree = true)
+            val crtOnLabel = app.getString(R.string.shell_state_on)
+            val crtNode = composeRule.onNode(inTelemetry and hasText(crtOnLabel), useUnmergedTree = true)
+            val _ = posNode.assertIsDisplayed()
+            val _ = linkNode.assertIsDisplayed()
+            val _ = balanceNode.assertIsDisplayed()
+            val _ = crtNode.assertIsDisplayed()
+            assertTrue(
+                "At 320dp width telemetry must use two-row grid (L$/CRT row below POS/LINK row)",
+                balanceNode.getUnclippedBoundsInRoot().top >= posNode.getUnclippedBoundsInRoot().bottom - 1.dp,
+            )
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            assertEquals("Collapsing telemetry restores original body bounds", collapsedBody, body.getUnclippedBoundsInRoot())
+
+            // Switching to another non-World tab keeps toggle available; WORLD uses independent state.
+            val inBottomDock = hasAnyAncestor(hasTestTag("shell_pipboy_bottom_dock"))
+            val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.MAP.testTagKey}")).performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MAP, selected)
+            val _ = toggle.assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+
+            val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.WORLD.testTagKey}")).performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.WORLD, selected)
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val _ = toggle.assertIsDisplayed()
+            assertEquals("Navigation dock stays fixed on WORLD switch", originalDock, dock.getUnclippedBoundsInRoot())
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
+    }
+
+    @Test
+    fun compactHeightNarrowSplitPane480dpPipBoyRestoresNonWorldTelemetryInSingleRow() {
+        RuntimeEnvironment.setQualifiers("w480dp-h480dp")
+        try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(64f, 92f, 30f))
+            var selected by mutableStateOf(NavDestination.CHAT)
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                    val state = ShellChromeState(
+                        title = selected.name,
+                        subtitle = "Connected",
+                        balance = "L$ 450",
+                        isWide = false,
+                        isCompactHeight = true,
+                        viewportWidthDp = 480.dp,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selected,
+                        onSelectDestination = { selected = it },
+                        layout = LayoutPacks.PIP_BOY,
+                        look = LocalLinkpointLook.current,
+                    )
+                    PipBoyConsoleShell(state) {
+                        Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                            Text("PipBoy 480x480 split-pane body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val dock = composeRule.onNodeWithTag("shell_pipboy_bottom_dock")
+            val body = composeRule.onNodeWithTag("pipboy_test_body")
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+            composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
+            val _ = toggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val collapsedBody = body.getUnclippedBoundsInRoot()
+            val originalDock = dock.getUnclippedBoundsInRoot()
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
+            val expandedBar = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+            val expandedBody = body.getUnclippedBoundsInRoot()
+            assertTrue("Expanded telemetry must not cover the body", expandedBar.bottom <= expandedBody.top + 1.dp)
+            assertTrue("Expanded telemetry reserves measured space", expandedBody.top > collapsedBody.top)
+            assertEquals("Navigation dock stays fixed", originalDock, dock.getUnclippedBoundsInRoot())
+
+            val inTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val posBounds = composeRule.onNode(inTelemetry and hasText("64,92,30"), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val balanceBounds = composeRule.onNode(inTelemetry and hasText("450"), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 480dp default font scale telemetry uses a single row",
+                kotlin.math.abs((balanceBounds.top - posBounds.top).value) <= 6f,
+            )
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            assertEquals("Collapsing telemetry restores original body bounds", collapsedBody, body.getUnclippedBoundsInRoot())
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
+    }
+
+    @Test
+    fun compactHeightNarrowFlipPhone320dpLargeFontScalePreservesHeaderBudgetAndTwoRowTelemetry() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                    val state = ShellChromeState(
+                        title = "Inventory",
+                        subtitle = "Connected",
+                        balance = "L$ 2,500",
+                        isWide = false,
+                        isCompactHeight = true,
+                        viewportWidthDp = 320.dp,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.INVENTORY,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.PIP_BOY,
+                        look = LocalLinkpointLook.current,
+                    )
+                    PipBoyConsoleShell(state) {
+                        Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                            Text("PipBoy large font body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+            val _ = toggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val toggleBounds = toggle.getUnclippedBoundsInRoot()
+            val soundBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+            val accountBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
+            assertTrue("Header title slot stays visible at 320dp and 1.5x font scale", titleBounds.width > 0.dp)
+            assertTrue("Title must not overlap telemetry toggle at 1.5x font scale", titleBounds.right <= toggleBounds.left + 1.dp)
+            assertTrue("Toggle must not overlap sound icon at 1.5x font scale", toggleBounds.right <= soundBounds.left + 1.dp)
+            assertTrue("Header actions must stay within 320dp root bounds at 1.5x font scale", accountBounds.right <= rootBounds.right + 1.dp)
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            val expandedBar = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+            val expandedBody = composeRule.onNodeWithTag("pipboy_test_body").getUnclippedBoundsInRoot()
+            assertTrue("Expanded telemetry at 1.5x font scale must stay above body", expandedBar.bottom <= expandedBody.top + 1.dp)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
     }
 }

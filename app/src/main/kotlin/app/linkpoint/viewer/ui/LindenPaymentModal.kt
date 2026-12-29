@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -67,12 +69,11 @@ import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -136,6 +137,11 @@ fun LindenPaymentModal(
     val balance by session.balance.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
+    val payBlockedByRlva = !target.isAssetUploadFeeTarget() && commerceRlva.payBlockedByRlva
+    val payBlockedMessage = if (payBlockedByRlva) commerceRlva.payBlockedMessage else null
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val objectOwners by session.objectOwners.collectAsStateWithLifecycle()
     val groupOwnedObjects by session.groupOwnedObjects.collectAsStateWithLifecycle()
@@ -145,6 +151,9 @@ fun LindenPaymentModal(
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -280,6 +289,7 @@ fun LindenPaymentModal(
     val modalState = LindenPaymentModalState(
         host = host, target = target, onDismiss = onDismiss, session = session,
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
+        payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
         spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,
@@ -596,19 +606,22 @@ private fun PaymentTargetRecipientHeader(
             modifier = Modifier.testTag("payment_recipient_uuid"),
         )
         if (verifyingRecipientName) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     if (nameLookupTimedOut) {
                         R.string.commerce_linden_payment_modal_verifying_recipient_timeout
                     } else {
                         R.string.commerce_linden_payment_modal_verifying_recipient_hint
                     },
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (nameLookupTimedOut) cs.error else cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("payment_recipient_verification_status"),
+                tone = if (nameLookupTimedOut) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("payment_recipient_verification_status"),
             )
             ThemedButton(
                 enabled = isConnected,
@@ -729,8 +742,8 @@ internal fun PaymentTargetSummaryCard(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Text(
-                text = if (dailyCapLinden > 0) {
+            ThemedInlineStatusBanner(
+                message = if (dailyCapLinden > 0) {
                     stringResource(
                         R.string.commerce_spend_today_with_cap,
                         todayOutflowLinden,
@@ -742,8 +755,13 @@ internal fun PaymentTargetSummaryCard(
                         todayOutflowLinden,
                     )
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                tone = if (exceedsDailyCap) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("payment_daily_spend_summary"),
             )
         }
@@ -783,6 +801,9 @@ internal fun BalanceAndPaymentsDialogContent(
     val balanceReplySeq by session.balanceReplySequence.collectAsStateWithLifecycle()
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -968,14 +989,16 @@ internal fun BalanceAndPaymentsDialogContent(
                             BalanceRefreshStatus.IDLE, BalanceRefreshStatus.LOADING -> null
                         }
                         if (statusText != null) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (refreshStatus == BalanceRefreshStatus.CONFIRMED) lp.ok else cs.error,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .linkpointPoliteStatus()
-                                    .testTag("balance_dialog_refresh_status"),
+                            ThemedInlineStatusBanner(
+                                message = statusText,
+                                tone = if (refreshStatus == BalanceRefreshStatus.CONFIRMED) {
+                                    StatusBadgeTone.POSITIVE
+                                } else {
+                                    StatusBadgeTone.ERROR
+                                },
+                                textStyle = MaterialTheme.typography.labelSmall,
+                                liveRegionMode = LiveRegionMode.Polite,
+                                modifier = Modifier.testTag("balance_dialog_refresh_status"),
                             )
                         }
                     }
@@ -1286,11 +1309,11 @@ private fun BalanceGuardrailSummaryCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (isOverBudget) {
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.error,
-                        modifier = Modifier.linkpointAssertiveAlert(),
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.transactions_daily_budget_over, overBy),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
                     )
                 }
             } else {

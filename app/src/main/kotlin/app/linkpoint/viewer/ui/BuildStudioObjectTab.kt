@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -98,6 +97,7 @@ internal fun BuildStudioObjectTab(
     onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
     transformClipboard: BuildTransformClipboard? = null,
     onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
+    resetRevision: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -113,11 +113,11 @@ internal fun BuildStudioObjectTab(
     var committedDesc by remember(selectedObject.localId, inspectDescription) {
         mutableStateOf(baselineDesc)
     }
-    var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(baselineName)
+    var name by remember(selectedObject.localId, inspectName, defaultObjectName, resetRevision) {
+        mutableStateOf(committedName)
     }
-    var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(baselineDesc)
+    var desc by remember(selectedObject.localId, inspectDescription, resetRevision) {
+        mutableStateOf(committedDesc)
     }
     val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
     androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
@@ -914,8 +914,7 @@ internal fun BuildStudioAddItemDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
             ) {
                 RlvaLockedModalPlaceholder(
                     title = lockTitle,
@@ -928,7 +927,9 @@ internal fun BuildStudioAddItemDialog(
             return@ThemedDialog
         }
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .adaptiveDialogListHeight(columnScope = this, boundHeightInUnifiedScroll = false),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (requireTransferable) {
@@ -964,13 +965,30 @@ internal fun BuildStudioAddItemDialog(
                 )
             } else {
                 Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     for (invItem in candidates) {
                         val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType, context)
                         val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
                         ThemedSurface(
+                            onClick = {
+                                if (!canModifyObject) {
+                                    onStatus(readOnlyObjectMsg, true)
+                                    onDismiss()
+                                } else if (!invItem.canOwnerCopy) {
+                                    onRequestNoCopyMove(invItem)
+                                } else {
+                                    if (backend.copyInventoryToTask(selectedObject.localId, invItem) {
+                                            onStatus(it, true)
+                                        }
+                                    ) {
+                                        onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
+                                    }
+                                    onDismiss()
+                                }
+                            },
+                            enabled = canMutateContents,
                             role = ThemedSurfaceRole.TILE,
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
@@ -979,22 +997,7 @@ internal fun BuildStudioAddItemDialog(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(canMutateContents)
-                                .audioClickable(enabled = canMutateContents, role = Role.Button) {
-                                    if (!canModifyObject) {
-                                        onStatus(readOnlyObjectMsg, true)
-                                        onDismiss()
-                                    } else if (!invItem.canOwnerCopy) {
-                                        onRequestNoCopyMove(invItem)
-                                    } else {
-                                        if (backend.copyInventoryToTask(selectedObject.localId, invItem) {
-                                                onStatus(it, true)
-                                            }
-                                        ) {
-                                            onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
-                                        }
-                                        onDismiss()
-                                    }
-                                },
+                                .semantics { role = Role.Button },
                         ) {
                             Column(Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)) {
                                 Text(

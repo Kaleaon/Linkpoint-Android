@@ -16,8 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +30,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -64,16 +63,17 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -82,8 +82,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
@@ -442,6 +442,14 @@ fun GridSplashPanel(
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
+            onBackOverride = {
+                if (webController.canGoBack) {
+                    webController.goBack()
+                    true
+                } else {
+                    false
+                }
+            },
             overlayTestTag = "grid_splash_web_dialog_overlay",
             scrimTestTag = "grid_splash_web_dialog_scrim",
         ) { headerFocusRequester, dismissOverlay ->
@@ -583,35 +591,13 @@ internal fun GridInfoDetails(
         }
 
         if (error != null && !loading) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .testTag("grid_info_error"),
-            ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Warning,
-                            contentDescription = null,
-                            tint = cs.error,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                        )
-                    }
+            ThemedInlineStatusBanner(
+                message = error,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("grid_info_error"),
+                bottomAction = {
                     ThemedButton(
                         onClick = onRefresh,
                         modifier = Modifier
@@ -624,8 +610,8 @@ internal fun GridInfoDetails(
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.action_retry))
                     }
-                }
-            }
+                },
+            )
         }
 
         if (!info?.activeIncidents.isNullOrEmpty()) {
@@ -862,7 +848,7 @@ internal fun SlurlWebViewErrorFallback(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .compactChromeAdaptiveVerticalScroll()
                 .padding(LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -919,25 +905,13 @@ internal fun SlurlWebViewErrorFallback(
             }
             browserLaunchError?.let { errMsg ->
                 Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
-                    borderColor = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus()
-                        .testTag("slurl_webview_browser_error"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = errMsg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
+                ThemedInlineStatusBanner(
+                    message = errMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = null,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("slurl_webview_browser_error"),
+                    bottomAction = {
                         ThemedButton(
                             onClick = {
                                 val cm = context.getSystemService(ClipboardManager::class.java)
@@ -953,8 +927,8 @@ internal fun SlurlWebViewErrorFallback(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }

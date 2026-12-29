@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,6 +23,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ChatConversationKey
+import app.linkpoint.viewer.ChatNavigationState
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
@@ -42,6 +44,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -51,6 +54,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import java.util.UUID
 
 /**
  * Declutter slice 2a (#2444): the voice bar is a permanent row duplicating the shell header
@@ -135,6 +139,43 @@ internal fun shouldCollapseChatTabUtilities(
 }
 
 /**
+ * Evaluates whether a Chat thread (IM, Conference, or Group) is currently open for [activeSubView].
+ */
+internal fun isChatThreadOpenForSubView(
+    activeSubView: String,
+    chatNavState: ChatNavigationState,
+    imTarget: Pair<UUID, String>?,
+    conferenceTarget: Pair<UUID, String>?,
+    groupTarget: Pair<UUID, String>?,
+): Boolean = when (activeSubView) {
+    "local" -> false
+    "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
+    else -> chatNavState.activeGroup != null || groupTarget != null
+}
+
+/**
+ * Observes [host]'s Chat navigation and target state and returns `true` when a thread is
+ * currently open for [activeSubView].
+ */
+@Composable
+internal fun rememberIsChatThreadOpen(
+    host: ViewerHost,
+    activeSubView: String,
+): Boolean {
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
+    return isChatThreadOpenForSubView(
+        activeSubView = activeSubView,
+        chatNavState = chatNavState,
+        imTarget = imTarget,
+        conferenceTarget = conferenceTarget,
+        groupTarget = groupTarget,
+    )
+}
+
+/**
  * Trailing utility controls hosted inline inside [SubViewBarHost] / [ThemedSegmentedSubViewBar]
  * for Chat list views (`local`, `im`, `group`), replacing the legacy standalone `topChromeBar`.
  */
@@ -144,16 +185,7 @@ internal fun ChatSubViewTrailingActions(
     activeSubView: String,
     availableWidth: Dp,
 ) {
-    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
-    val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    val isThreadOpen = when (activeSubView) {
-        "local" -> false
-        "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
-        else -> chatNavState.activeGroup != null || groupTarget != null
-    }
-    if (isThreadOpen) return
+    if (rememberIsChatThreadOpen(host = host, activeSubView = activeSubView)) return
 
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
@@ -329,7 +361,7 @@ fun ChatScreen(host: ViewerHost) {
                 when {
                     peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
                     confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
-                    else -> ChatDetailSelection.Local
+                    else -> ChatDetailSelection.ImList
                 }
             }
 
@@ -338,7 +370,7 @@ fun ChatScreen(host: ViewerHost) {
                 if (grp != null) {
                     ChatDetailSelection.Group(grp.groupId, grp.groupName)
                 } else {
-                    ChatDetailSelection.Local
+                    ChatDetailSelection.GroupList
                 }
             }
 
@@ -672,25 +704,20 @@ fun ChatScreen(host: ViewerHost) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControlsSheet = false },
-            paneTitleText = stringResource(R.string.social_voice_title),
+            title = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
-            delegateHeaderFocus = true,
+            onClose = { showVoiceControlsSheet = false },
+            scrollableBody = true,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
-                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-            ) {
-                VoiceControlsSheet(
-                    host = host,
-                    onClose = { showVoiceControlsSheet = false },
-                    embeddedInSheet = true,
-                )
-            }
+            VoiceControlsSheet(
+                host = host,
+                onClose = { showVoiceControlsSheet = false },
+                embeddedInSheet = true,
+                includePanelChrome = false,
+            )
         }
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
@@ -891,6 +918,49 @@ internal fun BubbleChatPanel(
                         onActiveConversationChanged = onActiveConversationChanged,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatDetailListContextCard(
+    isConnected: Boolean,
+    @StringRes countLabelRes: Int,
+    count: Int,
+    @StringRes secondaryLabelRes: Int,
+    secondaryCount: Int,
+    @StringRes emptyMessageRes: Int,
+    showEmpty: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            DetailMetadataRow(
+                label = stringResource(R.string.transactions_receipt_label_status),
+                value = stringResource(
+                    if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
+                ),
+            )
+            DetailMetadataRow(
+                label = stringResource(countLabelRes),
+                value = LocaleFormatters.formatInteger(count),
+            )
+            DetailMetadataRow(
+                label = stringResource(secondaryLabelRes),
+                value = LocaleFormatters.formatInteger(secondaryCount),
+            )
+            if (showEmpty) {
+                ThemedHorizontalDivider()
+                Text(
+                    text = stringResource(emptyMessageRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
             }
         }
     }

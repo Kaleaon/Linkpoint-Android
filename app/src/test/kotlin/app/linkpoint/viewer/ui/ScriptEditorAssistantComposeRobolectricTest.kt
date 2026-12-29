@@ -619,4 +619,157 @@ class ScriptEditorAssistantComposeRobolectricTest {
             setSessionConnectionState(app, ConnectionState.DISCONNECTED)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun lagHealthBadgeAppliesUndoableQuickFixAndDoesNotBlockSaveCompile() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val httpField = session.javaClass.getDeclaredField("http")
+        httpField.isAccessible = true
+        val originalHttp = httpField.get(session) as Http
+        val capsField = session.javaClass.getDeclaredField("_capabilities")
+        capsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val capsFlow = capsField.get(session) as MutableStateFlow<Map<String, String>>
+        val originalCaps = capsFlow.value
+        val capUrl = "https://sim.example.test/cap/update-script-agent"
+        val uploaderUrl = "https://sim.example.test/cap/uploader/lag-warning-test"
+        val uploadedSources = mutableListOf<String>()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(status = 404, headers = emptyMap(), body = ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                capUrl -> HttpResponse(
+                    status = 200,
+                    headers = emptyMap(),
+                    body = Llsd.toXml(mapOf("uploader" to uploaderUrl, "state" to "upload")).toByteArray(),
+                )
+
+                uploaderUrl -> {
+                    uploadedSources.add(body.toString(Charsets.UTF_8))
+                    HttpResponse(
+                        status = 200,
+                        headers = emptyMap(),
+                        body = Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to true,
+                                "running" to true,
+                                "errors" to emptyList<String>(),
+                                "new_asset" to UUID.randomUUID(),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(status = 404, headers = emptyMap(), body = ByteArray(0))
+            }
+        }
+
+        try {
+            httpField.set(session, fakeHttp)
+            capsFlow.value = mapOf("UpdateScriptAgent" to capUrl)
+            setSessionConnectionState(app, ConnectionState.CONNECTED)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val warningScript = """
+                default
+                {
+                    state_entry()
+                    {
+                        llListen(0, "", NULL_KEY, "");
+                        llSetTimerEvent(0.1);
+                    }
+                }
+            """.trimIndent()
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            sourceInput.performTextReplacement(warningScript)
+            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("lsl_lint_badge") and hasText("Lag Health", substring = true, ignoreCase = true),
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val lintBadge = composeRule.onNodeWithTag("lsl_lint_badge")
+            val _ = lintBadge.assertIsDisplayed()
+            val _ = lintBadge.assertHeightIsAtLeast(48.dp)
+            val _ = lintBadge.assertTextContains("Lag Health · 2", substring = true)
+
+            // Expand Lag Health diagnostics panel and inspect one-tap Quick Fix button
+            val _ = lintBadge.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed()
+            val quickFixBtn = composeRule.onNodeWithTag("lsl_lint_quick_fix_0")
+            val _ = quickFixBtn.assertIsDisplayed()
+            val _ = quickFixBtn.assertHeightIsAtLeast(48.dp)
+
+            // Tapping Quick Fix patches llListen to llGetOwner() and lowers warning count to 1
+            val _ = quickFixBtn.performClick()
+            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("lsl_lint_badge") and hasText("Lag Health · 1", substring = true),
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertTextContains("llListen(0, \"\", llGetOwner(), \"\");", substring = true)
+
+            // Undo reverses the quick-fix patch cleanly
+            val _ = composeRule.onNodeWithTag("lsl_undo_button").performClick()
+            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("lsl_lint_badge") and hasText("Lag Health · 2", substring = true),
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertTextContains("llListen(0, \"\", NULL_KEY, \"\");", substring = true)
+
+            // Save & Compile succeeds unblocked when only performance warnings exist
+            val _ = composeRule.onNodeWithTag("lsl_save_compile_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                uploadedSources.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, uploadedSources.size)
+            assertTrue(
+                "Upload-anyway gate must not appear for warnings-only scripts",
+                composeRule.onAllNodes(hasTestTag("lsl_upload_anyway_button")).fetchSemanticsNodes().isEmpty(),
+            )
+            // Lag Health badge remains visible after compiling with warnings
+            val _ = lintBadge.assertTextContains("Lag Health · 2", substring = true)
+        } finally {
+            httpField.set(session, originalHttp)
+            capsFlow.value = originalCaps
+            setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+        }
+    }
 }

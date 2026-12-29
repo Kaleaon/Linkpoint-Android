@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -397,8 +397,7 @@ internal fun InventoryTexturePickerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this),
                 ) {
                     SkeletonCardList(
                         modifier = Modifier.fillMaxWidth(),
@@ -411,8 +410,7 @@ internal fun InventoryTexturePickerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this)
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -450,15 +448,14 @@ internal fun InventoryTexturePickerDialog(
                 ) {
                     items(currentFilteredTextures, key = { it.item.id }) { entry ->
                         ThemedSurface(
+                            onClick = { onSelectTexture(entry.assetId) },
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainerLow,
                             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
-                                .audioClickable(role = Role.Button) {
-                                    onSelectTexture(entry.assetId)
-                                }
+                                .semantics { role = Role.Button }
                                 .testTag("profile_texture_picker_item_${entry.item.id}"),
                         ) {
                             Row(
@@ -700,13 +697,9 @@ internal fun ProfileGroupInspectorDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .then(
-                    if (groupState !is AsyncLoadState.Loaded) {
-                        Modifier.verticalScroll(rememberScrollState())
-                    } else {
-                        Modifier
-                    },
+                .compactChromeAdaptiveVerticalScroll(
+                    columnScope = this,
+                    enabled = groupState !is AsyncLoadState.Loaded,
                 ),
         ) {
             LinkpointAsyncStateContainer(
@@ -774,8 +767,7 @@ internal fun ProfileGroupInspectorDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .compactChromeAdaptiveVerticalScroll(columnScope = this),
                     ) {
                         Text(
                             text = gp.charter.ifBlank { stringResource(R.string.social_profile_group_charter_empty) },

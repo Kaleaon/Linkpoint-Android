@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -51,12 +50,14 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -545,90 +546,99 @@ internal fun ParcelBudgetInspectorSheet(
         return scope == parcelKey && row.fullId != null && obj.fullId == row.fullId && scope.containsRoot(obj)
     }
 
-    if (returnRejected) {
-        Text(
-            text = stringResource(R.string.world_parcel_budget_return_rejected),
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
-    if (isConnected && parcelKey == null) {
-        Text(
-            text = stringResource(R.string.world_parcel_budget_membership_unavailable),
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
+    Column(
+        modifier = if (LocalCompactChromeUnifiedScroll.current) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        },
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        if (returnRejected) {
+            Text(
+                text = stringResource(R.string.world_parcel_budget_return_rejected),
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+        if (isConnected && parcelKey == null) {
+            Text(
+                text = stringResource(R.string.world_parcel_budget_membership_unavailable),
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
 
-    ParcelBudgetInspectorContent(
-        snapshot = snapshot,
-        parcelName = parcel?.name.orEmpty(),
-        parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
-        parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
-        activeMetric = activeMetric,
-        onSelectMetric = host::setObjectBudgetMetric,
-        xrayEnabled = xrayEnabled,
-        onToggleXRay = host::setObjectBudgetXRayEnabled,
-        isConnected = isConnected,
-        canManage = canManage,
-        scanProgress = scanProgress,
-        getObjectCostAvailable = hasObjectCostCap,
-        landResourcesAvailable = hasLandResourcesCap,
-        activeBeacon = activeBeacon,
-        highlightedLocalId = highlightedLocalId,
-        onRefresh = {
-            costScanFeedback = AsyncActionFeedback.Idle
-            landResourcesFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onFocusObject = onFocusObject?.let { focus ->
-            { row ->
-                if (currentRow(row)) {
-                    focus(row)
-                    onClose()
+        ParcelBudgetInspectorContent(
+            snapshot = snapshot,
+            parcelName = parcel?.name.orEmpty(),
+            parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
+            parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
+            activeMetric = activeMetric,
+            onSelectMetric = host::setObjectBudgetMetric,
+            xrayEnabled = xrayEnabled,
+            onToggleXRay = host::setObjectBudgetXRayEnabled,
+            isConnected = isConnected,
+            canManage = canManage,
+            scanProgress = scanProgress,
+            getObjectCostAvailable = hasObjectCostCap,
+            landResourcesAvailable = hasLandResourcesCap,
+            activeBeacon = activeBeacon,
+            highlightedLocalId = highlightedLocalId,
+            onRefresh = {
+                costScanFeedback = AsyncActionFeedback.Idle
+                landResourcesFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onFocusObject = onFocusObject?.let { focus ->
+                { row ->
+                    if (currentRow(row)) {
+                        focus(row)
+                        onClose()
+                    }
                 }
-            }
-        },
-        onToggleBeacon = { row ->
-            if (!currentRow(row)) return@ParcelBudgetInspectorContent
-            val isSame = activeBeacon?.localId == row.localId
-            if (isSame) {
-                host.setActiveBeacon(null)
-            } else {
-                val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
-                val label = row.name.ifBlank { unnamedLabel }
-                host.setActiveBeacon(
-                    WorldBeacon(
-                        label = label,
-                        position = pos,
-                        localId = row.localId,
-                    ),
-                )
-            }
-        },
-        onInspectObject = onInspectObject?.let { inspect ->
-            { row ->
-                if (currentRow(row)) {
-                    inspect(row)
-                    onClose()
+            },
+            onToggleBeacon = { row ->
+                if (!currentRow(row)) return@ParcelBudgetInspectorContent
+                val isSame = activeBeacon?.localId == row.localId
+                if (isSame) {
+                    host.setActiveBeacon(null)
+                } else {
+                    val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
+                    val label = row.name.ifBlank { unnamedLabel }
+                    host.setActiveBeacon(
+                        WorldBeacon(
+                            label = label,
+                            position = pos,
+                            localId = row.localId,
+                        ),
+                    )
                 }
-            }
-        },
-        onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
-        costScanFeedback = costScanFeedback,
-        onRetryCostScan = {
-            costScanFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
-        landResourcesFeedback = landResourcesFeedback,
-        onRetryLandResources = {
-            landResourcesFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
-        returnFeedback = returnFeedback,
-        onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
-        modifier = modifier.verticalScroll(rememberScrollState()),
-    )
+            },
+            onInspectObject = onInspectObject?.let { inspect ->
+                { row ->
+                    if (currentRow(row)) {
+                        inspect(row)
+                        onClose()
+                    }
+                }
+            },
+            onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
+            costScanFeedback = costScanFeedback,
+            onRetryCostScan = {
+                costScanFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+            landResourcesFeedback = landResourcesFeedback,
+            onRetryLandResources = {
+                landResourcesFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
+            returnFeedback = returnFeedback,
+            onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     val returnTarget = pendingReturnRow
     if (returnTarget != null) {
@@ -958,12 +968,21 @@ private fun ParcelBudgetObjectRowCard(
     onRequestReturn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val density = LocalLinkpointDensity.current
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val spacing = look.densityTokens.listSpacing
     val severity = row.severityFor(activeMetric)
-    val severityColor = Color(severity.badgeArgb)
+    val cardContainerColor = if (isHighlighted) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val badgeColors = resolveParcelBudgetCardBadgeColors(
+        severity = severity,
+        colorScheme = cs,
+        lpColors = lp,
+        cardSurface = cardContainerColor,
+        look = look,
+    )
     val severityLabel = stringResource(severity.labelRes())
     val badgeMetricText = formatParcelBudgetMetricValue(context, row, activeMetric, activeLocale)
     val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
@@ -972,7 +991,7 @@ private fun ParcelBudgetObjectRowCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = if (isHighlighted) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = cardContainerColor,
         borderColor = if (isHighlighted) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
@@ -1001,15 +1020,15 @@ private fun ParcelBudgetObjectRowCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = MaterialTheme.shapes.small,
-                    containerColor = severityColor.copy(alpha = 0.22f),
-                    borderColor = severityColor,
+                    containerColor = badgeColors.containerColor,
+                    borderColor = badgeColors.borderColor,
                     modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
+                        color = badgeColors.textColor,
                         modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
                     )
                 }

@@ -938,10 +938,12 @@ class HopItineraryStoreAndControllerTest {
             )
 
             controller.bindAccount(accountA)
+            controller.ensureHydrated()
             assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
 
             // Switch to account B while account A's hydration is still running.
             controller.bindAccount(accountB)
+            controller.ensureHydrated()
             allowLoadAFinish.countDown()
 
             // Wait for load(B) to start, apply a local edit before it finishes, then release load(B).
@@ -954,7 +956,7 @@ class HopItineraryStoreAndControllerTest {
             executor.execute { drainLatch.countDown() }
             assertTrue(drainLatch.await(5, TimeUnit.SECONDS))
 
-            assertEquals(listOf(localTour.id), controller.state.value.itineraries.map { it.id })
+            assertEquals(listOf(localTour.id, "b1"), controller.state.value.itineraries.map { it.id })
             assertTrue(gatedStore.ioThreads.isNotEmpty())
             assertTrue(gatedStore.ioThreads.all { it != callerThread })
         } finally {

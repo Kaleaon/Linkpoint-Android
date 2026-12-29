@@ -5256,7 +5256,8 @@ class WorldRenderOptimizationTest {
             )
         }
 
-        // Steady-state prim_lit_refract stays on fast path; thermal/power downgrade forces rebind.
+        // Steady-state prim_lit_refract (solid, thickness > 0) and prim_lit_refract_thin (thin, thickness <= 0)
+        // stay on fast path; switching thickness across 0 or disallowing refraction forces rebind.
         assertFalse(
             "Steady-state prim_lit_refract face should not rebind while allowed",
             shouldRebindForRefractTierChange(
@@ -5267,6 +5268,46 @@ class WorldRenderOptimizationTest {
                 transmissionFactor = 0.75f,
                 appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 allowLitRefraction = true,
+                thicknessFactor = 0.5f,
+            ),
+        )
+        assertFalse(
+            "Steady-state prim_lit_refract_thin face should not rebind while allowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = true,
+                thicknessFactor = 0f,
+            ),
+        )
+        assertTrue(
+            "Solid prim_lit_refract face must rebind to thin when thicknessFactor drops to 0",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+                thicknessFactor = 0f,
+            ),
+        )
+        assertTrue(
+            "Thin prim_lit_refract_thin face must rebind to solid when thicknessFactor becomes positive",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = true,
+                thicknessFactor = 0.5f,
             ),
         )
         assertTrue(
@@ -5279,6 +5320,20 @@ class WorldRenderOptimizationTest {
                 transmissionFactor = 0.75f,
                 appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 allowLitRefraction = false,
+                thicknessFactor = 0.5f,
+            ),
+        )
+        assertTrue(
+            "prim_lit_refract_thin face must downgrade when refraction becomes disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = false,
+                thicknessFactor = 0f,
             ),
         )
         assertFalse(
@@ -6380,6 +6435,248 @@ class WorldRenderOptimizationTest {
         assertFalse(
             "Steady mono state (null -> null) must not mark qualityPostDirty",
             WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, null),
+        )
+    }
+
+    @Test
+    fun `matchingPreset evaluates all 24 snapshot fields under ALL and supports WORLD_ONLY and AVATAR_ONLY scopes`() {
+        val base = GraphicsPreset.MID.toSnapshot()
+        assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(base))
+        assertEquals(
+            GraphicsPreset.MID,
+            WorldRenderOptimization.matchingPreset(base, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+        assertEquals(
+            GraphicsPreset.MID,
+            WorldRenderOptimization.matchingPreset(base, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+        )
+
+        val worldMutations = listOf(
+            "drawDistanceMeters" to base.copy(drawDistanceMeters = 192f),
+            "maxDrawnObjects" to base.copy(maxDrawnObjects = 1400),
+            "lodFactor" to base.copy(lodFactor = 2.0f),
+            "dynamicResolutionEnabled" to base.copy(dynamicResolutionEnabled = !base.dynamicResolutionEnabled),
+            "shadowDetail" to base.copy(shadowDetail = 2),
+            "shadowResolutionScale" to base.copy(shadowResolutionScale = 1.25f),
+            "glowOn" to base.copy(glowOn = !base.glowOn),
+            "bounceLightLevel" to base.copy(bounceLightLevel = 2),
+            "adaptiveExposure" to base.copy(adaptiveExposure = !base.adaptiveExposure),
+            "dynamicSkyIbl" to base.copy(dynamicSkyIbl = !base.dynamicSkyIbl),
+            "vramBudgetMb" to base.copy(vramBudgetMb = 512),
+            "antiAliasingMode" to base.copy(antiAliasingMode = AntiAliasingMode.TAA),
+            "ssaoQuality" to base.copy(ssaoQuality = SsaoQuality.HIGH),
+            "ssrEnabled" to base.copy(ssrEnabled = !base.ssrEnabled),
+            "maxTextureDimension" to base.copy(maxTextureDimension = 1024),
+            "keepWorldSceneInBackground" to base.copy(keepWorldSceneInBackground = !base.keepWorldSceneInBackground),
+            "predictiveTexturePreloading" to base.copy(predictiveTexturePreloading = !base.predictiveTexturePreloading),
+            "auroraGodRaysEnabled" to base.copy(auroraGodRaysEnabled = !base.auroraGodRaysEnabled),
+            "auroraSkyEnabled" to base.copy(auroraSkyEnabled = !base.auroraSkyEnabled),
+            "pbrMaterialsEnabled" to base.copy(pbrMaterialsEnabled = !base.pbrMaterialsEnabled),
+        )
+        assertEquals(20, worldMutations.size)
+        for ((fieldName, mutated) in worldMutations) {
+            assertNull(
+                "Mutating world field $fieldName must break ALL matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertNull(
+                "Mutating world field $fieldName must break WORLD_ONLY matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertEquals(
+                "Mutating world field $fieldName must preserve AVATAR_ONLY matching",
+                GraphicsPreset.MID,
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+            )
+        }
+
+        val avatarMutations = listOf(
+            "gpuSkinningEnabled" to base.copy(gpuSkinningEnabled = !base.gpuSkinningEnabled),
+            "maxAvatarComplexity" to base.copy(maxAvatarComplexity = 250_000),
+            "maxNonImpostorAvatars" to base.copy(maxNonImpostorAvatars = 8),
+            "avatarPhysicsDetail" to base.copy(avatarPhysicsDetail = 0.9f),
+        )
+        assertEquals(4, avatarMutations.size)
+        for ((fieldName, mutated) in avatarMutations) {
+            assertNull(
+                "Mutating avatar field $fieldName must break ALL matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertEquals(
+                "Mutating avatar field $fieldName must preserve WORLD_ONLY matching",
+                GraphicsPreset.MID,
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertNull(
+                "Mutating avatar field $fieldName must break AVATAR_ONLY matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+            )
+        }
+
+        // Combined LOW world + ULTRA avatar fields: WORLD_ONLY resolves to LOW while ALL is custom.
+        val mixed = GraphicsPreset.LOW.toSnapshot().copy(
+            maxAvatarComplexity = GraphicsPreset.ULTRA.maxAvatarComplexity,
+            avatarPhysicsDetail = GraphicsPreset.ULTRA.avatarPhysicsDetail,
+            maxNonImpostorAvatars = 12,
+        )
+        assertNull(WorldRenderOptimization.matchingPreset(mixed, scope = GraphicsPresetApplyScope.ALL))
+        assertEquals(
+            GraphicsPreset.LOW,
+            WorldRenderOptimization.matchingPreset(mixed, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+        assertEquals(
+            GraphicsPreset.LOW.level,
+            WorldRenderOptimization.nearestPresetLevel(mixed, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+    }
+
+    @Test
+    fun `resolveQualityPostOptions preserves explicit presetLevel when SsaoQuality is OFF on High, High-Ultra, and Ultra`() {
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val withExplicitPreset = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                fxaaSupported = true,
+                postProcessingSupported = true,
+            )
+            assertFalse("Explicit preset ${preset.key} should keep SSAO disabled", withExplicitPreset.ssaoEnabled)
+            assertTrue("Explicit preset ${preset.key} with SSAO off must keep SSR enabled", withExplicitPreset.ssrEnabled)
+            assertTrue(
+                "Explicit preset ${preset.key} with SSAO off and SSR enabled must require post-processing",
+                withExplicitPreset.requiresPostProcessing,
+            )
+            assertEquals(
+                "Explicit preset ${preset.key} with SSAO off must keep HIGH HDR color buffer quality",
+                FilamentQualityLevel.HIGH,
+                withExplicitPreset.hdrColorBufferQuality,
+            )
+        }
+
+        // Omitting presetLevel still falls back to inferring LOW (0) from SsaoQuality.OFF for legacy callers.
+        val inferredWithoutPreset = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+        )
+        val explicitUltra = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+        )
+        assertEquals(FilamentQualityLevel.MEDIUM, inferredWithoutPreset.hdrColorBufferQuality)
+        assertTrue(
+            "Explicit ULTRA presetLevel with SsaoQuality.OFF must preserve higher SSR maxDistance than omitted presetLevel",
+            explicitUltra.ssrMaxDistance > inferredWithoutPreset.ssrMaxDistance,
+        )
+    }
+
+    @Test
+    fun `view quality, post options, and local-probe teardown agree when effectiveDynamicSkyIbl is false on software GL`() {
+        val rawDynamicSkyIbl = true
+        val postProcessingSupported = false
+        val effectiveDynamicSkyIbl = rawDynamicSkyIbl && postProcessingSupported
+        assertFalse(effectiveDynamicSkyIbl)
+
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset.level,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                postProcessingActive = postProcessingSupported,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                fxaaSupported = postProcessingSupported,
+                postProcessingSupported = postProcessingSupported,
+            )
+            assertFalse("Preset ${preset.key} viewQuality.ssrEnabled must be false when effectiveDynamicSkyIbl is false", viewQuality.ssrEnabled)
+            assertFalse("Preset ${preset.key} profile.ssrEnabled must be false when effectiveDynamicSkyIbl is false", profile.ssrEnabled)
+            assertFalse("Preset ${preset.key} profile.requiresPostProcessing must be false on software GL", profile.requiresPostProcessing)
+        }
+
+        var clearedLocalProbe = false
+        var restoredOutdoorReflections = false
+        var destroyedIndirectLight = false
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = true,
+            dynamicSkyIbl = effectiveDynamicSkyIbl,
+            iblInstalled = true,
+            clearActiveLocalProbe = { clearedLocalProbe = true },
+            restoreOutdoorReflections = { restoredOutdoorReflections = true },
+            destroyIndirectLight = { destroyedIndirectLight = true },
+        )
+        assertTrue("Local probe state must still be cleared on software GL teardown", clearedLocalProbe)
+        assertFalse("Software GL teardown must not restore outdoor IBL reflections when effectiveDynamicSkyIbl is false", restoredOutdoorReflections)
+        assertTrue("Software GL teardown must destroy any installed IndirectLight when effectiveDynamicSkyIbl is false", destroyedIndirectLight)
+    }
+
+    @Test
+    fun `WorldRenderer delegates wire active presetLevel and effectiveDynamicSkyIbl through sync and local-probe teardown`() {
+        val envDelegateSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
+        val syncGlowBody = envDelegateSrc.substringAfter("fun syncGlow()").substringBefore("fun syncQualityPostOptions()")
+        val syncQualityBody = envDelegateSrc.substringAfter("fun syncQualityPostOptions()")
+
+        assertTrue(
+            "syncGlow must pass active presetLevel to resolveQualityPostOptions",
+            syncGlowBody.contains("presetLevel = currentGraphicsPreset().level"),
+        )
+        assertTrue(
+            "syncGlow must pass effectiveDynamicSkyIbl to resolveQualityPostOptions",
+            syncGlowBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "syncGlow must not pass raw dynamicSkyIbl",
+            syncGlowBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+        assertTrue(
+            "syncQualityPostOptions must pass effectiveDynamicSkyIbl to resolveViewQuality and resolveQualityPostOptions",
+            syncQualityBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "syncQualityPostOptions must not pass raw dynamicSkyIbl",
+            syncQualityBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+
+        val diagDelegateSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate")
+        val detachBody = diagDelegateSrc.substringAfter("fun detachLocalProbeFromIbl()").substringBefore("fun drainPendingTrim(")
+        val trimBody = diagDelegateSrc.substringAfter("fun drainPendingTrim(")
+
+        assertTrue(
+            "detachLocalProbeFromIbl must pass effectiveDynamicSkyIbl",
+            detachBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "detachLocalProbeFromIbl must not pass raw dynamicSkyIbl",
+            detachBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+        assertTrue(
+            "drainPendingTrim must gate local-probe teardown on effectiveDynamicSkyIbl",
+            trimBody.contains("(!effectiveDynamicSkyIbl && ibl.installed)"),
+        )
+        assertFalse(
+            "drainPendingTrim must not gate local-probe teardown on raw dynamicSkyIbl",
+            trimBody.contains("(!dynamicSkyIbl && ibl.installed)"),
         )
     }
 }

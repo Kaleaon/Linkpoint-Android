@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,15 +43,18 @@ import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal data class ScriptDialogButtonItem(
@@ -157,48 +162,25 @@ internal fun ScriptDialogInteractionContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_dialog_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_dialog_disconnected_notice"),
             )
         }
 
         if (!stalenessNotice.isNullOrBlank()) {
-            ThemedSurface(
-                shape = look.cardShape,
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                contentColor = cs.onSurfaceVariant,
-                border = look.borderStroke(color = cs.outlineVariant),
+            ThemedInlineStatusBanner(
+                message = stalenessNotice,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Nav.History,
+                liveRegionMode = null,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}
                     .testTag("script_dialog_staleness_notice"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = look.densityTokens.listSpacing,
-                        vertical = look.densityTokens.itemSpacing,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.History,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stalenessNotice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
+            )
         }
 
         ScriptDialogMacroReplayBanner(
@@ -243,10 +225,10 @@ internal fun ScriptDialogInteractionContent(
                             modifier = Modifier.testTag("script_dialog_textbox_byte_counter"),
                         )
                         if (byteState.isOverLimit) {
-                            ThemedInlineStatusText(
-                                text = overLimitMessage.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.error,
+                            ThemedInlineStatusBanner(
+                                message = overLimitMessage.orEmpty(),
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.labelSmall,
                                 liveRegionMode = LiveRegionMode.Polite,
                                 modifier = Modifier.testTag("script_dialog_textbox_error"),
                             )
@@ -317,6 +299,7 @@ internal fun ScriptDialogInteractionContent(
                                 } else {
                                     stringResource(R.string.script_dialog_pin_action_cd, item.label)
                                 }
+                                val buttonInteractionSource = remember { MutableInteractionSource() }
                                 ThemedSurface(
                                     shape = look.buttonShape,
                                     role = ThemedSurfaceRole.CARD,
@@ -338,7 +321,14 @@ internal fun ScriptDialogInteractionContent(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.buttonShape)
+                                        .themedInteractiveState(
+                                            interactionSource = buttonInteractionSource,
+                                            enabled = isConnected,
+                                            shape = look.buttonShape,
+                                        )
                                         .audioCombinedClickable(
+                                            interactionSource = buttonInteractionSource,
+                                            indication = LocalIndication.current,
                                             enabled = isConnected,
                                             role = Role.Button,
                                             onClickLabel = selectButtonCd,
@@ -441,17 +431,25 @@ private fun ScriptDialogShortcutDeck(
                     val runMacroCd = stringResource(R.string.script_dialog_run_macro_cd, macro.name)
                     val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
+                    val macroInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.primaryContainer.copy(alpha = if (chipEnabled) 0.22f else 0.10f),
+                        containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (chipEnabled) 0.22f else 0.10f),
                         contentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant,
                         border = look.borderStroke(color = cs.primary, enforceContrast = chipEnabled),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
+                            .themedInteractiveState(
+                                interactionSource = macroInteractionSource,
+                                enabled = chipEnabled,
+                                shape = look.chipShape,
+                            )
                             .audioCombinedClickable(
+                                interactionSource = macroInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = chipEnabled,
                                 role = Role.Button,
                                 onClickLabel = runMacroCd,
@@ -503,17 +501,25 @@ private fun ScriptDialogShortcutDeck(
                 pinnedItems.forEach { item ->
                     val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
                     val unpinCd = stringResource(R.string.script_dialog_unpin_action_cd, item.label)
+                    val pinnedInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.primaryContainer.copy(alpha = if (isConnected) 0.20f else 0.10f),
+                        containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (isConnected) 0.20f else 0.10f),
                         contentColor = if (isConnected) cs.primary else cs.onSurfaceVariant,
                         border = look.borderStroke(color = cs.primary, enforceContrast = isConnected),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
+                            .themedInteractiveState(
+                                interactionSource = pinnedInteractionSource,
+                                enabled = isConnected,
+                                shape = look.chipShape,
+                            )
                             .audioCombinedClickable(
+                                interactionSource = pinnedInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = isConnected,
                                 role = Role.Button,
                                 onClickLabel = selectButtonCd,
@@ -625,34 +631,14 @@ internal fun ScriptDialogMacroReplayBanner(
             )
         }
     }
-    ThemedSurface(
-        shape = look.cardShape,
-        role = ThemedSurfaceRole.CARD,
-        containerColor = if (isError) cs.errorContainer else cs.surfaceContainerHigh,
-        contentColor = if (isError) cs.onErrorContainer else cs.onSurface,
-        border = look.borderStroke(color = if (isError) cs.error else cs.primary),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("script_dialog_macro_replay_status"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = look.densityTokens.listSpacing,
-                    vertical = look.densityTokens.compactSpacing,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
-        ) {
-            ThemedInlineStatusText(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) cs.onErrorContainer else cs.onSurface,
-                liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
-                modifier = Modifier.weight(1f),
-            )
-            if (replayState is ScriptDialogMacroReplayState.Running && onCancel != null) {
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+        icon = null,
+        liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+        modifier = modifier.testTag("script_dialog_macro_replay_status"),
+        trailingAction = if (replayState is ScriptDialogMacroReplayState.Running && onCancel != null) {
+            {
                 ThemedButton(
                     onClick = onCancel,
                     variant = ThemedButtonVariant.TEXT,
@@ -662,7 +648,9 @@ internal fun ScriptDialogMacroReplayBanner(
                 ) {
                     Text(stringResource(R.string.script_dialog_macro_stop))
                 }
-            } else if (replayState !is ScriptDialogMacroReplayState.Running && onDismissStatus != null) {
+            }
+        } else if (replayState !is ScriptDialogMacroReplayState.Running && onDismissStatus != null) {
+            {
                 ThemedButton(
                     onClick = onDismissStatus,
                     variant = ThemedButtonVariant.TEXT,
@@ -673,6 +661,8 @@ internal fun ScriptDialogMacroReplayBanner(
                     Text(stringResource(R.string.shell_notification_center_dismiss))
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }

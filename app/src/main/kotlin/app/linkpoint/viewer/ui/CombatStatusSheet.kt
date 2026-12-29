@@ -1,20 +1,17 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,17 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +45,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -59,42 +57,21 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val LOW_HEALTH_WARNING_PERCENT: Int = 35
 private val DAMAGE_ALERT_THRESHOLD_OPTIONS: List<Int> = listOf(5, 10, 15, 25, 50)
 
-private val CombatHeartIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "CombatHeart",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        path(fill = SolidColor(Color.DarkGray)) {
-            moveTo(12f, 21.35f)
-            lineToRelative(-1.45f, -1.32f)
-            curveTo(5.4f, 15.36f, 2f, 12.28f, 2f, 8.5f)
-            curveTo(2f, 5.42f, 4.42f, 3f, 7.5f, 3f)
-            curveToRelative(1.74f, 0f, 3.41f, 0.81f, 4.5f, 2.09f)
-            curveTo(13.09f, 3.81f, 14.76f, 3f, 16.5f, 3f)
-            curveTo(19.58f, 3f, 22f, 5.42f, 22f, 8.5f)
-            curveToRelative(0f, 3.78f, -3.4f, 6.86f, -8.55f, 11.54f)
-            lineTo(12f, 21.35f)
-            close()
-        }
-    }.build()
-}
-
 /**
  * Top HUD health meter chip rendered when damage is enabled on the active parcel or region.
- * Uses [ThemedHudChip] conventions with >=48dp minimum touch target, heart icon, tabular percentage,
+ * Uses [ThemedHudChip] conventions with >=48dp minimum touch target, health icon, tabular percentage,
  * warning tint below 35%, and polite live-region announcements when health is low.
  */
 @Composable
@@ -117,7 +94,7 @@ internal fun CombatHealthHudChip(
     }
     ThemedHudChip(
         label = stringResource(R.string.world_combat_health_percent_format, healthPct),
-        icon = CombatHeartIcon,
+        icon = LinkpointIcons.Status.HealthSafety,
         active = active || isLowHealth,
         accent = accentColor,
         contentDescription = cdText,
@@ -168,7 +145,7 @@ internal fun CombatStatusSheet(
         damageAlertSoundOn = audioSettings.damageAlertSoundOn,
         healthReductionThreshold = audioSettings.effectiveHealthReductionThreshold.roundToInt(),
         onToggleDamageAlertSound = { enabled ->
-            host.setAudio { it.copy(damageAlertSoundOn = enabled) }
+            host.setAudio { it.withEffectMuted(UiSoundEffect.HEALTH_REDUCTION, !enabled) }
         },
         onSelectThreshold = { thresholdPercent ->
             host.setAudio { it.copy(healthReductionThreshold = thresholdPercent.toFloat()) }
@@ -201,6 +178,7 @@ internal fun CombatStatusSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val listSpacing = densityTokens.listSpacing
     val compactSpacing = densityTokens.compactSpacing
@@ -233,39 +211,68 @@ internal fun CombatStatusSheetContent(
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurface,
                 )
-                Text(
-                    text = stringResource(R.string.world_combat_health_fraction_format, healthPct),
-                    style = MaterialTheme.typography.titleMedium.withTelemetryTabularMono(),
-                    color = if (isLowHealth) cs.error else cs.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .semantics {
-                            if (isLowHealth) liveRegion = LiveRegionMode.Polite
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                ) {
+                    if (isLowHealth) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("combat_status_low_health_indicator"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.world_combat_low_health_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.error,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
-                        .testTag("combat_status_health_value"),
-                )
+                    }
+                    Text(
+                        text = stringResource(R.string.world_combat_health_fraction_format, healthPct),
+                        style = MaterialTheme.typography.titleMedium.withTelemetryTabularMono(),
+                        color = if (isLowHealth) cs.error else cs.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .semantics {
+                                if (isLowHealth) liveRegion = LiveRegionMode.Polite
+                            }
+                            .testTag("combat_status_health_value"),
+                    )
+                }
             }
-            Box(
+            val healthBarCd = if (isLowHealth) {
+                stringResource(R.string.world_combat_health_bar_low_cd, healthPct)
+            } else {
+                stringResource(R.string.world_combat_health_bar_cd, healthPct)
+            }
+            ThemedLinearTrack(
+                progress = healthFraction,
+                fillColor = resolveCombatStatusHealthSolidColor(
+                    isLowHealth = isLowHealth,
+                    colorScheme = cs,
+                ),
+                trackFillColor = lp.trackFill,
+                borderColor = lp.trackOutline,
+                height = 10.dp,
+                contentDescription = healthBarCd,
+                stateDescription = stringResource(R.string.world_combat_health_fraction_format, healthPct),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(cs.surfaceVariant),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(healthFraction)
-                        .fillMaxHeight()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(
-                            if (isLowHealth) {
-                                Brush.horizontalGradient(listOf(cs.error, cs.errorContainer))
-                            } else {
-                                Brush.horizontalGradient(listOf(cs.secondaryContainer, cs.secondary, cs.tertiary))
-                            },
-                        ),
-                )
-            }
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(current = clamped, range = 0f..100f)
+                    }
+                    .testTag("combat_status_health_bar"),
+            )
             val rulesSummary = formatRegionCombatRulesSummary(regionCombatSettings)
             Text(
                 text = rulesSummary,
@@ -286,6 +293,9 @@ internal fun CombatStatusSheetContent(
                 text = stringResource(R.string.world_combat_log_heading),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .linkpointHeading()
+                    .testTag("combat_log_heading"),
             )
             if (combatLog.isEmpty()) {
                 Text(
@@ -304,8 +314,12 @@ internal fun CombatStatusSheetContent(
                         .fillMaxWidth()
                         .testTag("combat_log_list"),
                 ) {
-                    for (entry in recentEntries) {
-                        CombatLogRow(entry = entry, itemSpacing = listSpacing)
+                    recentEntries.forEachIndexed { index, entry ->
+                        CombatLogRow(
+                            entry = entry,
+                            itemSpacing = listSpacing,
+                            announceLive = index == 0,
+                        )
                     }
                 }
             }
@@ -313,36 +327,23 @@ internal fun CombatStatusSheetContent(
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        // 3. Audio Alerts Row
-        FlowRow(
-            itemVerticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+        // 3. Audio Alerts Controls
+        Column(
             verticalArrangement = Arrangement.spacedBy(compactSpacing),
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            val toggleCd = stringResource(R.string.world_combat_damage_alert_sound_label)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                ThemedSwitch(
-                    checked = damageAlertSoundOn,
-                    onCheckedChange = onToggleDamageAlertSound,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = toggleCd }
-                        .testTag("combat_damage_alert_sound_switch"),
-                )
-                Text(
-                    text = stringResource(R.string.world_combat_damage_alert_sound_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_combat_damage_alert_sound_label),
+                checked = damageAlertSoundOn,
+                onCheckedChange = onToggleDamageAlertSound,
+                modifier = Modifier.testTag("combat_damage_alert_sound_switch"),
+            )
+            val thresholdButtonCd = stringResource(
+                R.string.world_combat_threshold_button_cd,
+                healthReductionThreshold,
+            )
+            val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+            val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
             Box {
                 ThemedButton(
                     onClick = { thresholdMenuExpanded = true },
@@ -350,6 +351,14 @@ internal fun CombatStatusSheetContent(
                     enabled = damageAlertSoundOn,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = thresholdButtonCd
+                        }
+                        .linkpointExpandableState(
+                            expanded = thresholdMenuExpanded,
+                            expandedStateLabel = expandedStateLabel,
+                            collapsedStateLabel = collapsedStateLabel,
+                        )
                         .testTag("combat_damage_threshold_button"),
                 ) {
                     Text(
@@ -374,6 +383,7 @@ internal fun CombatStatusSheetContent(
                                     style = MaterialTheme.typography.bodyMedium.withTelemetryTabularMono(),
                                 )
                             },
+                            selected = option == healthReductionThreshold,
                             onClick = {
                                 thresholdMenuExpanded = false
                                 onSelectThreshold(option)
@@ -406,25 +416,38 @@ internal fun CombatStatusSheetContent(
 }
 
 @Composable
-private fun CombatLogRow(entry: CombatLogEntry, itemSpacing: Dp) {
+private fun CombatLogRow(
+    entry: CombatLogEntry,
+    itemSpacing: Dp,
+    announceLive: Boolean = false,
+) {
     val cs = MaterialTheme.colorScheme
-    val timeText = remember(entry.timestampMs) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(entry.timestampMs))
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val timeText = remember(entry.timestampMs, activeLocale) {
+        LocaleFormatters.formatLocalizedShortTime(entry.timestampMs, locale = activeLocale)
+    }
+    val eventTypeLabel = when (entry.kind) {
+        CombatLogEventKind.DAMAGE -> stringResource(R.string.world_combat_log_damage_tag)
+        CombatLogEventKind.DEATH -> stringResource(R.string.world_combat_log_death_tag)
+        CombatLogEventKind.HEAL -> stringResource(R.string.world_combat_log_heal_tag)
+        CombatLogEventKind.COLLISION -> stringResource(R.string.world_combat_log_hit_tag)
+        CombatLogEventKind.RESET -> stringResource(R.string.world_combat_log_reset_tag)
     }
     val deltaText = when (entry.kind) {
         CombatLogEventKind.DAMAGE, CombatLogEventKind.DEATH -> {
             val amount = entry.deltaHealth.roundToInt()
-            if (amount < 0) "$amount HP" else "${entry.resultingHealth.roundToInt()} HP"
+            val hpValue = if (amount < 0) amount else entry.resultingHealth.roundToInt()
+            val hpText = stringResource(R.string.world_combat_log_hp_format, hpValue)
+            stringResource(R.string.world_combat_log_event_hp_format, eventTypeLabel, hpText)
         }
 
         CombatLogEventKind.HEAL -> {
             val amount = entry.deltaHealth.roundToInt()
-            "+$amount HP"
+            val hpText = stringResource(R.string.world_combat_log_hp_positive_format, amount)
+            stringResource(R.string.world_combat_log_event_hp_format, eventTypeLabel, hpText)
         }
 
-        CombatLogEventKind.COLLISION -> stringResource(R.string.world_combat_log_hit_tag)
-
-        CombatLogEventKind.RESET -> stringResource(R.string.world_combat_log_reset_tag)
+        CombatLogEventKind.COLLISION, CombatLogEventKind.RESET -> eventTypeLabel
     }
     val deltaColor = when (entry.kind) {
         CombatLogEventKind.DAMAGE, CombatLogEventKind.DEATH -> cs.error
@@ -432,15 +455,34 @@ private fun CombatLogRow(entry: CombatLogEntry, itemSpacing: Dp) {
         CombatLogEventKind.COLLISION -> cs.tertiary
         CombatLogEventKind.RESET -> cs.onSurfaceVariant
     }
-    val labelText = if (!entry.sourceName.isNullOrBlank()) {
-        "${entry.sourceName} (${entry.detail})"
+    val collisionType = entry.collisionType
+    val detailText = when {
+        entry.detail.isNotBlank() -> entry.detail
+        collisionType != null -> stringResource(collisionType.descriptionRes())
+        else -> stringResource(entry.kind.labelRes())
+    }
+    val sourceName = entry.sourceName
+    val labelText = if (!sourceName.isNullOrBlank()) {
+        stringResource(
+            R.string.world_combat_log_source_detail_format,
+            LocaleFormatters.isolateBidi(sourceName, activeLocale),
+            detailText,
+        )
     } else {
-        entry.detail
+        detailText
+    }
+    val rowSemanticsModifier = if (announceLive) {
+        Modifier.linkpointPoliteStatus(mergeDescendants = true)
+    } else {
+        Modifier.semantics(mergeDescendants = true) {}
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(rowSemanticsModifier)
+            .testTag("combat_log_row_${entry.id}"),
     ) {
         Text(
             text = timeText,
@@ -469,25 +511,27 @@ private fun formatRegionCombatRulesSummary(settings: RegionCombatSettings): Stri
     if (!settings.loaded || !settings.supportsCombat2) {
         return stringResource(R.string.world_combat_rules_summary_legacy)
     }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val onDeathLabel = when (settings.onDeathAction) {
         CombatDeathAction.TELEPORT_HOME -> stringResource(R.string.combat_settings_on_death_home)
         CombatDeathAction.TELEPORT_TELEHUB -> stringResource(R.string.combat_settings_on_death_telehub)
         CombatDeathAction.STAY_IN_PLACE -> stringResource(R.string.combat_settings_on_death_stay)
     }
-    val regenText = formatCombatRate(settings.hpsRegenRate)
+    val regenText = formatCombatRate(settings.hpsRegenRate, activeLocale)
     val throttleText = if (settings.dpsThrottle <= 0f) {
         stringResource(R.string.combat_settings_unlimited)
     } else {
-        stringResource(R.string.combat_settings_dps_format, formatCombatRate(settings.dpsThrottle))
+        stringResource(R.string.combat_settings_dps_format, formatCombatRate(settings.dpsThrottle, activeLocale))
     }
     return stringResource(R.string.world_combat_rules_summary_format, regenText, throttleText, onDeathLabel)
 }
 
-private fun formatCombatRate(value: Float): String {
-    val rounded = value.roundToInt().toFloat()
-    return if (kotlin.math.abs(value - rounded) < 0.05f) {
-        rounded.toInt().toString()
-    } else {
-        String.format(Locale.US, "%.1f", value)
-    }
-}
+internal fun resolveCombatStatusHealthSolidColor(
+    isLowHealth: Boolean,
+    colorScheme: ColorScheme,
+): Color = if (isLowHealth) colorScheme.error else colorScheme.secondary
+
+internal fun formatCombatRate(
+    value: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 1, locale = locale)

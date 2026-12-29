@@ -3,6 +3,8 @@ package app.linkpoint.core.sim
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -55,6 +57,8 @@ enum class PfsAssetKind(val defaultExtension: String) {
     SCULPT("sculpt"),
     MESH("llmesh"),
     GLTF_MATERIAL("gltf"),
+    SCRIPT("lsl"),
+    NOTECARD("txt"),
     BINARY("bin"),
 }
 
@@ -104,6 +108,26 @@ data class PfsManifest(
     val assetIndex: Map<String, PfsAssetIndexEntry> = emptyMap(),
 )
 
+/**
+ * Persisted Build Studio workspace settings stored in schema v4+ `.pfs` `scene.json`.
+ *
+ * Excludes transient viewport tool modes such as Edit Linked, Multi-Select, Box Select,
+ * or Copy Selection active toggles.
+ */
+data class PfsWorkspaceSettings(
+    val gridSettings: BuildGridSettings = BuildGridSettings(),
+    val targetParcelBudget: Int? = null,
+    val copySelectionKeepTool: Boolean = false,
+    val copySelectionCenterCopy: Boolean = true,
+    val copySelectionRotateCopy: Boolean = true,
+) {
+    /** Returns a copy with grid bounds clamped and non-positive parcel budgets rejected (`null`). */
+    fun sanitized(): PfsWorkspaceSettings = copy(
+        gridSettings = gridSettings.sanitized(),
+        targetParcelBudget = targetParcelBudget?.takeIf { it > 0 },
+    )
+}
+
 /** In-memory representation of a complete PrimForge Studio `.pfs` project package. */
 data class PrimforgeProject(
     val manifest: PfsManifest,
@@ -111,6 +135,7 @@ data class PrimforgeProject(
     val prims: List<LocalScenePrim> = emptyList(),
     val pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
     val assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+    val workspaceSettings: PfsWorkspaceSettings? = null,
 )
 
 /** Summary returned by [PrimforgeProjectCodec.write]. */
@@ -149,7 +174,7 @@ interface PfsSchemaMigration {
  * - `assets/<uuid>.<ext>`: embedded textures, sculpts, meshes, and glTF 2.0 PBR materials.
  */
 object PrimforgeProjectCodec {
-    const val CURRENT_SCHEMA_VERSION = 3
+    const val CURRENT_SCHEMA_VERSION = 4
     const val DEFAULT_GENERATOR_VERSION = "Linkpoint-Android/1.0"
     const val MANIFEST_ENTRY = "manifest.json"
     const val SCENE_ENTRY = "scene.json"
@@ -184,9 +209,22 @@ object PrimforgeProjectCodec {
         override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
     }
 
+    /**
+     * Built-in forward migration from schema v3 to v4.
+     *
+     * Schema v4 adds optional top-level `workspaceSettings` on `scene.json` that defaults to `null`
+     * (studio defaults) on v3 and earlier scene documents.
+     */
+    private object V3ToV4SchemaMigration : PfsSchemaMigration {
+        override val fromVersion: Int = 3
+        override val toVersion: Int = 4
+        override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
+    }
+
     val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = listOf(
         V1ToV2SchemaMigration,
         V2ToV3SchemaMigration,
+        V3ToV4SchemaMigration,
     )
 
     internal val json: Json = Json {
@@ -245,6 +283,7 @@ object PrimforgeProjectCodec {
         val sceneDoc = PfsSceneDocument(
             regionName = project.regionName,
             prims = project.prims.map(::primToDto),
+            workspaceSettings = project.workspaceSettings?.let(::workspaceSettingsToDto),
         )
 
         val manifestBytes = json.encodeToString(finalManifest).toByteArray(Charsets.UTF_8)
@@ -417,6 +456,7 @@ object PrimforgeProjectCodec {
                 prims = prims,
                 pbrMaterials = pbrMaterials,
                 assets = bundledAssets,
+                workspaceSettings = sceneDoc.workspaceSettings?.let(::dtoToWorkspaceSettings),
             ),
             missingAssetIds = missingAssetIds,
             appliedMigrations = appliedMigrations,
@@ -530,13 +570,88 @@ object PrimforgeProjectCodec {
         "j2k", "jp2", "png", "jpg", "jpeg", "webp", "tga" -> PfsAssetKind.TEXTURE
         "sculpt" -> PfsAssetKind.SCULPT
         "llmesh", "mesh", "dae" -> PfsAssetKind.MESH
+        "lsl", "slua" -> PfsAssetKind.SCRIPT
+        "txt", "notecard" -> PfsAssetKind.NOTECARD
         else -> PfsAssetKind.BINARY
+    }
+
+    /**
+     * Builds UTF-8 [PfsBundledAsset] entries for staged script and notecard items referenced by
+     * [prims] whose `assetId` has a text payload in [taskAssetTexts].
+     */
+    fun collectTaskInventoryTextAssets(
+        prims: List<LocalScenePrim>,
+        taskAssetTexts: Map<UUID, String>,
+    ): Map<UUID, PfsBundledAsset> {
+        if (taskAssetTexts.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, PfsBundledAsset>()
+        for (prim in prims) {
+            for (item in prim.taskInventory) {
+                if (!item.isScript && !item.isNotecard) continue
+                val assetId = item.assetId ?: continue
+                if (assetId == FaceAppearance.NULL_ID || assetId == FaceAppearance.BLANK_ID) continue
+                if (assetId in out) continue
+                val text = taskAssetTexts[assetId] ?: continue
+                val kind = if (item.isScript) PfsAssetKind.SCRIPT else PfsAssetKind.NOTECARD
+                out[assetId] = PfsBundledAsset(
+                    id = assetId,
+                    extension = kind.defaultExtension,
+                    bytes = text.toByteArray(Charsets.UTF_8),
+                    kind = kind,
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * Extracts UTF-8 text payloads from [project]'s bundled assets for staged scripts and
+     * notecards referenced in [PrimforgeProject.prims].
+     */
+    fun extractTaskInventoryAssetTexts(project: PrimforgeProject): Map<UUID, String> {
+        if (project.assets.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, String>()
+        for (prim in project.prims) {
+            for (item in prim.taskInventory) {
+                if (!item.isScript && !item.isNotecard) continue
+                val assetId = item.assetId ?: continue
+                if (assetId in out) continue
+                val bundled = project.assets[assetId] ?: continue
+                out[assetId] = String(bundled.bytes, Charsets.UTF_8)
+            }
+        }
+        return out
     }
 
     data class LiveAssetReferences(
         val pbrMaterials: Map<UUID, GltfMaterial>,
         val referencedAssetIds: Set<UUID>,
     )
+
+    /**
+     * Collects all distinct external PBR material UUIDs referenced by [prims] across prim-level
+     * [LocalScenePrim.materialIds], default face `materialId`, and explicit per-face `materialId`
+     * values, omitting [FaceAppearance.NULL_ID] and [FaceAppearance.BLANK_ID].
+     */
+    fun collectReferencedMaterialIds(prims: Collection<LocalScenePrim>): Set<UUID> {
+        val materialIds = LinkedHashSet<UUID>()
+        fun addIfExternal(id: UUID?) {
+            if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
+            materialIds += id
+        }
+        for (prim in prims) {
+            prim.textures?.let { te ->
+                addIfExternal(te.default.materialId)
+                for (faceIdx in te.explicitFaces) {
+                    addIfExternal(te.face(faceIdx).materialId)
+                }
+            }
+            for (matId in prim.materialIds) {
+                addIfExternal(matId)
+            }
+        }
+        return materialIds
+    }
 
     /**
      * Performs a two-pass reference traversal over [prims] and [pbrMaterials]:
@@ -559,15 +674,9 @@ object PrimforgeProjectCodec {
         for (prim in prims) {
             prim.textures?.let { te ->
                 addIfExternal(te.default.textureId)
-                addIfExternal(te.default.materialId)
                 for (faceIdx in te.explicitFaces) {
-                    val face = te.face(faceIdx)
-                    addIfExternal(face.textureId)
-                    addIfExternal(face.materialId)
+                    addIfExternal(te.face(faceIdx).textureId)
                 }
-            }
-            for (matId in prim.materialIds) {
-                addIfExternal(matId)
             }
             for (override in prim.faceMaterialOverrides.values) {
                 for (texId in override.textures) {
@@ -587,6 +696,7 @@ object PrimforgeProjectCodec {
                 }
             }
         }
+        referenced += collectReferencedMaterialIds(prims)
         val livePbrMaterials = LinkedHashMap<UUID, GltfMaterial>()
         for ((matId, material) in pbrMaterials) {
             if (matId in referenced) {
@@ -594,7 +704,7 @@ object PrimforgeProjectCodec {
             }
         }
         for (material in livePbrMaterials.values) {
-            for (texId in material.textures.values) {
+            for (texId in material.referencedTextureIds()) {
                 addIfExternal(texId)
             }
         }
@@ -604,7 +714,7 @@ object PrimforgeProjectCodec {
         )
     }
 
-    private fun collectMissingAssetIds(
+    internal fun collectMissingAssetIds(
         prims: List<LocalScenePrim>,
         pbrMaterials: Map<UUID, GltfMaterial>,
         bundledIds: Set<UUID>,
@@ -1172,25 +1282,86 @@ object PrimforgeProjectCodec {
         values.getOrNull(i) ?: fill
     }
 
+    private fun workspaceSettingsToDto(settings: PfsWorkspaceSettings): PfsWorkspaceSettingsDto {
+        val sanitized = settings.sanitized()
+        val grid = sanitized.gridSettings
+        return PfsWorkspaceSettingsDto(
+            gridSettings = PfsBuildGridSettingsDto(
+                frame = grid.frame.name,
+                snapEnabled = grid.snapEnabled,
+                gridUnitMeters = grid.gridUnitMeters,
+                snapToSubUnits = grid.snapToSubUnits,
+                rotationStepDegrees = grid.rotationStepDegrees,
+                decimalPrecision = grid.decimalPrecision,
+                stretchBothSides = grid.stretchBothSides,
+                stretchTextures = grid.stretchTextures,
+                selectOwnedOnly = grid.selectOwnedOnly,
+                selectMovableOnly = grid.selectMovableOnly,
+                limitSelectDistance = grid.limitSelectDistance,
+                maxSelectDistanceMeters = grid.maxSelectDistanceMeters,
+            ),
+            targetParcelBudget = sanitized.targetParcelBudget,
+            copySelectionKeepTool = sanitized.copySelectionKeepTool,
+            copySelectionCenterCopy = sanitized.copySelectionCenterCopy,
+            copySelectionRotateCopy = sanitized.copySelectionRotateCopy,
+        )
+    }
+
+    private fun dtoToWorkspaceSettings(dto: PfsWorkspaceSettingsDto): PfsWorkspaceSettings = PfsWorkspaceSettings(
+        gridSettings = BuildGridSettings(
+            frame = BuildCoordinateFrame.fromKey(dto.gridSettings.frame),
+            snapEnabled = dto.gridSettings.snapEnabled,
+            gridUnitMeters = dto.gridSettings.gridUnitMeters,
+            snapToSubUnits = dto.gridSettings.snapToSubUnits,
+            rotationStepDegrees = dto.gridSettings.rotationStepDegrees,
+            decimalPrecision = dto.gridSettings.decimalPrecision,
+            stretchBothSides = dto.gridSettings.stretchBothSides,
+            stretchTextures = dto.gridSettings.stretchTextures,
+            selectOwnedOnly = dto.gridSettings.selectOwnedOnly,
+            selectMovableOnly = dto.gridSettings.selectMovableOnly,
+            limitSelectDistance = dto.gridSettings.limitSelectDistance,
+            maxSelectDistanceMeters = dto.gridSettings.maxSelectDistanceMeters,
+        ),
+        targetParcelBudget = dto.targetParcelBudget,
+        copySelectionKeepTool = dto.copySelectionKeepTool,
+        copySelectionCenterCopy = dto.copySelectionCenterCopy,
+        copySelectionRotateCopy = dto.copySelectionRotateCopy,
+    ).sanitized()
+
     /** Utility for comparing two [GltfMaterial] instances by value (including array channels). */
-    fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a.baseColor.contentEquals(b.baseColor) &&
-        a.metallicFactor == b.metallicFactor &&
-        a.roughnessFactor == b.roughnessFactor &&
-        a.emissive.contentEquals(b.emissive) &&
-        a.alphaMode == b.alphaMode &&
-        a.alphaCutoff == b.alphaCutoff &&
-        a.doubleSided == b.doubleSided &&
-        a.textures == b.textures &&
-        a.transforms == b.transforms &&
-        a.normalScale == b.normalScale &&
-        a.occlusionStrength == b.occlusionStrength &&
-        a.emissiveStrength == b.emissiveStrength
+    fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a == b
 }
+
+@Serializable
+internal data class PfsBuildGridSettingsDto(
+    val frame: String = BuildCoordinateFrame.WORLD.name,
+    val snapEnabled: Boolean = false,
+    val gridUnitMeters: Float = BuildGridSettings.DEFAULT_GRID_UNIT_METERS,
+    val snapToSubUnits: Boolean = false,
+    val rotationStepDegrees: Float = BuildGridSettings.DEFAULT_ROTATION_STEP_DEGREES,
+    val decimalPrecision: Int = BuildGridSettings.DEFAULT_DECIMAL_PRECISION,
+    val stretchBothSides: Boolean = true,
+    val stretchTextures: Boolean = false,
+    val selectOwnedOnly: Boolean = false,
+    val selectMovableOnly: Boolean = false,
+    val limitSelectDistance: Boolean = true,
+    val maxSelectDistanceMeters: Float = BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
+)
+
+@Serializable
+internal data class PfsWorkspaceSettingsDto(
+    val gridSettings: PfsBuildGridSettingsDto = PfsBuildGridSettingsDto(),
+    val targetParcelBudget: Int? = null,
+    val copySelectionKeepTool: Boolean = false,
+    val copySelectionCenterCopy: Boolean = true,
+    val copySelectionRotateCopy: Boolean = true,
+)
 
 @Serializable
 internal data class PfsSceneDocument(
     val regionName: String = LocalGridServer.REGION_NAME,
     val prims: List<PfsPrimDto> = emptyList(),
+    val workspaceSettings: PfsWorkspaceSettingsDto? = null,
 )
 
 @Serializable

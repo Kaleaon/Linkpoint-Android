@@ -45,7 +45,9 @@
     <plurals name="wear_complication_im_long">
         <item quantity="other">%1$d 条未读私聊</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d 私聊</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="other">%1$d 私聊</item>
+    </plurals>
     <string name="wear_complication_im_title">私聊</string>
     <string name="wear_complication_label">Linkpoint 状态</string>
     <string name="wear_complication_offline_cd">Linkpoint 离线</string>
@@ -122,7 +124,9 @@
     <plurals name="wear_tile_offers_count">
         <item quantity="other">%1$d 条请求</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d 私聊</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="other">%1$d 私聊</item>
+    </plurals>
     <string name="wear_voice_live">麦克风已开</string>
     <string name="wear_voice_muted">已静音</string>
     <string name="wear_voice_off">语音已关</string>

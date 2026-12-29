@@ -82,6 +82,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_ACTION_CATEGORY_MOVEMENT -> R.string.enum_action_category_movement
         ViewerHostStringKey.ENUM_ASSET_BLACKLIST_TYPE_AVATAR -> R.string.enum_asset_blacklist_type_avatar
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN -> R.string.enum_build_studio_tab_align
+        ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY -> R.string.enum_build_studio_tab_array
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS -> R.string.enum_build_studio_tab_contents
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CREATE -> R.string.enum_build_studio_tab_create
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES -> R.string.enum_build_studio_tab_features
@@ -292,8 +293,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.MCP_BRIDGE_STATUS_UNAVAILABLE -> R.string.mcp_bridge_status_unavailable
         ViewerHostStringKey.MEDIA_ACTION_PAUSE -> R.string.media_action_pause
         ViewerHostStringKey.MEDIA_ACTION_PLAY -> R.string.media_action_play
+        ViewerHostStringKey.MEDIA_ACTION_SLEEP_TIMER_EXTEND_15M -> R.string.media_action_sleep_timer_extend_15m
         ViewerHostStringKey.MEDIA_ACTION_STOP -> R.string.media_action_stop
         ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL -> R.string.media_notification_channel
+        ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT -> R.string.media_sleep_timer_subtext
+        ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT_WITH_DETAIL -> R.string.media_sleep_timer_subtext_with_detail
         ViewerHostStringKey.MORE_GROUPS_LABEL -> R.string.more_groups_label
         ViewerHostStringKey.MORE_NOTICES_LABEL -> R.string.more_notices_label
         ViewerHostStringKey.MORE_TELEPORT_LABEL -> R.string.more_teleport_label
@@ -446,6 +450,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_SUMMARY -> R.string.quick_routine_stealth_away_summary
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC -> R.string.quick_routine_trigger_source_nfc
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI -> R.string.quick_routine_trigger_source_uri
+        ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_VOICE_ASSISTANT -> R.string.quick_routine_trigger_source_voice_assistant
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT -> R.string.service_action_disconnect
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL -> R.string.service_action_disconnect_all
         ViewerHostStringKey.SERVICE_ACTION_EVACUATE -> R.string.service_action_evacuate
@@ -456,6 +461,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO -> R.string.service_action_unmute_audio
         ViewerHostStringKey.SERVICE_ACTION_UNMUTE_READOUT -> R.string.service_action_unmute_readout
         ViewerHostStringKey.SERVICE_CHANNEL -> R.string.service_channel
+        ViewerHostStringKey.SERVICE_LIVE_UPDATES_CHANNEL -> R.string.service_live_updates_channel
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_EVENT -> R.string.service_live_update_chip_event
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_MINS -> R.string.service_live_update_chip_region_restart_mins
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_SOON -> R.string.service_live_update_chip_region_restart_soon
@@ -628,6 +634,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE -> R.string.shell_split_cockpit_pane_voice
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND -> R.string.shell_split_cockpit_pane_sound
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT -> R.string.shell_subview_build_align_short
+        ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT -> R.string.shell_subview_build_array_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CONTENTS_SHORT -> R.string.shell_subview_build_contents_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> R.string.shell_subview_build_create_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_FEATURES_SHORT -> R.string.shell_subview_build_features_short
@@ -687,6 +694,10 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_UPDATE_READY_TITLE -> R.string.shell_update_ready_title
         ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED -> R.string.shell_wear_snapshot_save_failed
         ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE -> R.string.shell_wear_snapshot_viewport_inactive
+        ViewerHostStringKey.SHORTCUT_MUTE_VOICE_LONG -> R.string.shortcut_mute_voice_long
+        ViewerHostStringKey.SHORTCUT_MUTE_VOICE_SHORT -> R.string.shortcut_mute_voice_short
+        ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_LONG -> R.string.shortcut_online_friends_long
+        ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_SHORT -> R.string.shortcut_online_friends_short
         ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG -> R.string.shortcut_run_routine_long
         ViewerHostStringKey.SHORTCUT_SWITCH_ACCOUNT_LONG -> R.string.shortcut_switch_account_long
         ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG -> R.string.shortcut_teleport_landmark_long
@@ -862,6 +873,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_WEARING -> R.string.unpack_copied_and_moved_wearing
         ViewerHostStringKey.UNPACK_FALLBACK_ITEM -> R.string.unpack_fallback_item
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
+        ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED -> R.string.unpack_move_confirm_cancelled
+        ViewerHostStringKey.UNPACK_MOVE_CONFIRM_TITLE -> R.string.unpack_move_confirm_title
         ViewerHostStringKey.UNPACK_MOVED_AND_WEARING -> R.string.unpack_moved_and_wearing
         ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED -> R.string.unpack_summary_with_skipped
         ViewerHostStringKey.ENUM_CORNER_PROFILE_PILLED -> R.string.enum_corner_profile_pilled
@@ -990,6 +1003,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS -> R.string.offline_build_edit_kind_prim_params
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION -> R.string.offline_build_edit_kind_rotation
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE -> R.string.offline_build_edit_kind_scale
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SUB_OBJECT_MESH -> R.string.offline_build_edit_kind_sub_object_mesh
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX -> R.string.offline_build_shape_box
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER -> R.string.offline_build_shape_cylinder
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM -> R.string.offline_build_shape_prism
@@ -1294,7 +1308,9 @@ internal object AppViewerHostResources {
         ViewerHostDrawableKey.IC_QS_VOICE_MIC -> R.drawable.ic_qs_voice_mic
         ViewerHostDrawableKey.IC_QS_VOICE_MIC_OFF -> R.drawable.ic_qs_voice_mic_off
         ViewerHostDrawableKey.IC_SHORTCUT_ACCOUNT -> R.drawable.ic_shortcut_account
+        ViewerHostDrawableKey.IC_SHORTCUT_FRIENDS -> R.drawable.ic_shortcut_friends
         ViewerHostDrawableKey.IC_SHORTCUT_LANDMARK -> R.drawable.ic_shortcut_landmark
+        ViewerHostDrawableKey.IC_SHORTCUT_MIC_OFF -> R.drawable.ic_shortcut_mic_off
         ViewerHostDrawableKey.IC_SHORTCUT_ROUTINE -> R.drawable.ic_shortcut_routine
     }
 

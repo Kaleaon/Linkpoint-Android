@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,8 +61,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -71,14 +77,15 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -165,6 +172,9 @@ internal fun ContactsScreen(
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    LaunchedEffect(host) {
+        host.ensureRecentPeopleHydrated()
+    }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
@@ -276,6 +286,7 @@ internal fun ContactsScreen(
                                     }
 
                                     else -> {
+                                        val canSetGroup = rememberRlvaCanSetGroup(host)
                                         LazyColumn(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -286,7 +297,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
                                                 val isTagActive = g.id == activeGroupId
@@ -298,12 +309,13 @@ internal fun ContactsScreen(
                                                     isChatActive = isChatActive,
                                                     groupNoticeCount = groupNoticeCount,
                                                     memberCount = groupProfiles[g.id]?.memberCount,
+                                                    canSetGroup = canSetGroup,
                                                     onSelectGroup = {
                                                         host.peopleHubTab.value = PeopleHubTab.GROUPS
                                                     },
                                                     onOpenChat = { host.groupTarget.value = g.id to g.name },
                                                     onToggleActiveTag = {
-                                                        host.session.activateGroup(if (isTagActive) null else g.id)
+                                                        val _ = host.session.activateGroup(if (isTagActive) null else g.id)
                                                     },
                                                     onOpenRoles = {
                                                         host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
@@ -387,7 +399,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(
                                                 filteredMutes,
@@ -589,7 +601,8 @@ internal fun ContactsScreen(
                                                             }
                                                         }
                                                     },
-                                                    modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
+                                                    role = Role.Button,
+                                                    onClick = { editing = c },
                                                 )
                                                 ThemedFlowActionRow(
                                                     modifier = Modifier.padding(
@@ -623,6 +636,7 @@ internal fun ContactsScreen(
                                                         )
                                                     }
                                                 }
+                                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                             }
                                         }
                                     }
@@ -815,27 +829,27 @@ private fun AddContactDialog(
                 color = cs.onSurfaceVariant,
             )
             if (candidates.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_contacts_add_pick_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_pick_section),
+                    fillMaxWidth = true,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     for (candidate in candidates.take(8)) {
                         val isSelected = uuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
                         ThemedSurface(
+                            onClick = {
+                                nameInput = candidate.name
+                                uuidInput = candidate.id.toString()
+                                nameError = null
+                                uuidError = null
+                            },
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) {
-                                    nameInput = candidate.name
-                                    uuidInput = candidate.id.toString()
-                                    nameError = null
-                                    uuidError = null
-                                }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("add_contact_candidate", candidate.id),
                         ) {
                             Row(
@@ -871,10 +885,9 @@ private fun AddContactDialog(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(R.string.social_contacts_add_manual_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_manual_section),
+                    fillMaxWidth = true,
                 )
             }
             ThemedTextField(
@@ -943,14 +956,22 @@ private fun ContactEditor(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Text(c.name, style = MaterialTheme.typography.titleLarge)
+        val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+        } else {
+            MaterialTheme.typography.titleLarge
+        }
+        Text(c.name, style = contactTitleStyle)
         ThemedTextField(
             value = note,
             onValueChange = { note = it.take(Contacts.MAX_NOTE) },
             label = { Text(stringResource(R.string.shell_more_note)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
+        ThemedSectionTitle(
+            title = stringResource(R.string.shell_more_links),
+            fillMaxWidth = true,
+        )
         for (l in links) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${stringResource(l.service.labelRes())}: ${l.label}", Modifier.weight(1f))

@@ -34,23 +34,24 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
     return text to ToolsNotecardParser.extractSlurls(text)
 }
 
-/** Activate a group title/tag (`groupId = null` activates "none"). */
-internal fun ViewerSession.activateGroupImpl(groupId: UUID?) {
+/** Activate a group title/tag (`groupId = null` activates "none"). Returns `false` when blocked by RLVa `@setgroup=n`. */
+internal fun ViewerSession.activateGroupImpl(groupId: UUID?): Boolean {
     requireConnected()
     if (!rlva.canSetGroup()) {
         val reason = "Changing active group is restricted by RLVa"
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
                 reason,
-                typedReason = SessionNoticeReason.Generic(reason),
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
             ),
         )
-        return
+        return false
     }
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
     system("Active group: $label")
+    return true
 }
 
 internal fun ViewerSession.requestGroupProfileImpl(groupId: UUID) {
@@ -190,6 +191,16 @@ internal fun ViewerSession.requestGroupNoticeBodyImpl(noticeId: UUID) {
 
 internal fun ViewerSession.leaveGroupImpl(groupId: UUID) {
     requireConnected()
+    if (!rlva.canSetGroup() && groupId == _activeGroupId.value) {
+        val reason = "Leaving active group is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.leaveGroupRequest(agentId, sessionId, groupId))
 }
 
@@ -226,6 +237,16 @@ internal fun ViewerSession.requestGroupTitlesImpl(groupId: UUID) {
 /** Switch the resident's active role title in [groupId] (`GroupTitleUpdate`, Low 377). */
 internal fun ViewerSession.updateGroupTitleImpl(groupId: UUID, roleId: UUID) {
     requireConnected()
+    if (!rlva.canSetGroup()) {
+        val reason = "Changing active group title is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
     var chosenTitle: String? = null
     synchronized(groupTitlesLock) {
@@ -352,30 +373,118 @@ internal fun ViewerSession.inviteGroupMemberImpl(groupId: UUID, inviteeId: UUID,
     system("Invited $targetName to group")
 }
 
+/** Outcome of a batch member eject operation (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`). */
+data class BatchEjectResult(
+    val requestedCount: Int,
+    val eligibleCount: Int,
+    val ejectedIds: List<UUID>,
+    val failedIds: List<UUID>,
+    val skippedProtectedIds: List<UUID>,
+    val packetCount: Int,
+) {
+    val allSucceeded: Boolean get() = eligibleCount > 0 && failedIds.isEmpty()
+}
+
 /** Eject [ejecteeId] from [groupId] (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`). */
 internal suspend fun ViewerSession.ejectGroupMemberImpl(groupId: UUID, ejecteeId: UUID): Boolean {
-    requireConnected()
-    if (ejecteeId == Messages.NULL_UUID) return false
-    val wait = CompletableDeferred<Boolean>()
-    ejectGroupWaits.put(groupId, wait)?.cancel()
-    circuit!!.send(
-        Messages.ejectGroupMemberRequest(
-            agentId = agentId,
-            sessionId = sessionId,
-            groupId = groupId,
-            ejecteeIds = listOf(ejecteeId),
-        ),
-    )
-    val ok = try {
-        withTimeoutOrNull(8_000) { wait.await() } ?: false
-    } finally {
-        ejectGroupWaits.remove(groupId, wait)
+    if (ejecteeId == Messages.NULL_UUID) {
+        requireConnected()
+        return false
     }
-    if (ok) {
-        synchronized(memberRosterPublishLock) {
-            activeMemberRequests[groupId]?.let { activeReqId ->
-                memberBuffers[activeReqId]?.let { buf ->
-                    synchronized(buf) {
+    return ejectGroupMembersImpl(groupId = groupId, ejecteeIds = listOf(ejecteeId)).allSucceeded
+}
+
+/**
+ * Eject one or more residents from [groupId] (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`),
+ * automatically filtering out `NULL_UUID`, [agentId] (self), and any [protectedOwnerIds], and
+ * chunking payloads to at most 255 entries per UDP packet.
+ */
+internal suspend fun ViewerSession.ejectGroupMembersImpl(
+    groupId: UUID,
+    ejecteeIds: List<UUID>,
+    protectedOwnerIds: Set<UUID> = emptySet(),
+): BatchEjectResult {
+    requireConnected()
+    val distinctNonNull = ejecteeIds
+        .asSequence()
+        .filter { it != Messages.NULL_UUID }
+        .distinct()
+        .toList()
+    val skippedProtected = ArrayList<UUID>()
+    val eligible = ArrayList<UUID>(distinctNonNull.size)
+    for (id in distinctNonNull) {
+        if (id == agentId || id in protectedOwnerIds) {
+            val _ = skippedProtected.add(id)
+        } else {
+            val _ = eligible.add(id)
+        }
+    }
+    if (eligible.isEmpty()) {
+        return BatchEjectResult(
+            requestedCount = ejecteeIds.size,
+            eligibleCount = 0,
+            ejectedIds = emptyList(),
+            failedIds = emptyList(),
+            skippedProtectedIds = skippedProtected,
+            packetCount = 0,
+        )
+    }
+
+    val chunks = eligible.chunked(255)
+    val ejected = ArrayList<UUID>(eligible.size)
+    val failed = ArrayList<UUID>()
+
+    for (chunk in chunks) {
+        val wait = CompletableDeferred<Boolean>()
+        ejectGroupWaits.put(groupId, wait)?.cancel()
+        circuit!!.send(
+            Messages.ejectGroupMemberRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                groupId = groupId,
+                ejecteeIds = chunk,
+            ),
+        )
+        val ok = try {
+            withTimeoutOrNull(8_000) { wait.await() } ?: false
+        } finally {
+            val _ = ejectGroupWaits.remove(groupId, wait)
+        }
+        if (ok) {
+            val _ = ejected.addAll(chunk)
+            removeEjectedMembersFromRoster(groupId, chunk.toSet())
+        } else {
+            val _ = failed.addAll(chunk)
+        }
+    }
+
+    if (ejected.size == 1) {
+        val targetName = names[ejected.first()] ?: "member"
+        system("Ejected $targetName from group")
+    } else if (ejected.isNotEmpty()) {
+        system("Ejected ${ejected.size} member(s) from group")
+    }
+
+    return BatchEjectResult(
+        requestedCount = ejecteeIds.size,
+        eligibleCount = eligible.size,
+        ejectedIds = ejected,
+        failedIds = failed,
+        skippedProtectedIds = skippedProtected,
+        packetCount = chunks.size,
+    )
+}
+
+private fun ViewerSession.removeEjectedMembersFromRoster(
+    groupId: UUID,
+    ejectedSet: Set<UUID>,
+) {
+    if (ejectedSet.isEmpty()) return
+    synchronized(memberRosterPublishLock) {
+        activeMemberRequests[groupId]?.let { activeReqId ->
+            memberBuffers[activeReqId]?.let { buf ->
+                synchronized(buf) {
+                    for (ejecteeId in ejectedSet) {
                         buf.entries.remove(ejecteeId)?.let { removedMember ->
                             buf.totalContribution = (buf.totalContribution - removedMember.contribution).coerceAtLeast(0)
                             buf.receivedCount = (buf.receivedCount - 1).coerceAtLeast(buf.entries.size)
@@ -385,30 +494,29 @@ internal suspend fun ViewerSession.ejectGroupMemberImpl(groupId: UUID, ejecteeId
                     }
                 }
             }
-            val updated = groupMembersBacking.computeIfPresent(groupId) { _, state ->
-                var removedContribution = 0
-                val remaining = ArrayList<GroupMember>(state.members.size)
-                for (member in state.members) {
-                    if (member.agentId == ejecteeId) {
-                        removedContribution += member.contribution
-                    } else {
-                        val _ = remaining.add(member)
-                    }
-                }
-                state.copy(
-                    totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
-                    members = remaining,
-                    totalContribution = state.totalContribution?.let { (it - removedContribution).coerceAtLeast(0) },
-                )
-            }
-            if (updated != null) {
-                _groupMembers.value = groupMembersBacking.toMap()
-            }
         }
-        val targetName = names[ejecteeId] ?: "member"
-        system("Ejected $targetName from group")
+        val updated = groupMembersBacking.computeIfPresent(groupId) { _, state ->
+            var removedContribution = 0
+            var removedCount = 0
+            val remaining = ArrayList<GroupMember>(state.members.size)
+            for (member in state.members) {
+                if (member.agentId in ejectedSet) {
+                    removedContribution += member.contribution
+                    removedCount++
+                } else {
+                    val _ = remaining.add(member)
+                }
+            }
+            state.copy(
+                totalCount = (state.totalCount - removedCount).coerceAtLeast(remaining.size),
+                members = remaining,
+                totalContribution = state.totalContribution?.let { (it - removedContribution).coerceAtLeast(0) },
+            )
+        }
+        if (updated != null) {
+            _groupMembers.value = groupMembersBacking.toMap()
+        }
     }
-    return ok
 }
 
 /** Ban one or more residents from [groupId] via `GroupBanList`. */
@@ -436,6 +544,25 @@ internal fun ViewerSession.updateMemberRolesImpl(
         removeRoleIds = removeRoleIds,
         ownerRoleId = ownerRoleId,
         targetIsOwner = targetIsOwner,
+    )
+}
+
+/** Add and/or remove roles for multiple [memberIds] in [groupId] (`GroupRoleChanges`, Low 342). */
+internal fun ViewerSession.updateMembersRolesImpl(
+    groupId: UUID,
+    memberIds: List<UUID>,
+    addRoleIds: Set<UUID>,
+    removeRoleIds: Set<UUID>,
+    ownerRoleId: UUID = Messages.NULL_UUID,
+    protectedOwnerIds: Set<UUID> = emptySet(),
+): app.linkpoint.core.group.GroupAdminController.BatchRoleUpdateResult = run {
+    groupAdmin.updateMembersRoles(
+        groupId = groupId,
+        memberIds = memberIds,
+        addRoleIds = addRoleIds,
+        removeRoleIds = removeRoleIds,
+        ownerRoleId = ownerRoleId,
+        protectedOwnerIds = protectedOwnerIds,
     )
 }
 

@@ -1037,14 +1037,22 @@ object InventoryActionLogic {
     ): FindOriginalResolution = resolveFindOriginalImpl(state = state, item = item, isCrawlComplete = isCrawlComplete)
 
     /**
-     * Resolves an inventory item UUID (such as a worn wearable, worn attachment, or saved outfit
-     * link from `OutfitsAndWornTab`) to its reveal target in [InventoryScreen].
+     * Resolves an inventory item or folder UUID (such as a worn wearable, worn attachment, saved
+     * outfit link, bloated folder, or broken link entry) to its reveal target in [InventoryScreen].
      */
     fun resolveRevealTargetById(
         state: InventoryState,
         itemId: UUID,
         isCrawlComplete: Boolean = isFullCrawlComplete(state),
-    ): FindOriginalResolution = resolveRevealTargetByIdImpl(state = state, itemId = itemId, isCrawlComplete = isCrawlComplete)
+        isFolder: Boolean = false,
+        followLinks: Boolean = true,
+    ): FindOriginalResolution = resolveRevealTargetByIdImpl(
+        state = state,
+        itemId = itemId,
+        isCrawlComplete = isCrawlComplete,
+        isFolder = isFolder,
+        followLinks = followLinks,
+    )
 
     /** Folder type constants for Trash, Lost and Found, Outfits, Received Items, and Marketplace Listings. */
     const val FOLDER_TYPE_TRASH = 14

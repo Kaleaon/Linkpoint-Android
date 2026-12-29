@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -63,12 +61,13 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +140,15 @@ fun EepEditorDialog(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+        onGranted = {
+            if (!envLockedByRlva) {
+                errorText = null
+                showCameraMatcher = true
+            }
+        },
+        onDenied = {
+            errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
+        },
     )
 
     LaunchedEffect(activeTab) {
@@ -380,6 +388,7 @@ fun EepEditorDialog(
             )
         },
         scrollableBody = false,
+        compactBodyHeaderReserve = 320.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
@@ -391,7 +400,7 @@ fun EepEditorDialog(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
-                        EepTab.WATER -> Icons.Filled.Water
+                        EepTab.WATER -> LinkpointIcons.World.Water
                         EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     },
                     selected = activeTab == tab,
@@ -409,8 +418,7 @@ fun EepEditorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(tabScrollState)
+                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
                 .padding(vertical = 4.dp)
                 .testTag("eep_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -435,17 +443,7 @@ fun EepEditorDialog(
                         if (!hasCameraHardware(eepContext)) {
                             errorText = eepContext.getString(R.string.upload_camera_unavailable)
                         } else {
-                            cameraPermissionRequester.request(
-                                onGranted = {
-                                    if (!envLockedByRlva) {
-                                        errorText = null
-                                        showCameraMatcher = true
-                                    }
-                                },
-                                onDenied = {
-                                    errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
-                                },
-                            )
+                            cameraPermissionRequester.request()
                         }
                     },
                     onUpdateDraftAndPreview = ::updateDraftAndPreview,
@@ -478,19 +476,19 @@ fun EepEditorDialog(
             )
         }
         errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusText(
-                text = it,
-                color = cs.error,
-                style = MaterialTheme.typography.bodySmall,
+            ThemedInlineStatusBanner(
+                message = it,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("eep_editor_error"),
             )
         }
         statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusText(
-                text = it,
-                color = cs.primary,
-                style = MaterialTheme.typography.bodySmall,
+            ThemedInlineStatusBanner(
+                message = it,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("eep_editor_status"),
             )

@@ -10,6 +10,7 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.BuildSelectionFilterEvaluator
 import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoResolution
@@ -426,8 +427,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         if (activeTool != ActiveWorldTool.NONE) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {
-            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
-            val _ = runCatching { restoreTarget.requestFocus() }
+            if (!isDesktopFloatersActive || desktopDockedToolOverlayBridge == null) {
+                val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+                val _ = runCatching { restoreTarget.requestFocus() }
+            }
         }
         prevActiveTool = activeTool
     }
@@ -442,8 +445,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         if (camControlsExpanded) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
-            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
-            val _ = runCatching { restoreTarget.requestFocus() }
+            if (!isDesktopFloatersActive || desktopDockedToolOverlayBridge == null) {
+                val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+                val _ = runCatching { restoreTarget.requestFocus() }
+            }
         }
         prevCamControlsExpanded = camControlsExpanded
     }
@@ -678,6 +683,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 showParticleBeacons = renderDebugFilter.showParticleBeacons,
                 showMediaBeacons = renderDebugFilter.showMediaBeacons,
                 highlightTransparent = renderDebugFilter.highlightTransparent,
+                showWireframe = renderDebugFilter.showWireframe,
+                showPhysicsShapes = renderDebugFilter.showPhysicsShapes,
+                physicsOverlayRangeMeters = renderDebugFilter.physicsOverlayRangeMeters,
+                physicsOverlayOpacity = renderDebugFilter.physicsOverlayOpacity,
+                showReflectionProbes = renderDebugFilter.showReflectionProbes,
+                renderMetadataMask = renderDebugFilter.renderMetadataMask,
+                renderMetadataRangeMeters = renderDebugFilter.renderMetadataRangeMeters,
                 beaconWidthMeters = renderDebugFilter.beaconWidthMeters,
                 beaconRangeMeters = renderDebugFilter.beaconRangeMeters,
             )
@@ -685,6 +697,70 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     LaunchedEffect(renderer, diagnosticPickMode) {
         renderer.diagnosticPickMode = diagnosticPickMode
+    }
+    LaunchedEffect(renderer, dofTapFocusPickMode, activeTool, cinematicLook.dofEnabled) {
+        val effectiveTapFocus = dofTapFocusPickMode &&
+            activeTool == ActiveWorldTool.PHOTOTOOLS &&
+            cinematicLook.dofEnabled
+        if (!effectiveTapFocus && dofTapFocusPickMode) {
+            dofTapFocusPickMode = false
+            dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+        }
+        renderer.tapFocusPickMode = effectiveTapFocus
+        renderer.onTapFocusPick = if (effectiveTapFocus) {
+            { pickResult ->
+                performHaptic(HapticEffect.CONFIRM)
+                val current = host.cinematicLook.value
+                val clampedDist = app.linkpoint.core.scene.CinematicLook.clampTapFocusDistance(pickResult.distanceMeters)
+                val target = app.linkpoint.core.scene.DofTapFocusTarget(
+                    distanceMeters = clampedDist,
+                    localId = pickResult.localId,
+                    fullId = pickResult.fullId,
+                    worldPoint = pickResult.worldPoint,
+                    screenNormX = pickResult.screenNormX,
+                    screenNormY = pickResult.screenNormY,
+                    trackSubject = current.dofFocusMode == app.linkpoint.core.scene.DofFocusMode.TRACK_SUBJECT &&
+                        (pickResult.localId != null || pickResult.fullId != null),
+                    label = pickResult.label,
+                )
+                val nextRack = when (dofTapFocusCaptureSlot) {
+                    DofTapFocusCaptureSlot.POINT_A -> current.dofRackFocus.copy(
+                        pointADistanceMeters = clampedDist,
+                        pointAScreenNormX = pickResult.screenNormX,
+                        pointAScreenNormY = pickResult.screenNormY,
+                        activePull = null,
+                    )
+
+                    DofTapFocusCaptureSlot.POINT_B -> current.dofRackFocus.copy(
+                        pointBDistanceMeters = clampedDist,
+                        pointBScreenNormX = pickResult.screenNormX,
+                        pointBScreenNormY = pickResult.screenNormY,
+                        activePull = null,
+                    )
+
+                    DofTapFocusCaptureSlot.ACTIVE -> current.dofRackFocus.copy(activePull = null)
+                }
+                val nextMode = if (target.trackSubject) {
+                    app.linkpoint.core.scene.DofFocusMode.TRACK_SUBJECT
+                } else {
+                    app.linkpoint.core.scene.DofFocusMode.LOCKED
+                }
+                host.auroraWeather.updateCinematicLook(
+                    current.copy(
+                        dofEnabled = true,
+                        dofFocusMode = nextMode,
+                        dofFocusDistanceMeters = clampedDist,
+                        dofTapFocusTarget = target,
+                        dofRackFocus = nextRack,
+                    ),
+                )
+                if (dofTapFocusCaptureSlot != DofTapFocusCaptureSlot.ACTIVE) {
+                    dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                }
+            }
+        } else {
+            null
+        }
     }
     LaunchedEffect(renderer, hudEditLayoutMode) {
         renderer.hudEditLayoutMode = hudEditLayoutMode

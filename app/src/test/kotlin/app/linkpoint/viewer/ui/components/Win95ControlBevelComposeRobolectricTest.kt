@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -94,7 +98,6 @@ import app.linkpoint.viewer.ui.AddCustomGridDialog
 import app.linkpoint.viewer.ui.DesktopChromeState
 import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
 import app.linkpoint.viewer.ui.LiveDesignPreviewCard
-import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
 import app.linkpoint.viewer.ui.MoreHubTile
 import app.linkpoint.viewer.ui.MoreHubTileModel
@@ -841,7 +844,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
             ) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = LayoutPacks.byKey(previewPackKey),
                     activePalette = Palettes.byKey("winamp_classic"),
                     crtEffectsEnabled = false,
@@ -3288,5 +3291,369 @@ class Win95ControlBevelComposeRobolectricTest {
             assertEquals("$packKey MoreProfileCard release must invoke onClick", beforeProfileClicks + 1, profileClicks)
             assertFalse("$packKey released MoreProfileCard must return to raised", bevelOnTag("more_item_my_profile").sunken)
         }
+    }
+
+    @Test
+    fun shouldDrawInteractiveBorderReturnsFalseForBevelPacksAndTrueForNonBevelPacks() {
+        val palette = Palettes.ALL.first()
+        val bevelPackKeys = setOf(
+            LayoutPacks.WIN95.key,
+            LayoutPacks.WINAMP.key,
+            LayoutPacks.SKEUOMORPH.key,
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+            val expected = !look.retroControlBevel.enabled &&
+                !look.usesRetroBevelChrome() &&
+                !look.usesSkeuomorphTactileBevel()
+            assertEquals(
+                "shouldDrawInteractiveBorder() mismatch for ${pack.key}",
+                expected,
+                look.shouldDrawInteractiveBorder(),
+            )
+            if (pack.key in bevelPackKeys) {
+                assertFalse(
+                    "${pack.key} must suppress interactive flat borders",
+                    look.shouldDrawInteractiveBorder(),
+                )
+            } else {
+                assertTrue(
+                    "Non-bevel pack ${pack.key} must retain interactive flat borders",
+                    look.shouldDrawInteractiveBorder(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun win95NativeControlsSuppressInteractiveOverlayBordersWhileNonBevelPackRetainsThem() {
+        var packKey by mutableStateOf(LayoutPacks.WIN95.key)
+        var hovered by mutableStateOf(false)
+        var pressed by mutableStateOf(false)
+        var dragged by mutableStateOf(false)
+        var sliderValue by mutableFloatStateOf(0.5f)
+        val sliderInteraction = MutableInteractionSource()
+
+        composeRule.setContent {
+            val paletteKey = if (packKey == LayoutPacks.WIN95.key) "win95_classic" else "m3_tonal_dark"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    SkinSwitchIndicator(
+                        checked = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_switch_overlay_target"),
+                    )
+                    SkinCheckboxIndicator(
+                        checked = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_checkbox_overlay_target"),
+                    )
+                    SkinRadioIndicator(
+                        selected = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_radio_overlay_target"),
+                    )
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        enabled = true,
+                        interactionSource = sliderInteraction,
+                        modifier = Modifier.fillMaxWidth().testTag("native_slider_overlay_target"),
+                    )
+                }
+            }
+        }
+
+        val overlayTags = listOf(
+            "native_switch_overlay_target",
+            "native_checkbox_overlay_target",
+            "native_radio_overlay_target",
+            "skin_slider_thumb_overlay",
+        )
+
+        fun assertAllDrawBorderFlags(stateLabel: String, expected: Boolean) {
+            composeRule.waitForIdle()
+            for (tag in overlayTags) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                assertEquals(
+                    "Expected drawBorder=$expected for $tag during $stateLabel ($packKey)",
+                    listOf(expected),
+                    collectInteractiveOverlayDrawBorderFlags(node),
+                )
+            }
+        }
+
+        // WIN95: hover suppresses flat overlay border across all four native controls
+        val hoverEnter = HoverInteraction.Enter()
+        hovered = true
+        assertTrue(sliderInteraction.tryEmit(hoverEnter))
+        assertAllDrawBorderFlags("hover", expected = false)
+
+        // WIN95: press suppresses flat overlay border across all four native controls
+        val pressInteraction = PressInteraction.Press(Offset.Zero)
+        hovered = false
+        pressed = true
+        assertTrue(sliderInteraction.tryEmit(HoverInteraction.Exit(hoverEnter)))
+        assertTrue(sliderInteraction.tryEmit(pressInteraction))
+        assertAllDrawBorderFlags("press", expected = false)
+
+        // WIN95: drag suppresses flat overlay border across all four native controls
+        val dragStart = DragInteraction.Start()
+        pressed = false
+        dragged = true
+        assertTrue(sliderInteraction.tryEmit(PressInteraction.Release(pressInteraction)))
+        assertTrue(sliderInteraction.tryEmit(dragStart))
+        assertAllDrawBorderFlags("drag", expected = false)
+
+        // Clear drag before switching to M3 Expressive
+        dragged = false
+        assertTrue(sliderInteraction.tryEmit(DragInteraction.Stop(dragStart)))
+        composeRule.waitForIdle()
+
+        // Non-bevel pack (M3 Expressive): hover retains flat overlay border on all four native controls
+        packKey = LayoutPacks.M3_EXPRESSIVE.key
+        val m3HoverEnter = HoverInteraction.Enter()
+        hovered = true
+        assertTrue(sliderInteraction.tryEmit(m3HoverEnter))
+        assertAllDrawBorderFlags("hover", expected = true)
+    }
+
+    @Test
+    fun win95UncheckedSwitchInvertsToSunkenDoubleBevelWhenPressedAndStaysInertWhenDisabled() {
+        var enabled by mutableStateOf(true)
+        var pressed by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                SkinSwitchIndicator(
+                    checked = false,
+                    enabled = enabled,
+                    pressed = pressed,
+                )
+            }
+        }
+
+        fun switchBevel(): Bevel3DFrameElement {
+            composeRule.waitForIdle()
+            val bevels = composeRule.onNodeWithTag("skin_switch_win95", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("WIN95 switch must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // At rest: enabled unchecked switch is raised 2dp double bevel
+        val restingBevel = switchBevel()
+        assertFalse("Unchecked WIN95 switch must be raised at rest", restingBevel.sunken)
+        assertEquals(2.dp, restingBevel.strokeWidth)
+        assertTrue(restingBevel.doubleBevel)
+
+        // Pressed: enabled unchecked switch inverts to sunken 2dp double bevel
+        pressed = true
+        val pressedBevel = switchBevel()
+        assertTrue("Enabled unchecked WIN95 switch must invert to sunken while pressed", pressedBevel.sunken)
+        assertEquals(2.dp, pressedBevel.strokeWidth)
+        assertTrue(pressedBevel.doubleBevel)
+
+        // Released: enabled unchecked switch returns to raised 2dp double bevel
+        pressed = false
+        val releasedBevel = switchBevel()
+        assertFalse("Enabled unchecked WIN95 switch must return to raised on release", releasedBevel.sunken)
+        assertEquals(2.dp, releasedBevel.strokeWidth)
+        assertTrue(releasedBevel.doubleBevel)
+
+        // Disabled + pressed: unchecked switch remains raised
+        enabled = false
+        pressed = true
+        val disabledPressedBevel = switchBevel()
+        assertFalse(
+            "Disabled unchecked WIN95 switch must remain raised even when pressed is true",
+            disabledPressedBevel.sunken,
+        )
+        assertEquals(2.dp, disabledPressedBevel.strokeWidth)
+        assertTrue(disabledPressedBevel.doubleBevel)
+    }
+
+    @Test
+    fun win95DesktopModeControlsSinkOnPressAndRestoreOnCancelOrActive() {
+        var triggerExpanded by mutableStateOf(false)
+        var pillFocused by mutableStateOf(false)
+        var toggleActive by mutableStateOf(false)
+        var disabledToggleClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    DesktopMenuBarTrigger(
+                        label = "World",
+                        expanded = triggerExpanded,
+                        containerColor = if (triggerExpanded) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        onClick = { triggerExpanded = !triggerExpanded },
+                        modifier = Modifier.testTag("win95_desktop_menu_trigger"),
+                    )
+                    DesktopTaskbarWindowPill(
+                        title = "Inventory",
+                        isFocused = pillFocused,
+                        isMinimized = false,
+                        onClick = { pillFocused = !pillFocused },
+                        modifier = Modifier.testTag("win95_desktop_window_pill"),
+                    )
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Camera",
+                        active = toggleActive,
+                        enabled = true,
+                        onClick = { toggleActive = !toggleActive },
+                        modifier = Modifier.testTag("win95_desktop_toggle_enabled"),
+                    ) {
+                        Text("CAM")
+                    }
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Locked",
+                        active = false,
+                        enabled = false,
+                        onClick = { disabledToggleClicks += 1 },
+                        modifier = Modifier.testTag("win95_desktop_toggle_disabled"),
+                    ) {
+                        Text("OFF")
+                    }
+                }
+            }
+        }
+
+        fun bevelOnTag(tag: String): Bevel3DFrameElement {
+            val rootNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val rootLayout = rootNode.layoutInfo
+            val visited = LinkedHashSet<LayoutInfo>()
+            fun collectUpToRoot(start: LayoutInfo?) {
+                var current = start
+                while (current != null && visited.add(current)) {
+                    if (current == rootLayout) break
+                    current = current.parentInfo
+                }
+            }
+            fun walkSemantics(node: SemanticsNode) {
+                collectUpToRoot(node.layoutInfo)
+                node.children.forEach(::walkSemantics)
+            }
+            walkSemantics(rootNode)
+            val allMods = mutableListOf<Modifier>()
+            visited.forEach { info ->
+                info.getModifierInfo().forEach { modInfo ->
+                    modInfo.modifier.foldIn(Unit) { _, element ->
+                        allMods += element
+                    }
+                }
+            }
+            assertTrue(
+                "Win95 $tag must attach zero RoundedTactileBevelElements",
+                allMods.none { it is RoundedTactileBevelElement },
+            )
+            val bevels = allMods.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Win95 $tag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // 1. DesktopMenuBarTrigger: idle raised -> press sunken -> cancel raised -> click active sunken -> click idle raised.
+        val triggerNode = composeRule.onNodeWithTag("win95_desktop_menu_trigger", useUnmergedTree = true)
+        assertFalse("Idle DesktopMenuBarTrigger must start raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopMenuBarTrigger must sink", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopMenuBarTrigger must return to raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        assertFalse("Cancelled DesktopMenuBarTrigger must remain collapsed", triggerExpanded)
+
+        val _ = triggerNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopMenuBarTrigger must become expanded", triggerExpanded)
+        assertTrue("Expanded DesktopMenuBarTrigger must render sunken", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must collapse DesktopMenuBarTrigger", triggerExpanded)
+        assertFalse("Collapsed DesktopMenuBarTrigger must return to raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+
+        // 2. DesktopTaskbarWindowPill: idle raised -> press sunken -> cancel raised -> click focused sunken -> click idle raised.
+        val pillNode = composeRule.onNodeWithTag("win95_desktop_window_pill", useUnmergedTree = true)
+        assertFalse("Unfocused DesktopTaskbarWindowPill must start raised", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopTaskbarWindowPill must sink", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopTaskbarWindowPill must return to raised", bevelOnTag("win95_desktop_window_pill").sunken)
+        assertFalse("Cancelled DesktopTaskbarWindowPill must remain unfocused", pillFocused)
+
+        val _ = pillNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopTaskbarWindowPill must become focused", pillFocused)
+        assertTrue("Focused DesktopTaskbarWindowPill must render sunken", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must unfocus DesktopTaskbarWindowPill", pillFocused)
+        assertFalse("Unfocused DesktopTaskbarWindowPill must return to raised", bevelOnTag("win95_desktop_window_pill").sunken)
+
+        // 3. Enabled DesktopTaskbarToggleButton: idle raised -> press sunken -> cancel raised -> click active sunken -> click idle raised.
+        val enabledToggleNode = composeRule.onNodeWithTag("win95_desktop_toggle_enabled", useUnmergedTree = true)
+        assertFalse("Inactive DesktopTaskbarToggleButton must start raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopTaskbarToggleButton must sink", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopTaskbarToggleButton must return to raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        assertFalse("Cancelled DesktopTaskbarToggleButton must remain inactive", toggleActive)
+
+        val _ = enabledToggleNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopTaskbarToggleButton must become active", toggleActive)
+        assertTrue("Active DesktopTaskbarToggleButton must render sunken", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must deactivate DesktopTaskbarToggleButton", toggleActive)
+        assertFalse("Deactivated DesktopTaskbarToggleButton must return to raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+
+        // 4. Disabled DesktopTaskbarToggleButton: stays raised on press and fires zero clicks.
+        val disabledToggleNode = composeRule.onNodeWithTag("win95_desktop_toggle_disabled", useUnmergedTree = true)
+        assertFalse("Disabled DesktopTaskbarToggleButton must start raised", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+        val _ = disabledToggleNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse("Disabled DesktopTaskbarToggleButton must stay raised on press", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+        val _ = disabledToggleNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals("Disabled DesktopTaskbarToggleButton must fire zero clicks", 0, disabledToggleClicks)
+        assertFalse("Disabled DesktopTaskbarToggleButton must remain raised after release", bevelOnTag("win95_desktop_toggle_disabled").sunken)
     }
 }

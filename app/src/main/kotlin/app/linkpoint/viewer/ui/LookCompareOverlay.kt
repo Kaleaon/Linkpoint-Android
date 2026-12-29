@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -37,8 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -64,6 +68,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -87,15 +92,18 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -332,9 +340,9 @@ internal fun PhototoolsLookCompareBar(
                 modifier = Modifier.testTag("phototools_compare_hold"),
             )
             val splitActive = liveSplitAvailability.available && comparison.splitWipeEnabled
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.phototools_split_compare),
-                icon = Icons.Filled.Compare,
+                icon = LinkpointIcons.Action.Compare,
                 checked = splitActive,
                 enabled = liveSplitAvailability.available,
                 contentDescription = stringResource(R.string.phototools_split_compare_cd),
@@ -342,7 +350,7 @@ internal fun PhototoolsLookCompareBar(
                 modifier = Modifier.testTag("phototools_split_compare"),
             )
             val hasPinnedReference = comparison.referenceLook != null
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(
                     if (hasPinnedReference) {
                         R.string.phototools_clear_reference_a
@@ -363,9 +371,10 @@ internal fun PhototoolsLookCompareBar(
                 onClick = onTogglePinReference,
                 modifier = Modifier.testTag("phototools_pin_reference_a"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_phototools_reset_look),
                 icon = LinkpointIcons.Action.Restart,
+                role = Role.Button,
                 onClick = onResetLook,
                 modifier = Modifier.testTag("phototools_reset_cinematic"),
             )
@@ -425,7 +434,18 @@ private fun PressAndHoldCompareChip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val stateTokens = rememberThemedControlStateTokens()
-    val shape = look.chipShape
+    val hairlineTokens = if (!look.chipsEnabled) {
+        resolveHairlineChipTabTokens(
+            selected = active,
+            enabled = enabled,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        null
+    }
+    val shape = hairlineTokens?.shape ?: look.chipShape
     val label = stringResource(R.string.phototools_compare_hold)
     val cd = stringResource(R.string.phototools_compare_hold_cd)
     val stateDesc = stringResource(
@@ -439,6 +459,115 @@ private fun PressAndHoldCompareChip(
     val currentOnBypassChange by rememberUpdatedState(onBypassChange)
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+
+    val interactiveModifier = modifier
+        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .linkpointFocusable(shape = shape, enabled = enabled)
+        .onKeyEvent { event ->
+            if (!enabled) return@onKeyEvent false
+            if (
+                event.key == Key.Spacebar ||
+                event.key == Key.Enter ||
+                event.key == Key.DirectionCenter ||
+                event.key == Key.NumPadEnter
+            ) {
+                when (event.type) {
+                    KeyEventType.KeyDown -> {
+                        if (!currentActive) {
+                            LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
+                        }
+                        currentOnBypassChange(true)
+                        true
+                    }
+
+                    KeyEventType.KeyUp -> {
+                        if (currentActive) {
+                            LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
+                        }
+                        currentOnBypassChange(false)
+                        true
+                    }
+
+                    else -> false
+                }
+            } else {
+                false
+            }
+        }
+        .pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            detectTapGestures(
+                onPress = {
+                    LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
+                    currentOnBypassChange(true)
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
+                        currentOnBypassChange(false)
+                    }
+                },
+            )
+        }
+        .semantics(mergeDescendants = true) {
+            role = Role.Button
+            contentDescription = cd
+            stateDescription = stateDesc
+            if (enabled) {
+                onClick(label = cd) {
+                    val nextActive = !currentActive
+                    LinkpointUiAudio.performToggle(currentPerformUiAudio, nextActive)
+                    currentOnBypassChange(nextActive)
+                    true
+                }
+            }
+        }
+
+    if (hairlineTokens != null) {
+        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
+            Modifier.drawBehind {
+                val barPx = 2.dp.toPx()
+                drawRect(
+                    color = ruleColor,
+                    topLeft = Offset(0f, size.height - barPx),
+                    size = Size(size.width, barPx),
+                )
+            }
+        } ?: Modifier
+        Box(
+            modifier = interactiveModifier
+                .clip(hairlineTokens.shape)
+                .background(hairlineTokens.containerColor)
+                .then(underlineModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides hairlineTokens.contentColor) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = look.densityTokens.menuItemHorizontalPadding,
+                        vertical = look.densityTokens.controlVerticalPadding,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.VisibilityOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val bgColor = when {
         !enabled -> stateTokens.hudDisabledContainerColor
@@ -456,69 +585,8 @@ private fun PressAndHoldCompareChip(
         else -> cs.outlineVariant
     }
 
-    ThemedSurface(
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .linkpointFocusable(shape = shape, enabled = enabled)
-            .onKeyEvent { event ->
-                if (!enabled) return@onKeyEvent false
-                if (
-                    event.key == Key.Spacebar ||
-                    event.key == Key.Enter ||
-                    event.key == Key.DirectionCenter ||
-                    event.key == Key.NumPadEnter
-                ) {
-                    when (event.type) {
-                        KeyEventType.KeyDown -> {
-                            if (!currentActive) {
-                                LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
-                            }
-                            currentOnBypassChange(true)
-                            true
-                        }
-
-                        KeyEventType.KeyUp -> {
-                            if (currentActive) {
-                                LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
-                            }
-                            currentOnBypassChange(false)
-                            true
-                        }
-
-                        else -> false
-                    }
-                } else {
-                    false
-                }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
-                        currentOnBypassChange(true)
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
-                            currentOnBypassChange(false)
-                        }
-                    },
-                )
-            }
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = cd
-                stateDescription = stateDesc
-                if (enabled) {
-                    onClick(label = cd) {
-                        val nextActive = !currentActive
-                        LinkpointUiAudio.performToggle(currentPerformUiAudio, nextActive)
-                        currentOnBypassChange(nextActive)
-                        true
-                    }
-                }
-            },
+    ThemedViewportOverlay(
+        modifier = interactiveModifier,
         shape = shape,
         containerColor = bgColor,
         contentColor = fgColor,
@@ -532,13 +600,11 @@ private fun PressAndHoldCompareChip(
             Icon(
                 imageVector = LinkpointIcons.Action.VisibilityOn,
                 contentDescription = null,
-                tint = fgColor,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = fgColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -865,7 +931,7 @@ private fun SplitWipeDividerChrome(
             } else {
                 Modifier
             }
-            ThemedSurface(
+            ThemedViewportOverlay(
                 modifier = orbOffsetModifier
                     .size(SPLIT_WIPE_HANDLE_ORB_SIZE)
                     .testTag("${handleTestTag}_orb"),
@@ -879,9 +945,9 @@ private fun SplitWipeDividerChrome(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Compare,
+                        imageVector = LinkpointIcons.Action.Compare,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -909,7 +975,6 @@ private fun SplitBadgePill(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

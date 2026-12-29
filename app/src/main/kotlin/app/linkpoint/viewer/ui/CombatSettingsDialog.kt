@@ -2,12 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,9 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.CombatDeathAction
@@ -29,6 +32,8 @@ import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -38,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -103,7 +109,6 @@ internal fun CombatSettingsDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CombatSettingsDialogContent(
     initialSettings: RegionCombatSettings,
@@ -118,15 +123,25 @@ internal fun CombatSettingsDialogContent(
     val supportsCombat2 = initialSettings.supportsCombat2
     val canEditCombat2 = canEdit && supportsCombat2
 
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+
     var allowDamage by remember(initialSettings) { mutableStateOf(initialSettings.allowDamage) }
     var restrictCombatLog by remember(initialSettings) { mutableStateOf(initialSettings.restrictCombatLog) }
     var allowDamageAdjustments by remember(initialSettings) { mutableStateOf(initialSettings.allowDamageAdjustments) }
     var restoreHealthOnDeath by remember(initialSettings) { mutableStateOf(initialSettings.restoreHealthOnDeath) }
     var onDeathAction by remember(initialSettings) { mutableStateOf(initialSettings.onDeathAction) }
-    var dpsThrottleText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.dpsThrottle)) }
-    var damageLimitText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.damageLimit)) }
-    var hpsRegenText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.hpsRegenRate)) }
-    var invulnTimeText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.invulnerabilityTimeSeconds)) }
+    var dpsThrottleText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.dpsThrottle, activeLocale))
+    }
+    var damageLimitText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.damageLimit, activeLocale))
+    }
+    var hpsRegenText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.hpsRegenRate, activeLocale))
+    }
+    var invulnTimeText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.invulnerabilityTimeSeconds, activeLocale))
+    }
     var validationErrors by remember { mutableStateOf<List<CombatSettingsValidationError>>(emptyList()) }
 
     ThemedDialog(
@@ -187,11 +202,17 @@ internal fun CombatSettingsDialogContent(
                 text = stringResource(R.string.combat_settings_on_death_label),
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.onSurface,
+                modifier = Modifier
+                    .linkpointHeading()
+                    .testTag("combat_settings_on_death_heading"),
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .testTag("combat_settings_on_death_group"),
             ) {
                 for (action in CombatDeathAction.entries) {
                     val label = when (action) {
@@ -206,12 +227,34 @@ internal fun CombatSettingsDialogContent(
                         onClick = { onDeathAction = action },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("combat_settings_on_death_${action.name.lowercase(Locale.US)}"),
+                            .testTag("combat_settings_on_death_${action.name.lowercase(Locale.ROOT)}"),
                     )
                 }
             }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            val numericKeyboardOptions = remember { KeyboardOptions(keyboardType = KeyboardType.Decimal) }
+            val dpsThrottleError = if (CombatSettingsValidationError.DPS_THROTTLE_OUT_OF_RANGE in validationErrors) {
+                stringResource(R.string.combat_settings_dps_throttle_error)
+            } else {
+                null
+            }
+            val damageLimitError = if (CombatSettingsValidationError.DAMAGE_LIMIT_OUT_OF_RANGE in validationErrors) {
+                stringResource(R.string.combat_settings_damage_limit_error)
+            } else {
+                null
+            }
+            val hpsRegenError = if (CombatSettingsValidationError.HPS_REGEN_OUT_OF_RANGE in validationErrors) {
+                stringResource(R.string.combat_settings_hps_regen_error)
+            } else {
+                null
+            }
+            val invulnTimeError = if (CombatSettingsValidationError.INVULN_TIME_OUT_OF_RANGE in validationErrors) {
+                stringResource(R.string.combat_settings_invuln_time_error)
+            } else {
+                null
+            }
 
             ThemedTextField(
                 value = dpsThrottleText,
@@ -222,7 +265,9 @@ internal fun CombatSettingsDialogContent(
                 label = { Text(stringResource(R.string.combat_settings_dps_throttle_label)) },
                 singleLine = true,
                 enabled = canEditCombat2,
-                isError = CombatSettingsValidationError.DPS_THROTTLE_OUT_OF_RANGE in validationErrors,
+                isError = dpsThrottleError != null,
+                errorMessage = dpsThrottleError,
+                keyboardOptions = numericKeyboardOptions,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("combat_settings_dps_throttle_input"),
@@ -236,7 +281,9 @@ internal fun CombatSettingsDialogContent(
                 label = { Text(stringResource(R.string.combat_settings_damage_limit_label)) },
                 singleLine = true,
                 enabled = canEditCombat2,
-                isError = CombatSettingsValidationError.DAMAGE_LIMIT_OUT_OF_RANGE in validationErrors,
+                isError = damageLimitError != null,
+                errorMessage = damageLimitError,
+                keyboardOptions = numericKeyboardOptions,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("combat_settings_damage_limit_input"),
@@ -250,7 +297,9 @@ internal fun CombatSettingsDialogContent(
                 label = { Text(stringResource(R.string.combat_settings_hps_regen_label)) },
                 singleLine = true,
                 enabled = canEditCombat2,
-                isError = CombatSettingsValidationError.HPS_REGEN_OUT_OF_RANGE in validationErrors,
+                isError = hpsRegenError != null,
+                errorMessage = hpsRegenError,
+                keyboardOptions = numericKeyboardOptions,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("combat_settings_hps_regen_input"),
@@ -264,17 +313,18 @@ internal fun CombatSettingsDialogContent(
                 label = { Text(stringResource(R.string.combat_settings_invuln_time_label)) },
                 singleLine = true,
                 enabled = canEditCombat2,
-                isError = CombatSettingsValidationError.INVULN_TIME_OUT_OF_RANGE in validationErrors,
+                isError = invulnTimeError != null,
+                errorMessage = invulnTimeError,
+                keyboardOptions = numericKeyboardOptions,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("combat_settings_invuln_time_input"),
             )
 
             if (validationErrors.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.combat_settings_validation_error),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.combat_settings_validation_error),
+                    tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("combat_settings_validation_error"),
                 )
             }
@@ -293,10 +343,10 @@ internal fun CombatSettingsDialogContent(
                         )
                         return@ThemedButton
                     }
-                    val dps = dpsThrottleText.trim().toFloatOrNull()
-                    val limit = damageLimitText.trim().toFloatOrNull()
-                    val hps = hpsRegenText.trim().toFloatOrNull()
-                    val invuln = invulnTimeText.trim().toFloatOrNull()
+                    val dps = LocaleFormatters.parseDecimalFloat(dpsThrottleText, activeLocale)
+                    val limit = LocaleFormatters.parseDecimalFloat(damageLimitText, activeLocale)
+                    val hps = LocaleFormatters.parseDecimalFloat(hpsRegenText, activeLocale)
+                    val invuln = LocaleFormatters.parseDecimalFloat(invulnTimeText, activeLocale)
                     val errors = RegionCombatSettings.validateNumericValues(
                         dpsThrottle = dps,
                         damageLimit = limit,
@@ -346,11 +396,7 @@ internal fun CombatSettingsDialogContent(
     }
 }
 
-private fun formatNumericField(value: Float): String {
-    val intVal = value.toInt()
-    return if (kotlin.math.abs(value - intVal.toFloat()) < 0.001f) {
-        intVal.toString()
-    } else {
-        String.format(Locale.US, "%.1f", value)
-    }
-}
+internal fun formatNumericField(
+    value: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 1, locale = locale)

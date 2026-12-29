@@ -630,6 +630,9 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowTabHorizontalPadding: Dp = 2.dp,
     overflowActivePrefix: String = "",
     leadingReservedWidthDp: Dp = 0.dp,
+    overflowInlineIconReservedWidthDp: Dp = 0.dp,
+    overflowInlineBadgeReservedWidthDp: Dp = 0.dp,
+    overflowPerTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
     preferNonScrollWhenLabelsFit: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
@@ -648,6 +651,9 @@ internal fun <T> AdaptiveCompactNavBar(
             activePrefix = overflowActivePrefix,
             availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
             leadingReservedWidthDp = leadingReservedWidthDp,
+            inlineIconReservedWidthDp = overflowInlineIconReservedWidthDp,
+            inlineBadgeReservedWidthDp = overflowInlineBadgeReservedWidthDp,
+            perTabInlineReservedWidthDp = overflowPerTabInlineReservedWidthDp,
         )
     } else {
         false
@@ -819,8 +825,9 @@ internal fun FocusableHorizontalStrip(
 private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
- * chevron indicators across frosted glass envelopes and opaque navigation bar surfaces.
+ * Resolves a WCAG 2.2 AA non-text contrast (`>= 3.0:1`, or `>= 4.5:1` in High Contrast via
+ * [ResolvedLook.chromeFloor]) tint for [AdaptiveCompactNavBar] overflow chevron indicators across
+ * frosted glass envelopes and opaque navigation bar surfaces.
  */
 internal fun resolveAdaptiveNavOverflowChevronTint(
     colorScheme: ColorScheme,
@@ -837,7 +844,7 @@ internal fun resolveAdaptiveNavOverflowChevronTint(
     return ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = fadeColor.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
 }
 
@@ -1150,6 +1157,26 @@ internal fun resolveShellCompactHeightPolicy(
 }
 
 /**
+ * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
+ * floating start rail instead of a leading-pane bottom dock.
+ *
+ * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
+ * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
+ * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ */
+internal fun shouldUseLiquidGlassBookCompactRail(
+    effectiveNavChrome: NavChrome,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean,
+    isCompactHeight: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+    !keypadActive &&
+    hasBookLeadingPane &&
+    isCompactHeight &&
+    !compactPolicy.useStartRail
+
+/**
  * Resolves whether the active shell should lift [MoreScreen] and nested subscreen
  * navigation into its top app bar instead of letting subscreens render stacked inline headers.
  *
@@ -1332,6 +1359,29 @@ internal fun resolveShellDestinationBadges(
 )
 
 /**
+ * Rolls unread counts from hidden or overflowed badged destinations (`CHAT`, `FRIENDS`, `GROUPS`)
+ * onto [NavDestination.MORE] based on [visibleNavDestinations], without double-counting shared
+ * group notices (`unreadNotices`) or rolling them into `MORE` while `FRIENDS` is visible.
+ */
+internal fun resolveShellDestinationBadgesWithMoreRollup(
+    baseBadges: Map<NavDestination, Int>,
+    visibleNavDestinations: Collection<NavDestination>,
+): Map<NavDestination, Int> {
+    val chatCount = (baseBadges[NavDestination.CHAT] ?: 0).coerceAtLeast(0)
+    val friendsCount = (baseBadges[NavDestination.FRIENDS] ?: 0).coerceAtLeast(0)
+    val unreadNotices = (baseBadges[NavDestination.GROUPS] ?: 0).coerceAtLeast(0)
+    val pendingOffersCount = (friendsCount - unreadNotices).coerceAtLeast(0)
+    val chatVisible = NavDestination.CHAT in visibleNavDestinations
+    val friendsVisible = NavDestination.FRIENDS in visibleNavDestinations
+    val groupsVisible = NavDestination.GROUPS in visibleNavDestinations
+    val moreCount =
+        (if (!chatVisible) chatCount else 0) +
+            (if (!friendsVisible) pendingOffersCount else 0) +
+            (if (!friendsVisible && !groupsVisible) unreadNotices else 0)
+    return baseBadges + (NavDestination.MORE to moreCount)
+}
+
+/**
  * Observes incremental session unread/social counters ([ViewerSession.chatUnreadState],
  * [ViewerSession.unreadNoticeCount], and [ViewerSession.offers]) to derive top-level shell
  * destination badge counts without subscribing to or rescanning full chat transcripts.
@@ -1348,4 +1398,44 @@ internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDest
             pendingOffersCount = pendingOffers.size,
         )
     }
+}
+
+@Immutable
+internal data class TerminalShellChromeTokens(
+    val ruleWidth: Dp,
+    val railDividerColor: Color,
+    val barDividerColor: Color,
+)
+
+private fun blendSrgbOpaque(
+    background: Color,
+    foreground: Color,
+    alpha: Float,
+): Color = Color(
+    red = background.red + (foreground.red - background.red) * alpha,
+    green = background.green + (foreground.green - background.green) * alpha,
+    blue = background.blue + (foreground.blue - background.blue) * alpha,
+    alpha = 1f,
+)
+
+internal fun resolveTerminalShellChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): TerminalShellChromeTokens {
+    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
+    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
+        backgrounds = surfaceBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val barDividerColor = ColorContrast.ensureMinContrast(
+        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
+        bg = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
+    return TerminalShellChromeTokens(
+        ruleWidth = look.controlBorderWidth,
+        railDividerColor = railDividerColor,
+        barDividerColor = barDividerColor,
+    )
 }

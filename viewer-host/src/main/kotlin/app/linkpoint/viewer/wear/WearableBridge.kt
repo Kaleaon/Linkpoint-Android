@@ -855,30 +855,33 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_ROUTINES_MIN_INTERVAL_MS else ROUTINES_MIN_INTERVAL_MS
 
-        var runStateChanged = false
-        val accepted = synchronized(lock) {
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestRoutines !== normalized) return@synchronized false
             val prevState = routinesThrottler.currentPublished()?.runState
-            runStateChanged = prevState != null &&
+            val runStateChanged = prevState != null &&
                 prevState != normalized.runState &&
                 (normalized.runState != WearRoutineRunState.IDLE || prevState == WearRoutineRunState.RUNNING)
-            routinesThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
-                priorityBypass = runStateChanged,
+            if (!routinesThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                    priorityBypass = runStateChanged,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.ROUTINES_STATE_DATA_PATH,
+                dataMap = dataMap,
+                urgent = !constrained && (forceImmediate || runStateChanged),
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.ROUTINES_STATE_DATA_PATH,
-            dataMap = dataMap,
-            urgent = !constrained && (forceImmediate || runStateChanged),
-        )
-        return true
     }
 
     fun publishCameraStatus(
@@ -981,35 +984,33 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_OUTFITS_MIN_INTERVAL_MS else OUTFITS_MIN_INTERVAL_MS
 
-        val accepted = synchronized(lock) {
-            outfitsThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestOutfits !== normalized) return@synchronized false
+            if (!outfitsThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH,
-            dataMap = dataMap,
-            urgent = forceImmediate && !constrained,
-        )
-        return true
     }
 
     fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
         val appContext = context.applicationContext ?: context
-        val latest = synchronized(lock) {
-            LatestSnapshots(
-                routines = latestRoutines,
-                camera = latestCameraStatus,
-                outfits = latestOutfits,
-            )
-        }
+        val latestCamera = synchronized(lock) { latestCameraStatus }
         // Read sensitive caches/providers at each replay under the same lock as publication. A
         // redaction interleaved with an earlier channel must never be overwritten by an old copy.
         synchronized(lock) {
@@ -1024,11 +1025,13 @@ object WearCompanionPublisher {
                 val _ = publishNearbyRadar(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
             }
         }
-        val routinesSnapshot = routinesProvider?.invoke(appContext) ?: latest.routines
-        routinesSnapshot?.let {
-            val _ = publishRoutinesState(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        synchronized(lock) {
+            val routinesSnapshot = routinesProvider?.invoke(appContext) ?: latestRoutines
+            routinesSnapshot?.let {
+                val _ = publishRoutinesState(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
-        latest.camera?.let {
+        latestCamera?.let {
             val _ = publishCameraStatus(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
         }
         synchronized(lock) {
@@ -1037,9 +1040,11 @@ object WearCompanionPublisher {
                 val _ = publishPendingOffers(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
             }
         }
-        val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latest.outfits
-        outfitsSnapshot?.let {
-            val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        synchronized(lock) {
+            val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latestOutfits
+            outfitsSnapshot?.let {
+                val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
     }
 
@@ -1075,10 +1080,4 @@ object WearCompanionPublisher {
         pendingOffersProvider = null
         savedOutfitsProvider = null
     }
-
-    private data class LatestSnapshots(
-        val routines: WearRoutinesSnapshot?,
-        val camera: WearCameraStatusSnapshot?,
-        val outfits: WearOutfitsSnapshot?,
-    )
 }

@@ -785,7 +785,7 @@ internal fun computeProjectPrimHash(
     promotedMaterials: Map<UUID, UUID> = emptyMap(),
 ): String {
     val sb = StringBuilder(768)
-    sb.append("v3|name=").append(prim.name.take(63))
+    sb.append("v4|name=").append(prim.name.take(63))
     sb.append("|desc=").append(prim.inspectInfo?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(targetPosition))
     sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
@@ -795,6 +795,7 @@ internal fun computeProjectPrimHash(
     sb.append("|click=").append(prim.clickAction)
     sb.append("|animesh=").append(prim.isAnimesh)
     appendPrimParams(sb, prim.params)
+    appendSculpt(sb, prim.sculpt, promotedTextures)
     appendLight(sb, prim.light)
     appendLightImage(sb, prim.lightImage, promotedTextures)
     appendFlexible(sb, prim.flexible)
@@ -817,6 +818,47 @@ internal fun computeProjectPrimHash(
  * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
 internal fun computeLiveObjectHash(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
+    val sb = StringBuilder(768)
+    sb.append("v5|name=").append(objectProperties?.name?.take(63).orEmpty())
+    sb.append("|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    sb.append("|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
+    sb.append("|scale=").append(formatVec3(obj.scale))
+    sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|mat=").append(obj.physicalMaterial and PhysicalMaterial.MASK)
+    sb.append("|click=").append(obj.clickAction)
+    sb.append("|animesh=").append(obj.isAnimesh)
+    appendPrimParams(sb, obj.params)
+    appendSculpt(sb, obj.sculpt, emptyMap())
+    appendLight(sb, obj.light)
+    appendLightImage(sb, obj.lightImage, emptyMap())
+    appendFlexible(sb, obj.flexible)
+    appendPhysics(sb, obj.physicsData)
+    appendReflectionProbe(sb, obj.reflectionProbe)
+    appendTextureEntry(sb, obj.textures, emptyMap())
+    appendMaterialIds(sb, obj.materialIds, emptyMap())
+    appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
+    appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
+    appendMediaEntries(sb, obj.mediaEntries)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v4|` live object hash retained solely so persisted `v4|` manifests on disk (which
+ * omitted `sculpt` state) do not trigger false remote-drift conflicts after upgrade.
+ */
+internal fun computeLiveObjectHashV4(
     obj: SimObject,
     scene: SceneStore? = null,
     objectProperties: ObjectPropertiesInfo? = null,
@@ -995,6 +1037,16 @@ private fun appendPrimParams(sb: StringBuilder, p: PrimParams) {
         .append(formatFloat(p.profileBegin)).append(',')
         .append(formatFloat(p.profileEnd)).append(',')
         .append(formatFloat(p.profileHollow))
+}
+
+private fun appendSculpt(sb: StringBuilder, s: SculptInfo?, promotedTextures: Map<UUID, UUID>) {
+    sb.append("|sculpt=")
+    if (s == null) {
+        sb.append("none")
+    } else {
+        val assetId = promotedTextures[s.assetId] ?: s.assetId
+        sb.append(assetId).append(',').append(s.type and 0xFF)
+    }
 }
 
 private fun appendLight(sb: StringBuilder, l: LightParams?) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,39 @@ const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
  * recompositions and empty-state transitions within child screens.
  */
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+/**
+ * Mutable bottom-clearance state reported by `WorldHudBottomControlsOverlay` whenever
+ * `WorldChatBar` is visible and the IME is closed, allowing shell-level [LinkpointSnackbarHost]
+ * instances to float cleanly above `WorldChatBar` without overlapping chat controls.
+ */
+@Stable
+class WorldSnackbarBottomClearanceState {
+    var clearanceDp: Dp by mutableStateOf(0.dp)
+}
+
+/**
+ * Shared [WorldSnackbarBottomClearanceState] provided by `Root` (or standalone shells) so
+ * `WorldHudBottomControlsOverlay` and shell-level [LinkpointSnackbarHost] share live bottom
+ * clearance above `WorldChatBar`.
+ */
+val LocalWorldSnackbarBottomClearanceState =
+    staticCompositionLocalOf<WorldSnackbarBottomClearanceState?> { null }
+
+/**
+ * Resolves the effective bottom clearance (in [Dp]) applied by [LinkpointSnackbarHost] above
+ * `WorldChatBar`. Returns `0.dp` whenever the IME is open (`imeBottomInsetPx > 0`) or the host is
+ * constrained to the upper tabletop pane so bottom clearance is never double-counted.
+ */
+internal fun resolveLinkpointSnackbarWorldBottomClearanceDp(
+    reportedWorldBottomClearanceDp: Dp,
+    imeBottomInsetPx: Int,
+    isTabletopConstrained: Boolean = false,
+): Dp = if (imeBottomInsetPx > 0 || isTabletopConstrained) {
+    0.dp
+} else {
+    reportedWorldBottomClearanceDp.coerceAtLeast(0.dp)
+}
 
 /**
  * True when composed inside a separate modal Android window (such as [ThemedDialog] or
@@ -342,24 +377,16 @@ internal fun resolveLinkpointSnackbarStyle(
         listOf(containerColor)
     } else {
         when (look.surfaceTreatment) {
-            SurfaceTreatment.FROSTED -> {
-                val opaqueContainer = containerColor.copy(alpha = 1f)
-                val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-                val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-                val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                    baseTint = opaqueContainer,
-                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                    highlight = highlight,
-                    isLight = isLightBackdrop,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                )
-                listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = frostedTint,
-                    highlight = highlight,
-                    isLight = isLightBackdrop,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                )
-            }
+            SurfaceTreatment.FROSTED -> resolveFrostedSurfaceTreatment(
+                resolvedContainer = containerColor,
+                isLight = ColorContrast.isLightSurface(containerColor),
+                colorScheme = colorScheme,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
+            ).compositeEnvelope
 
             SurfaceTreatment.GLOSS -> {
                 val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
@@ -523,6 +550,7 @@ fun LinkpointSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
     windowInsets: WindowInsets = safeSnackbarInsets(),
+    applyWorldBottomClearance: Boolean = false,
 ) {
     val composeAccessibilityManager = LocalAccessibilityManager.current
     val undoLabel = stringResource(R.string.shell_undo_action)
@@ -618,6 +646,17 @@ fun LinkpointSnackbarHost(
     val isTabletopConstrained = safePane.isConstrained && safePane.postureKind == DevicePostureKind.TABLETOP
     val horizontalInsets = windowInsets.only(WindowInsetsSides.Horizontal)
     val rawBottomInsetPx = windowInsets.getBottom(density)
+    val imeBottomInsetPx = WindowInsets.ime.getBottom(density)
+    val reportedWorldBottomClearanceDp = if (applyWorldBottomClearance) {
+        LocalWorldSnackbarBottomClearanceState.current?.clearanceDp ?: 0.dp
+    } else {
+        0.dp
+    }
+    val effectiveWorldBottomClearanceDp = resolveLinkpointSnackbarWorldBottomClearanceDp(
+        reportedWorldBottomClearanceDp = reportedWorldBottomClearanceDp,
+        imeBottomInsetPx = imeBottomInsetPx,
+        isTabletopConstrained = isTabletopConstrained,
+    )
     val upperPaneConsumedBottomInsetPx = remember(upperTabletopPane, effectiveWindowHeightPx) {
         resolveHingeSafeOverlayConsumedBottomInsetPx(
             safePanePx = upperTabletopPane,
@@ -633,6 +672,7 @@ fun LinkpointSnackbarHost(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(if (isTabletopConstrained) horizontalInsets else windowInsets)
+            .padding(bottom = effectiveWorldBottomClearanceDp)
             .consumeWindowInsets(windowInsets)
             .onGloballyPositioned { coords ->
                 val posInWindow = coords.positionInWindow()

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,19 +48,25 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
+import java.util.Locale
 import java.util.UUID
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -79,6 +83,17 @@ internal enum class ParcelAdminTab(
     TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
     EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
+}
+
+internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
+    "media" -> R.string.enum_parcel_admin_tab_media
+    "permissions" -> R.string.enum_parcel_admin_tab_permissions
+    "objects" -> R.string.enum_parcel_admin_tab_objects
+    "access" -> R.string.enum_parcel_admin_tab_access
+    "terraform" -> R.string.enum_parcel_admin_tab_terraform
+    "estate" -> R.string.enum_parcel_admin_tab_estate
+    "experiences" -> R.string.enum_parcel_admin_tab_experiences
+    else -> R.string.enum_parcel_admin_tab_general
 }
 
 internal enum class ParcelLandToolMode {
@@ -165,9 +180,10 @@ internal fun validateParcelPassInput(
     hoursText: String,
     fallbackPrice: Int = 0,
     fallbackHours: Float = 0f,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): ParcelPassValidation {
     val parsedPrice = priceText.trim().toIntOrNull()
-    val parsedHours = hoursText.trim().toFloatOrNull()?.takeIf { it.isFinite() }
+    val parsedHours = LocaleFormatters.parseDecimalFloat(hoursText, locale)
     if (!sellPasses) {
         val safePrice = parsedPrice?.takeIf { it >= 0 } ?: fallbackPrice.coerceAtLeast(0)
         val safeHours =
@@ -354,13 +370,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
         } else {
             PanelContentWidthPolicy.READING
         }
+        val embeddedInFloater = LocalEmbeddedInFloater.current
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = contentWidthPolicy,
-            contentPadding = if (hasShellOverlayBottom) {
-                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-            } else {
-                null
+            contentPadding = when {
+                embeddedInFloater -> PaddingValues(0.dp)
+                hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+                else -> null
             },
         ) {
             ThemedToolPanel(
@@ -382,6 +399,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
                 },
+                embeddedInFloater = embeddedInFloater,
                 fillHeight = true,
                 widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
@@ -450,22 +468,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
 
                 if (!canManage && activeTab != ParcelAdminTab.GENERAL && activeTab != ParcelAdminTab.MEDIA) {
-                    ThemedSurface(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                        useDefaultBorder = false,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_parcel_admin_readonly_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                        )
-                    }
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.settings_parcel_admin_readonly_notice),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        icon = null,
+                        liveRegionMode = null,
+                        modifier = Modifier.testTag("parcel_readonly_banner"),
+                    )
                 }
 
                 val pendingSwitch = activeDraft.pendingParcelSwitch
@@ -599,8 +608,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this, fill = true)
                         .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
                         .shellOverlayBottomPadding(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

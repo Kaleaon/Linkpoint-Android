@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,6 +50,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -65,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -297,13 +301,15 @@ internal fun ColumnScope.RadarObjectListSection(
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            val objRowInteractionSource = remember(obj.localId) { MutableInteractionSource() }
+                            val objRowShape = LocalLinkpointLook.current.tileShape
                             SafeListItem(
                                 leadingContent = {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
                                         shape = MaterialTheme.shapes.small,
-                                        containerColor = bandColor.copy(alpha = 0.14f),
-                                        borderColor = bandColor.copy(alpha = 0.45f),
+                                        containerColor = cs.themedSurfaceTint(bandColor, alpha = 0.14f),
+                                        borderColor = cs.themedBorderTint(bandColor, alpha = 0.45f),
                                         modifier = Modifier.size(36.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -351,6 +357,11 @@ internal fun ColumnScope.RadarObjectListSection(
                                 containerColor = Color.Transparent,
                                 modifier = Modifier
                                     .testTag("radar_object_row_${obj.localId}")
+                                    .linkpointFocusRingIndicator(objRowInteractionSource, shape = objRowShape)
+                                    .themedInteractiveState(
+                                        interactionSource = objRowInteractionSource,
+                                        shape = objRowShape,
+                                    )
                                     .semantics { selected = isSelectedObj }
                                     .audioCombinedClickable(
                                         role = Role.Button,
@@ -359,6 +370,8 @@ internal fun ColumnScope.RadarObjectListSection(
                                             displayName,
                                         ),
                                         onLongClickLabel = toggleObjModLabel,
+                                        interactionSource = objRowInteractionSource,
+                                        indication = LocalIndication.current,
                                         onClick = {
                                             if (selectedObjectLocalId == obj.localId) {
                                                 selectedObjectLocalId = null
@@ -498,7 +511,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             title = displayName,
                                             onDismissRequest = dismissObjSheet,
                                             sheetState = objSheetState,
-                                            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                                            archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                             onClose = dismissObjSheet,
                                             closeTestTag = "radar_object_overflow_close_${obj.localId}",
                                             modifier = Modifier.testTag("radar_object_overflow_sheet_${obj.localId}"),
@@ -963,6 +976,8 @@ private fun RadarAvatarCard(
                 val stackStatusBadgesBelow = maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH ||
                     (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT && fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    val avatarRowInteractionSource = remember(a.id) { MutableInteractionSource() }
+                    val avatarRowShape = LocalLinkpointLook.current.tileShape
                     SafeListItem(
                         leadingContent = {
                             if (conferenceSelectMode) {
@@ -970,7 +985,7 @@ private fun RadarAvatarCard(
                                     imageVector = if (isConferenceSelected) {
                                         LinkpointIcons.Status.CheckCircle
                                     } else {
-                                        Icons.Filled.RadioButtonUnchecked
+                                        LinkpointIcons.Status.RadioUnchecked
                                     },
                                     contentDescription = null,
                                     tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
@@ -979,8 +994,8 @@ private fun RadarAvatarCard(
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
                                     shape = LocalLinkpointLook.current.badgeShape,
-                                    containerColor = markerTint.copy(alpha = 0.14f),
-                                    borderColor = markerTint.copy(alpha = 0.45f),
+                                    containerColor = cs.themedSurfaceTint(markerTint, alpha = 0.14f),
+                                    borderColor = cs.themedBorderTint(markerTint, alpha = 0.45f),
                                     modifier = Modifier.size(36.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -1019,6 +1034,11 @@ private fun RadarAvatarCard(
                         containerColor = Color.Transparent,
                         modifier = Modifier
                             .testTagForPersonId("radar_row", a.id)
+                            .linkpointFocusRingIndicator(avatarRowInteractionSource, shape = avatarRowShape)
+                            .themedInteractiveState(
+                                interactionSource = avatarRowInteractionSource,
+                                shape = avatarRowShape,
+                            )
                             .semantics { selected = isSelected }
                             .audioCombinedClickable(
                                 role = Role.Button,
@@ -1027,6 +1047,8 @@ private fun RadarAvatarCard(
                                     residentDisplayName,
                                 ),
                                 onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
+                                interactionSource = avatarRowInteractionSource,
+                                indication = LocalIndication.current,
                                 onClick = {
                                     if (conferenceSelectMode) {
                                         if (a.id != host.session.selfId) {
@@ -1237,7 +1259,7 @@ private fun RadarAvatarCard(
                                     title = residentDisplayName,
                                     onDismissRequest = dismissAvatarSheet,
                                     sheetState = avatarSheetState,
-                                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                     onClose = dismissAvatarSheet,
                                     closeTestTag = "radar_avatar_overflow_close",
                                     modifier = Modifier.testTagForPersonId("radar_avatar_overflow_sheet", a.id),

@@ -48,14 +48,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -97,6 +99,7 @@ internal fun HudToolbarToyboxSheet(
     host: ViewerHost,
     initialEdge: HudToolbarDockEdge = HudToolbarDockEdge.BOTTOM,
     onDismiss: () -> Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
     val layout by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -133,7 +136,7 @@ internal fun HudToolbarToyboxSheet(
             }
         },
         scrollableBody = true,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = archetype,
         modifier = Modifier.testTag("hud_toolbar_toybox_sheet"),
     ) {
         HudToolbarToyboxSheetBody(
@@ -303,19 +306,14 @@ internal fun HudToolbarToyboxSheetBody(
             }
 
             if (activeSpecs.isEmpty()) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_toolbar_empty_dock_notice"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.hud_toolbar_empty_dock),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.hud_toolbar_empty_dock),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    liveRegionMode = null,
+                    modifier = Modifier.testTag("hud_toolbar_empty_dock_notice"),
+                )
             } else {
                 for ((index, spec) in activeSpecs.withIndex()) {
                     HudToolbarActiveActionRow(
@@ -388,8 +386,10 @@ internal fun HudToolbarToyboxSheetBody(
                     modifier = Modifier.testTag("hud_toolbar_no_matches"),
                 )
             } else {
-                AdaptiveTwoColumnGrid(
+                AdaptiveTileGrid(
                     items = availableSpecs,
+                    minColumnWidth = 176.dp,
+                    maxColumns = 4,
                     horizontalSpacing = densityTokens.listSpacing,
                     verticalSpacing = densityTokens.listSpacing,
                 ) { spec, itemModifier ->

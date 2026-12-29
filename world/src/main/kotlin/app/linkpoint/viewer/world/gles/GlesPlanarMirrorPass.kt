@@ -191,6 +191,16 @@ internal class GlesPlanarMirrorPass(
     }
 
     /**
+     * Reset temporal reuse state and unbind the active mirror without releasing allocated FBOs,
+     * forcing stationary planar mirrors to redraw on the very next frame (e.g. after an RLVa visual
+     * epoch change).
+     */
+    fun invalidateCachedReflection() {
+        invalidateCachedState()
+        val _ = bindingState.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null)
+    }
+
+    /**
      * Lazily allocate or resize the half-resolution (capped at 512 px) mirror FBO, bind it, and
      * set the viewport. Returns `true` when ready for sky, terrain, and non-mirror opaque draws.
      */

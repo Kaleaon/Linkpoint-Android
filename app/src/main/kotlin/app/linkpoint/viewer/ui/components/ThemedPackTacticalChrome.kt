@@ -24,9 +24,11 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -756,47 +758,6 @@ internal fun Modifier.chromeSurfaceFrame(
 }
 
 /**
- * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
- * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
- * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
- */
-internal fun Modifier.themedChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    showTopEdgeTicks: Boolean = showChevronNotches,
-    topSurfaceColor: Color? = null,
-    cyberpunkCutSize: Dp = 8.dp,
-    highContrast: Boolean = false,
-): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
-    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
-    -> chromeSurfaceFrame(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        showTopEdgeTicks = showTopEdgeTicks,
-        topSurfaceColor = topSurfaceColor,
-        cyberpunkCutSize = cyberpunkCutSize,
-        includeCyberpunkCornerTicks = true,
-        highContrast = highContrast,
-    )
-
-    SurfaceCornerFrame.NONE,
-    SurfaceCornerFrame.PIP_BOY_BRACKETS,
-    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
-    -> this
-}
-
-/**
  * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
  * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
  * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -846,89 +807,6 @@ internal fun Modifier.rememberChromeSurfaceFrame(
         includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
         artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
         highContrast = highContrast,
-    )
-}
-
-/**
- * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
- * for persistent bars and transient snackbars.
- */
-@Immutable
-internal data class StargateChromeFramingSpec(
-    val isStargateFrame: Boolean,
-    val surfaceBorder: BorderStroke?,
-    val tacticalColors: StargateTacticalColors?,
-    val chamferSize: Dp,
-    val strokeWidth: Dp,
-    val showChevronNotches: Boolean,
-)
-
-/**
- * Resolves Stargate Command framing, WCAG 2.2 AA contrast-verified tactical colors, and outer
- * `Surface` border suppression for persistent bars (`ParcelAudioBar`, `ChatComposer`) and
- * transient snackbars (`LinkpointSnackbarHost`) against the actual [containerColor].
- *
- * Non-Stargate layout packs leave [surfaceBorder] untouched (via [resolveChromeSurfaceBorder]
- * with `glassEnabled = false`) and return `isStargateFrame = false`.
- */
-internal fun resolveStargateChromeFramingSpec(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    border: BorderStroke? = null,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    highContrast: Boolean = false,
-): StargateChromeFramingSpec {
-    val spec = resolveChromeSurfaceFramingSpec(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        border = border,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        highContrast = highContrast,
-    )
-    return StargateChromeFramingSpec(
-        isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-        surfaceBorder = spec.surfaceBorder,
-        tacticalColors = spec.stargateTacticalColors,
-        chamferSize = spec.chamferSize,
-        strokeWidth = spec.strokeWidth,
-        showChevronNotches = spec.showChevronNotches,
-    )
-}
-
-/**
- * Applies [stargateTacticalFrameForSurface] when [pack] uses [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME],
- * resolving WCAG 2.2 AA contrast-safe border and chevron colors against [containerColor].
- * Returns `this` unchanged for all non-Stargate layout packs.
- */
-internal fun Modifier.stargateChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    topSurfaceColor: Color? = null,
-): Modifier {
-    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-        return this
-    }
-    return stargateTacticalFrameForSurface(
-        accentColor = accentColor,
-        containerColor = containerColor,
-        colorScheme = colorScheme,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        topSurfaceColor = topSurfaceColor,
     )
 }
 
@@ -1454,8 +1332,45 @@ fun ThemedTelemetryCard(
 fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
+ * Resolves a separate [ArtDecoMetallicStyle] calibrated against [topSurfaceBackground] (composited
+ * over [surfaceBackground] when translucent) whenever the effective top surface differs from
+ * [surfaceBackground], or returns `null` when single-surface calibration suffices.
+ */
+internal fun resolveArtDecoSteppedFrameTopStyle(
+    metallic: MetallicEffect?,
+    fallbackAccent: Color,
+    reducedMotion: Boolean,
+    highContrast: Boolean,
+    isFocused: Boolean,
+    surfaceBackground: Color,
+    topSurfaceBackground: Color?,
+): ArtDecoMetallicStyle? {
+    val specifiedTop = topSurfaceBackground?.takeIf { it != Color.Unspecified } ?: return null
+    val specifiedBody = surfaceBackground.takeIf { it != Color.Unspecified }
+    val effectiveTop = if (specifiedBody != null) {
+        specifiedTop.compositeOver(specifiedBody)
+    } else {
+        specifiedTop
+    }
+    if (effectiveTop == specifiedBody) return null
+    return resolveArtDecoMetallicStyle(
+        metallic = metallic,
+        fallbackAccent = fallbackAccent,
+        reducedMotion = reducedMotion,
+        highContrast = highContrast,
+        isFocused = isFocused,
+        surfaceBackground = effectiveTop,
+    )
+}
+
+/**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline
  * highlights around a surface without intruding into content or touch targets.
+ *
+ * When [topStyle] is non-null and differs from [style], the top outer perimeter, the two top
+ * stepped corners, and the vertical side segments within [topZoneHeight] are painted with
+ * [topStyle], while the bottom perimeter, bottom stepped corners, and lower vertical side
+ * segments use [style].
  */
 fun Modifier.artDecoSteppedFrame(
     style: ArtDecoMetallicStyle,
@@ -1465,6 +1380,8 @@ fun Modifier.artDecoSteppedFrame(
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
     drawOuterPerimeter: Boolean = true,
+    topStyle: ArtDecoMetallicStyle? = null,
+    topZoneHeight: Dp = 0.dp,
 ): Modifier = drawWithContent {
     drawContent()
     drawArtDecoSteppedFrame(
@@ -1475,12 +1392,19 @@ fun Modifier.artDecoSteppedFrame(
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
         drawOuterPerimeter = drawOuterPerimeter,
+        topStyle = topStyle,
+        topZoneHeight = topZoneHeight,
     )
 }
 
 /**
  * Theme-aware convenience overload for [artDecoSteppedFrame] reading [LocalLinkpoint],
  * [LocalLinkpointMotion], reduced motion, and high-contrast accessibility state.
+ *
+ * When [topSurfaceBackground] is provided and differs from [surfaceBackground] (after compositing
+ * any translucency over [surfaceBackground]), a separate top [ArtDecoMetallicStyle] is calibrated
+ * against [topSurfaceBackground] and applied to the top border, top stepped corners, and vertical
+ * side segments inside [topZoneHeight].
  */
 @Composable
 fun Modifier.artDecoSteppedFrame(
@@ -1494,6 +1418,8 @@ fun Modifier.artDecoSteppedFrame(
     isFocused: Boolean = true,
     drawOuterPerimeter: Boolean = true,
     surfaceBackground: Color = MaterialTheme.colorScheme.surface,
+    topSurfaceBackground: Color? = null,
+    topZoneHeight: Dp = 0.dp,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
@@ -1507,6 +1433,25 @@ fun Modifier.artDecoSteppedFrame(
             surfaceBackground = surfaceBackground,
         )
     }
+    val topStyle = remember(
+        metallic,
+        fallbackAccent,
+        reducedMotion,
+        highContrast,
+        isFocused,
+        surfaceBackground,
+        topSurfaceBackground,
+    ) {
+        resolveArtDecoSteppedFrameTopStyle(
+            metallic = metallic,
+            fallbackAccent = fallbackAccent,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+            isFocused = isFocused,
+            surfaceBackground = surfaceBackground,
+            topSurfaceBackground = topSurfaceBackground,
+        )
+    }
     return artDecoSteppedFrame(
         style = style,
         outerStrokeWidth = outerStrokeWidth,
@@ -1515,6 +1460,8 @@ fun Modifier.artDecoSteppedFrame(
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
         drawOuterPerimeter = drawOuterPerimeter,
+        topStyle = topStyle,
+        topZoneHeight = topZoneHeight,
     )
 }
 
@@ -1526,6 +1473,8 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     stepInnerLength: Dp,
     stepInset: Dp,
     drawOuterPerimeter: Boolean = true,
+    topStyle: ArtDecoMetallicStyle? = null,
+    topZoneHeight: Dp = 0.dp,
 ) {
     val w = size.width
     val h = size.height
@@ -1533,17 +1482,75 @@ private fun DrawScope.drawArtDecoSteppedFrame(
 
     val outerPx = outerStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
-    val brush = style.strokeBrush(size)
+    val hasDistinctTopStyle = topStyle != null && topStyle != style
+    val splitY = if (hasDistinctTopStyle) topZoneHeight.toPx().coerceIn(0f, h) else 0f
+    val bodyBrush = style.strokeBrush(size)
+    val topBrush = if (hasDistinctTopStyle) {
+        topStyle.strokeBrush(Size(w, splitY.coerceAtLeast(1f)))
+    } else {
+        bodyBrush
+    }
 
     // 1. Thin outer hairline perimeter using the calibrated perimeter color at full alpha
     if (drawOuterPerimeter) {
         val halfOuter = outerPx / 2f
-        drawRect(
-            color = style.perimeterColor ?: style.subtleColor,
-            topLeft = Offset(halfOuter, halfOuter),
-            size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
-            style = Stroke(width = outerPx),
-        )
+        val bodyPerimeterColor = style.perimeterColor ?: style.subtleColor
+        if (!hasDistinctTopStyle) {
+            drawRect(
+                color = bodyPerimeterColor,
+                topLeft = Offset(halfOuter, halfOuter),
+                size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
+                style = Stroke(width = outerPx),
+            )
+        } else {
+            val topPerimeterColor = topStyle.perimeterColor ?: topStyle.subtleColor
+            // Top horizontal border
+            drawLine(
+                color = topPerimeterColor,
+                start = Offset(0f, halfOuter),
+                end = Offset(w, halfOuter),
+                strokeWidth = outerPx,
+            )
+            // Bottom horizontal border
+            drawLine(
+                color = bodyPerimeterColor,
+                start = Offset(0f, h - halfOuter),
+                end = Offset(w, h - halfOuter),
+                strokeWidth = outerPx,
+            )
+            // Vertical side segments inside the titlebar top zone
+            val topVerticalEnd = splitY.coerceAtMost(h - outerPx)
+            if (topVerticalEnd > outerPx) {
+                drawLine(
+                    color = topPerimeterColor,
+                    start = Offset(halfOuter, outerPx),
+                    end = Offset(halfOuter, topVerticalEnd),
+                    strokeWidth = outerPx,
+                )
+                drawLine(
+                    color = topPerimeterColor,
+                    start = Offset(w - halfOuter, outerPx),
+                    end = Offset(w - halfOuter, topVerticalEnd),
+                    strokeWidth = outerPx,
+                )
+            }
+            // Lower vertical side segments along the window body
+            val bottomVerticalStart = splitY.coerceAtLeast(outerPx)
+            if (bottomVerticalStart < h - outerPx) {
+                drawLine(
+                    color = bodyPerimeterColor,
+                    start = Offset(halfOuter, bottomVerticalStart),
+                    end = Offset(halfOuter, h - outerPx),
+                    strokeWidth = outerPx,
+                )
+                drawLine(
+                    color = bodyPerimeterColor,
+                    start = Offset(w - halfOuter, bottomVerticalStart),
+                    end = Offset(w - halfOuter, h - outerPx),
+                    strokeWidth = outerPx,
+                )
+            }
+        }
     }
 
     // 2. Stepped geometric L-brackets at all 4 corners (outer + recessed inner tier)
@@ -1553,17 +1560,17 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val innerLen = stepInnerLength.toPx().coerceAtMost((maxCornerSpan - insetPx).coerceAtLeast(0f))
     val halfBracket = bracketPx / 2f
 
-    fun drawCorner(cornerX: Float, cornerY: Float, dirX: Float, dirY: Float) {
+    fun drawCorner(cornerX: Float, cornerY: Float, dirX: Float, dirY: Float, cornerBrush: Brush) {
         val ox = cornerX + dirX * halfBracket
         val oy = cornerY + dirY * halfBracket
         drawLine(
-            brush = brush,
+            brush = cornerBrush,
             start = Offset(ox, oy),
             end = Offset(ox + dirX * outerLen, oy),
             strokeWidth = bracketPx,
         )
         drawLine(
-            brush = brush,
+            brush = cornerBrush,
             start = Offset(ox, oy),
             end = Offset(ox, oy + dirY * outerLen),
             strokeWidth = bracketPx,
@@ -1572,13 +1579,13 @@ private fun DrawScope.drawArtDecoSteppedFrame(
             val ix = ox + dirX * insetPx
             val iy = oy + dirY * insetPx
             drawLine(
-                brush = brush,
+                brush = cornerBrush,
                 start = Offset(ix, iy),
                 end = Offset(ix + dirX * innerLen, iy),
                 strokeWidth = outerPx,
             )
             drawLine(
-                brush = brush,
+                brush = cornerBrush,
                 start = Offset(ix, iy),
                 end = Offset(ix, iy + dirY * innerLen),
                 strokeWidth = outerPx,
@@ -1586,10 +1593,10 @@ private fun DrawScope.drawArtDecoSteppedFrame(
         }
     }
 
-    drawCorner(0f, 0f, 1f, 1f)
-    drawCorner(w, 0f, -1f, 1f)
-    drawCorner(0f, h, 1f, -1f)
-    drawCorner(w, h, -1f, -1f)
+    drawCorner(0f, 0f, 1f, 1f, topBrush)
+    drawCorner(w, 0f, -1f, 1f, topBrush)
+    drawCorner(0f, h, 1f, -1f, bodyBrush)
+    drawCorner(w, h, -1f, -1f, bodyBrush)
 }
 
 /**

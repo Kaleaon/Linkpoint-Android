@@ -117,6 +117,9 @@ internal fun ClearHistorySheet(
     val recentTeleports by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val savedPasswordsCount by host.savedPasswordCount.collectAsStateWithLifecycle()
     val lindenEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     var scope by rememberSaveable { mutableStateOf(ClearHistoryScope.ACTIVE_GRID) }
     var snapshot by remember {
@@ -400,7 +403,7 @@ private fun ClearHistoryCategoryRow(
             Text(
                 text = trailingText,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = if (enabled) cs.onSurfaceVariant else stateTokens.disabledSupportingTextColor,
+                color = if (enabled) cs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

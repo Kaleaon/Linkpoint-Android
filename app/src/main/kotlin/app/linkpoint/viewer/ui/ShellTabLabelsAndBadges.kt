@@ -98,11 +98,79 @@ internal fun shouldUseCompactShortTabLabel(
 }
 
 /**
+ * Computes the horizontal width (in [Dp]) reserved by an inline [ShellTabBadge] pill plus its
+ * adjacent spacing [gap] inside a compact navigation tab `Row`. Returns `0.dp` when [badgeCount]
+ * produces no badge so unbadged tabs are not penalized.
+ */
+@Composable
+internal fun rememberInlineTabBadgeReservedWidthDp(
+    badgeCount: Int,
+    gap: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+): Dp {
+    val label = formatShellBadgeCount(badgeCount) ?: return 0.dp
+    val density = LocalDensity.current
+    val microSpacing = LocalLinkpointDensity.current.microSpacing
+    val badgeStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val textMeasurer = rememberTextMeasurer()
+    return remember(label, badgeStyle, microSpacing, gap, density, textMeasurer) {
+        val badgeTextWidthPx = textMeasurer.measure(
+            text = label,
+            style = badgeStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        val pillWidthDp = (with(density) { badgeTextWidthPx.toDp() } + microSpacing * 2).coerceAtLeast(16.dp)
+        pillWidthDp + gap.coerceAtLeast(0.dp)
+    }
+}
+
+/**
+ * Computes the extra horizontal width (in [Dp]) added by [ShellBadgedTabIcon] beyond its base
+ * [iconSize] when [badgeCount] is positive, accounting for [resolveShellTabBadgeClearance] and the
+ * measured badge pill width. Returns `0.dp` when [badgeCount] is `<= 0`.
+ */
+@Composable
+internal fun rememberInlineBadgedTabIconExtraWidthDp(
+    badgeCount: Int,
+    iconSize: Dp = 16.dp,
+): Dp {
+    val label = formatShellBadgeCount(badgeCount) ?: return 0.dp
+    val density = LocalDensity.current
+    val microSpacing = LocalLinkpointDensity.current.microSpacing
+    val fontScale = currentEffectiveFontScale()
+    val badgeStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val textMeasurer = rememberTextMeasurer()
+    return remember(label, badgeCount, iconSize, fontScale, badgeStyle, microSpacing, density, textMeasurer) {
+        val badgeTextWidthPx = textMeasurer.measure(
+            text = label,
+            style = badgeStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        val pillWidthDp = (with(density) { badgeTextWidthPx.toDp() } + microSpacing * 2).coerceAtLeast(16.dp)
+        val clearance = resolveShellTabBadgeClearance(
+            fontScale = fontScale,
+            iconSize = iconSize,
+            badgeCount = badgeCount,
+        )
+        val endClearanceDp = if (iconSize <= SHELL_TAB_BADGE_COMPACT_ICON_THRESHOLD) {
+            maxOf(clearance.end, pillWidthDp)
+        } else {
+            clearance.end
+        }
+        // ShellBadgedTabIcon reserves at least endClearanceDp on the trailing side (and shrinks
+        // start clearance first under tight bounds), so its minimum extra width over iconSize is
+        // endClearanceDp.
+        endClearanceDp
+    }
+}
+
+/**
  * Measures the non-scrollable compact tab labels for [items] against the equal-weight slot text
  * budget and returns `true` when any tab would still visually overflow (for example at elevated
- * font scales, with longer customized labels, with leading Start controls, or in unshortened
- * locales), allowing [AdaptiveCompactNavBar] to fall back to horizontal scrolling with full
- * unclipped labels.
+ * font scales, with longer customized labels, with leading Start controls, with inline icons or
+ * unread badges, or in unshortened locales), allowing [AdaptiveCompactNavBar] to fall back to
+ * horizontal scrolling with full unclipped labels.
  */
 @Composable
 internal fun rememberCompactNavBarNeedsOverflowScroll(
@@ -116,6 +184,9 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
     leadingReservedWidthDp: Dp = 0.dp,
+    inlineIconReservedWidthDp: Dp = 0.dp,
+    inlineBadgeReservedWidthDp: Dp = 0.dp,
+    perTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
     val density = LocalDensity.current
@@ -126,8 +197,14 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
         interTabSpacing = interTabSpacing,
         tabHorizontalPadding = tabHorizontalPadding,
         leadingReservedWidthDp = leadingReservedWidthDp,
+        inlineIconReservedWidthDp = inlineIconReservedWidthDp,
+        inlineBadgeReservedWidthDp = inlineBadgeReservedWidthDp,
     )
     val textBudgetPx = with(density) { textBudgetDp.toPx() }.toInt()
+    val perTabExtraReservedPx = items.map { dest ->
+        val extraDp = perTabInlineReservedWidthDp?.invoke(dest)?.coerceAtLeast(0.dp) ?: 0.dp
+        with(density) { extraDp.toPx() }.toInt()
+    }
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = availableWidthDp,
         isScrollable = false,
@@ -149,7 +226,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
         }
     }
     val textMeasurer = rememberTextMeasurer()
-    return remember(labels, labelStyle, activePrefix, textBudgetPx, textMeasurer) {
+    return remember(labels, labelStyle, activePrefix, textBudgetPx, perTabExtraReservedPx, textMeasurer) {
         val prefixWidthPx = if (activePrefix.isNotEmpty()) {
             textMeasurer.measure(
                 text = activePrefix,
@@ -160,14 +237,15 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
         } else {
             0
         }
-        labels.any { label ->
+        labels.indices.any { index ->
             val labelWidthPx = textMeasurer.measure(
-                text = label,
+                text = labels[index],
                 style = labelStyle,
                 maxLines = 1,
                 softWrap = false,
             ).size.width
-            prefixWidthPx + labelWidthPx > textBudgetPx
+            val effectiveBudgetPx = (textBudgetPx - perTabExtraReservedPx[index]).coerceAtLeast(0)
+            prefixWidthPx + labelWidthPx > effectiveBudgetPx
         }
     }
 }
@@ -294,22 +372,37 @@ internal data class ShellTabBadgeColors(
 /**
  * Resolves WCAG-compliant container and content colors for [ShellTabBadge].
  *
- * Inactive badges keep `primaryContainer` / `onPrimaryContainer`. Active badges keep
- * `primary` / `onPrimary` when `primary` meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against
- * [activeTabContainerColor] (defaulting to `primaryContainer`). Otherwise, the badge container is
- * adjusted with [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed)
- * and the badge text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.WCAG_AA_TEXT]
- * (4.5:1).
+ * Inactive badges keep `primaryContainer` / `onPrimaryContainer` in standard mode and enforce
+ * [ColorContrast.textFloor] (`7.0:1`) against `primaryContainer` when [highContrast] is enabled.
+ * Active badges keep `primary` / `onPrimary` when `primary` meets [ColorContrast.chromeFloor]
+ * (`3.0:1`, or `4.5:1` in High Contrast) against [activeTabContainerColor] (defaulting to
+ * `primaryContainer`). Otherwise, the badge container is adjusted with
+ * [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed) and the badge
+ * text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.textFloor] (`4.5:1`, or
+ * `7.0:1` in High Contrast).
  */
 internal fun resolveShellTabBadgeColors(
     colorScheme: ColorScheme,
     active: Boolean,
     activeTabContainerColor: Color = colorScheme.primaryContainer,
+    highContrast: Boolean = false,
 ): ShellTabBadgeColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     if (!active) {
+        val content = if (highContrast) {
+            ColorContrast.bestOnColor(
+                container = colorScheme.primaryContainer,
+                preferred = colorScheme.onPrimaryContainer,
+                alternate = colorScheme.onSurface,
+                minRatio = textFloor,
+            )
+        } else {
+            colorScheme.onPrimaryContainer
+        }
         return ShellTabBadgeColors(
             container = colorScheme.primaryContainer,
-            content = colorScheme.onPrimaryContainer,
+            content = content,
         )
     }
     val tabContainer = if (activeTabContainerColor.isSpecified && activeTabContainerColor.alpha > 0f) {
@@ -317,23 +410,23 @@ internal fun resolveShellTabBadgeColors(
     } else {
         colorScheme.primaryContainer
     }
-    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= chromeFloor) {
         return ShellTabBadgeColors(
             container = colorScheme.primary,
             content = ColorContrast.bestOnColor(
                 container = colorScheme.primary,
                 preferred = colorScheme.onPrimary,
                 alternate = colorScheme.onPrimaryContainer,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
         )
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = tabContainer,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
-    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= chromeFloor) {
         adjustedContainer
     } else {
         colorScheme.onPrimaryContainer
@@ -342,7 +435,7 @@ internal fun resolveShellTabBadgeColors(
         container = resolvedContainer,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.primaryContainer,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return ShellTabBadgeColors(
         container = resolvedContainer,
@@ -372,6 +465,7 @@ internal fun ShellTabBadge(
         colorScheme = cs,
         active = active,
         activeTabContainerColor = activeTabContainerColor,
+        highContrast = look.highContrast,
     )
 
     ThemedSurface(

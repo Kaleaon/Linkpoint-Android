@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,18 +93,23 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SectionTitleChromeTokens
 import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -167,6 +174,7 @@ internal data class PanelChromeStyle(
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
+    val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
@@ -259,6 +267,7 @@ internal fun panelChromeStyle(
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
     val spine = when {
         look.card == CardStyle.CAP -> PanelSpineStyle.LCARS_ELBOW
+        resolved.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> PanelSpineStyle.NONE
         pack.navChrome == NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
         else -> PanelSpineStyle.NONE
     }
@@ -294,9 +303,17 @@ internal fun panelChromeStyle(
         chromeProfile == ChromeProfile.TERMINAL_CRT -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
-    val orbitalPanelEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val isOrbitalFrosted = pack.navChrome == NavChrome.ORBITAL_HUD &&
+        resolved.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled
+    val orbitalBaseSurface = if (isOrbitalFrosted) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        resolved.panelSurface.copy(alpha = 1f)
+    }
+    val orbitalPanelEnvelope = if (isOrbitalFrosted) {
         frostedPanelCompositeEnvelope(
-            baseSurface = colorScheme.surfaceContainerHigh,
+            baseSurface = orbitalBaseSurface,
             colorScheme = colorScheme,
             extra = extra,
             minTextContrast = resolved.textFloor,
@@ -318,17 +335,13 @@ internal fun panelChromeStyle(
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
-            clampFrostedHeaderTintAlpha(
-                accentColor = accentColor,
-                requestedAlpha = 0.10f,
-                panelEnvelope = orbitalPanelEnvelope,
-                isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35),
-                minTextContrast = resolved.textFloor,
-            )
-        } else {
-            accentColor.copy(alpha = 0.10f)
-        }
+        pack.navChrome == NavChrome.ORBITAL_HUD -> clampFrostedHeaderTintAlpha(
+            accentColor = accentColor,
+            requestedAlpha = 0.10f,
+            panelEnvelope = if (isOrbitalFrosted) orbitalPanelEnvelope else listOf(orbitalBaseSurface),
+            isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(orbitalBaseSurface) >= 0.35),
+            minTextContrast = resolved.textFloor,
+        )
 
         else -> Color.Transparent
     }
@@ -393,11 +406,11 @@ internal fun panelChromeStyle(
         else -> headerBackground
     }
     val orbitalHeaderBg = if (pack.navChrome == NavChrome.ORBITAL_HUD) {
-        ColorContrast.compositeOver(headerBackground, colorScheme.surfaceContainerHigh)
+        ColorContrast.compositeOver(headerBackground, orbitalBaseSurface)
     } else {
-        ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+        ColorContrast.blend(orbitalBaseSurface, accentColor, 0.10f)
     }
-    val orbitalHeaderEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val orbitalHeaderEnvelope = if (isOrbitalFrosted) {
         listOf(orbitalHeaderBg) + orbitalPanelEnvelope + orbitalPanelEnvelope.map { bg ->
             ColorContrast.compositeOver(headerBackground, bg)
         }
@@ -405,7 +418,7 @@ internal fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
             resolved.textFloor,
@@ -420,15 +433,15 @@ internal fun panelChromeStyle(
         else -> headerFg
     }
     val bodyContentColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
-            listOf(colorScheme.surfaceContainerHigh) + orbitalPanelEnvelope,
+            listOf(orbitalBaseSurface) + orbitalPanelEnvelope,
             resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
-            colorScheme.surfaceContainerHigh,
+            orbitalBaseSurface,
             resolved.textFloor,
         )
 
@@ -456,7 +469,7 @@ internal fun panelChromeStyle(
 
         look.head == HeadStyle.TITLEBAR -> headerFg
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
+        pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 accentColor,
                 orbitalHeaderEnvelope,
@@ -494,6 +507,21 @@ internal fun panelChromeStyle(
 
         else -> colorScheme.onSurfaceVariant
     }
+    val leadingBadgeColor = when {
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            accentColor,
+            orbitalHeaderEnvelope,
+            resolved.chromeFloor,
+        )
+
+        pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
+            accentColor,
+            orbitalHeaderBg,
+            resolved.chromeFloor,
+        )
+
+        else -> accentColor
+    }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
     val bodyGap = if (resolved.look.gap <= 0.dp) {
         resolved.densityTokens.listSpacing.coerceIn(6.dp, 12.dp)
@@ -525,6 +553,7 @@ internal fun panelChromeStyle(
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,
+        leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = when {
@@ -646,7 +675,7 @@ internal fun resolveToolPanelCloseIconTint(
     if (closeStyle != PanelCloseStyle.ICON_BUTTON) return rawDisabled
     val hostBg = hostBackgroundColor?.takeIf {
         it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
-    }?.copy(alpha = 1f) ?: return rawDisabled
+    }?.copy(alpha = 1f) ?: return stateTokens.iconButtonDisabledContentColor
     val composited = ColorContrast.compositeOver(rawDisabled, hostBg)
     return ColorContrast.ensureMinContrast(
         fg = composited,
@@ -877,6 +906,8 @@ internal fun PanelSpineContainer(
     }
 }
 
+val LocalEmbeddedInFloater = compositionLocalOf { false }
+
 /**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
@@ -897,6 +928,7 @@ fun ThemedToolPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
@@ -905,7 +937,8 @@ fun ThemedToolPanel(
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     compactBodyHeaderReserve: Dp = 0.dp,
     embeddedInSheet: Boolean = false,
-    playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
+    embeddedInFloater: Boolean = false,
+    playCloseSound: Boolean = !embeddedInSheet && !embeddedInFloater && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
     fillHeight: Boolean = false,
     weightBody: Boolean = false,
@@ -931,16 +964,26 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
+    val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
+    val inheritedDyslexiaMode = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
         mutableStateOf(inheritedLargeType)
+    }
+    var readerDyslexiaMode by rememberSaveable(enableReaderTypographyToggle, inheritedDyslexiaMode) {
+        mutableStateOf(inheritedDyslexiaMode)
     }
     val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
         {
             ReaderTypographyToggle(
                 largeText = readerLargeText,
                 onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            ReaderDyslexiaToggle(
+                dyslexiaEnabled = readerDyslexiaMode,
+                onToggle = { readerDyslexiaMode = it },
                 playInteractionSound = playToggleSound,
             )
             headerActions?.invoke()
@@ -984,42 +1027,91 @@ fun ThemedToolPanel(
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
         val containerModifier = colModifier.then(
-            if (!embeddedInSheet && style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+            if (!embeddedInSheet && !embeddedInFloater && style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
         )
-        val headerSlot: @Composable () -> Unit = {
-            PanelChromeHeader(
-                title = title,
-                style = style,
-                accentColor = accentColor,
-                titleModifier = Modifier.then(
-                    if (headerFocusRequester != null) {
-                        Modifier.linkpointFocusableHeader(headerFocusRequester)
-                    } else {
-                        Modifier.semantics { heading() }
-                    },
-                ),
-                hasFocusableHeaderPadding = headerFocusRequester != null,
-                subtitle = subtitle,
-                subtitleTestTag = subtitleTestTag,
-                onClose = resolvedOnClose,
-                closeTestTag = closeTestTag,
-                closeContentDescription = resolvedCloseContentDescription,
-                closeEnabled = closeEnabled,
-                playCloseSound = playCloseSound,
-                playToggleSound = playToggleSound,
-                showDividerAndBelowSubtitle = effectiveShowBody,
-                collapsible = collapsible,
-                expanded = expanded,
-                onToggleExpanded = onToggleExpanded,
-                collapseToggleTestTag = collapseToggleTestTag,
-                headerActions = effectiveHeaderActions,
-            )
-        }
         val maxMeasure = resolvePanelReadingMeasure(
             lookMeasure = resolvedLook.measure,
             applyReadingMeasure = applyReadingMeasure,
             widthPolicy = widthPolicy,
         )
+        val headerSlot: @Composable () -> Unit = {
+            if (effectiveEmbeddedInFloater) {
+                val hasSubtitle = !subtitle.isNullOrBlank()
+                if (hasSubtitle || effectiveHeaderActions != null) {
+                    val layoutDirection = LocalLayoutDirection.current
+                    val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        Row(
+                            modifier = Modifier
+                                .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                                .fillMaxWidth()
+                                .padding(
+                                    start = effectivePadding.calculateStartPadding(layoutDirection),
+                                    end = effectivePadding.calculateEndPadding(layoutDirection),
+                                    top = effectivePadding.calculateTopPadding(),
+                                )
+                                .testTag("tool_panel_embedded_status_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (style.headerSpacing > 0.dp) style.headerSpacing else LocalLinkpointDensity.current.listSpacing,
+                            ),
+                        ) {
+                            if (hasSubtitle) {
+                                val rawSubtitle = subtitle.orEmpty()
+                                val formattedSubtitle = style.formatSubtitle(rawSubtitle)
+                                Text(
+                                    text = formattedSubtitle,
+                                    style = style.subtitleStyle,
+                                    color = style.subtitleColor,
+                                    maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
+                                    overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                                        .then(if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier),
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                            effectiveHeaderActions?.invoke()
+                        }
+                    }
+                } else {
+                    Box(modifier = Modifier.height(0.dp))
+                }
+            } else {
+                PanelChromeHeader(
+                    title = title,
+                    style = style,
+                    accentColor = accentColor,
+                    modifier = Modifier.testTag("tool_panel_chrome_header"),
+                    titleModifier = Modifier.then(
+                        if (headerFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(headerFocusRequester)
+                        } else {
+                            Modifier.semantics { heading() }
+                        },
+                    ),
+                    hasFocusableHeaderPadding = headerFocusRequester != null,
+                    subtitle = subtitle,
+                    subtitleTestTag = subtitleTestTag,
+                    onClose = resolvedOnClose,
+                    closeTestTag = closeTestTag,
+                    closeContentDescription = resolvedCloseContentDescription,
+                    closeEnabled = closeEnabled,
+                    playCloseSound = playCloseSound,
+                    playToggleSound = playToggleSound,
+                    showDividerAndBelowSubtitle = effectiveShowBody,
+                    collapsible = collapsible,
+                    expanded = expanded,
+                    onToggleExpanded = onToggleExpanded,
+                    collapseToggleTestTag = collapseToggleTestTag,
+                    leadingHeaderContent = leadingHeaderContent,
+                    headerActions = effectiveHeaderActions,
+                    maxMeasure = maxMeasure,
+                )
+            }
+        }
         val bodyInnerContent: @Composable (Boolean) -> Unit = { enableScroll ->
             Column(
                 modifier = Modifier
@@ -1033,6 +1125,7 @@ fun ThemedToolPanel(
                     ReaderTypographyScopedBody(
                         enabled = enableReaderTypographyToggle,
                         largeText = readerLargeText,
+                        dyslexiaReadingModeEnabled = readerDyslexiaMode,
                     ) {
                         content()
                     }
@@ -1044,12 +1137,12 @@ fun ThemedToolPanel(
                 val layoutDirection = LocalLayoutDirection.current
                 val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
                 val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
-                val shellOverlayBottom = if (embeddedInSheet) {
+                val shellOverlayBottom = if (embeddedInSheet || embeddedInFloater) {
                     0.dp
                 } else {
                     LocalShellOverlayInsets.current.calculateBottomPadding()
                 }
-                val innerOverlayInsets = if (embeddedInSheet) {
+                val innerOverlayInsets = if (embeddedInSheet || embeddedInFloater) {
                     LocalShellOverlayInsets.current
                 } else {
                     PaddingValues(0.dp)
@@ -1255,7 +1348,11 @@ fun ThemedToolPanel(
         }
     }
 
-    if (embeddedInSheet) {
+    if (effectiveEmbeddedInFloater) {
+        panelColumn(
+            if (fillHeight) baseSurfaceModifier.fillMaxSize() else baseSurfaceModifier.fillMaxWidth(),
+        )
+    } else if (embeddedInSheet) {
         PanelSpineContainer(
             spine = style.spine,
             accentColor = accentColor,
@@ -1296,19 +1393,23 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            FrostedBackdropScope(
-                active = isFrostedHost,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, cs, LocalTonalContainerTier.current),
             ) {
-                PanelSpineContainer(
-                    spine = style.spine,
-                    accentColor = accentColor,
-                    fillHeight = fillHeight,
-                    content = panelColumn,
-                )
+                FrostedBackdropScope(
+                    active = isFrostedHost,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                    glassAlpha = 0.82f,
+                    refractionStrength = 0.95f,
+                ) {
+                    PanelSpineContainer(
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        fillHeight = fillHeight,
+                        content = panelColumn,
+                    )
+                }
             }
         }
     }
@@ -1340,45 +1441,41 @@ internal fun PanelChromeHeader(
     topStripHeightOverride: Dp? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    maxMeasure: Dp? = null,
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_collapse_cd, title)
-        } else {
-            stringResource(R.string.settings_panel_expand_cd, title)
-        }
+        stringResource(if (expanded) R.string.settings_panel_collapse_cd else R.string.settings_panel_expand_cd, title)
     } else {
         null
     }
     val toggleStateDesc = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_state_expanded)
-        } else {
-            stringResource(R.string.settings_panel_state_collapsed)
-        }
+        stringResource(if (expanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed)
     } else {
         null
     }
     val interactiveHeaderModifier = if (isCollapsible) {
+        val headerInteractionSource = remember { MutableInteractionSource() }
+        val headerShape = LocalLinkpointLook.current.tileShape
+        val toggleSound = when {
+            !playToggleSound -> null
+            !expanded -> UiInteractionSound.TOGGLE_ON
+            else -> UiInteractionSound.TOGGLE_OFF
+        }
         Modifier
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointFocusRingIndicator(headerInteractionSource, shape = headerShape)
+            .themedInteractiveState(interactionSource = headerInteractionSource, shape = headerShape)
             .audioClickable(
+                interactionSource = headerInteractionSource,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = toggleLabel,
-                sound = if (playToggleSound) {
-                    if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
-                } else {
-                    null
-                },
+                sound = toggleSound,
                 onClick = onToggleExpanded,
             )
-            .semantics {
-                stateDescription = toggleStateDesc.orEmpty()
-            }
-            .let { base ->
-                if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base
-            }
+            .semantics { stateDescription = toggleStateDesc.orEmpty() }
+            .let { base -> if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base }
     } else {
         Modifier
     }
@@ -1406,22 +1503,20 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
+    val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
-            .then(
-                if (reportHeaderHeight != null) {
-                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (reportHeaderHeight != null) Modifier.onSizeChanged { reportHeaderHeight(it.height) } else Modifier),
+        contentAlignment = Alignment.TopCenter,
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
+        val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
-            maxWidth = maxWidth,
+            maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
         )
@@ -1431,26 +1526,14 @@ internal fun PanelChromeHeader(
             } else {
                 PanelLeadingDecoration(
                     badge = style.leadingBadge,
-                    accentColor = accentColor,
+                    accentColor = style.leadingBadgeColor,
                 )
             }
-            val horizontalBleed = if (hasFocusableHeaderPadding) {
-                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING
-            } else {
-                0.dp
-            }
+            val horizontalBleed = if (hasFocusableHeaderPadding) AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING else 0.dp
             val hasLeadingHeaderControl = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE
             val hasTrailingHeaderControl = onClose != null || isCollapsible || (includeInlineActions && headerActions != null)
-            val startBleed = if (hasLeadingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
-            val endBleed = if (hasTrailingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
+            val startBleed = if (hasLeadingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
+            val endBleed = if (hasTrailingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
             val effectiveTitleModifier = if (startBleed > 0.dp || endBleed > 0.dp) {
                 Modifier
                     .bleedHeaderFocusPadding(startBleed = startBleed, endBleed = endBleed)
@@ -1516,9 +1599,7 @@ internal fun PanelChromeHeader(
         }
         if (useCompactTwoRowHeader && headerActions != null) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(style.headerPadding),
+                modifier = measureModifier.fillMaxWidth().testTag("tool_panel_chrome_header_content").padding(style.headerPadding),
                 verticalArrangement = if (style.headerSpacing > 0.dp) {
                     Arrangement.spacedBy(style.headerSpacing)
                 } else {
@@ -1553,8 +1634,9 @@ internal fun PanelChromeHeader(
             }
         } else {
             Row(
-                modifier = Modifier
+                modifier = measureModifier
                     .fillMaxWidth()
+                    .testTag("tool_panel_chrome_header_content")
                     .then(interactiveHeaderModifier)
                     .padding(style.headerPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1568,15 +1650,18 @@ internal fun PanelChromeHeader(
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
             val formattedSubtitle = style.formatSubtitle(subtitle)
-            Text(
-                text = formattedSubtitle,
-                style = style.subtitleStyle,
-                color = style.subtitleColor,
-                modifier = Modifier
-                    .padding(style.subtitleBelowPadding)
-                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
-                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
-            )
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = formattedSubtitle,
+                    style = style.subtitleStyle,
+                    color = style.subtitleColor,
+                    modifier = measureModifier
+                        .fillMaxWidth()
+                        .padding(style.subtitleBelowPadding)
+                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                        .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
+                )
+            }
         }
     }
 }
@@ -1677,6 +1762,154 @@ internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle?
     -> null
 }
 
+@Immutable
+internal data class SectionTitlePresentation(
+    val text: String,
+    val textStyle: TextStyle,
+)
+
+/** Resolves the theme accent color for [SectionTitleColorRole]. */
+internal fun resolveSectionTitleColor(
+    role: SectionTitleColorRole,
+    colorScheme: ColorScheme,
+): Color = when (role) {
+    SectionTitleColorRole.SECONDARY -> colorScheme.secondary
+    SectionTitleColorRole.PRIMARY -> colorScheme.primary
+}
+
+/**
+ * Resolves formatted title text and typography for [ThemedSectionTitle] and [ThemedAccordionSection]
+ * from [sectionChrome], [headerLetterSpacing], and [uppercaseHeaders].
+ */
+internal fun resolveSectionTitlePresentation(
+    title: String,
+    sectionChrome: SectionTitleChromeTokens,
+    headerLetterSpacing: Float,
+    uppercaseHeaders: Boolean,
+    defaultStyle: TextStyle,
+    metroStyle: TextStyle,
+): SectionTitlePresentation = when (sectionChrome.typographyRole) {
+    SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> SectionTitlePresentation(
+        text = title.lowercase(),
+        textStyle = metroStyle.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = headerLetterSpacing.sp,
+        ),
+    )
+
+    SectionTitleTypographyRole.LABEL_LARGE -> SectionTitlePresentation(
+        text = if (uppercaseHeaders) title.uppercase() else title,
+        textStyle = defaultStyle.copy(
+            letterSpacing = headerLetterSpacing.sp,
+        ),
+    )
+}
+
+/**
+ * Shared decorative leading indicator renderer for [ThemedSectionTitle] and [ThemedAccordionSection].
+ *
+ * Preserves existing test tags (`section_title_metro_bar`, `section_title_m3_expressive_pill`,
+ * or caller-supplied [testTag] such as `themed_accordion_lcars_pill_cap`) while excluding all
+ * decorative chrome from TalkBack via `clearAndSetSemantics {}`.
+ */
+@Composable
+internal fun SectionTitleLeadingIndicatorChrome(
+    indicator: SectionTitleLeadingIndicator,
+    color: Color,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    headerLetterSpacing: Float = look.headerLetterSpacing,
+    testTag: String? = null,
+) {
+    val resolvedTag = testTag ?: when (indicator) {
+        SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> "section_title_m3_expressive_pill"
+        SectionTitleLeadingIndicator.METRO_BAR -> "section_title_metro_bar"
+        else -> null
+    }
+    val decorativeModifier = if (resolvedTag != null) {
+        Modifier.testTag(resolvedTag).clearAndSetSemantics {}
+    } else {
+        Modifier.clearAndSetSemantics {}
+    }
+    when (indicator) {
+        SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
+            val lcars = look.lcars
+            LcarsPillCap(
+                color = color,
+                width = lcars.sectionCapWidth,
+                height = lcars.sectionCapHeight,
+                shape = lcars.pillShape,
+                modifier = decorativeModifier,
+            )
+        }
+
+        SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
+            Modifier
+                .size(width = 8.dp, height = 8.dp)
+                .clip(look.hudStatusIndicatorShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
+            Modifier
+                .size(width = 14.dp, height = 6.dp)
+                .clip(ChamferedCornerShape(2.dp))
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
+            text = "◆",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            modifier = decorativeModifier,
+        )
+
+        SectionTitleLeadingIndicator.TERMINAL_PROMPT -> Text(
+            text = ">",
+            style = MaterialTheme.typography.labelLarge.copy(
+                letterSpacing = headerLetterSpacing.sp,
+            ),
+            color = color,
+            modifier = decorativeModifier,
+        )
+
+        SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
+            Modifier
+                .size(6.dp)
+                .clip(look.hudStatusIndicatorShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> Box(
+            Modifier
+                .size(width = 4.dp, height = 16.dp)
+                .clip(look.badgeShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
+            Modifier
+                .size(width = 12.dp, height = 8.dp)
+                .clip(ChamferedCornerShape(2.dp))
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.METRO_BAR -> Box(
+            Modifier
+                .size(width = 3.dp, height = 20.dp)
+                .clip(RectangleShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.NONE -> Unit
+    }
+}
+
 /** Theme-adapted section divider label inside tool panels and settings screens. */
 @Composable
 fun ThemedSectionTitle(
@@ -1689,24 +1922,18 @@ fun ThemedSectionTitle(
     val look = LocalLinkpointLook.current
     val sectionChrome = look.sectionTitleChrome
     val cs = MaterialTheme.colorScheme
-    val titleColor = colorOverride ?: when (sectionChrome.titleColorRole) {
-        SectionTitleColorRole.SECONDARY -> cs.secondary
-        SectionTitleColorRole.PRIMARY -> cs.primary
-    }
-    val text = when (sectionChrome.typographyRole) {
-        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> title.lowercase()
-        SectionTitleTypographyRole.LABEL_LARGE -> if (pack.uppercaseHeaders) title.uppercase() else title
-    }
-    val textStyle = when (sectionChrome.typographyRole) {
-        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Light,
-            letterSpacing = pack.headerLetterSpacing.sp,
-        )
-
-        SectionTitleTypographyRole.LABEL_LARGE -> MaterialTheme.typography.labelLarge.copy(
-            letterSpacing = pack.headerLetterSpacing.sp,
-        )
-    }
+    val titleColor = colorOverride ?: resolveSectionTitleColor(
+        role = sectionChrome.titleColorRole,
+        colorScheme = cs,
+    )
+    val presentation = resolveSectionTitlePresentation(
+        title = title,
+        sectionChrome = sectionChrome,
+        headerLetterSpacing = pack.headerLetterSpacing,
+        uppercaseHeaders = pack.uppercaseHeaders,
+        defaultStyle = MaterialTheme.typography.labelLarge,
+        metroStyle = MaterialTheme.typography.titleMedium,
+    )
     val hasDivider = sectionChrome.dividerKind != SectionTitleDividerKind.NONE
     Column(
         modifier = modifier
@@ -1721,86 +1948,17 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            when (sectionChrome.leadingIndicator) {
-                SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
-                    val lcars = look.lcars
-                    LcarsPillCap(
-                        color = titleColor,
-                        width = lcars.sectionCapWidth,
-                        height = lcars.sectionCapHeight,
-                        shape = lcars.pillShape,
-                    )
-                }
-
-                SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
-                    Modifier
-                        .size(width = 8.dp, height = 8.dp)
-                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
-                    Modifier
-                        .size(width = 14.dp, height = 6.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
-                    text = "◆",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = titleColor,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.TERMINAL_PROMPT -> Text(
-                    text = ">",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        letterSpacing = pack.headerLetterSpacing.sp,
-                    ),
-                    color = titleColor,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> Box(
-                    Modifier
-                        .size(width = 4.dp, height = 16.dp)
-                        .clip(look.badgeShape)
-                        .background(titleColor)
-                        .testTag("section_title_m3_expressive_pill"),
-                )
-
-                SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
-                    Modifier
-                        .size(width = 12.dp, height = 8.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(titleColor)
-                        .clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.METRO_BAR -> Box(
-                    Modifier
-                        .size(width = 3.dp, height = 20.dp)
-                        .clip(RectangleShape)
-                        .background(titleColor)
-                        .testTag("section_title_metro_bar")
-                        .clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.NONE -> Unit
-            }
+            SectionTitleLeadingIndicatorChrome(
+                indicator = sectionChrome.leadingIndicator,
+                color = titleColor,
+                look = look,
+                headerLetterSpacing = pack.headerLetterSpacing,
+            )
             Text(
-                text = text,
-                style = textStyle,
+                text = presentation.text,
+                style = presentation.textStyle,
                 color = titleColor,
             )
         }
@@ -1817,81 +1975,21 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_double_editorial_divider"),
+                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                )
             }
 
             SectionTitleDividerKind.SINGLE -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_single_divider"),
+                    style = ThemedDividerStyle.SINGLE,
+                )
             }
 
             SectionTitleDividerKind.NONE -> Unit
         }
-    }
-}
-
-/** Art Deco double-rule header banner with wide-tracked eyebrow and subtitle labels. */
-@Composable
-fun ThemedArtDecoRuleHeader(
-    eyebrow: String,
-    subtitle: String,
-    headerLetterSpacing: Float,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val metallic = LocalLinkpoint.current.metallic
-    val eyebrowTracking = headerLetterSpacing.sp
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .artDecoSteppedFrame(
-                metallic = metallic,
-                fallbackAccent = cs.primary,
-                outerStrokeWidth = 1.dp,
-                bracketStrokeWidth = 1.5.dp,
-                stepOuterLength = 8.dp,
-                stepInnerLength = 4.dp,
-                stepInset = 2.5.dp,
-                surfaceBackground = cs.surface,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        ArtDecoRuleHeaderDivider(
-            metallic = metallic,
-            fallbackAccent = cs.primary,
-            showSteppedTicks = true,
-            surfaceBackground = cs.surface,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                fontWeight = FontWeight.Bold,
-                color = cs.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ArtDecoRuleHeaderDivider(
-            metallic = metallic,
-            fallbackAccent = cs.primary,
-            showSteppedTicks = false,
-            surfaceBackground = cs.surface,
-        )
     }
 }

@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,8 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.stateDescription
@@ -60,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -122,6 +115,7 @@ fun WorldActionSheet(
     val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) { session.queryRlvaTouchReach(localId = obj.localId, position = hit.worldPoint, rlvaEnabled = rlvaEnabled) }
     val touchBlockedByRlva = touchReach.blockedByRlva
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val unsitBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !session.rlva.canUnsit() }
     val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) { session.queryRlvaSitReach(targetId = targetId, rlvaEnabled = rlvaEnabled) }
     val maxSitDist = sitReach.maxDistanceMeters
@@ -293,8 +287,7 @@ fun WorldActionSheet(
         }
     }
 
-    val density = LocalDensity.current
-    val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val windowHeightDp = LocalWindowLayoutClass.current.heightDp.dp
     val maxSheetHeight = computeWorldActionSheetMaxHeight(windowHeightDp)
 
     ThemedToolPanel(
@@ -324,11 +317,9 @@ fun WorldActionSheet(
             .testTag("world_action_sheet"),
     ) {
         Column(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -340,6 +331,7 @@ fun WorldActionSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -440,8 +432,12 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_area_search_action_pay),
                                 icon = LinkpointIcons.World.PayLinden,
+                                enabled = commerceRlva.canPay,
+                                stateDescription = commerceRlva.payBlockedMessage,
                                 onClick = {
-                                    host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                    if (commerceRlva.canPay) {
+                                        host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                             )
@@ -642,7 +638,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_shared_media_chip_label),
-                                icon = Icons.Filled.OndemandVideo,
+                                icon = LinkpointIcons.Media.OndemandVideo,
                                 active = true,
                                 accent = cs.primary,
                                 onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
@@ -745,7 +741,7 @@ fun WorldActionSheet(
                     add {
                         ThemedChip(
                             label = stringResource(R.string.world_action_scan_sign),
-                            icon = Icons.Filled.DocumentScanner,
+                            icon = LinkpointIcons.Action.ScanDocument,
                             onClick = { onScanSign(hit) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_scan_sign"),
                         )
@@ -807,11 +803,15 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.world_action_buy_linden_price, buyProps.salePrice),
                                 icon = LinkpointIcons.Inventory.ShoppingCart,
                                 accent = cs.secondary,
-                                checked = showBuyConfirm,
+                                checked = showBuyConfirm && commerceRlva.canBuy,
+                                enabled = commerceRlva.canBuy,
+                                stateDescription = commerceRlva.buyBlockedMessage,
                                 onClick = {
-                                    showBuyConfirm = !showBuyConfirm
-                                    showDetails = false
-                                    showEdit = false
+                                    if (commerceRlva.canBuy) {
+                                        showBuyConfirm = !showBuyConfirm
+                                        showDetails = false
+                                        showEdit = false
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                             )
@@ -834,19 +834,23 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_area_search_action_pay),
                                 icon = LinkpointIcons.World.PayLinden,
+                                enabled = commerceRlva.canPay,
+                                stateDescription = commerceRlva.payBlockedMessage,
                                 onClick = {
-                                    showDetails = false
-                                    showBuyConfirm = false
-                                    showDeleteConfirm = false
-                                    showEdit = false
-                                    host.openPaymentModal(
-                                        PaymentTarget.InWorldObject(
-                                            id = targetId,
-                                            name = displayName,
-                                            localId = obj.localId,
-                                            ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                        ),
-                                    )
+                                    if (commerceRlva.canPay) {
+                                        showDetails = false
+                                        showBuyConfirm = false
+                                        showDeleteConfirm = false
+                                        showEdit = false
+                                        host.openPaymentModal(
+                                            PaymentTarget.InWorldObject(
+                                                id = targetId,
+                                                name = displayName,
+                                                localId = obj.localId,
+                                                ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                            ),
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                             )
@@ -1084,7 +1088,7 @@ fun WorldActionSheet(
                         if (canUnpack) {
                             ThemedChip(
                                 label = stringResource(R.string.world_action_unpack_chip),
-                                icon = Icons.Filled.Unarchive,
+                                icon = LinkpointIcons.Inventory.Unarchive,
                                 enabled = !unpackRunning,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1448,7 +1452,7 @@ fun WorldActionSheet(
             }
 
             // Dedicated purchase preview modal
-            if (showBuyConfirm && buyProps != null && !hit.isAvatar) {
+            if (showBuyConfirm && buyProps != null && !hit.isAvatar && commerceRlva.canBuy) {
                 val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
                     displayName
                 } else {
@@ -1515,7 +1519,11 @@ fun WorldActionSheet(
             statusMsg?.let {
                 val isUnpackAlert = trackingUnpack && (
                     it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
-                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString()
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString() ||
+                        (
+                            (unpackProgress as? UnpackProgressState.Done)?.wearWarning != null &&
+                                it == worldActionUnpackStatusMessage(unpackProgress)?.asString()
+                            )
                     )
                 Text(
                     text = it,

@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -214,13 +213,13 @@ internal fun RegionRestartCountdownBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        contentColor = cs.onSurface,
         containerColor = cs.surfaceContainerHigh,
         border = look.borderStroke(color = cs.error),
         modifier = modifier
             .fillMaxWidth()
             .testTag("region_restart_countdown_banner"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,7 +239,7 @@ internal fun RegionRestartCountdownBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = surfaceCs.error,
                     modifier = Modifier
                         .padding(top = density.microSpacing)
                         .size(20.dp),
@@ -259,7 +258,7 @@ internal fun RegionRestartCountdownBanner(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = surfaceCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("region_restart_banner_headline"),
@@ -276,7 +275,7 @@ internal fun RegionRestartCountdownBanner(
                         Text(
                             text = rawMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = surfaceCs.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -372,6 +371,7 @@ internal fun RegionRestartLandmarkPicker(
         )
         Box(modifier = Modifier.fillMaxWidth()) {
             ThemedSurface(
+                onClick = { expanded = !expanded },
                 role = ThemedSurfaceRole.TILE,
                 shape = look.inputShape,
                 modifier = Modifier
@@ -384,10 +384,9 @@ internal fun RegionRestartLandmarkPicker(
                         expanded = expanded,
                         role = Role.DropdownList,
                     )
-                    .audioClickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
                 containerColor = cs.surfaceContainerLowest,
-                border = LocalLinkpointLook.current.borderStroke(color = if (expanded) cs.primary else cs.outlineVariant),
+                borderColor = if (expanded) cs.primary else null,
             ) {
                 Row(
                     modifier = Modifier

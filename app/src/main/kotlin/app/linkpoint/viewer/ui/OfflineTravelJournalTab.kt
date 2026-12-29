@@ -569,9 +569,7 @@ private fun OfflineSpatialPinCard(
             .testTag("offline_hub_field_note_card_${pin.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(
@@ -584,7 +582,7 @@ private fun OfflineSpatialPinCard(
                         .size(32.dp)
                         .clip(look.badgeShape)
                         .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
-                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
+                        .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

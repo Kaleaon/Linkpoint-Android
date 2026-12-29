@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -382,6 +385,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
+        compactBodyHeaderReserve = 180.dp,
         scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -456,6 +460,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "group_notice_attachment_picker_close",
         closeContentDescription = closeCd,
+        compactBodyHeaderReserve = 180.dp,
         scrollableBody = false,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -1561,27 +1566,17 @@ internal fun InventoryPickerBrowserContent(
                         itemActionFor?.invoke(item)
                     }
                     val actionable = itemEval.isEligible && itemActionEnabled
-                    ThemedSurface(
-                        containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(
-                            color = if (itemEval.isEligible) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.25f),
-                            enforceContrast = itemEval.isEligible,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .then(
-                                if (itemAction == null || !itemEval.isEligible) {
-                                    Modifier.audioClickable(role = Role.Button) {
-                                        onItemClick(item)
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .testTag("${testTagPrefix}_item_${item.id}"),
-                    ) {
+                    val surfaceColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow
+                    val surfaceShape = MaterialTheme.shapes.small
+                    val surfaceBorder = LocalLinkpointLook.current.borderStroke(
+                        color = if (itemEval.isEligible) cs.outlineVariant else cs.themedBorderTint(cs.outlineVariant, alpha = 0.25f),
+                        enforceContrast = itemEval.isEligible,
+                    )
+                    val rowModifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_item_${item.id}")
+                    val rowContent: @Composable () -> Unit = {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1592,7 +1587,13 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (itemAction != null) {
+                                    LocalLinkpointDensity.current.compactSpacing
+                                } else {
+                                    LocalLinkpointDensity.current.listSpacing
+                                },
+                            ),
                         ) {
                             val stateTokens = rememberThemedControlStateTokens()
                             Icon(
@@ -1647,6 +1648,24 @@ internal fun InventoryPickerBrowserContent(
                                 }
                             }
                         }
+                    }
+                    if (itemAction == null || !itemEval.isEligible) {
+                        ThemedSurface(
+                            onClick = { onItemClick(item) },
+                            containerColor = surfaceColor,
+                            shape = surfaceShape,
+                            border = surfaceBorder,
+                            modifier = rowModifier.semantics { role = Role.Button },
+                            content = rowContent,
+                        )
+                    } else {
+                        ThemedSurface(
+                            containerColor = surfaceColor,
+                            shape = surfaceShape,
+                            border = surfaceBorder,
+                            modifier = rowModifier,
+                            content = rowContent,
+                        )
                     }
                 }
             }
