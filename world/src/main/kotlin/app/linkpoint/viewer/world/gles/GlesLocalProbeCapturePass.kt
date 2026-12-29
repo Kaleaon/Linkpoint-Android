@@ -549,6 +549,21 @@ internal class GlesLocalProbeCapturePass(
     }
 
     /**
+     * Immediately evict all cached probe cubemaps and abort any in-flight staging or prefiltering
+     * on the GL thread while keeping allocated capture/prefilter FBOs intact. Used on RLVa visual
+     * epoch changes so stale pre-restriction reflections are never served during amortized recapture.
+     */
+    fun invalidateCachedProbes() {
+        destroyStagingCubemap()
+        abortPrefilterStaging()
+        val evicted = scheduler.clearAll()
+        if (evicted.isNotEmpty()) {
+            val ids = IntArray(evicted.size) { evicted[it] }
+            gl.glDeleteTextures(ids.size, ids, 0)
+        }
+    }
+
+    /**
      * Release all FBO, depth renderbuffer, staging, prefilter, and cached cubemap resources while
      * the EGL context is current. Safe to call repeatedly or when unallocated.
      */

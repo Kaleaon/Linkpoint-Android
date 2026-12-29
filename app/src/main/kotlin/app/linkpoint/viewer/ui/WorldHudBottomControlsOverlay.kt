@@ -38,6 +38,7 @@ import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.lens.VisualLensHost
@@ -507,6 +508,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             }
                         },
                         onDismiss = { editorSpatialPinDraft = null },
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->

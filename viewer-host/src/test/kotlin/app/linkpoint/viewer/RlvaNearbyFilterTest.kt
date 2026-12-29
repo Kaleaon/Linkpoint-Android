@@ -12,6 +12,8 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -93,6 +95,55 @@ class RlvaNearbyFilterTest {
             distance = 12.0,
         ),
     )
+
+    @Test
+    fun hidesVisibleNearbyWhenShowNearbyRestrictedAndRestoresOnLiftWithoutMutatingRaw() = runTest {
+        val rlva = RlvaEngine(enabled = true)
+        val nearby = sampleNearby()
+        val rawNearby = MutableStateFlow(nearby)
+        val rlvaEnabled = MutableStateFlow(true)
+        val rlvaRestrictions = MutableStateFlow(rlva.activeRestrictions())
+        val filter = RlvaNearbyFilter(
+            rawNearby = rawNearby,
+            rlvaEnabled = rlvaEnabled,
+            rlvaRestrictions = rlvaRestrictions,
+            canShowNearbyProvider = { rlva.canShowNearby() },
+        )
+
+        assertTrue(filter.canShowNearby.value)
+        assertEquals(nearby, filter.visibleNearby.value)
+        assertTrue(filter.canShowNearby.first())
+        assertEquals(nearby, filter.visibleNearby.first())
+
+        val collarId = UUID.randomUUID()
+        val _ = rlva.processCommand(collarId, "Collar", "@shownearby=n")
+        rlvaRestrictions.value = rlva.activeRestrictions()
+
+        assertFalse(filter.canShowNearby.value)
+        assertTrue(filter.visibleNearby.value.isEmpty())
+        assertFalse(filter.canShowNearby.first())
+        assertTrue(filter.visibleNearby.first().isEmpty())
+        // Raw nearby flow must remain untouched for protocol/render/name resolution.
+        assertEquals(nearby, rawNearby.value)
+
+        // Disabling RLVa bypasses active locks immediately.
+        rlvaEnabled.value = false
+        assertTrue(filter.canShowNearby.value)
+        assertEquals(nearby, filter.visibleNearby.value)
+
+        // Re-enabling RLVa re-applies @shownearby=n.
+        rlvaEnabled.value = true
+        assertFalse(filter.canShowNearby.value)
+        assertTrue(filter.visibleNearby.value.isEmpty())
+
+        // Lifting @shownearby=y restores live nearby avatars.
+        val _ = rlva.processCommand(collarId, "Collar", "@shownearby=y")
+        rlvaRestrictions.value = rlva.activeRestrictions()
+        assertTrue(filter.canShowNearby.value)
+        assertEquals(nearby, filter.visibleNearby.value)
+        assertTrue(filter.canShowNearby.first())
+        assertEquals(nearby, filter.visibleNearby.first())
+    }
 
     @Test
     fun pureFilterRespectsRlvaEnabledAndShowNearbyRestriction() {
@@ -183,6 +234,8 @@ class RlvaNearbyFilterTest {
             canShowNearby = false,
         )
         assertTrue(restrictedPolicy.hideNearby)
+        assertFalse(restrictedPolicy.hideNames)
+        assertFalse(restrictedPolicy.hideLocation)
 
         val restrictedSnap = WearCompanionSnapshotMapper.mapNearbyRadar(
             connectionState = ConnectionState.CONNECTED,
@@ -204,6 +257,7 @@ class RlvaNearbyFilterTest {
             nearby = nearby,
             privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
         )
+        assertTrue(restoredSnap.connected)
         assertEquals(2, restoredSnap.totalCount)
         assertEquals(2, restoredSnap.avatars.size)
     }
