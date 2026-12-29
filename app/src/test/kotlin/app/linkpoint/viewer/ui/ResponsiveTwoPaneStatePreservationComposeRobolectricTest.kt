@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,9 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -32,22 +40,38 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.FavoriteWearablesSnapshot
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundCapture
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -60,11 +84,14 @@ import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.world.ContactSheetTile
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -102,13 +129,23 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         setSessionFlow(session, "_region", null)
         setSessionFlow(session, "_groups", emptyList<GroupInfo>())
         setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+        setSessionFlow(session, "_favoriteWearablesSnapshot", FavoriteWearablesSnapshot())
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
-        val field = ViewerSession::class.java.getDeclaredField(fieldName)
-        field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
+        val directField = runCatching { ViewerSession::class.java.getDeclaredField(fieldName) }.getOrNull()
+        val flow = if (directField != null) {
+            directField.isAccessible = true
+            directField.get(session) as MutableStateFlow<T>
+        } else {
+            val invHolderField = ViewerSession::class.java.getDeclaredField("inventoryState")
+            invHolderField.isAccessible = true
+            val invHolder = invHolderField.get(session)!!
+            val holderField = invHolder.javaClass.getDeclaredField(fieldName)
+            holderField.isAccessible = true
+            holderField.get(invHolder) as MutableStateFlow<T>
+        }
         flow.value = value
     }
 
@@ -997,5 +1034,440 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("diagnostics_physics_panel").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("diagnostics_network_panel").assertIsDisplayed()
+    }
+
+    @Test
+    fun movableListDetailContainer_preservesDetailFocusAcrossFoldAndUnfold() {
+        var useTwoPane by mutableStateOf(true)
+        var showDetail by mutableStateOf(true)
+        val detailTokens = mutableListOf<Any>()
+        var detailDisposals = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(900.dp).height(600.dp)) {
+                    MovableListDetailContainer(
+                        useTwoPane = useTwoPane,
+                        showDetail = showDetail,
+                        onDismissDetail = { showDetail = false },
+                        detailSheetTitle = "Detail",
+                        layoutKey = useTwoPane,
+                        primaryContent = { mod ->
+                            Box(modifier = mod.testTag("list_detail_focus_primary_pane")) {
+                                Text("Primary pane")
+                            }
+                        },
+                        detailContent = { mod ->
+                            val token = remember { Any() }
+                            var note by remember { mutableStateOf("") }
+                            detailTokens += token
+                            DisposableEffect(Unit) { onDispose { detailDisposals++ } }
+                            TextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                modifier = mod.testTag("list_detail_secondary_input"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").performClick()
+        composeRule.onNodeWithTag("list_detail_secondary_input").performTextInput("Hello")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertIsFocused()
+
+        // Fold from inline side pane -> bottom sheet while keeping detail open.
+        composeRule.runOnUiThread { useTwoPane = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertTextContains("Hello")
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertIsFocused()
+
+        // Unfold from bottom sheet -> inline side pane.
+        composeRule.runOnUiThread { useTwoPane = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertTextContains("Hello")
+        val _ = composeRule.onNodeWithTag("list_detail_secondary_input").assertIsFocused()
+
+        assertEquals("Detail pane must not dispose across fold/unfold", 0, detailDisposals)
+        assertSame(detailTokens.first(), detailTokens.last())
+    }
+
+    @Test
+    fun adaptiveCoordinateInputGroup_preservesFocusAcrossWidthBreakpoint() {
+        var containerWidthDp by mutableStateOf(440.dp)
+        var xDisposals = 0
+        var zDisposals = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(containerWidthDp).height(300.dp)) {
+                    AdaptiveCoordinateInputGroup(
+                        xField = { mod ->
+                            var x by remember { mutableStateOf("128") }
+                            DisposableEffect(Unit) { onDispose { xDisposals++ } }
+                            ThemedTextField(
+                                value = x,
+                                onValueChange = { x = it },
+                                modifier = mod.testTag("coord_x_input"),
+                            )
+                        },
+                        yField = { mod ->
+                            var y by remember { mutableStateOf("128") }
+                            ThemedTextField(
+                                value = y,
+                                onValueChange = { y = it },
+                                modifier = mod.testTag("coord_y_input"),
+                            )
+                        },
+                        zField = { mod ->
+                            var z by remember { mutableStateOf("25") }
+                            DisposableEffect(Unit) { onDispose { zDisposals++ } }
+                            ThemedTextField(
+                                value = z,
+                                onValueChange = { z = it },
+                                modifier = mod.testTag("coord_z_input"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("coord_z_input").performClick()
+        composeRule.onNodeWithTag("coord_z_input").performTextInput("0")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("coord_z_input").assertIsFocused()
+
+        // Fold below 400dp threshold (single Row -> 2+1 Column layout).
+        composeRule.runOnUiThread { containerWidthDp = 320.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("coord_z_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("coord_z_input").assertTextContains("250")
+
+        // Unfold back above 400dp threshold.
+        composeRule.runOnUiThread { containerWidthDp = 440.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("coord_z_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("coord_z_input").assertTextContains("250")
+
+        assertEquals(0, xDisposals)
+        assertEquals(0, zDisposals)
+    }
+
+    @Test
+    fun buildStudioFeaturesTab_preservesTextFieldFocusAcrossWidthBreakpoint() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var containerWidthDp by mutableStateOf(420.dp)
+        val selected = SimObject(
+            localId = 77L,
+            fullId = UUID.randomUUID(),
+            reflectionProbe = ReflectionProbeParams(
+                ambiance = 0.5f,
+                clipDistance = 1.5f,
+                isBox = true,
+                isDynamic = false,
+                isMirror = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(containerWidthDp).height(760.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        BuildStudioFeaturesTab(
+                            backend = LiveSessionBuildBackend(
+                                session = app.host.session,
+                                disconnectedMessage = "Disconnected",
+                            ),
+                            selectedObject = selected,
+                            inspectInfo = null,
+                            inventoryState = InventoryState(),
+                            capabilities = emptyMap(),
+                            isConnected = true,
+                            host = app.host,
+                            onOpenAssetPicker = { _, _, _ -> },
+                            onStatus = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_near_clip")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_near_clip").assertIsFocused()
+
+        // Fold below 320dp inline breakpoint.
+        composeRule.runOnUiThread { containerWidthDp = 290.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_near_clip").assertIsFocused()
+
+        // Unfold back above 320dp.
+        composeRule.runOnUiThread { containerWidthDp = 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_near_clip").assertIsFocused()
+
+        // Now focus a physics numeric field in FeaturesNumericFieldsRow and fold across 320dp.
+        val _ = composeRule.onNodeWithTag("features_physics_density")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_physics_density").assertIsFocused()
+
+        composeRule.runOnUiThread { containerWidthDp = 290.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_physics_density").assertIsFocused()
+    }
+
+    @Test
+    fun favoriteWearablesTab_preservesSearchFocusAndSubfolderScrollAcrossWidthBreakpoint() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.randomUUID()
+        val firestormId = UUID.randomUUID()
+        val favsId = UUID.randomUUID()
+        val subfolders = (0 until 12).map { index ->
+            InventoryFolder(
+                id = UUID.randomUUID(),
+                parentId = favsId,
+                name = "Subfolder $index",
+                typeDefault = -1,
+                version = 1,
+            )
+        }
+        val allFolders = listOf(
+            InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1),
+            InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+            InventoryFolder(favsId, firestormId, "Wearable Favorites", -1, 1),
+        ) + subfolders
+        val favItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = favsId,
+            name = "Favorite Hat",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.JACKET.code,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = allFolders.associateBy { it.id },
+            items = mapOf(favsId to listOf(favItem)),
+            loaded = setOf(rootId, firestormId, favsId),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        setSessionFlow(
+            host.session,
+            "_favoriteWearablesSnapshot",
+            FavoriteWearablesSnapshot(
+                firestormFolderId = firestormId,
+                rootFolderId = favsId,
+                subfolders = subfolders,
+                loadedFolderIds = setOf(favsId),
+            ),
+        )
+
+        var containerWidthDp by mutableStateOf(440.dp)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(containerWidthDp).height(700.dp)) {
+                    FavoriteWearablesTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Scroll the subfolder LazyRow horizontally to a later chip.
+        val _ = composeRule.onNodeWithTag("outfits_favorites_subfolder_row").performScrollToIndex(9)
+        composeRule.waitForIdle()
+        val targetFolderTag = "outfits_favorites_chip_folder_${subfolders[9].id}"
+        val _ = composeRule.onNodeWithTag(targetFolderTag).assertIsDisplayed()
+
+        // Focus search input and type query.
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_input").performClick()
+        composeRule.onNodeWithTag("outfits_favorites_search_input").performTextInput("Hat")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_input").assertIsFocused()
+
+        // Fold across 400dp compact width threshold.
+        composeRule.runOnUiThread { containerWidthDp = 320.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_input").assertTextContains("Hat")
+        val _ = composeRule.onNodeWithTag(targetFolderTag).assertIsDisplayed()
+
+        // Unfold back above 400dp.
+        composeRule.runOnUiThread { containerWidthDp = 440.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag(targetFolderTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun mapInspectorSheet_preservesVerticalScrollOffsetAcrossCompactPortraitToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val region = RegionInfo(name = "Ahern", access = 21, handle = 1099511628032000L)
+        var isCompactPortrait by mutableStateOf(false)
+
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            val clipboard = LocalClipboard.current
+            val scope = rememberCoroutineScope()
+            val snack = remember { SnackbarHostState() }
+            val uiState = remember {
+                MapUiState(
+                    initialViewport = WorldMapViewport(
+                        centerGridX = 1000f,
+                        centerGridY = 1000f,
+                    ),
+                    initialOverlayLayers = WorldMapOverlayLayers(),
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(411.dp).height(360.dp)) {
+                    MapInspectorSheet(
+                        host = host,
+                        context = ctx,
+                        uiState = uiState,
+                        modifier = Modifier.fillMaxSize(),
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        r = region,
+                        teleportHistory = TeleportHistoryState(),
+                        mapBlocks = emptyMap(),
+                        mapBlocksFetchedAtMs = 0L,
+                        mapItems = emptyMap(),
+                        activeBeacon = null,
+                        trackedFriend = null,
+                        scope = scope,
+                        snack = snack,
+                        clipboard = clipboard,
+                        destination = "",
+                        onDestinationChange = {},
+                        parsedDestination = null,
+                        triggerTeleport = {},
+                        triggerRegionSearch = { _, _, _ -> },
+                        selectSearchResult = { _, _ -> },
+                        minTileSizePx = 16f,
+                        onWorldZoomLevelChange = {},
+                        activeInspectorTab = "coords",
+                        onActiveInspectorTabChange = {},
+                        landmarkUnresolvedMsg = "Unresolved",
+                        landmarkReadOnlyMsg = "Read only",
+                        displayLandmarks = emptyList(),
+                        syncSelectedCoords = { _, _, _ -> },
+                        activeMapItemTypes = emptyList(),
+                        onBookmarkNameInputChange = {},
+                        onBookmarkPinToFavoritesChange = {},
+                        isCompactPortrait = isCompactPortrait,
+                        isExpanded = true,
+                        expandedMaxHeight = 240.dp,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val scrollOffsetBefore = composeRule.onNodeWithTag("map_inspector_scroll")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+            ?.value
+            ?.invoke() ?: 0f
+        assertTrue("Expected map_inspector_scroll to have positive vertical scroll offset", scrollOffsetBefore > 0f)
+
+        // Toggle isCompactPortrait -> true (switches modifier branch from weight(1f) to heightIn(max=...)).
+        composeRule.runOnUiThread { isCompactPortrait = true }
+        composeRule.waitForIdle()
+        val scrollOffsetCompact = composeRule.onNodeWithTag("map_inspector_scroll")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+            ?.value
+            ?.invoke() ?: 0f
+        assertTrue(
+            "Expected map_inspector_scroll offset ($scrollOffsetCompact) to survive isCompactPortrait=true",
+            scrollOffsetCompact > 0f,
+        )
+
+        // Toggle isCompactPortrait -> false.
+        composeRule.runOnUiThread { isCompactPortrait = false }
+        composeRule.waitForIdle()
+        val scrollOffsetAfter = composeRule.onNodeWithTag("map_inspector_scroll")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+            ?.value
+            ?.invoke() ?: 0f
+        assertTrue(
+            "Expected map_inspector_scroll offset ($scrollOffsetAfter) to survive unfolding back to isCompactPortrait=false",
+            scrollOffsetAfter > 0f,
+        )
+    }
+
+    @Test
+    fun contactSheetStudioSheet_preservesGridPreviewAcrossTwoColumnToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bmp = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.DKGRAY) }
+        val plan = TurnaroundCapture.buildPlan(TurnaroundPreset.LOOKBOOK_4, CameraRig().captureRailAnchorPose())
+        val tiles = plan.angles.map { angle ->
+            ContactSheetTile(
+                index = angle.index,
+                label = angle.label,
+                pose = angle,
+                bitmap = bmp,
+            )
+        }
+        var widthDp by mutableStateOf(411f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = widthDp,
+                    heightDp = 800f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ContactSheetStudioSheet(
+                        host = host,
+                        tiles = tiles,
+                        preset = TurnaroundPreset.LOOKBOOK_4,
+                        studioBackdrop = StudioBackdropMode.WORLD,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("contact_sheet_tile_1").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Unfold to two-column studio width.
+        composeRule.runOnUiThread { widthDp = 960f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("contact_sheet_tile_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contact_sheet_save_sheet").assertIsDisplayed()
+
+        // Fold back to single-column studio width.
+        composeRule.runOnUiThread { widthDp = 411f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("contact_sheet_tile_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contact_sheet_save_sheet").assertIsDisplayed()
     }
 }

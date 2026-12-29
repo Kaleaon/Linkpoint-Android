@@ -848,6 +848,7 @@ open class ViewerService : Service() {
         internal const val REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE = 1005
         internal const val REQUEST_CODE_EVACUATE = 1006
         internal const val CHANNEL = "connection"
+        const val LIVE_UPDATES_CHANNEL = "live_updates"
         const val MEDIA_CHANNEL = "parcel_media"
         private const val TAG = "ViewerService"
         internal const val REQ_RETURN = 10

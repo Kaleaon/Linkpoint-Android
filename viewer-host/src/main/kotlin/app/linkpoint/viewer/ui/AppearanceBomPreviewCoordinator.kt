@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.image.J2kImage
@@ -75,6 +76,7 @@ class AppearanceBomPreviewCoordinator(
     private val loadingSlotsByBaked = HashMap<Int, Set<Int>>()
     private val fetchedWearableCache = LinkedHashMap<WearableCacheKey, LLWearable>()
     private val ephemeralAlphaMasks = LinkedHashMap<Int, J2kImage>()
+    private var alphaPreviewSessionActive: Boolean = false
 
     private val _loadingTextureSlots = MutableStateFlow<Set<Int>>(emptySet())
 
@@ -230,6 +232,53 @@ class AppearanceBomPreviewCoordinator(
                 clearBakedSlot(bakedLayer.textureEntrySlot)
             }
         }
+        synchronized(lock) {
+            evictFetchedWearableCacheIfIdleLocked()
+        }
+    }
+
+    /**
+     * Marks whether an interactive alpha body map preview sheet is currently open so aggressive
+     * memory trims do not clear active `AlphaBodyMapSheet` previews.
+     */
+    fun setAlphaPreviewSessionActive(active: Boolean) {
+        synchronized(lock) {
+            alphaPreviewSessionActive = active
+        }
+    }
+
+    /**
+     * Releases cached wearable assets and idle preview buffers according to [tier] while
+     * preserving active `AlphaBodyMapSheet` previews and dirty wearable draft previews.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val ownedToRelease = ArrayList<Pair<Int, UUID>>()
+        synchronized(lock) {
+            if (activeJobs.isEmpty()) {
+                fetchedWearableCache.clear()
+            }
+            if (tier.isAggressive && !alphaPreviewSessionActive) {
+                ephemeralAlphaMasks.clear()
+                val editorState = editorStateProvider()
+                val iterator = ownedPreviewIds.entries.iterator()
+                while (iterator.hasNext()) {
+                    val (bakedSlot, ownedId) = iterator.next()
+                    val isBusy = activeJobs[bakedSlot]?.isActive == true
+                    val hasDirtyWearable = hasOtherDirtyWearableForBakedSlot(editorState, bakedSlot)
+                    if (!isBusy && !hasDirtyWearable) {
+                        val _ = ownedToRelease.add(bakedSlot to ownedId)
+                        iterator.remove()
+                        val _ = activeTokens.remove(bakedSlot)
+                        val _ = loadingSlotsByBaked.remove(bakedSlot)
+                    }
+                }
+                evictFetchedWearableCacheIfIdleLocked()
+                publishLoadingSlotsLocked()
+            }
+        }
+        for ((bakedSlot, ownedId) in ownedToRelease) {
+            releaseOwnedOverride(bakedSlot = bakedSlot, ownedId = ownedId)
+        }
     }
 
     /**
@@ -343,6 +392,14 @@ class AppearanceBomPreviewCoordinator(
     /** Return a snapshot of `(bakedSlot -> syntheticLocalTextureId)` currently owned by this coordinator. */
     internal fun ownedPreviewTextureIds(): Map<Int, UUID> = synchronized(lock) {
         LinkedHashMap(ownedPreviewIds)
+    }
+
+    internal fun fetchedWearableCacheSize(): Int = synchronized(lock) {
+        fetchedWearableCache.size
+    }
+
+    internal fun ephemeralAlphaMaskCount(): Int = synchronized(lock) {
+        ephemeralAlphaMasks.size
     }
 
     private fun scheduleComposite(
@@ -625,11 +682,18 @@ class AppearanceBomPreviewCoordinator(
             val _ = activeTokens.remove(bakedSlot)
             val _ = loadingSlotsByBaked.remove(bakedSlot)
             ownedId = ownedPreviewIds.remove(bakedSlot)
+            evictFetchedWearableCacheIfIdleLocked()
             publishLoadingSlotsLocked()
         }
         jobToCancel?.cancel()
         if (ownedId != null) {
             releaseOwnedOverride(bakedSlot = bakedSlot, ownedId = ownedId)
+        }
+    }
+
+    private fun evictFetchedWearableCacheIfIdleLocked() {
+        if (ownedPreviewIds.isEmpty() && activeJobs.isEmpty() && ephemeralAlphaMasks.isEmpty()) {
+            fetchedWearableCache.clear()
         }
     }
 
