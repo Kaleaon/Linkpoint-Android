@@ -65,6 +65,9 @@ internal fun PhototoolsLookTabContent(
     studioLightThermalCapActive: Boolean,
     liveDofFocusDistanceMeters: Float?,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
+    tapFocusPickMode: Boolean = false,
+    onToggleTapFocusPickMode: (Boolean) -> Unit = {},
+    onSelectTapFocusCaptureSlot: (DofTapFocusCaptureSlot) -> Unit = {},
     cameraPassthroughState: CameraPassthroughState,
     cameraPassthroughNotice: String?,
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
@@ -368,6 +371,9 @@ internal fun PhototoolsLookTabContent(
                     liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
                     enabled = offscreenPostEnabled,
                     onUpdateLook = { host.auroraWeather.updateCinematicLook(it) },
+                    tapFocusPickMode = tapFocusPickMode,
+                    onToggleTapFocusPickMode = onToggleTapFocusPickMode,
+                    onSelectTapFocusCaptureSlot = onSelectTapFocusCaptureSlot,
                 )
             }
         }

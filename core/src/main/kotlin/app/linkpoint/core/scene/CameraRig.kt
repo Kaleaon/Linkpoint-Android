@@ -154,8 +154,8 @@ data class CameraBookmark(
     val focusTarget: Vec3? = null,
     /** Pan offset restored in [CameraMode.FREE_PAN]. */
     val freeOffset: Vec3 = Vec3.ZERO,
-    /** Camera roll in degrees, restored on apply. */
     val rollDegrees: Float = 0f,
+    val dofFocusDistanceMeters: Float? = null,
 ) {
     companion object {
         const val MAX_SAVED_BOOKMARKS = 50
@@ -461,8 +461,8 @@ class CameraRig {
     val railPlayer: CameraRailPlayer = CameraRailPlayer()
 
     /** Reactive stream of active [CameraRailPlaybackState] for Phototools UI. */
-    val railPlaybackFlow: StateFlow<CameraRailPlaybackState>
-        get() = railPlayer.stateFlow
+    val railPlaybackFlow: StateFlow<CameraRailPlaybackState> get() = railPlayer.stateFlow
+    val currentRailDofFocusDistanceMeters: Float? get() = railPlayer.currentDofFocusDistanceMeters
 
     /** Capture an immutable [CameraRailAnchorPose] from this rig's current pose and limits. */
     fun captureRailAnchorPose(): CameraRailAnchorPose = CameraRailAnchorPose(

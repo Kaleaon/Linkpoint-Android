@@ -38,13 +38,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
@@ -59,9 +56,7 @@ import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
 import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
-import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.TurnaroundCapture
@@ -74,22 +69,14 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
-import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
-import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -97,8 +84,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -283,6 +268,9 @@ fun PhototoolsDrawer(
     studioLightThermalCapActive: Boolean = false,
     liveDofFocusDistanceMeters: Float? = null,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>? = null,
+    tapFocusPickMode: Boolean = false,
+    onToggleTapFocusPickMode: (Boolean) -> Unit = {},
+    onSelectTapFocusCaptureSlot: (DofTapFocusCaptureSlot) -> Unit = {},
     freezeFrameEnabled: Boolean = false,
     onToggleFreezeFrame: (Boolean) -> Unit = {},
     cameraPassthroughState: CameraPassthroughState = CameraPassthroughState(),
@@ -759,6 +747,9 @@ fun PhototoolsDrawer(
                         studioLightThermalCapActive = studioLightThermalCapActive,
                         liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                         liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
+                        tapFocusPickMode = tapFocusPickMode,
+                        onToggleTapFocusPickMode = onToggleTapFocusPickMode,
+                        onSelectTapFocusCaptureSlot = onSelectTapFocusCaptureSlot,
                         cameraPassthroughState = cameraPassthroughState,
                         cameraPassthroughNotice = cameraPassthroughNotice,
                         onSelectStudioBackdrop = onSelectStudioBackdrop,
@@ -1567,201 +1558,6 @@ internal fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int 
     StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
     StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
     StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
-}
-
-private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
-    DofFocusMode.AUTO -> R.string.world_phototools_dof_mode_auto
-    DofFocusMode.LOCKED -> R.string.world_phototools_dof_mode_locked
-    DofFocusMode.MANUAL -> R.string.world_phototools_dof_mode_manual
-}
-
-@Composable
-internal fun PhototoolsDofControls(
-    cinematicLook: CinematicLookSettings,
-    liveDofFocusDistanceMeters: Float?,
-    liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
-    enabled: Boolean,
-    onUpdateLook: (CinematicLookSettings) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val effectiveLiveDofFocusDistanceMeters = if (
-        cinematicLook.dofFocusMode == DofFocusMode.AUTO &&
-        liveDofFocusDistanceMetersFlow != null
-    ) {
-        liveDofFocusDistanceMetersFlow.collectAsStateWithLifecycle().value
-    } else {
-        liveDofFocusDistanceMeters
-    }
-    val resolvedDisplayDistance = when (cinematicLook.dofFocusMode) {
-        DofFocusMode.AUTO -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
-            .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
-
-        DofFocusMode.LOCKED, DofFocusMode.MANUAL ->
-            cinematicLook.dofFocusDistanceMeters
-                .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
-    }
-
-    val dofModeOptions = DofFocusMode.entries.map { mode ->
-        ThemedSegmentedOption(
-            value = mode,
-            label = stringResource(dofFocusModeLabelRes(mode)),
-            enabled = enabled,
-            testTag = "phototools_dof_mode_${mode.name.lowercase()}",
-        )
-    }
-    ThemedSegmentedSelector(
-        options = dofModeOptions,
-        selectedValue = cinematicLook.dofFocusMode,
-        onSelect = { mode ->
-            val next = when (mode) {
-                DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
-
-                DofFocusMode.LOCKED -> cinematicLook.copy(
-                    dofFocusMode = DofFocusMode.LOCKED,
-                    dofFocusDistanceMeters = resolvedDisplayDistance,
-                )
-
-                DofFocusMode.MANUAL -> cinematicLook.copy(
-                    dofFocusMode = DofFocusMode.MANUAL,
-                    dofFocusDistanceMeters = resolvedDisplayDistance,
-                )
-            }
-            onUpdateLook(next)
-        },
-        role = Role.RadioButton,
-        fillMaxWidth = true,
-        scrollable = false,
-        compact = true,
-        minTouchTargetHeight = 48.dp,
-        containerTestTag = "phototools_dof_mode_selector",
-    )
-
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    val inFrostedHost = LocalFrostedBackdropHost.current
-    val isFrostedDofSurface = (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED) &&
-        glassEnabled &&
-        look.surfaceTreatment == SurfaceTreatment.FROSTED
-
-    val isLocked = cinematicLook.dofFocusMode == DofFocusMode.LOCKED
-    val statusLabelRes = when (cinematicLook.dofFocusMode) {
-        DofFocusMode.AUTO -> R.string.world_phototools_dof_target_distance
-        DofFocusMode.LOCKED -> R.string.world_phototools_dof_locked_focus
-        DofFocusMode.MANUAL -> R.string.world_phototools_focus_distance_label
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainer,
-        border = resolvePhototoolsDofStatusRowBorder(look, cs.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("phototools_dof_status_row"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(statusLabelRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = resolveFrostedSecondaryInk(
-                    isFrosted = isFrostedDofSurface,
-                    look = look,
-                    fallback = cs.onSurfaceVariant,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("phototools_dof_status_label"),
-            )
-            Text(
-                text = stringResource(R.string.world_phototools_dof_distance_meters, resolvedDisplayDistance),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = resolveFrostedPrimaryInk(
-                    isFrosted = isFrostedDofSurface,
-                    look = look,
-                    fallback = cs.onSurface,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("phototools_dof_distance_readout"),
-            )
-            val lockStateDescription = stringResource(
-                if (isLocked) {
-                    R.string.world_phototools_dof_mode_locked
-                } else {
-                    R.string.world_phototools_dof_mode_auto
-                },
-            )
-            ThemedButton(
-                onClick = {
-                    val next = if (isLocked) {
-                        cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
-                    } else {
-                        cinematicLook.copy(
-                            dofFocusMode = DofFocusMode.LOCKED,
-                            dofFocusDistanceMeters = resolvedDisplayDistance,
-                        )
-                    }
-                    onUpdateLook(next)
-                },
-                enabled = enabled,
-                variant = if (isLocked) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { stateDescription = lockStateDescription }
-                    .testTag("phototools_dof_lock_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (isLocked) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(
-                        if (isLocked) {
-                            R.string.world_phototools_dof_unlock_focus
-                        } else {
-                            R.string.world_phototools_dof_lock_focus
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-
-    if (cinematicLook.dofFocusMode == DofFocusMode.MANUAL) {
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_focus_distance_label),
-            value = cinematicLook.dofFocusDistanceMeters.coerceIn(0.8f, 40f),
-            onValueChange = { onUpdateLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
-            valueRange = 0.8f..40f,
-            enabled = enabled,
-            unit = SliderValueUnit.METERS,
-            sliderModifier = Modifier.testTag("phototools_dof_focus"),
-        )
-    }
-
-    val fStopUnitTemplate = stringResource(R.string.world_phototools_unit_fstop)
-    ThemedLabeledSlider(
-        label = stringResource(R.string.world_phototools_aperture_label),
-        value = cinematicLook.dofApertureFStop,
-        onValueChange = { onUpdateLook(cinematicLook.copy(dofApertureFStop = it)) },
-        valueRange = 1.4f..11f,
-        enabled = enabled,
-        valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 1, template = fStopUnitTemplate) },
-        sliderModifier = Modifier.testTag("phototools_dof_aperture"),
-    )
 }
 
 /**

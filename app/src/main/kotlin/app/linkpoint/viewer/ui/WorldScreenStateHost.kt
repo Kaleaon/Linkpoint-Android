@@ -590,6 +590,8 @@ internal class WorldScreenState(
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
     var diagnosticPickMode by mutableStateOf(false)
+    var dofTapFocusPickMode by mutableStateOf(false)
+    var dofTapFocusCaptureSlot by mutableStateOf(DofTapFocusCaptureSlot.ACTIVE)
     var chatMiniFeedExpanded by mutableStateOf(false)
     var topHudHeightPx by mutableIntStateOf(0)
     var topEssentialsHeightPx by mutableIntStateOf(0)
