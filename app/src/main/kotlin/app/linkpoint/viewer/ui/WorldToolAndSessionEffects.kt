@@ -682,6 +682,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 showParticleBeacons = renderDebugFilter.showParticleBeacons,
                 showMediaBeacons = renderDebugFilter.showMediaBeacons,
                 highlightTransparent = renderDebugFilter.highlightTransparent,
+                showWireframe = renderDebugFilter.showWireframe,
+                showPhysicsShapes = renderDebugFilter.showPhysicsShapes,
+                physicsOverlayRangeMeters = renderDebugFilter.physicsOverlayRangeMeters,
+                physicsOverlayOpacity = renderDebugFilter.physicsOverlayOpacity,
+                showReflectionProbes = renderDebugFilter.showReflectionProbes,
+                renderMetadataMask = renderDebugFilter.renderMetadataMask,
+                renderMetadataRangeMeters = renderDebugFilter.renderMetadataRangeMeters,
                 beaconWidthMeters = renderDebugFilter.beaconWidthMeters,
                 beaconRangeMeters = renderDebugFilter.beaconRangeMeters,
             )

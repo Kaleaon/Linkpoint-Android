@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.Materials.CacheKind
 import app.linkpoint.viewer.world.Materials.Companion.DEFAULT_SKIN_SUBSURFACE_COLOR_B
@@ -348,9 +350,138 @@ internal fun Materials.faceLitRefractImpl(
     transmissionKhr: TextureTransform?,
     thicknessKhr: TextureTransform?,
     transmissionThicknessChannelMask: Float,
+): MaterialInstance = faceLitRefractInternal(
+    thin = false,
+    app = app,
+    texture = texture,
+    pbr = pbr,
+    khr = khr,
+    normalTexture = normalTexture,
+    normalKhr = normalKhr,
+    mrTexture = mrTexture,
+    mrKhr = mrKhr,
+    emissiveTexture = emissiveTexture,
+    emissiveKhr = emissiveKhr,
+    emissiveMask = emissiveMask,
+    legacyNormalUv = legacyNormalUv,
+    normalMapIsRg8 = normalMapIsRg8,
+    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+    isolationKey = isolationKey,
+    occlusionTexture = occlusionTexture,
+    occlusionKhr = occlusionKhr,
+    allowTwoPassBlend = allowTwoPassBlend,
+    specularTexture = specularTexture,
+    specularKhr = specularKhr,
+    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+    specularChannelMask = specularChannelMask,
+    localProbeId = localProbeId,
+    transmissionThicknessTexture = transmissionThicknessTexture,
+    transmissionKhr = transmissionKhr,
+    thicknessKhr = thicknessKhr,
+    transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+)
+
+/**
+ * A shared thin-walled refractive lit material instance backed by `prim_lit_refract_thin.filamat`
+ * for zero-thickness transmissive glTF 2.0 PBR faces (`KHR_materials_transmission` with
+ * `thicknessFactor <= 0`). Falls back cleanly to [Materials.faceLitBlend] when `prim_lit_refract_thin`
+ * is disabled or not yet attached.
+ */
+fun Materials.faceLitRefractThin(
+    app: FaceAppearance,
+    texture: Texture?,
+    pbr: ResolvedPbr? = null,
+    khr: TextureTransform? = null,
+    normalTexture: Texture? = null,
+    normalKhr: TextureTransform? = null,
+    mrTexture: Texture? = null,
+    mrKhr: TextureTransform? = null,
+    emissiveTexture: Texture? = null,
+    emissiveKhr: TextureTransform? = null,
+    emissiveMask: Boolean = false,
+    legacyNormalUv: Boolean = false,
+    normalMapIsRg8: Boolean = false,
+    baseTextureRequiresShaderSrgbDecode: Boolean = false,
+    emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+    isolationKey: Long = 0L,
+    occlusionTexture: Texture? = null,
+    occlusionKhr: TextureTransform? = null,
+    allowTwoPassBlend: Boolean = true,
+    specularTexture: Texture? = null,
+    specularKhr: TextureTransform? = null,
+    specularTextureRequiresShaderSrgbDecode: Boolean = false,
+    specularChannelMask: Float = 0f,
+    localProbeId: Long = 0L,
+    transmissionThicknessTexture: Texture? = null,
+    transmissionKhr: TextureTransform? = null,
+    thicknessKhr: TextureTransform? = null,
+    transmissionThicknessChannelMask: Float = 0f,
+): MaterialInstance = faceLitRefractInternal(
+    thin = true,
+    app = app,
+    texture = texture,
+    pbr = pbr,
+    khr = khr,
+    normalTexture = normalTexture,
+    normalKhr = normalKhr,
+    mrTexture = mrTexture,
+    mrKhr = mrKhr,
+    emissiveTexture = emissiveTexture,
+    emissiveKhr = emissiveKhr,
+    emissiveMask = emissiveMask,
+    legacyNormalUv = legacyNormalUv,
+    normalMapIsRg8 = normalMapIsRg8,
+    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+    isolationKey = isolationKey,
+    occlusionTexture = occlusionTexture,
+    occlusionKhr = occlusionKhr,
+    allowTwoPassBlend = allowTwoPassBlend,
+    specularTexture = specularTexture,
+    specularKhr = specularKhr,
+    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+    specularChannelMask = specularChannelMask,
+    localProbeId = localProbeId,
+    transmissionThicknessTexture = transmissionThicknessTexture,
+    transmissionKhr = transmissionKhr,
+    thicknessKhr = thicknessKhr,
+    transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+)
+
+private fun Materials.faceLitRefractInternal(
+    thin: Boolean,
+    app: FaceAppearance,
+    texture: Texture?,
+    pbr: ResolvedPbr?,
+    khr: TextureTransform?,
+    normalTexture: Texture?,
+    normalKhr: TextureTransform?,
+    mrTexture: Texture?,
+    mrKhr: TextureTransform?,
+    emissiveTexture: Texture?,
+    emissiveKhr: TextureTransform?,
+    emissiveMask: Boolean,
+    legacyNormalUv: Boolean,
+    normalMapIsRg8: Boolean,
+    baseTextureRequiresShaderSrgbDecode: Boolean,
+    emissiveTextureRequiresShaderSrgbDecode: Boolean,
+    isolationKey: Long,
+    occlusionTexture: Texture?,
+    occlusionKhr: TextureTransform?,
+    allowTwoPassBlend: Boolean,
+    specularTexture: Texture?,
+    specularKhr: TextureTransform?,
+    specularTextureRequiresShaderSrgbDecode: Boolean,
+    specularChannelMask: Float,
+    localProbeId: Long,
+    transmissionThicknessTexture: Texture?,
+    transmissionKhr: TextureTransform?,
+    thicknessKhr: TextureTransform?,
+    transmissionThicknessChannelMask: Float,
 ): MaterialInstance {
     val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-    val refractMaterial = primLitRefract
+    val refractMaterial = if (thin) primLitRefractThin else primLitRefract
     if (refractMaterial == null) {
         return faceLitBlend(
             app = app,
@@ -381,8 +512,8 @@ internal fun Materials.faceLitRefractImpl(
     }
     return resolveLitFaceInstance(
         material = refractMaterial,
-        cache = litRefractInstances,
-        cacheKind = CacheKind.LIT_REFRACT,
+        cache = if (thin) litRefractThinInstances else litRefractInstances,
+        cacheKind = if (thin) CacheKind.LIT_REFRACT_THIN else CacheKind.LIT_REFRACT,
         app = app,
         texture = texture,
         resolved = resolved,
@@ -705,7 +836,7 @@ internal fun Materials.resolveLitFaceInstance(
     val kccn = clearcoatNormalKhr ?: TextureTransform()
     val ksh = sheenKhr ?: TextureTransform()
     val kan = anisotropyKhr ?: TextureTransform()
-    val isRefract = cacheKind == CacheKind.LIT_REFRACT
+    val isRefract = cacheKind == CacheKind.LIT_REFRACT || cacheKind == CacheKind.LIT_REFRACT_THIN
     val ktr = if (isRefract) transmissionKhr ?: TextureTransform() else TextureTransform()
     val kth = if (isRefract) thicknessKhr ?: TextureTransform() else TextureTransform()
     val isRg8Normal = validNormal != null && normalMapIsRg8
@@ -865,7 +996,9 @@ internal fun Materials.resolveLitFaceInstance(
             localProbeId = effectiveLocalProbeId,
         )
 
-        CacheKind.LIT_REFRACT -> LitMaterialKey.ofRefract(
+        CacheKind.LIT_REFRACT,
+        CacheKind.LIT_REFRACT_THIN,
+        -> LitMaterialKey.ofRefract(
             app = app,
             textureNative = textureNative,
             resolved = resolved,
@@ -1004,21 +1137,18 @@ internal fun Materials.resolveLitFaceInstance(
             if (cacheKind == CacheKind.LIT_MASKED || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
                 mi.setMaskThreshold(cutoff)
             }
-            if (cacheKind == CacheKind.LIT_REFRACT) {
+            if (cacheKind == CacheKind.LIT_REFRACT || cacheKind == CacheKind.LIT_REFRACT_THIN) {
                 val absorption = resolved.computeAbsorption()
                 mi.setParameter("uTransmission", resolved.transmissionFactor.coerceIn(0f, 1f))
                 mi.setParameter("uThickness", if (resolved.thicknessFactor > 0f) resolved.thicknessFactor else 0f)
                 mi.setParameter("uAbsorption", absorption[0], absorption[1], absorption[2])
+                mi.setParameter("uDispersion", resolveDispersion(resolved))
             }
             if (cacheKind == CacheKind.AVATAR_SKIN_SSS || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
-                mi.setParameter("uSubsurfaceThickness", DEFAULT_SKIN_SUBSURFACE_THICKNESS)
-                mi.setParameter("uSubsurfacePower", DEFAULT_SKIN_SUBSURFACE_POWER)
-                mi.setParameter(
-                    "uSubsurfaceColor",
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_R,
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_G,
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_B,
-                )
+                val sss = resolveSubsurfaceUniforms(resolved)
+                mi.setParameter("uSubsurfaceThickness", sss.thickness)
+                mi.setParameter("uSubsurfacePower", sss.power)
+                mi.setParameter("uSubsurfaceColor", sss.colorR, sss.colorG, sss.colorB)
             }
             if (effectiveLocalProbeId != 0L) {
                 localBoxProbeBuckets.register(effectiveLocalProbeId, mi)
@@ -1206,6 +1336,9 @@ internal fun Materials.applyLitParams(
         kotlin.math.sin(anisoRot).toFloat(),
         0f,
     )
+    mi.setParameter("uIridescenceFactor", resolveIridescenceFactor(resolved))
+    mi.setParameter("uIridescenceIor", resolveIridescenceIor(resolved))
+    mi.setParameter("uIridescenceThickness", resolveIridescenceThickness(resolved))
     if (useExtendedPbr) {
         val boundClearcoat = if (legacySpec != null) null else clearcoatTexture
         mi.setParameter("uUseClearcoatMap", if (boundClearcoat != null) 1f else 0f)
@@ -1278,7 +1411,7 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
         applyLocalBoxProbeToInstance(mi, null, null)
         applyIblDiffuseShToInstance(mi)
-        if (cacheKind == CacheKind.LIT_REFRACT) {
+        if (cacheKind == CacheKind.LIT_REFRACT || cacheKind == CacheKind.LIT_REFRACT_THIN) {
             val boundTransmissionThickness = if (legacySpec != null) null else transmissionThicknessTexture
             mi.setParameter(
                 "uUseTransmissionThicknessMap",
@@ -1478,4 +1611,70 @@ internal fun Materials.bindPlanarMirrorMapImpl(
             }
         }
     }
+}
+
+internal data class SubsurfaceUniforms(
+    val thickness: Float,
+    val power: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+)
+
+internal fun resolveDispersion(resolved: ResolvedPbr): Float = resolved.dispersion.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+
+internal fun resolveIridescenceFactor(resolved: ResolvedPbr): Float = resolved.iridescenceFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+
+internal fun resolveIridescenceIor(resolved: ResolvedPbr): Float = resolved.iridescenceIor.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: GltfMaterial.DEFAULT_IRIDESCENCE_IOR
+
+internal fun resolveIridescenceThickness(resolved: ResolvedPbr): Float {
+    val maxNm = resolved.iridescenceThicknessMaximum
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
+    if (TextureSlot.IRIDESCENCE_THICKNESS !in resolved.textures) {
+        return maxNm
+    }
+    val minNm = resolved.iridescenceThicknessMinimum
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+    return 0.5f * (minNm + maxNm)
+}
+
+/**
+ * Derives Filament `subsurface` shader uniforms from a resolved PBR material.
+ *
+ * When `KHR_materials_diffuse_transmission` is active (`diffuseTransmissionFactor > 0`), maps
+ * `diffuseTransmissionFactor`, `diffuseTransmissionColorFactor`, and `thicknessFactor` to
+ * `uSubsurfaceThickness` (`0` = thin/full transmission, `1` = opaque), `uSubsurfacePower`, and
+ * `uSubsurfaceColor`. Non-PBR BoM skin faces (`diffuseTransmissionFactor == 0`) keep the exact
+ * `DEFAULT_SKIN_SUBSURFACE_*` constants.
+ */
+internal fun resolveSubsurfaceUniforms(resolved: ResolvedPbr): SubsurfaceUniforms {
+    val dtFactor = resolved.diffuseTransmissionFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (dtFactor <= 0f) {
+        return SubsurfaceUniforms(
+            thickness = DEFAULT_SKIN_SUBSURFACE_THICKNESS,
+            power = DEFAULT_SKIN_SUBSURFACE_POWER,
+            colorR = DEFAULT_SKIN_SUBSURFACE_COLOR_R,
+            colorG = DEFAULT_SKIN_SUBSURFACE_COLOR_G,
+            colorB = DEFAULT_SKIN_SUBSURFACE_COLOR_B,
+        )
+    }
+    val volumeThickness = resolved.thicknessFactor.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val volumeAttenuation = 1f / (1f + volumeThickness)
+    val effectiveTransmission = (dtFactor * volumeAttenuation).coerceIn(0f, 1f)
+    val subsurfaceThickness = (1f - effectiveTransmission).coerceIn(0f, 1f)
+    val subsurfacePower = (2.0f + volumeThickness.coerceAtMost(4f) * 2.5f).coerceAtLeast(0.001f)
+    val colorR = resolved.diffuseTransmissionColorFactor.getOrElse(0) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    val colorG = resolved.diffuseTransmissionColorFactor.getOrElse(1) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    val colorB = resolved.diffuseTransmissionColorFactor.getOrElse(2) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    return SubsurfaceUniforms(
+        thickness = subsurfaceThickness,
+        power = subsurfacePower,
+        colorR = colorR,
+        colorG = colorG,
+        colorB = colorB,
+    )
 }

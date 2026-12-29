@@ -203,6 +203,7 @@ fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (
     TextureSlot.EMISSIVE,
     TextureSlot.SPECULAR,
     TextureSlot.SHEEN_COLOR,
+    TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
@@ -213,6 +214,9 @@ fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (
     TextureSlot.CLEARCOAT_NORMAL,
     TextureSlot.SHEEN_ROUGHNESS,
     TextureSlot.ANISOTROPY,
+    TextureSlot.IRIDESCENCE,
+    TextureSlot.IRIDESCENCE_THICKNESS,
+    TextureSlot.DIFFUSE_TRANSMISSION,
     -> TextureColorSpace.LINEAR
 }
 

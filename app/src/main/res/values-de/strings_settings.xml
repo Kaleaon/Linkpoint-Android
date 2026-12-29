@@ -2235,6 +2235,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Plätze in der Kompaktleiste</string>
     <string name="settings_nav_layout_description">Navigationsziele neu anordnen, tauschen oder ausblenden. 3D-Welt und Mehr (Einstellungen) bleiben zur Wiederherstellung erreichbar.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Der Desktop-Floater-Modus verwendet die Desktop-Menüleiste und -Taskleiste. Änderungen hier werden für Mobil- und Seitenleisten-Layouts gespeichert.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Desktop-Arbeitsbereich aktiv</string>
     <string name="settings_nav_layout_destinations_title">Ziele</string>
     <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
     <string name="settings_nav_layout_move_down_cd">%1$s nach unten verschieben</string>
@@ -2255,6 +2257,7 @@
     <string name="settings_nav_layout_reset_action">Auf Standard zurücksetzen</string>
     <string name="settings_nav_layout_reset_undo">Navigationslayout auf Standard zurückgesetzt</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Vorschau des gespeicherten Nicht-Desktop-Layouts</string>
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
@@ -2263,6 +2266,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
     <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
@@ -3126,6 +3132,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp Klassik, gebürstete Gunmetal-Fasen mit neongrüner LED-Anzeige und EQ-Balken</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB Mitternachtswelle</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB Welle, ruhige PlayStation-Seidenwellen in Obsidian-Indigo mit Eiscyan und Violett</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensität der Wegführung</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Skaliert die Stärke von Richtungsrasten, Annäherungsimpulsen und Ankunftssignalen</string>
+    <string name="settings_wayfinding_haptics_summary_off">Aus — Baken, verfolgte Freunde und Tourstopps lösen keine Kompass-Haptik aus</string>
+    <string name="settings_wayfinding_haptics_summary_on">Richtungsraste, Annäherungsimpulse und Ankunftssignal für Baken, Freunde und Tourstopps</string>
+    <string name="settings_wayfinding_haptics_title">Haptischer Raumkompass</string>
     <string name="settings_world_haptics_intensity_label">Intensität der Welthaptik</string>
     <string name="settings_world_haptics_intensity_summary">Skaliert die Stärke der Telefon-Wellenformen und des Bluetooth-Gamepad-Rumbles</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Aus — Weltereignis-Vibrationen folgen dem Intensitätsregler und Bitte nicht stören</string>
@@ -3243,11 +3254,13 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Zurücksetzen</string>
     <string name="sound_ui_source_android_tone">Android-Ton</string>
+    <string name="sound_ui_source_android_tone_silent">Android-Ton · Stumm</string>
     <string name="sound_ui_source_custom">Eigener SL-Klang</string>
     <string name="sound_ui_source_custom_named">Eigener SL-Klang · %1$s</string>
     <string name="sound_ui_source_default_chime">Standardton</string>
     <string name="sound_ui_source_muted">Stummgeschaltet</string>
     <string name="sound_ui_source_parent_muted">Durch Kategorie stummgeschaltet</string>
+    <string name="sound_ui_source_silent_notification_tone">Stummer Benachrichtigungston</string>
     <string name="sound_ui_uuid_error_malformed">Gültige 36-stellige UUID eingeben</string>
     <string name="sound_ui_uuid_error_sentinel">Null- oder Platzhalter-UUIDs können nicht als UI-Klänge verwendet werden</string>
     <string name="sound_ui_uuid_field_label">Klang-Asset-UUID</string>

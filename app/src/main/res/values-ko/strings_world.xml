@@ -1763,7 +1763,7 @@
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 스컬프트 지오메트리가 있어 생략됩니다.</item>
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 메시, 로컬 또는 미업로드 스컬프트 애셋이 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d개의 프림에 준비된 콘텐츠(스크립트 또는 노트카드)가 있으나 그리드 동기화 중 직접 업로드할 수 없어 생략됩니다.</item>
@@ -1885,6 +1885,13 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">프림 %1$d개에서 머티리얼 업데이트에 실패했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">프림 %1$d개에서 미디어 업데이트에 실패했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">완료되지 않은 업데이트를 다시 시도하려면 동기화를 다시 실행하세요.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">다른 루트에 아직 연결된 프림이 있어 링크셋 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -2823,6 +2830,11 @@
     <string name="world_command_palette_voice_state_idle">대기 중</string>
     <string name="world_command_palette_voice_state_listening">듣는 중</string>
     <string name="world_command_palette_voice_stop_cd">듣기 중지</string>
+    <string name="world_compass_guidance_chip_cd_locked">목표 방향에 고정됨. 탭하여 공간 햅틱을 일시 중지하세요</string>
+    <string name="world_compass_guidance_chip_cd_off">나침반 안내 꺼짐. 탭하여 공간 햅틱을 켜세요</string>
+    <string name="world_compass_guidance_chip_cd_on">나침반 안내 켜짐. 탭하여 공간 햅틱을 일시 중지하세요</string>
+    <string name="world_compass_guidance_chip_label">나침반</string>
+    <string name="world_compass_guidance_chip_locked">나침반 · 고정됨</string>
     <string name="world_confirm_delete_action">삭제</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
     <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>

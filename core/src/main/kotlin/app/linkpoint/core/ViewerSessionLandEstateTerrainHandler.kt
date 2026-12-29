@@ -50,6 +50,13 @@ internal fun ViewerSession.returnLandStatTaskImpl(
     taskLocalId: Long = 0L,
     parcelLocalId: Int = this@returnLandStatTaskImpl._parcel.value?.localId ?: 0,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed(
+            localId = taskLocalId.takeIf { it > 0L },
+            objectId = taskId.takeIf { it != Messages.NULL_UUID },
+        ).isAllowed
+    ) {
+        return false
+    }
     val activeCircuit = circuit
     if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) return false
     return when {

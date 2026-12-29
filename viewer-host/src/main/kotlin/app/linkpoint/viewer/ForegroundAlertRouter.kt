@@ -139,8 +139,11 @@ class ForegroundAlertRouter(
             return
         }
         val channel = classification.backgroundChannel.takeIf {
-            classification.soundEffect != UiSoundEffect.MONEY_INCREASE &&
-                classification.soundEffect != UiSoundEffect.MONEY_DECREASE
+            when (classification.soundEffect) {
+                UiSoundEffect.MONEY_INCREASE -> it == AlertBackgroundChannel.LINDEN_SALES
+                UiSoundEffect.MONEY_DECREASE -> false
+                else -> true
+            }
         }
         if (companionAccountScope != null) {
             playCompanionSound(

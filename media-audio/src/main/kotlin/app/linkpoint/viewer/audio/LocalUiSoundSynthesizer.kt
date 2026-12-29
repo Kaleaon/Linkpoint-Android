@@ -32,9 +32,10 @@ internal object LocalUiSoundSynthesizer {
 
         UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
 
+        UiSoundEffect.MONEY_INCREASE -> BackgroundNotificationChannel.LINDEN_SALES
+
         UiSoundEffect.FRIEND_ONLINE,
         UiSoundEffect.FRIEND_OFFLINE,
-        UiSoundEffect.MONEY_INCREASE,
         UiSoundEffect.MONEY_DECREASE,
         UiSoundEffect.INVENTORY_UNPACKED,
         UiSoundEffect.TELEPORT,

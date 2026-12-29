@@ -69,12 +69,14 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -1483,6 +1485,11 @@ internal fun ThemedDialog(
                     } else {
                         elevation.tonal
                     }
+                    val dialogTonalTier = resolveTonalSurfaceTier(
+                        containerColor = frameContainerColor,
+                        colorScheme = cs,
+                        fallback = LocalTonalContainerTier.current,
+                    )
                     Surface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
@@ -1492,22 +1499,24 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        FrostedBackdropScope(
-                            active = resolveChromeSurfaceDecorationKind(
-                                pack = pack,
-                                glassEnabled = glassEnabled,
-                                highContrast = resolvedLook.highContrast,
-                            ) == ChromeSurfaceDecorationKind.FROSTED,
-                            containerTint = cs.surfaceContainerHigh,
-                            rawContentColor = resolvedContentColor,
-                            glassAlpha = 0.88f,
-                            refractionStrength = 0.95f,
-                        ) {
-                            PanelSpineContainer(
-                                spine = style.spine,
-                                accentColor = accentColor,
-                                content = dialogColumn,
-                            )
+                        CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                            FrostedBackdropScope(
+                                active = resolveChromeSurfaceDecorationKind(
+                                    pack = pack,
+                                    glassEnabled = glassEnabled,
+                                    highContrast = resolvedLook.highContrast,
+                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                containerTint = cs.surfaceContainerHigh,
+                                rawContentColor = resolvedContentColor,
+                                glassAlpha = 0.88f,
+                                refractionStrength = 0.95f,
+                            ) {
+                                PanelSpineContainer(
+                                    spine = style.spine,
+                                    accentColor = accentColor,
+                                    content = dialogColumn,
+                                )
+                            }
                         }
                     }
                 }

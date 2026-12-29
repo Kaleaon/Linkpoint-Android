@@ -264,6 +264,7 @@ internal fun resolveRadialPieSlices(
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
     takeBlockedByRlva: Boolean = false,
+    payBlockedByRlva: Boolean = false,
     isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
@@ -278,6 +279,7 @@ internal fun resolveRadialPieSlices(
     touchRlvaBlockedState: String = rlvaBlockedState,
     sitRlvaBlockedState: String = rlvaBlockedState,
     takeRlvaBlockedState: String = rlvaBlockedState,
+    payRlvaBlockedState: String = rlvaBlockedState,
 ): List<RadialPieSliceState> {
     val touchEnabled = !isAvatar && !touchBlockedByRlva
     val touchState = when {
@@ -285,8 +287,12 @@ internal fun resolveRadialPieSlices(
         touchBlockedByRlva -> touchRlvaBlockedState
         else -> null
     }
-    val payEnabled = hasTargetId && (!isAvatar || !isSelfAvatar)
-    val payState = if (payEnabled) null else unavailableState
+    val payEnabled = hasTargetId && (!isAvatar || !isSelfAvatar) && !payBlockedByRlva
+    val payState = when {
+        !hasTargetId || (isAvatar && isSelfAvatar) -> unavailableState
+        payBlockedByRlva -> payRlvaBlockedState
+        else -> null
+    }
     val profileEnabled = if (isAvatar) hasTargetId else hasOwnerProfileId
     val profileState = if (profileEnabled) null else unavailableState
     val muteEnabled = hasTargetId && (!isAvatar || !isSelfAvatar)

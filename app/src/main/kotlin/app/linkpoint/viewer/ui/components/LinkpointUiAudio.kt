@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.activity.BackEventCompat
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
@@ -465,29 +464,6 @@ fun Modifier.audioSelectable(
             onClick()
         },
     )
-}
-
-/**
- * Audio-aware [BackHandler] wrapper that reads [LocalUiAudioFeedback] and dispatches [sound]
- * (defaulting to [UiInteractionSound.DRAWER_CLOSE]) before invoking [onBack] when [enabled] is
- * `true`. Pass `sound = null` for intentionally quiet back actions or callbacks that already emit
- * transition audio.
- */
-@Composable
-fun AudioBackHandler(
-    enabled: Boolean = true,
-    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
-    onBack: () -> Unit,
-) {
-    val performUiAudio = LocalUiAudioFeedback.current
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val currentSound by rememberUpdatedState(sound)
-    val currentOnBack by rememberUpdatedState(onBack)
-    // ui-audio-primitive: AudioBackHandler wraps Compose BackHandler with UI audio
-    BackHandler(enabled = enabled) {
-        currentSound?.let(currentPerformUiAudio)
-        currentOnBack()
-    }
 }
 
 /**

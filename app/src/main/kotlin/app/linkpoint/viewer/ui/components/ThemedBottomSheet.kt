@@ -80,11 +80,13 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
@@ -750,14 +752,21 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            FrostedBackdropScope(
-                active = isFrostedHost,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = resolvedLook.liquidGlassForeground,
-                glassAlpha = 0.88f,
-                refractionStrength = 0.95f,
-            ) {
-                content()
+            val sheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
+            CompositionLocalProvider(LocalTonalContainerTier provides sheetTonalTier) {
+                FrostedBackdropScope(
+                    active = isFrostedHost,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = resolvedLook.liquidGlassForeground,
+                    glassAlpha = 0.88f,
+                    refractionStrength = 0.95f,
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -1065,10 +1074,16 @@ private fun ThemedBottomSheetImpl(
                     null
                 },
             )
+            val modalSheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
             CompositionLocalProvider(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 LocalInsideModalWindow provides true,
                 LocalEmbeddedInFloater provides false,
+                LocalTonalContainerTier provides modalSheetTonalTier,
             ) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,

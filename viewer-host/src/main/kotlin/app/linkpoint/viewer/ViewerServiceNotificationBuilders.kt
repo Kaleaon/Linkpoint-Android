@@ -88,6 +88,7 @@ internal fun createMediaNotificationImpl(
     mediaSession: MediaSession,
     metadata: ParcelMediaDisplayMetadata,
     isPlaying: Boolean,
+    sleepTimerRemainingText: String? = null,
 ): Notification {
     val localized = LocalizedContextProvider.wrap(context)
     ViewerService.ensureNotificationChannel(localized)
@@ -122,6 +123,7 @@ internal fun createMediaNotificationImpl(
     val playPauseLabel = localized.getString(
         if (isPlaying) ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_PAUSE) else ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_PLAY),
     )
+    val activeSleepText = sleepTimerRemainingText?.trim()?.takeIf { it.isNotEmpty() }
     val builder = NotificationCompat.Builder(localized, ViewerService.MEDIA_CHANNEL)
         .setContentTitle(metadata.title)
         .setSmallIcon(if (isPlaying) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
@@ -136,12 +138,47 @@ internal fun createMediaNotificationImpl(
             localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_STOP)),
             stopPending,
         )
-        .setStyle(
+    if (activeSleepText != null) {
+        val extendIntent = Intent(context, ViewerService::class.java)
+            .setAction(ViewerService.ACTION_MEDIA_SLEEP_TIMER_EXTEND)
+        val extendPending = PendingIntent.getService(
+            context,
+            ViewerService.REQUEST_CODE_MEDIA_SLEEP_TIMER_EXTEND,
+            extendIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val _ = builder.addAction(
+            android.R.drawable.ic_menu_recent_history,
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_SLEEP_TIMER_EXTEND_15M)),
+            extendPending,
+        )
+        val _ = builder.setStyle(
+            MediaStyleNotificationHelper.MediaStyle(mediaSession)
+                .setShowActionsInCompactView(0, 1, 2),
+        )
+    } else {
+        val _ = builder.setStyle(
             MediaStyleNotificationHelper.MediaStyle(mediaSession)
                 .setShowActionsInCompactView(0, 1),
         )
+    }
     metadata.artist?.takeIf { it.isNotBlank() }?.let { val _ = builder.setContentText(it) }
-    metadata.subtitle?.takeIf { it.isNotBlank() }?.let { val _ = builder.setSubText(it) }
+    val existingSubtitle = metadata.subtitle?.trim()?.takeIf { it.isNotEmpty() }
+    val resolvedSubText = when {
+        activeSleepText != null && existingSubtitle != null -> localized.getString(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT_WITH_DETAIL),
+            existingSubtitle,
+            activeSleepText,
+        )
+
+        activeSleepText != null -> localized.getString(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT),
+            activeSleepText,
+        )
+
+        else -> existingSubtitle
+    }
+    resolvedSubText?.let { val _ = builder.setSubText(it) }
     return builder.build()
 }
 
@@ -151,6 +188,7 @@ internal fun syncMediaNotificationImpl(
     metadata: ParcelMediaDisplayMetadata?,
     isPlaying: Boolean,
     masterMuted: Boolean,
+    sleepTimerRemainingText: String? = null,
 ) {
     val nm = context.getSystemService(NotificationManager::class.java) ?: return
     if (mediaSession == null || metadata == null || masterMuted || ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true) {
@@ -162,6 +200,7 @@ internal fun syncMediaNotificationImpl(
         mediaSession = mediaSession,
         metadata = metadata,
         isPlaying = isPlaying,
+        sleepTimerRemainingText = sleepTimerRemainingText,
     )
     val _ = runCatching { nm.notify(ViewerService.MEDIA_NOTIFICATION_ID, notification) }
 }

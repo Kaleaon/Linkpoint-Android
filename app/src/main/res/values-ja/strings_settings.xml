@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">コンパクトバーのスロット数</string>
     <string name="settings_nav_layout_description">ナビゲーション項目の並べ替え、入れ替え、非表示を設定します。3Dワールドとその他（設定）は復旧のため常にアクセス可能です。</string>
+    <string name="settings_nav_layout_desktop_notice_body">デスクトップフローターモードではデスクトップのメニューバーとタスクバーを使用します。ここでの変更はモバイルおよびレールレイアウト用に保存されます。</string>
+    <string name="settings_nav_layout_desktop_notice_title">デスクトップワークスペースが有効</string>
     <string name="settings_nav_layout_destinations_title">移動先</string>
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
     <string name="settings_nav_layout_move_down_cd">%1$sを下に移動</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">デフォルトにリセット</string>
     <string name="settings_nav_layout_reset_undo">ナビゲーションレイアウトをデフォルトにリセットしました</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">保存済みの非デスクトップレイアウトプレビュー</string>
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
@@ -3051,6 +3057,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp クラシック、ヘアライン金属ベベルに定番ネオングリーン LED と EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB ミッドナイトウェーブ</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB ウェーブ、黒曜石インディゴの穏やかな絹波に氷シアンと紫の光彩</string>
+    <string name="settings_wayfinding_haptics_intensity_label">案内ハプティクス強度</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">方位ロック振動、近接パルス、到着通知の振動の強さを調整します</string>
+    <string name="settings_wayfinding_haptics_summary_off">オフ — ビーコン、追跡中のフレンド、ツアー経由地でコンパス振動を行いません</string>
+    <string name="settings_wayfinding_haptics_summary_on">ビーコン、フレンド、ツアー経由地に向けて方位ロック振動、近接パルス、到着通知を行います</string>
+    <string name="settings_wayfinding_haptics_title">触覚空間コンパス</string>
     <string name="settings_world_haptics_intensity_label">ワールド触覚の強さ</string>
     <string name="settings_world_haptics_intensity_summary">ワールドイベント時の端末波形とBluetoothゲームパッド振動の強さを調整します</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">オフ — ワールドイベント振動は強度スライダーとおやすみモードに従います</string>
@@ -3168,11 +3179,13 @@
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_reset_button">リセット</string>
     <string name="sound_ui_source_android_tone">Android通知音</string>
+    <string name="sound_ui_source_android_tone_silent">Android通知音 · サイレント</string>
     <string name="sound_ui_source_custom">カスタムSLサウンド</string>
     <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
     <string name="sound_ui_source_default_chime">既定のチャイム</string>
     <string name="sound_ui_source_muted">ミュート中</string>
     <string name="sound_ui_source_parent_muted">カテゴリによりミュート中</string>
+    <string name="sound_ui_source_silent_notification_tone">サイレント通知音</string>
     <string name="sound_ui_uuid_error_malformed">有効な36文字のUUIDを入力してください</string>
     <string name="sound_ui_uuid_error_sentinel">空またはプレースホルダーUUIDはUIサウンドに使用できません</string>
     <string name="sound_ui_uuid_field_label">サウンドアセットUUID</string>

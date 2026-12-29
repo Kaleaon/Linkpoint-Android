@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">紧凑栏槽位</string>
     <string name="settings_nav_layout_description">重新排序、互换或隐藏导航目标。3D 世界和更多（设置）始终保持可访问以便恢复。</string>
+    <string name="settings_nav_layout_desktop_notice_body">桌面浮动窗口模式使用桌面菜单栏和任务栏。此处的更改会保存以供移动版和侧边栏布局使用。</string>
+    <string name="settings_nav_layout_desktop_notice_title">桌面工作区已启用</string>
     <string name="settings_nav_layout_destinations_title">导航目标</string>
     <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
     <string name="settings_nav_layout_move_down_cd">下移%1$s</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">重置为默认</string>
     <string name="settings_nav_layout_reset_undo">导航布局已重置为默认设置</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">已保存的非桌面布局预览</string>
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">已保存 · 紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
@@ -3051,6 +3057,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp 经典，拉丝枪灰斜面配标志性霓虹绿 LED 与均衡器</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB 午夜波纹</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB 波纹，静谧黑曜靛蓝丝绸波浪配冰青与紫罗兰辉光</string>
+    <string name="settings_wayfinding_haptics_intensity_label">导航触觉强度</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">调节方向锁定顿挫、距离脉冲和到达提示的振动强度</string>
+    <string name="settings_wayfinding_haptics_summary_off">关闭 — 信标、追踪好友和导览站点不会触发罗盘触觉反馈</string>
+    <string name="settings_wayfinding_haptics_summary_on">为信标、追踪好友和导览站点提供方向锁定顿挫、距离脉冲和到达提示</string>
+    <string name="settings_wayfinding_haptics_title">触觉空间罗盘</string>
     <string name="settings_world_haptics_intensity_label">世界触觉强度</string>
     <string name="settings_world_haptics_intensity_summary">调节世界事件手机波形与蓝牙手柄震动的强度</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">已关闭 — 世界事件振动遵循强度滑块和免打扰状态</string>
@@ -3168,11 +3179,13 @@
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_reset_button">重置</string>
     <string name="sound_ui_source_android_tone">系统提示音</string>
+    <string name="sound_ui_source_android_tone_silent">系统提示音 · 静音</string>
     <string name="sound_ui_source_custom">自定义 SL 音效</string>
     <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
     <string name="sound_ui_source_default_chime">默认提示音</string>
     <string name="sound_ui_source_muted">已静音</string>
     <string name="sound_ui_source_parent_muted">已由分类静音</string>
+    <string name="sound_ui_source_silent_notification_tone">静音通知提示音</string>
     <string name="sound_ui_uuid_error_malformed">请输入有效的 36 位 UUID</string>
     <string name="sound_ui_uuid_error_sentinel">不能将空 UUID 或占位 UUID 用作界面音效</string>
     <string name="sound_ui_uuid_field_label">音效资源 UUID</string>

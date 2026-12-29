@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim utilise une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
-        <item quantity="many">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
-        <item quantity="other">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="one">%1$d prim utilise une ressource mesh, locale ou sculpt non téléversée qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims utilisent des ressources mesh, locales ou sculpt non téléversées qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
+        <item quantity="other">%1$d prims utilisent des ressources mesh, locales ou sculpt non téléversées qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim contient des éléments préparés (scripts ou notecards) qui ne peuvent pas être téléversés directement lors de la synchronisation et seront omis.</item>
@@ -2075,6 +2075,17 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Les mises à jour des matériaux ont échoué sur %1$d prim.</item>
+        <item quantity="many">Les mises à jour des matériaux ont échoué sur %1$d prims.</item>
+        <item quantity="other">Les mises à jour des matériaux ont échoué sur %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Les mises à jour des médias ont échoué sur %1$d prim.</item>
+        <item quantity="many">Les mises à jour des médias ont échoué sur %1$d prims.</item>
+        <item quantity="other">Les mises à jour des médias ont échoué sur %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d ensemble lié a été ignoré car un prim est encore lié à une autre racine.</item>
         <item quantity="many">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>
@@ -3067,6 +3078,11 @@
     <string name="world_command_palette_voice_state_idle">Inactif</string>
     <string name="world_command_palette_voice_state_listening">Écoute</string>
     <string name="world_command_palette_voice_stop_cd">Arrêter l\'écoute</string>
+    <string name="world_compass_guidance_chip_cd_locked">Boussole verrouillée sur la cible. Appuyez pour mettre en pause l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_cd_off">Guidage par boussole désactivé. Appuyez pour activer l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_cd_on">Guidage par boussole activé. Appuyez pour mettre en pause l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_label">Boussole</string>
+    <string name="world_compass_guidance_chip_locked">Boussole · Verrouillée</string>
     <string name="world_confirm_delete_action">Supprimer</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
     <string name="world_confirm_delete_locked_object_title">Supprimer l\'objet verrouillé ?</string>
