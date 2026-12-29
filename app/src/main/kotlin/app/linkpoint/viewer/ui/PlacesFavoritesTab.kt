@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,7 +112,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                             .testTag("places_favorites_reorder_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SwapVert,
+                            imageVector = LinkpointIcons.Action.Sort,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
