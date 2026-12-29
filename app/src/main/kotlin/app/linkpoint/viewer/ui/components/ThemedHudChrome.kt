@@ -997,6 +997,7 @@ fun ThemedTerminalBanner(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = bannerColors.promptTextColor,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
                 Text(
                     text = bannerLabel,
