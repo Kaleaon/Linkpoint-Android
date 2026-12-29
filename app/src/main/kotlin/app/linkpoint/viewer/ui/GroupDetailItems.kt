@@ -53,7 +53,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -743,10 +742,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            ThemedInlineStatusText(
-                                text = noticeError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
+                            ThemedInlineStatusBanner(
+                                message = noticeError,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
                                 liveRegionMode = LiveRegionMode.Assertive,
                                 modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
                             )
@@ -941,10 +940,10 @@ internal fun LazyListScope.groupDetailMembersItems(
 
     if (modals.ejectError != null) {
         item(key = "grp_eject_error") {
-            ThemedInlineStatusText(
-                text = modals.ejectError.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = modals.ejectError.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_eject_error"),
             )

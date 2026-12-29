@@ -217,7 +217,7 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `cancelling checker download deletes partial and throws CancellationException`() = runBlocking {
+    fun `cancelling checker download deletes partial and throws CancellationException`(): Unit = runBlocking {
         val entered = CountDownLatch(1)
         val releaseLatch = CountDownLatch(1)
         val firstChunk = "partial".toByteArray(Charsets.UTF_8)

@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -82,7 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -474,6 +475,7 @@ internal fun WorldMapCanvasPanel(
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
+                    allowRuleBorderRouting = false,
                     modifier = Modifier
                         .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
                         .size(28.dp)
@@ -1106,11 +1108,10 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
             ) {
-                val innerCs = MaterialTheme.colorScheme
-                ThemedInlineStatusText(
-                    text = searchError,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = innerCs.error,
+                ThemedInlineStatusBanner(
+                    message = searchError,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)

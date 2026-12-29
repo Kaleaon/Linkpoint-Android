@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
@@ -1487,7 +1488,7 @@ private fun OfflineOutfitsTab(
 
             else -> {
                 ResponsiveLazyTileGrid(
-                    minColumnWidth = 156.dp,
+                    minColumnWidth = adaptiveGridMinCellSize(156.dp),
                     maxColumns = 4,
                     modifier = Modifier
                         .fillMaxWidth()

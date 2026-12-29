@@ -53,10 +53,12 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -995,17 +997,30 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
         val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
         val _ = overflowEndNode.assertIsDisplayed()
-        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
 
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(pack.densityProfile).microSpacing,
+        )
         val endChevronBounds = composeRule
             .onNodeWithTag("adaptive_nav_overflow_end_chevron")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
         assertTrue(
-            "Frosted Orbital dock end overflow chevron must be inset 8dp from 999dp capsule edge (inset=${endChevronInsetDp}dp)",
-            endChevronInsetDp >= 7.5f &&
+            "Frosted Orbital dock end overflow chevron must clear 999dp capsule edge (inset=${endChevronInsetDp}dp, expected>=$expectedClearance)",
+            endChevronInsetDp >= expectedClearance.value - 0.5f &&
                 endChevronBounds.right.value <= dockBounds.right.value + 0.5f,
+        )
+        val startChevronBounds = composeRule
+            .onNodeWithTag("adaptive_nav_overflow_start_chevron")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val startChevronInsetDp = startChevronBounds.left.value - dockBounds.left.value
+        assertTrue(
+            "Frosted Orbital dock start overflow chevron must clear 999dp capsule edge (inset=${startChevronInsetDp}dp, expected>=$expectedClearance)",
+            startChevronInsetDp >= expectedClearance.value - 0.5f &&
+                startChevronBounds.left.value >= dockBounds.left.value - 0.5f,
         )
 
         val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
@@ -3587,6 +3602,266 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "WIDE_HORIZONTAL orbitalCanopy ($canopyBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
             intersects(canopyBounds, secondaryPaneBounds),
         )
+    }
+
+    @Test
+    fun orbitalDockTabsClearCapsuleEndcapsAcrossAllDensityTiersAndFontScales() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val basePack = orbitalLayout()
+        var activeDensity by mutableStateOf(DensityProfile.COMPACT)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = basePack.copy(densityProfile = activeDensity)
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = 390.dp, height = 844.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = 390.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = layout,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        for (densityProfile in DensityProfile.entries) {
+            val densityTokens = LookResolver.densityTokensFor(densityProfile)
+            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+                val label = "$densityProfile/${fontScale}x"
+                composeRule.runOnIdle {
+                    activeDensity = densityProfile
+                    activeFontScale = fontScale
+                    selectedDestination = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+                val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                    barHeight = dockBounds.height,
+                    verticalPadding = densityTokens.microSpacing,
+                )
+                val helperInset = resolveOrbitalDockCapsuleHorizontalInset(
+                    dockBarHeight = LpLayoutModel.geometryFor(basePack.key).dockBarHeightDp.dp,
+                    tabVerticalPadding = densityTokens.compactSpacing,
+                    dockVerticalPadding = densityTokens.microSpacing,
+                    labelLineHeight = (16f * fontScale).dp,
+                    minHorizontalPadding = densityTokens.compactSpacing,
+                )
+                assertTrue(
+                    "$label: helper inset ($helperInset) must meet capsule endcap clearance ($expectedClearance) and compactSpacing (${densityTokens.compactSpacing})",
+                    helperInset >= expectedClearance && helperInset >= densityTokens.compactSpacing,
+                )
+
+                val chatBounds = composeRule.onNodeWithTag("nav_tab_chat").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: CHAT tab left (${chatBounds.left}) must clear capsule left endcap (${dockBounds.left} + $expectedClearance)",
+                    chatBounds.left - dockBounds.left >= expectedClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: CHAT tab touch target must preserve >= 48dp size (width=${chatBounds.width}, height=${chatBounds.height})",
+                    chatBounds.width >= 47.5.dp && chatBounds.height >= 47.5.dp,
+                )
+
+                composeRule.runOnIdle {
+                    selectedDestination = NavDestination.MORE
+                }
+                composeRule.waitForIdle()
+
+                val moreBounds = composeRule.onNodeWithTag("nav_tab_more").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: MORE tab right (${moreBounds.right}) must clear capsule right endcap (${dockBounds.right} - $expectedClearance)",
+                    dockBounds.right - moreBounds.right >= expectedClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: MORE tab touch target must preserve >= 48dp size (width=${moreBounds.width}, height=${moreBounds.height})",
+                    moreBounds.width >= 47.5.dp && moreBounds.height >= 47.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun orbitalDockOverflowChevronsAndRtlEndcapsClearCapsuleRimAcrossViewports() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = orbitalLayout()
+        val densityTokens = LookResolver.densityTokensFor(pack.densityProfile)
+
+        var viewportWidth by mutableStateOf(320.dp)
+        var viewportHeight by mutableStateOf(640.dp)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var isBookPosture by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val bookPosture = if (isBookPosture) {
+                val hingeLeftPx = with(baseDensity) { 290.dp.roundToPx() }
+                val hingeRightPx = with(baseDensity) { 310.dp.roundToPx() }
+                val heightPx = with(baseDensity) { viewportHeight.roundToPx() }
+                WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                )
+            } else {
+                WindowPostureState()
+            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalLayoutDirection provides activeDirection,
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = pack,
+                                splitMode = if (isBookPosture) SplitCockpitMode.BOOK else SplitCockpitMode.NONE,
+                                isSplitCockpitOpen = isBookPosture,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. 360dp RTL at 1.0x: mirrored outer tabs clear both capsule endcaps.
+        composeRule.runOnIdle {
+            viewportWidth = 360.dp
+            viewportHeight = 800.dp
+            activeFontScale = 1.0f
+            activeDirection = LayoutDirection.Rtl
+            isBookPosture = false
+            selectedDestination = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+        val rtlDockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlExpectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = rtlDockBounds.height,
+            verticalPadding = densityTokens.microSpacing,
+        )
+        val rtlChatBounds = composeRule.onNodeWithTag("nav_tab_chat").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL 360dp: CHAT (start/right) must clear right capsule endcap (${rtlDockBounds.right - rtlChatBounds.right} vs $rtlExpectedClearance)",
+            rtlDockBounds.right - rtlChatBounds.right >= rtlExpectedClearance - 0.5.dp,
+        )
+        composeRule.runOnIdle {
+            selectedDestination = NavDestination.MORE
+        }
+        composeRule.waitForIdle()
+        val rtlMoreBounds = composeRule.onNodeWithTag("nav_tab_more").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL 360dp: MORE (end/left) must clear left capsule endcap (${rtlMoreBounds.left - rtlDockBounds.left} vs $rtlExpectedClearance)",
+            rtlMoreBounds.left - rtlDockBounds.left >= rtlExpectedClearance - 0.5.dp,
+        )
+
+        // 2. Overflowing viewports: 320dp phone, 360dp 2.0x font scale, 360dp 2.0x RTL, and 600dp foldable book.
+        data class OverflowCase(
+            val label: String,
+            val width: Dp,
+            val height: Dp,
+            val fontScale: Float,
+            val direction: LayoutDirection,
+            val book: Boolean,
+        )
+        val overflowCases = listOf(
+            OverflowCase("320dp_phone", 320.dp, 640.dp, 1.0f, LayoutDirection.Ltr, false),
+            OverflowCase("360dp_font_2.0x", 360.dp, 800.dp, 2.0f, LayoutDirection.Ltr, false),
+            OverflowCase("360dp_rtl_2.0x", 360.dp, 800.dp, 2.0f, LayoutDirection.Rtl, false),
+            OverflowCase("600dp_foldable_book", 600.dp, 700.dp, 1.0f, LayoutDirection.Ltr, true),
+        )
+        for (case in overflowCases) {
+            composeRule.runOnIdle {
+                viewportWidth = case.width
+                viewportHeight = case.height
+                activeFontScale = case.fontScale
+                activeDirection = case.direction
+                isBookPosture = case.book
+                selectedDestination = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                barHeight = dockBounds.height,
+                verticalPadding = densityTokens.microSpacing,
+            )
+            val endChevronBounds = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_end_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val endChevronInset = if (case.direction == LayoutDirection.Rtl) {
+                endChevronBounds.left - dockBounds.left
+            } else {
+                dockBounds.right - endChevronBounds.right
+            }
+            assertTrue(
+                "${case.label}: end overflow chevron inset ($endChevronInset) must clear capsule rim ($expectedClearance)",
+                endChevronInset >= expectedClearance - 0.5.dp,
+            )
+
+            composeRule.runOnIdle {
+                selectedDestination = NavDestination.MORE
+            }
+            composeRule.waitForIdle()
+
+            val startChevronBounds = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_start_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val startChevronInset = if (case.direction == LayoutDirection.Rtl) {
+                dockBounds.right - startChevronBounds.right
+            } else {
+                startChevronBounds.left - dockBounds.left
+            }
+            assertTrue(
+                "${case.label}: start overflow chevron inset ($startChevronInset) must clear capsule rim ($expectedClearance)",
+                startChevronInset >= expectedClearance - 0.5.dp,
+            )
+        }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

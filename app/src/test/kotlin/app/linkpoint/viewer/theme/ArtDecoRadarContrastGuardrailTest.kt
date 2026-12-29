@@ -37,14 +37,19 @@ class ArtDecoRadarContrastGuardrailTest {
                 val tag = "${palette.key}[$modeLabel]"
                 val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
 
-                // 1. People radar Art Deco strokes against opaque tileSurface
+                // 1. People radar Art Deco strokes against effective opaque radar backdrop
+                val radarBackdrop = if (resolved.tileSurface == Color.Transparent) {
+                    resolved.cardContrastSurface
+                } else {
+                    resolved.tileSurface
+                }
                 val peopleColors = resolveArtDecoRadarColors(
                     metallic = extra.metallic,
                     primary = cs.primary,
                     secondary = cs.secondary,
                     tertiary = cs.tertiary,
                     okColor = extra.ok,
-                    radarSurfaceColor = resolved.tileSurface,
+                    radarSurfaceColor = radarBackdrop,
                     reducedMotion = reducedMotion,
                     highContrast = highContrast,
                 )
@@ -52,56 +57,56 @@ class ArtDecoRadarContrastGuardrailTest {
                     failures,
                     "$tag people radar crosshair",
                     peopleColors.crosshair,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar outerPerimeter",
                     peopleColors.outerPerimeter,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar innerPerimeter",
                     peopleColors.innerPerimeter,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar cardinalTick",
                     peopleColors.cardinalTick,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar diagonalTick",
                     peopleColors.diagonalTick,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar whisperRing",
                     peopleColors.whisperRing,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar chatRing",
                     peopleColors.chatRing,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
                 checkOpaqueContrast(
                     failures,
                     "$tag people radar shoutRing",
                     peopleColors.shoutRing,
-                    resolved.tileSurface,
+                    radarBackdrop,
                     minRatio = chromeFloor,
                 )
 
@@ -159,13 +164,18 @@ class ArtDecoRadarContrastGuardrailTest {
         val resolved = LookResolver.resolve(layout, cs, extra)
         assertNotNull("deco palette must supply MetallicEffect", extra.metallic)
 
+        val radarBackdrop = if (resolved.tileSurface == Color.Transparent) {
+            resolved.cardContrastSurface
+        } else {
+            resolved.tileSurface
+        }
         val standard = resolveArtDecoRadarColors(
             metallic = extra.metallic,
             primary = cs.primary,
             secondary = cs.secondary,
             tertiary = cs.tertiary,
             okColor = extra.ok,
-            radarSurfaceColor = resolved.tileSurface,
+            radarSurfaceColor = radarBackdrop,
             reducedMotion = false,
             highContrast = false,
         )
@@ -177,7 +187,7 @@ class ArtDecoRadarContrastGuardrailTest {
             secondary = cs.secondary,
             tertiary = cs.tertiary,
             okColor = extra.ok,
-            radarSurfaceColor = resolved.tileSurface,
+            radarSurfaceColor = radarBackdrop,
             reducedMotion = true,
             highContrast = false,
         )
@@ -189,7 +199,7 @@ class ArtDecoRadarContrastGuardrailTest {
             secondary = cs.secondary,
             tertiary = cs.tertiary,
             okColor = extra.ok,
-            radarSurfaceColor = resolved.tileSurface,
+            radarSurfaceColor = radarBackdrop,
             reducedMotion = false,
             highContrast = true,
         )

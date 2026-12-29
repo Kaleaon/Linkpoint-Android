@@ -392,8 +392,10 @@ fun LoadUrlCautionModal(
                             is ActivityNotFoundException ->
                                 context.getString(R.string.world_shared_media_error_no_browser)
 
-                            else -> err.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(R.string.shell_grid_splash_open_link_failed)
+                            else -> err.toUserFacingError(
+                                context,
+                                fallbackResId = R.string.shell_grid_splash_open_link_failed,
+                            )
                         }
                     }
                 },

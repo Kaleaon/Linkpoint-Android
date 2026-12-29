@@ -13,11 +13,11 @@ material {
     shadingModel : lit,
     blending : opaque,
     refractionMode : screenspace,
-    // refractionType thin breaks matc 1.82 (generated code references
-    // material.dispersion, absent from the 1.82 material struct; build
-    // run 52451113420). Solid compiles and keeps screen-space refraction
-    // for thicknessFactor <= 0 faces; restore thin on Filament upgrade.
-    refractionType : solid,
+    // Filament excludes MaterialInputs.dispersion for thin refraction
+    // (solid-only, v1.82.0); pbr_lit_refract_fragment.glsl guards the
+    // dispersion write with an ifndef PBR_LIT_REFRACT_THIN guard, defined
+    // above, so thin-walled faces keep thin-sphere refraction.
+    refractionType : thin,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

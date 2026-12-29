@@ -731,6 +731,11 @@ internal fun RadarScope(
     val look = LocalLinkpointLook.current
     val radarShape = look.cardShape
     val radarSurfaceColor = look.tileSurface
+    val radarContrastSurface = if (radarSurfaceColor == Color.Transparent) {
+        look.cardContrastSurface
+    } else {
+        radarSurfaceColor
+    }
     val primary = cs.primary
     val tertiary = cs.tertiary
     val outline = cs.outlineVariant
@@ -762,7 +767,7 @@ internal fun RadarScope(
         Box(Modifier.fillMaxSize().padding(if (compact) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)) {
             RadarPlotCanvas(
                 host = host,
-                radarSurfaceColor = radarSurfaceColor,
+                radarSurfaceColor = radarContrastSurface,
                 nearby = nearby,
                 contactSetState = contactSetState,
                 avatarMarkColors = avatarMarkColors,

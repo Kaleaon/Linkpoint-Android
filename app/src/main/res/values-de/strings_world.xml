@@ -1826,9 +1826,15 @@
     <string name="world_build_array_align_tangent">An Tangente ausrichten</string>
     <string name="world_build_array_auto_link_title">Erzeugte Prims automatisch verknüpfen</string>
     <string name="world_build_array_blocker_invalid_count">Die Reihe muss mindestens 1 Prim enthalten.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Angeforderte %1$d Prims überschreiten die %2$d freien Parzellen-Prims.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">Angefordertes %1$d Prim überschreitet die %2$d freien Parzellen-Prims.</item>
+        <item quantity="other">Angeforderte %1$d Prims überschreiten die %2$d freien Parzellen-Prims.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Auf dieser Parzelle ist das Erstellen von Objekten nicht erlaubt.</string>
-    <string name="world_build_array_blocker_too_many_prims">Angeforderte %1$d Prims überschreiten das Limit von %2$d Prims.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">Angefordertes %1$d Prim überschreitet das Limit von %2$d Prims.</item>
+        <item quantity="other">Angeforderte %1$d Prims überschreiten das Limit von %2$d Prims.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Abbrechen</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">%1$d unvollständiges Prim löschen</item>
@@ -1862,14 +1868,20 @@
     <string name="world_build_array_param_steps">Stufen</string>
     <string name="world_build_array_param_total_sweep">Gesamtwinkel</string>
     <string name="world_build_array_param_voussoirs">Segmente</string>
-    <string name="world_build_array_parcel_capacity">Verbleibende Parzellenkapazität: %1$d Prims</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Verbleibende Parzellenkapazität: %1$d Prim</item>
+        <item quantity="other">Verbleibende Parzellenkapazität: %1$d Prims</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">Erzeugung nach %1$d erstelltem Prim gestoppt.</item>
         <item quantity="other">Erzeugung nach %1$d erstellten Prims gestoppt.</item>
     </plurals>
     <string name="world_build_array_preflight_blocked">Blockiert</string>
     <string name="world_build_array_preflight_ready">Bereit</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d Prims · %3$s m max. Spanne · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d Prim · %3$s m max. Spanne · %4$s</item>
+        <item quantity="other">%1$d / %2$d Prims · %3$s m max. Spanne · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Unverknüpft</string>
     <string name="world_build_array_progress_creating">Erzeuge %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Verknüpfe erzeugte Prims…</string>

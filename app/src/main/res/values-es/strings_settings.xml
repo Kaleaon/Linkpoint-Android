@@ -1341,6 +1341,7 @@
     <string name="settings_developer_badge_3d_hud_on">HUD 3D: ACTIVADO</string>
     <string name="settings_developer_badge_file_log_export_off">Exportar registro: DESACTIVADO</string>
     <string name="settings_developer_badge_file_log_export_on">Exportar registro: ACTIVADO</string>
+    <string name="settings_developer_badge_keypad_forced_off">Modo teclado: FORZADO DESACTIVADO</string>
     <string name="settings_developer_badge_keypad_hardware_on">Teclado físico: ACTIVADO</string>
     <string name="settings_developer_badge_keypad_preview_off">Vista previa del teclado: DESACTIVADA</string>
     <string name="settings_developer_badge_keypad_preview_on">Vista previa del teclado: ACTIVADA</string>
