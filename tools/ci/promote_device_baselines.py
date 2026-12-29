@@ -31,6 +31,7 @@ _CI_DIR = Path(__file__).resolve().parent
 if str(_CI_DIR) not in sys.path:
     sys.path.insert(0, str(_CI_DIR))
 
+import check_test_shard_timings_manifest
 import report_benchmarks
 import report_junit
 import report_pss_soak
@@ -54,6 +55,7 @@ VALID_SCOPES: tuple[str, ...] = (
     "opensim-live-latency",
     "opensim-workload",
     "opensim",
+    "app-test-shard-timings",
     "all",
 )
 
@@ -93,6 +95,7 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "opensim-live-latency": ("opensim_live_latency",),
     "opensim-workload": ("opensim_workload",),
     "opensim": ("opensim_live_latency", "opensim_workload"),
+    "app-test-shard-timings": ("app_test_shard_timings",),
     "all": (
         "jvm_benchmark",
         "macrobenchmark",
@@ -120,6 +123,7 @@ DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
     "physical_thermal_stability": "thermal_stability_baseline_physical_candidate.json",
     "opensim_live_latency": "opensim_live_latency_baseline_candidate.json",
     "opensim_workload": "opensim_workload_baseline_candidate.json",
+    "app_test_shard_timings": "app_test_shard_timings_candidate.json",
 }
 
 TARGET_REL_PATHS: dict[str, str] = {
@@ -134,6 +138,7 @@ TARGET_REL_PATHS: dict[str, str] = {
     "physical_thermal_stability": "tools/ci/thermal_stability_baseline_physical.json",
     "opensim_live_latency": "tools/ci/opensim_live_latency_baseline.json",
     "opensim_workload": "tools/ci/opensim_workload_baseline.json",
+    "app_test_shard_timings": "tools/ci/app_test_shard_timings.json",
 }
 
 REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
@@ -716,6 +721,96 @@ def validate_opensim_workload_candidate(
     )
 
 
+APP_TEST_SHARD_COUNT = 4
+APP_TEST_SHARD_MAX_SPREAD_RATIO = 0.15
+
+
+def _compute_lpt_shard_loads(
+    class_timings: dict[str, float],
+    known_keys: set[str],
+    shard_count: int = APP_TEST_SHARD_COUNT,
+) -> list[float]:
+    weights: dict[str, float] = {}
+    for key, seconds in class_timings.items():
+        weights[key] = float(seconds)
+    for key in known_keys:
+        if key not in weights:
+            simple_name = key.rsplit("/", 1)[-1]
+            weights[key] = 3.0 if "robolectric" in simple_name.lower() else 0.5
+    loads = [0.0] * shard_count
+    for _key, duration in sorted(weights.items(), key=lambda item: (-item[1], item[0])):
+        best_idx = min(range(shard_count), key=lambda idx: loads[idx])
+        loads[best_idx] += duration
+    return loads
+
+
+def validate_app_test_shard_timings_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"App test shard timings candidate failed JSON parsing: {exc}"
+        ) from exc
+
+    errors, stats = check_test_shard_timings_manifest.check_manifest_drift(
+        repo_root,
+        manifest_rel=str(candidate_path),
+        require_provenance=True,
+        reject_synthetic=True,
+    )
+    if errors:
+        raise PromotionValidationError(
+            "App test shard timings candidate failed validation: " + "; ".join(errors)
+        )
+    if stats.get("skipped"):
+        raise PromotionValidationError(
+            f"App test shard timings candidate could not be validated: {stats.get('reason')}"
+        )
+
+    assert isinstance(data, dict)
+    provenance = data["provenance"]
+    timings = {
+        str(k): float(v) for k, v in data["classTimingsSeconds"].items()
+    }
+    discovered_keys = report_junit.discover_kotlin_test_keys(
+        str(repo_root / check_test_shard_timings_manifest.DEFAULT_TEST_SRC_REL),
+        exclude_roborazzi=True,
+    )
+    shard_loads = _compute_lpt_shard_loads(
+        timings, discovered_keys, shard_count=APP_TEST_SHARD_COUNT
+    )
+    min_load = min(shard_loads)
+    max_load = max(shard_loads)
+    if min_load <= 0.0:
+        raise PromotionValidationError(
+            f"App test shard timings candidate produced non-positive 4-shard load: {shard_loads}"
+        )
+    spread_ratio = (max_load - min_load) / min_load
+    if spread_ratio > APP_TEST_SHARD_MAX_SPREAD_RATIO:
+        raise PromotionValidationError(
+            f"App test shard timings candidate 4-shard LPT spread {spread_ratio * 100:.2f}% "
+            f"exceeds {APP_TEST_SHARD_MAX_SPREAD_RATIO * 100:.1f}% (loads={[round(x, 2) for x in shard_loads]})."
+        )
+
+    return ValidatedArtifact(
+        artifact_key="app_test_shard_timings",
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS["app_test_shard_timings"],
+        rendered_text=_format_json_document(data),
+        workflow=str(provenance["workflow"]),
+        run_id=str(provenance["runId"]),
+        commit_sha=str(provenance["commitSha"]),
+        detail=(
+            f"{data['classCount']} classes, {float(data['totalSeconds']):.1f}s total, "
+            f"4-shard spread {spread_ratio * 100:.2f}%"
+        ),
+    )
+
+
 def _replace_ratchet_token(
     file_path: Path,
     pattern: str,
@@ -974,6 +1069,13 @@ def promote_baselines(
                     repo_root=repo_root,
                 )
             )
+        elif key == "app_test_shard_timings":
+            validated.append(
+                validate_app_test_shard_timings_candidate(
+                    candidate_path,
+                    repo_root=repo_root,
+                )
+            )
         else:
             raise PromotionValidationError(f"Unknown artifact key: {key!r}")
 
@@ -1082,6 +1184,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Explicit path to opensim_workload_baseline_candidate.json.",
     )
     parser.add_argument(
+        "--app-test-shard-timings-candidate",
+        default=None,
+        help="Explicit path to app_test_shard_timings_candidate.json.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate all candidates and emit summary without modifying repository files.",
@@ -1114,6 +1221,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("physical_thermal_stability", args.physical_thermal_stability_candidate),
         ("opensim_live_latency", args.opensim_live_latency_candidate),
         ("opensim_workload", args.opensim_workload_candidate),
+        ("app_test_shard_timings", args.app_test_shard_timings_candidate),
     )
     for key, raw_path in flag_map:
         if raw_path:

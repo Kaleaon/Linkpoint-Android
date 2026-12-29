@@ -2289,6 +2289,82 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
             )
 
+    def test_write_shard_timings_merges_per_shard_manifests_with_provenance(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            shards_dir = os.path.join(tmp, "shards")
+            os.makedirs(shards_dir, exist_ok=True)
+            test_src = os.path.join(tmp, "src")
+            pkg_dir = os.path.join(test_src, "app", "linkpoint", "viewer")
+            os.makedirs(pkg_dir, exist_ok=True)
+            for name in ("AlphaTest.kt", "BetaRobolectricTest.kt", "PhoneVisualSnapshotTest.kt"):
+                with open(os.path.join(pkg_dir, name), "w", encoding="utf-8") as fh:
+                    fh.write(f"class {name[:-3]}\n")
+
+            shard0 = os.path.join(shards_dir, "app-test-shard-timings-shard-0.json")
+            shard1 = os.path.join(shards_dir, "app-test-shard-timings-shard-1.json")
+            with open(shard0, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "schemaVersion": 1,
+                        "source": "shard-0",
+                        "classCount": 2,
+                        "totalSeconds": 10.123,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/AlphaTest": 1.123,
+                            "app/linkpoint/viewer/DeletedTest": 9.0,
+                        },
+                    },
+                    fh,
+                )
+            with open(shard1, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "schemaVersion": 1,
+                        "source": "shard-1",
+                        "classCount": 2,
+                        "totalSeconds": 14.567,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/BetaRobolectricTest": 4.567,
+                            "app/linkpoint/viewer/PhoneVisualSnapshotTest": 10.0,
+                        },
+                    },
+                    fh,
+                )
+
+            out_path = os.path.join(tmp, "merged_app_test_shard_timings.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--shard-timings-input", shards_dir,
+                    "--write-shard-timings", out_path,
+                    "--test-src-dir", test_src,
+                    "--commit-sha", "b" * 40,
+                    "--provenance-workflow", "CI",
+                    "--provenance-run-id", "52564711599",
+                    "--shard-count", "4",
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(
+                manifest["provenance"],
+                {
+                    "workflow": "CI",
+                    "runId": "52564711599",
+                    "commitSha": "b" * 40,
+                    "shardCount": 4,
+                },
+            )
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {
+                    "app/linkpoint/viewer/AlphaTest": 1.123,
+                    "app/linkpoint/viewer/BetaRobolectricTest": 4.567,
+                },
+            )
+
     def test_app_test_shard_timings_refresh_workflow_contract(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         workflow_path = os.path.join(
@@ -2299,11 +2375,15 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertIn("schedule:", wf_text)
         self.assertIn("workflow_dispatch:", wf_text)
         self.assertIn("contents: read", wf_text)
+        self.assertIn("shard_index: [0, 1, 2, 3]", wf_text)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", wf_text)
-        self.assertIn("-Plinkpoint.testShardCount=3", wf_text)
+        self.assertIn("-Plinkpoint.testShardCount=4", wf_text)
         self.assertIn("--write-shard-timings", wf_text)
         self.assertIn("--test-src-dir app/src/test/kotlin", wf_text)
-        self.assertIn("--merge-existing-shard-timings", wf_text)
+        self.assertIn("--provenance-workflow", wf_text)
+        self.assertIn("--provenance-run-id", wf_text)
+        self.assertIn("--require-provenance", wf_text)
+        self.assertNotIn("--merge-existing-shard-timings", wf_text)
         self.assertIn("app-test-shard-timings-candidate-${{ github.run_attempt }}", wf_text)
 
     def test_validate_latency_baseline_rejects_hardcoded_2500ms_login_placeholder_clusters_under_provenance(self):

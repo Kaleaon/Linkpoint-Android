@@ -1855,6 +1855,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(unit_junit_steps), 1)
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
+        unit_junit_run = str(unit_junit_steps[0].get("run") or "")
+        self.assertIn("--write-shard-timings", unit_junit_run)
+        self.assertIn("--provenance-workflow", unit_junit_run)
+        self.assertIn("--provenance-run-id", unit_junit_run)
+        self.assertIn("--shard-count 4", unit_junit_run)
+
+        unit_timing_upload_steps = [
+            s
+            for s in unit_steps
+            if isinstance(s, dict)
+            and "app-unit-tests-shard-timings-" in str((s.get("with") or {}).get("name") or "")
+        ]
+        self.assertEqual(len(unit_timing_upload_steps), 1)
+        timing_upload_if = str(unit_timing_upload_steps[0].get("if") or "")
+        self.assertIn("refs/heads/main", timing_upload_if)
+        self.assertIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
+        self.assertEqual(
+            (unit_timing_upload_steps[0].get("with") or {}).get("retention-days"),
+            14,
+        )
 
         roborazzi_job = self._jobs["app-roborazzi"]
         self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "app-compile-debug"])
