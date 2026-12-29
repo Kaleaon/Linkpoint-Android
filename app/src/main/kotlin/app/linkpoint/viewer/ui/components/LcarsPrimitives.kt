@@ -1041,3 +1041,45 @@ fun LcarsPanelSpine(
         }
     }
 }
+
+/**
+ * Concave LCARS vertical elbow rail for expanded desktop floaters, anchored flush beneath the
+ * titlebar elbow badge (`outerRadiusPx = 0f`) with a concave quarter-arc cut curving smoothly into
+ * the vertical body spine in both LTR and RTL layouts.
+ */
+@Composable
+fun LcarsFloaterElbowRail(
+    color: Color,
+    spineWidth: Dp,
+    innerRadius: Dp,
+    railWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(railWidth),
+    ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val spineWidthPx = spineWidth.toPx().coerceIn(0f, size.width)
+        val maxInnerRadiusPx = minOf(
+            (size.width - spineWidthPx).coerceAtLeast(0f),
+            size.height,
+        )
+        val innerRadiusPx = innerRadius.toPx().coerceIn(0f, maxInnerRadiusPx)
+        val elbowPath = buildLcarsElbowPath(
+            widthPx = size.width,
+            heightPx = size.height,
+            spineWidthPx = spineWidthPx,
+            barHeightPx = 0f,
+            outerRadiusPx = 0f,
+            innerRadiusPx = innerRadiusPx,
+            flipVertical = false,
+            mirrorHorizontal = layoutDirection == LayoutDirection.Rtl,
+        )
+        drawPath(
+            path = elbowPath,
+            color = color,
+        )
+    }
+}
