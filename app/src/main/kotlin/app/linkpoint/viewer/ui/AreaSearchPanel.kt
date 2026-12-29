@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,7 +65,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -452,8 +450,8 @@ internal fun <T> rememberDebouncedValue(
     return debounced
 }
 
-/** Fraction of the sheet width the embedded build studio uses. */
-internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+/** Sheet archetype used when hosting [BuildStudioSheet] from [AreaSearchPanel]. */
+internal val AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -1690,9 +1688,8 @@ fun AreaSearchPanel(
             scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
-            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE,
         ) {
-            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1710,8 +1707,8 @@ fun AreaSearchPanel(
                 embeddedInSheet = true,
                 includePanelChrome = false,
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
+                    .fillMaxWidth()
+                    .testTag("area_search_build_studio_content"),
             )
         }
     }
