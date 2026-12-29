@@ -4540,6 +4540,100 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(LpRect(600, expectedY, 220, 360), compactRect)
     }
 
+    @Test
+    fun artDecoFloaterHidesResizeGripIconWhilePreservingPrimaryResizeHandleAndNonArtDecoGrip() {
+        var activeLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var activePaletteKey by mutableStateOf("deco")
+        var floaterRect by mutableStateOf(LpRect(100, 80, 360, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "art_deco_resize",
+                        title = "Inventory",
+                        rect = floaterRect,
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { updated -> floaterRect = updated },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Art Deco geometric stepped floater hides the static 12dp grip icon so the bottom-right L-bracket stays clear.
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_resize").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_resize_grip_art_deco_resize", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // The 16dp bottom-right corner hit target and TalkBack semantics remain intact.
+        val resizeHandleNode = composeRule.onNodeWithTag("floater_resize_art_deco_resize")
+            .assertIsDisplayed()
+        val handleBounds = resizeHandleNode.getUnclippedBoundsInRoot()
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_art_deco_resize")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(16f, handleBounds.width.value, 1f)
+        assertEquals(16f, handleBounds.height.value, 1f)
+        assertEquals(floaterBounds.right.value + 4f, handleBounds.right.value, 1f)
+        assertEquals(floaterBounds.bottom.value + 4f, handleBounds.bottom.value, 1f)
+
+        val semanticsNode = resizeHandleNode.fetchSemanticsNode()
+        val contentDescriptions = semanticsNode.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertTrue(
+            "Art Deco resize handle must keep TalkBack contentDescription",
+            !contentDescriptions.isNullOrEmpty() && contentDescriptions.first().isNotBlank(),
+        )
+        val customActions = semanticsNode.config.getOrNull(SemanticsActions.CustomActions)
+        assertTrue(
+            "Art Deco resize handle must keep TalkBack resize custom actions",
+            !customActions.isNullOrEmpty() && customActions.size == 4,
+        )
+
+        // Dragging the bottom-right corner handle still resizes the Art Deco floater.
+        val initialRect = floaterRect
+        val density = composeRule.density.density
+        val _ = resizeHandleNode.performTouchInput {
+            down(center)
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Art Deco primary resize handle must still resize width (initial=${initialRect.widthDp}, updated=${floaterRect.widthDp})",
+            floaterRect.widthDp > initialRect.widthDp,
+        )
+        assertTrue(
+            "Art Deco primary resize handle must still resize height (initial=${initialRect.heightDp}, updated=${floaterRect.heightDp})",
+            floaterRect.heightDp > initialRect.heightDp,
+        )
+
+        // Non-Art Deco floaters continue rendering the static DragHandle grip icon.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.POLISHED
+            activePaletteKey = "ink"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_resize_art_deco_resize").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_resize_grip_art_deco_resize", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
     private fun pixelLuminance(argb: Int): Double {
         val r = android.graphics.Color.red(argb) / 255.0
         val g = android.graphics.Color.green(argb) / 255.0
