@@ -2453,4 +2453,76 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("build_pbr_base_browse").assertIsEnabled()
         assertEquals(0, composeRule.onAllNodesWithTag("build_pbr_apply_blank_material").fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun offlineColladaExportDialogFormatToggleDoesNotRedecodeMeshes() {
+        val meshId = UUID.randomUUID()
+        val localTexId = UUID.randomUUID()
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX).copy(
+            sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshId, type = 5),
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = localTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        val meshDecodeCalls = AtomicInteger(0)
+        val decodedMesh = app.linkpoint.core.scene.LlMesh.Decoded(
+            lod = "high_lod",
+            faces = app.linkpoint.core.scene.PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineColladaExportDialog(
+                    allPrims = listOf(prim),
+                    selectedLocalIds = listOf(prim.localId),
+                    isExporting = false,
+                    meshBytesProvider = { null },
+                    sculptBytesProvider = { null },
+                    decodedMeshProvider = { id, _ ->
+                        if (id == meshId) {
+                            val _ = meshDecodeCalls.incrementAndGet()
+                            decodedMesh
+                        } else {
+                            null
+                        }
+                    },
+                    decodedSculptProvider = { null },
+                    baseMaterialProvider = { null },
+                    materialOverridesProvider = { null },
+                    localTextureExists = { it == localTexId },
+                    maxMeshInflatedBytes = app.linkpoint.core.scene.AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+                    maxSculptSourcePixels = app.linkpoint.core.scene.AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+                    onDismiss = {},
+                    onConfirmExport = { _, _, _ -> },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, meshDecodeCalls.get())
+        val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertTextContains("Standalone .dae", substring = true)
+
+        // Switching to LOD_ZIP_PACKAGE hides the standalone .dae local-texture warning without re-decoding meshes.
+        val _ = composeRule.onNodeWithTag("offline_build_collada_format_lod_zip").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, meshDecodeCalls.get())
+        assertEquals(0, composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().size)
+
+        // Switching back to SINGLE_DAE restores the local-texture warning without re-decoding meshes.
+        val _ = composeRule.onNodeWithTag("offline_build_collada_format_dae").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, meshDecodeCalls.get())
+        val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertTextContains("Standalone .dae", substring = true)
+    }
 }
