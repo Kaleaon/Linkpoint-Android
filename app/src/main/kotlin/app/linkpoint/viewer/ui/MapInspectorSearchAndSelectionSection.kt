@@ -33,10 +33,11 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -136,10 +137,10 @@ internal fun MapInspectorSearchAndSelectionSection(
                 )
             }
         } else if (searchError != null) {
-            ThemedInlineStatusText(
-                text = searchError!!,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = searchError!!,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.labelSmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("map_search_error"),
             )
