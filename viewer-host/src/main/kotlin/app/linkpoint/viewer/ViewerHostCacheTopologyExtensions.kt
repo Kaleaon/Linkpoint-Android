@@ -51,6 +51,7 @@ internal fun ViewerHost.clearAccountScopedState() {
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
     }
+    danceDeckController.reset()
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
