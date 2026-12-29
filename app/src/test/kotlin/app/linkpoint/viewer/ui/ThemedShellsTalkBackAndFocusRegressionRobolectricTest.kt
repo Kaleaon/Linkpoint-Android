@@ -300,7 +300,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").assertExists()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}").assertExists()
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertExists()
+        // RADAR lives under People Nearby and is excluded from ALL_ITEMS, so it never enters metro overflow.
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").assertDoesNotExist()
 
