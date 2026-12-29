@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
 
@@ -609,7 +610,10 @@ private fun DebugSettingRow(
     ThemedCard(
         onClick = onClick,
         contentPadding = PaddingValues(
-            horizontal = densityTokens.cardPadding,
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = densityTokens.cardPadding,
+            ),
             vertical = densityTokens.listSpacing,
         ),
         modifier = Modifier

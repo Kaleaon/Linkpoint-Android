@@ -573,12 +573,7 @@ fun QuickPrefsDrawer(
                                         summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
                                         checked = renderFriendsOnly,
                                         onCheckedChange = host::setRenderFriendsOnly,
-                                        modifier = Modifier
-                                            .padding(
-                                                horizontal = LocalLinkpointDensity.current.cardPadding,
-                                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                            )
-                                            .testTag("quick_prefs_show_friends_only"),
+                                        modifier = Modifier.testTag("quick_prefs_show_friends_only"),
                                     )
                                 }
                                 val friendsSummary = if (maxComplexity > 0) {

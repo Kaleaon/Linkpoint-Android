@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -530,8 +531,18 @@ internal fun TransactionLedgerCard(
     ThemedCard(
         accentBarColor = accentColor,
         contentPadding = PaddingValues(
-            start = if (look.cardAccentBarWidth > 0.dp) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
-            end = LocalLinkpointDensity.current.screenPadding,
+            start = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = if (look.cardAccentBarWidth > 0.dp) {
+                    LocalLinkpointDensity.current.listSpacing
+                } else {
+                    LocalLinkpointDensity.current.screenPadding
+                },
+            ),
+            end = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            ),
             top = LocalLinkpointDensity.current.rowVerticalPadding,
             bottom = 4.dp,
         ),
@@ -754,7 +765,13 @@ internal fun TransactionsInsightsSection(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = 2.dp),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.listSpacing,
+            ),
+            vertical = 2.dp,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
