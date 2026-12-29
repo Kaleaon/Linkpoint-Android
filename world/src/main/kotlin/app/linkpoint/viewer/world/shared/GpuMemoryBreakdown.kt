@@ -46,6 +46,7 @@ internal class GpuMemoryBreakdown {
             environmentGeometryBytes: Long,
             waterPrimGeometryBytes: Long,
             parcelOverlayGeometryBytes: Long,
+            physicsOverlayGeometryBytes: Long = 0L,
             hudGeometryBytes: Long,
             postPassGeometryBytes: Long = 0L,
             morphTargetGeometryBytes: Long = 0L,
@@ -77,6 +78,7 @@ internal class GpuMemoryBreakdown {
                 environmentGeometryBytes.coerceAtLeast(0L) +
                 waterPrimGeometryBytes.coerceAtLeast(0L) +
                 parcelOverlayGeometryBytes.coerceAtLeast(0L) +
+                physicsOverlayGeometryBytes.coerceAtLeast(0L) +
                 hudGeometryBytes.coerceAtLeast(0L) +
                 postPassGeometryBytes.coerceAtLeast(0L) +
                 morphTargetGeometryBytes.coerceAtLeast(0L),

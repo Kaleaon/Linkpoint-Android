@@ -55,6 +55,37 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
             currentState.WorldDockedToolContent(currentMetrics)
         }
     }
+    val hoistDockedTool = shouldHoistDesktopDockedTool(
+        hasOverlayBridge = desktopDockedToolOverlayBridge != null,
+        isDesktopFloatersActive = isDesktopFloatersActive,
+        dockedTrailingDrawerActive = metrics.dockedTrailingDrawerActive,
+        zenMode = zenMode,
+    )
+    val hoistedHorizontalEdge = HUD_DOCKED_SIDE_DRAWER_MARGIN + metrics.extraHudPadH
+    val hoistedBottomMargin = HUD_DOCKED_SIDE_DRAWER_MARGIN + metrics.extraHudPadBottom
+    val hoistedStartPadding = if (activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded) {
+        hoistedHorizontalEdge
+    } else {
+        0.dp
+    }
+    val hoistedBounds = if (hoistDockedTool) {
+        DesktopDockedToolDrawerBounds(
+            topPaddingDp = metrics.dockedHostLayout.topClearanceDp,
+            endPaddingDp = hoistedHorizontalEdge,
+            bottomPaddingDp = hoistedBottomMargin,
+            startPaddingDp = hoistedStartPadding,
+            widthDp = metrics.dockedHostLayout.widthDp,
+            maxHeightDp = metrics.dockedHostLayout.maxHeightDp,
+        )
+    } else {
+        null
+    }
+    SyncHoistedDesktopDockedToolBridge(
+        bridge = desktopDockedToolOverlayBridge,
+        hoistActive = hoistDockedTool,
+        drawerBounds = hoistedBounds,
+        content = if (hoistDockedTool) dockedToolContent else null,
+    )
     with(boxScope) {
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
@@ -69,7 +100,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                     )
                 }
 
-                if (dockedTrailingDrawerActive) {
+                if (dockedTrailingDrawerActive && !hoistDockedTool) {
                     HingeSafeOverlayFrame(
                         verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                         paneContentAlignment = Alignment.TopEnd,

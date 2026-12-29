@@ -416,8 +416,15 @@ class UdpWearableCreationHardeningTest {
                         // Initial preload before create.
                         1 -> listOf(preExistingPants)
 
-                        // Distractor items only (different wearableType, different name, wrong invType).
-                        2 -> listOf(preExistingPants, newShirt, otherPants, wrongInvType, targetPants.copy(id = UUID.randomUUID(), ownerId = UUID.randomUUID()), targetPants.copy(id = UUID.randomUUID(), flags = 0))
+                        // Distractor items only (different wearableType, different name, wrong invType, foreign owner, conflicting slot).
+                        2 -> listOf(
+                            preExistingPants,
+                            newShirt,
+                            otherPants,
+                            wrongInvType,
+                            targetPants.copy(id = UUID.randomUUID(), ownerId = UUID.randomUUID()),
+                            targetPants.copy(id = UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                        )
 
                         else -> listOf(preExistingPants, newShirt, otherPants, wrongInvType, targetPants)
                     }
@@ -894,6 +901,263 @@ class UdpWearableCreationHardeningTest {
                             name = "Live BoM Skin 0",
                             rejectNullItemId = true,
                         ),
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun constrainedWearableTieredMatchingEnforcesFolderOwnerAndAmbiguityGuards() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { scope ->
+                val http = buildHttp { folderId -> okFolderResponse(folderId, emptyList()) }
+                val session = createTestViewerSession(http = http, scope = scope)
+                try {
+                    val agentId = sim.agent
+                    val foreignOwnerId = UUID.randomUUID()
+                    val wrongFolderId = UUID.randomUUID()
+
+                    val exactSkin = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = bodyPartsId,
+                        name = "Live BoM Skin 0",
+                        assetType = 13,
+                        invType = 18,
+                        description = "",
+                        assetId = null,
+                        flags = WearableType.SKIN.code,
+                        ownerId = agentId,
+                    )
+                    val omittedFlagsSkin = exactSkin.copy(id = UUID.randomUUID(), flags = 0)
+                    val omittedInvTypeExactFlagSkin = exactSkin.copy(id = UUID.randomUUID(), invType = -1)
+                    val omittedInvTypeOmittedFlagsSkin = exactSkin.copy(id = UUID.randomUUID(), invType = 0, flags = 0)
+                    val omittedOwnerSkin = omittedFlagsSkin.copy(id = UUID.randomUUID(), ownerId = Messages.NULL_UUID)
+                    val omittedParentSkin = omittedFlagsSkin.copy(id = UUID.randomUUID(), parentId = Messages.NULL_UUID)
+                    val foreignOwnerSkin = exactSkin.copy(id = UUID.randomUUID(), ownerId = foreignOwnerId)
+                    val wrongFolderSkin = exactSkin.copy(id = UUID.randomUUID(), parentId = wrongFolderId)
+                    val conflictingSlotSkin = exactSkin.copy(id = UUID.randomUUID(), flags = WearableType.HAIR.code)
+
+                    // Tier 2: omitted flags (0) succeeds with folderId and ownerId set.
+                    assertEquals(
+                        omittedFlagsSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(conflictingSlotSkin, omittedFlagsSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
+                    )
+
+                    // Tier 3: omitted invType (<= 0) with exact flags and omitted flags succeeds with folderId and ownerId set.
+                    assertEquals(
+                        omittedInvTypeExactFlagSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedInvTypeOmittedFlagsSkin, omittedInvTypeExactFlagSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
+                    )
+                    assertEquals(
+                        omittedInvTypeOmittedFlagsSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedInvTypeOmittedFlagsSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
+                    )
+
+                    // Omitted ownerId (NULL_UUID) and omitted parentId (NULL_UUID) are accepted as omitted metadata.
+                    assertEquals(
+                        omittedOwnerSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedOwnerSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
+                    )
+                    assertEquals(
+                        omittedParentSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedParentSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
+                    )
+
+                    // Explicit foreign ownerId and explicit wrong folderId are rejected across all tiers.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(
+                                foreignOwnerSkin,
+                                foreignOwnerSkin.copy(id = UUID.randomUUID(), flags = 0),
+                                foreignOwnerSkin.copy(id = UUID.randomUUID(), invType = -1, flags = 0),
+                            ),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(
+                                wrongFolderSkin,
+                                wrongFolderSkin.copy(id = UUID.randomUUID(), flags = 0),
+                                wrongFolderSkin.copy(id = UUID.randomUUID(), invType = -1, flags = 0),
+                            ),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+
+                    // Blank name is rejected for constrained wearable lookups.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(exactSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "   ",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+
+                    // Duplicate-candidate ambiguity in Tier 1 returns null immediately without falling through to Tier 2.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(exactSkin, exactSkin.copy(id = UUID.randomUUID()), omittedFlagsSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+
+                    // Duplicate-candidate ambiguity in Tier 2 returns null immediately without falling through to Tier 3.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(
+                                omittedFlagsSkin,
+                                omittedFlagsSkin.copy(id = UUID.randomUUID()),
+                                omittedInvTypeExactFlagSkin,
+                            ),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+
+                    // Duplicate-candidate ambiguity in Tier 3 returns null.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(
+                                omittedInvTypeOmittedFlagsSkin,
+                                omittedInvTypeOmittedFlagsSkin.copy(id = UUID.randomUUID()),
+                            ),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+
+                    // WearableType.SHAPE (flag 0) still rejects non-zero wearable flags in Tier 3 (invType <= 0).
+                    val omittedInvTypeNonZeroSlot = exactSkin.copy(
+                        id = UUID.randomUUID(),
+                        name = "My Shape",
+                        invType = -1,
+                        flags = WearableType.SKIN.code,
+                    )
+                    val omittedInvTypeShape = exactSkin.copy(
+                        id = UUID.randomUUID(),
+                        name = "My Shape",
+                        invType = -1,
+                        flags = WearableType.SHAPE.code,
+                    )
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedInvTypeNonZeroSlot),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SHAPE.code,
+                            name = "My Shape",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        ),
+                    )
+                    assertEquals(
+                        omittedInvTypeShape.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(omittedInvTypeNonZeroSlot, omittedInvTypeShape),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SHAPE.code,
+                            name = "My Shape",
+                            rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = agentId,
+                        )?.id,
                     )
                 } finally {
                     session.logout()

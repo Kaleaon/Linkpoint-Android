@@ -650,7 +650,7 @@ internal fun ArSpatialInspectorContent(
                             bottom = if (isCompactHeight) 4.dp else density.listSpacing,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) density.compactSpacing else density.listSpacing),
                 ) {
                     ArInspectorTopPill(
                         title = subject.title,
