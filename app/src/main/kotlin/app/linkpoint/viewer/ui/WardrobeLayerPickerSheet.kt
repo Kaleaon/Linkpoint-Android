@@ -92,6 +92,7 @@ fun WardrobeLayerPickerSheet(
     onDismiss: () -> Unit,
     wearEnabled: Boolean = true,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -329,16 +330,12 @@ fun WardrobeLayerPickerSheet(
                                             fetchingFolders = true
                                             fetchMessage = null
                                             try {
-                                                var firstErr: String? = null
-                                                for (folderId in unloadedFolders) {
-                                                    val err = executeInventoryFolderFetch(
-                                                        context.getString(R.string.bom_wardrobe_error_load_folder),
-                                                    ) {
-                                                        host.session.fetchInventoryFolder(folderId)
-                                                    }
-                                                    if (firstErr == null && err != null) firstErr = err
+                                                val err = executeInventoryFolderFetch(
+                                                    context.getString(R.string.bom_wardrobe_error_load_folder),
+                                                ) {
+                                                    onFetchFolders(unloadedFolders)
                                                 }
-                                                fetchMessage = firstErr ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
+                                                fetchMessage = err ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } finally {

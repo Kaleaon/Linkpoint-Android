@@ -1154,6 +1154,7 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
             frameIndex = flexiFrameCounter++,
             flexiStepDivisor = effectsBudget.flexiStepDivisor,
             maxFlexiDistance = effectsBudget.maxFlexiDistanceMeters,
+            maxFlexiUpdatesPerFrame = effectsBudget.maxFlexiUpdatesPerFrame,
             flexiScratch = flexiScratch,
             updateStaticVerticesRaw = glesFlexiVertexUploader,
             ownerTransformCache = ownerTransformCache,

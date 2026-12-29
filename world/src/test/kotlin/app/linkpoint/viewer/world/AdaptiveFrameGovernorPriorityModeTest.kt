@@ -1,0 +1,208 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdaptiveFrameGovernorPriorityModeTest {
+
+    @Test
+    fun `PROTECT_AVATARS in BALANCED keeps avatar scales at 1_0 while trimming world scales more aggressively`() {
+        val balancedDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, protectAvatars.degradationPriority)
+        assertEquals(1.0f, protectAvatars.avatarComplexityScale, 1e-6f)
+        assertEquals(1.0f, protectAvatars.crowdCapScale, 1e-6f)
+        assertTrue(
+            "PROTECT_AVATARS must reduce drawDistanceScale more than BALANCED",
+            protectAvatars.drawDistanceScale < balancedDefault.drawDistanceScale,
+        )
+        assertTrue(
+            "PROTECT_AVATARS must reduce drawnObjectsScale more than BALANCED",
+            protectAvatars.drawnObjectsScale < balancedDefault.drawnObjectsScale,
+        )
+        assertTrue(
+            "PROTECT_AVATARS must reduce lodScaleMultiplier more than BALANCED",
+            protectAvatars.lodScaleMultiplier < balancedDefault.lodScaleMultiplier,
+        )
+    }
+
+    @Test
+    fun `PROTECT_WORLD in BALANCED preserves world draw distance and LOD while trimming avatars more aggressively`() {
+        val balancedDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, protectWorld.degradationPriority)
+        assertTrue(
+            "PROTECT_WORLD must keep drawDistanceScale higher than BALANCED",
+            protectWorld.drawDistanceScale > balancedDefault.drawDistanceScale,
+        )
+        assertTrue(
+            "PROTECT_WORLD must keep lodScaleMultiplier higher than BALANCED",
+            protectWorld.lodScaleMultiplier > balancedDefault.lodScaleMultiplier,
+        )
+        assertTrue(
+            "PROTECT_WORLD must keep drawnObjectsScale higher than BALANCED",
+            protectWorld.drawnObjectsScale > balancedDefault.drawnObjectsScale,
+        )
+        assertTrue(
+            "PROTECT_WORLD must reduce avatarComplexityScale more than BALANCED",
+            protectWorld.avatarComplexityScale < balancedDefault.avatarComplexityScale,
+        )
+        assertTrue(
+            "PROTECT_WORLD must reduce crowdCapScale more than BALANCED",
+            protectWorld.crowdCapScale < balancedDefault.crowdCapScale,
+        )
+    }
+
+    @Test
+    fun `FULL tier keeps all scales at 1_0 regardless of priority mode`() {
+        for (priority in GovernorDegradationPriority.entries) {
+            val fullSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            assertEquals(priority, fullSnap.degradationPriority)
+            assertEquals(1.0f, fullSnap.drawDistanceScale, 1e-6f)
+            assertEquals(1.0f, fullSnap.drawnObjectsScale, 1e-6f)
+            assertEquals(1.0f, fullSnap.lodScaleMultiplier, 1e-6f)
+            assertEquals(1.0f, fullSnap.avatarComplexityScale, 1e-6f)
+            assertEquals(1.0f, fullSnap.crowdCapScale, 1e-6f)
+        }
+    }
+
+    @Test
+    fun `CONSERVE tier respects priority trade-offs while still reducing budgets`() {
+        val balancedConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectAvatarsConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val protectWorldConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        assertTrue(protectAvatarsConserve.avatarComplexityScale > balancedConserve.avatarComplexityScale)
+        assertTrue(protectAvatarsConserve.drawDistanceScale < balancedConserve.drawDistanceScale)
+        assertTrue(protectAvatarsConserve.drawnObjectsScale < balancedConserve.drawnObjectsScale)
+        assertTrue(protectAvatarsConserve.lodScaleMultiplier < balancedConserve.lodScaleMultiplier)
+
+        assertTrue(protectWorldConserve.drawDistanceScale > balancedConserve.drawDistanceScale)
+        assertTrue(protectWorldConserve.drawnObjectsScale > balancedConserve.drawnObjectsScale)
+        assertTrue(protectWorldConserve.lodScaleMultiplier > balancedConserve.lodScaleMultiplier)
+        assertTrue(protectWorldConserve.avatarComplexityScale < balancedConserve.avatarComplexityScale)
+        assertTrue(protectWorldConserve.crowdCapScale < balancedConserve.crowdCapScale)
+    }
+
+    @Test
+    fun `updateDegradationPriority updates live snapshot immediately without altering active tier`() {
+        val governor = AdaptiveFrameGovernor(
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val elevated = governor.recordFrameTimeNanos(
+            frameDurationNanos = 16_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, elevated.tier)
+        assertTrue(elevated.avatarComplexityScale < 1.0f)
+
+        val updated = governor.updateDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, updated.tier)
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, updated.degradationPriority)
+        assertEquals(1.0f, updated.avatarComplexityScale, 1e-6f)
+        assertEquals(1.0f, updated.crowdCapScale, 1e-6f)
+        assertEquals(updated, governor.currentSnapshot)
+    }
+
+    @Test
+    fun `hard guardrails remain enforced across all degradation priority modes`() {
+        for (priority in GovernorDegradationPriority.entries) {
+            // Battery Saver forces CONSERVE immediately.
+            val batteryGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            val batterySnap = batteryGov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = true,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, batterySnap.tier)
+
+            // ThermalPressure.THROTTLING forces CONSERVE immediately.
+            val thermalGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            val thermalSnap = thermalGov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.THROTTLING,
+            )
+            assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, thermalSnap.tier)
+
+            // ThermalPressure.ELEVATED caps at BALANCED.
+            val elevatedGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            val elevatedSnap = elevatedGov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, elevatedSnap.tier)
+
+            // DeviceTier.CONSTRAINED starts and caps at BALANCED.
+            val constrainedGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = priority,
+            )
+            assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, constrainedGov.currentSnapshot.tier)
+            var snap = constrainedGov.currentSnapshot
+            repeat(200) {
+                snap = constrainedGov.recordFrameTimeNanos(
+                    frameDurationNanos = 6_000_000L,
+                    targetFps = 60f,
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                )
+            }
+            assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, snap.tier)
+        }
+    }
+}

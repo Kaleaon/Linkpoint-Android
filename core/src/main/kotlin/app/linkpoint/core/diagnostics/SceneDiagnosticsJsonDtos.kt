@@ -306,24 +306,6 @@ internal data class JsonNetworkTelemetry(
 )
 
 @Serializable
-internal data class JsonSimTelemetry(
-    val simFps: Float?,
-    val timeDilation: Float?,
-    val physicsFps: Float?,
-    val pingRttMs: Long?,
-    val packetLossRatio: Float,
-    val activeAgents: Int?,
-    val activeScripts: Int?,
-    val updatedAtMs: Long,
-    val frameTimeMs: Float?,
-    val netTimeMs: Float?,
-    val physicsTimeMs: Float?,
-    val scriptsTimeMs: Float?,
-    val agentTimeMs: Float?,
-    val imageTimeMs: Float?,
-)
-
-@Serializable
 internal data class JsonThermalGovernorTelemetry(
     val budgetTier: String,
     val emaFrameTimeMs: Float,
