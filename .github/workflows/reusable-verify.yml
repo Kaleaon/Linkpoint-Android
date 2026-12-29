@@ -810,7 +810,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -863,6 +863,7 @@ jobs:
             :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.maxConcurrentTestModules=2 \
             -Dorg.gradle.unsafe.isolated-projects=true \
             --dependency-verification=strict \
@@ -945,6 +946,7 @@ jobs:
             :app:resolveVerificationDependencies \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --dependency-verification=strict \
@@ -1317,7 +1319,7 @@ jobs:
           scope: app-lint-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.enableSpotless=false"
+          task-signature: ":app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1337,6 +1339,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
@@ -1684,7 +1687,7 @@ jobs:
           scope: app-lint-release
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1716,6 +1719,7 @@ jobs:
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             --dependency-verification=strict \
             --continue \

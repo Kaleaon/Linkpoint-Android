@@ -2264,6 +2264,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             return arrays
 
         skip_materials_jobs = (
+            ("reusable-verify.yml", "app-checks", True),
+            ("reusable-verify.yml", "app-lint-debug", True),
+            ("reusable-verify.yml", "app-lint-release", True),
             ("reusable-verify.yml", "app-roborazzi", True),
             ("reusable-verify.yml", "benchmarks", True),
             ("roborazzi-record.yml", "record", False),
@@ -2341,13 +2344,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-unit-tests task-signature must not skip Filament materials",
             )
 
-        # Packaging, compile, release lint, and device-test jobs must never skip Filament materials.
+        # refresh-verification-metadata.yml compute-refresh skips unused matc/ccache setup
+        # and passes skipNativeBuild/skipFilamentMaterials on its Android Gradle commands.
+        refresh_steps = all_workflows["refresh-verification-metadata.yml"]["jobs"]["compute-refresh"]["steps"]
+        refresh_uses = [str(s.get("uses") or "") for s in refresh_steps if isinstance(s, dict)]
+        self.assertNotIn(
+            "./.github/actions/setup-filament-matc",
+            refresh_uses,
+            "refresh-verification-metadata.yml:compute-refresh must not invoke setup-filament-matc",
+        )
+        self.assertNotIn(
+            "./.github/actions/setup-ccache",
+            refresh_uses,
+            "refresh-verification-metadata.yml:compute-refresh must not invoke setup-ccache",
+        )
+        refresh_android_gradlew_lines = 0
+        for step in refresh_steps:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            for line in _extract_gradlew_build_lines(run_script):
+                if "-Plinkpoint.jvmOnly=true" in line:
+                    continue
+                refresh_android_gradlew_lines += 1
+                self.assertIn(
+                    "-Plinkpoint.skipNativeBuild=true",
+                    line,
+                    f"refresh-verification-metadata.yml Android ./gradlew invocation must pass -Plinkpoint.skipNativeBuild=true: {line}",
+                )
+                self.assertIn(
+                    "-Plinkpoint.skipFilamentMaterials=true",
+                    line,
+                    f"refresh-verification-metadata.yml Android ./gradlew invocation must pass -Plinkpoint.skipFilamentMaterials=true: {line}",
+                )
+        self.assertGreaterEqual(refresh_android_gradlew_lines, 2)
+
+        # Packaging, compile, and device-test jobs must never skip Filament materials.
         protected_material_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
             for job_id in (
                 "app-compile-debug",
                 "app-build",
-                "app-lint-release",
                 "app-instrumentation",
                 "app-macrobenchmark",
                 "import-build-compile",
@@ -4073,7 +4112,6 @@ fi
             ("thermal-stability-baseline-refresh.yml", "refresh-thermal-stability-baseline", "debug-x86_64", True),
             ("baseline-profile-refresh.yml", "generate-baseline-profile", "benchmark-x86_64", True),
             ("macrobenchmark-baseline-refresh.yml", "refresh-macrobenchmark-baseline", "benchmark-x86_64", True),
-            ("refresh-verification-metadata.yml", "compute-refresh", "release-arm", False),
             ("emulator-smoke-apk.yml", "build", "debug-x86_64", False),
         ):
             with self.subTest(workflow=wf_name, job=job_id):
