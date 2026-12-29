@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -23,9 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +37,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
@@ -74,7 +80,8 @@ private val HUD_LOUPE_EDGE_MARGIN_DP = 12.dp
 
 /**
  * Pure-Kotlin geometry solver for placing the 4x circular HUD loupe above the fingertip while
- * keeping both the loupe and its attached action pill cleanly inside the safe-area viewport bounds.
+ * keeping both the loupe and its attached action pill cleanly inside the safe-area viewport and
+ * foldable hinge-safe half-pane bounds.
  */
 internal fun computeHudLoupeCenterPx(
     fingerX: Float,
@@ -89,26 +96,52 @@ internal fun computeHudLoupeCenterPx(
     safeInsetTopPx: Float = 0f,
     safeInsetRightPx: Float = 0f,
     safeInsetBottomPx: Float = 0f,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    density: Float = 1f,
+    containerOriginXPx: Float = 0f,
+    containerOriginYPx: Float = 0f,
+    horizontalHalfExtentPx: Float = loupeRadiusPx,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(1f)
     val safeH = viewportHeightPx.coerceAtLeast(1f)
-    val insetLeft = safeInsetLeftPx.coerceIn(0f, safeW)
-    val insetRight = safeInsetRightPx.coerceIn(0f, (safeW - insetLeft).coerceAtLeast(0f))
-    val insetTop = safeInsetTopPx.coerceIn(0f, safeH)
-    val insetBottom = safeInsetBottomPx.coerceIn(0f, (safeH - insetTop).coerceAtLeast(0f))
-    val safeCenterX = insetLeft + (safeW - insetLeft - insetRight) * 0.5f
-    val safeCenterY = insetTop + (safeH - insetTop - insetBottom) * 0.5f
-    val minX = (insetLeft + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterX)
-    val maxX = (safeW - insetRight - loupeRadiusPx - edgeMarginPx).coerceAtLeast(minX)
-    val minY = (insetTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
-    val maxY = (safeH - insetBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
-    val desiredY = fingerY - offsetAboveFingerPx
+    val safePane = resolveRadialMenuSafePane(
+        tapXPx = fingerX,
+        tapYPx = fingerY,
+        viewportWidthPx = safeW,
+        viewportHeightPx = safeH,
+        posture = posture,
+        layoutDirection = layoutDirection,
+        density = density,
+        containerOriginXPx = containerOriginXPx,
+        containerOriginYPx = containerOriginYPx,
+    )
+    val paneLeft = safePane.leftPx.coerceIn(0f, safeW)
+    val paneRight = safePane.rightPx.coerceIn(paneLeft, safeW)
+    val paneTop = safePane.topPx.coerceIn(0f, safeH)
+    val paneBottom = safePane.bottomPx.coerceIn(paneTop, safeH)
+
+    val boundLeft = maxOf(safeInsetLeftPx.coerceIn(0f, safeW), paneLeft).coerceAtMost(paneRight)
+    val boundRight = minOf(safeW - safeInsetRightPx.coerceIn(0f, safeW), paneRight).coerceAtLeast(boundLeft)
+    val boundTop = maxOf(safeInsetTopPx.coerceIn(0f, safeH), paneTop).coerceAtMost(paneBottom)
+    val boundBottom = minOf(safeH - safeInsetBottomPx.coerceIn(0f, safeH), paneBottom).coerceAtLeast(boundTop)
+
+    val safeCenterX = (boundLeft + boundRight) * 0.5f
+    val safeCenterY = (boundTop + boundBottom) * 0.5f
+    val effectiveHalfWidthPx = maxOf(loupeRadiusPx, horizontalHalfExtentPx).coerceAtLeast(0f)
+    val minX = (boundLeft + effectiveHalfWidthPx + edgeMarginPx).coerceAtMost(safeCenterX)
+    val maxX = (boundRight - effectiveHalfWidthPx - edgeMarginPx).coerceAtLeast(minX)
+    val minY = (boundTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
+    val maxY = (boundBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
+    val safeFingerX = fingerX.takeIf { it.isFinite() } ?: safeCenterX
+    val safeFingerY = fingerY.takeIf { it.isFinite() } ?: safeCenterY
+    val desiredY = safeFingerY - offsetAboveFingerPx
     val centerY = if (desiredY >= minY) {
         desiredY.coerceIn(minY, maxY)
     } else {
-        (fingerY + offsetAboveFingerPx).coerceIn(minY, maxY)
+        (safeFingerY + offsetAboveFingerPx).coerceIn(minY, maxY)
     }
-    val centerX = fingerX.coerceIn(minX, maxX)
+    val centerX = safeFingerX.coerceIn(minX, maxX)
     return centerX to centerY
 }
 
@@ -212,6 +245,10 @@ internal fun HudPrecisionLoupeOverlay(
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val windowPosture = LocalWindowPosture.current
+    var containerOriginInWindow by remember { mutableStateOf(IntOffset.Zero) }
+    var measuredGroupWidthPx by remember { mutableIntStateOf(0) }
+    var measuredActionPillHeightPx by remember { mutableIntStateOf(0) }
     val imageBitmap = remember(snapshotBitmap) {
         snapshotBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
@@ -242,6 +279,13 @@ internal fun HudPrecisionLoupeOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val nextOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                if (nextOrigin != containerOriginInWindow) {
+                    containerOriginInWindow = nextOrigin
+                }
+            }
             .semantics { contentDescription = loupeDesc }
             .testTag("world_hud_loupe_overlay"),
     ) {
@@ -251,7 +295,9 @@ internal fun HudPrecisionLoupeOverlay(
         val loupeRadiusPx = loupeDiameterPx * 0.5f
         val offsetAbovePx = with(density) { HUD_LOUPE_OFFSET_ABOVE_FINGER_DP.toPx() }
         val edgeMarginPx = with(density) { HUD_LOUPE_EDGE_MARGIN_DP.toPx() }
-        val pillClearancePx = with(density) { 56.dp.toPx() }
+        val defaultPillClearancePx = with(density) { 56.dp.toPx() }
+        val pillClearancePx = maxOf(defaultPillClearancePx, measuredActionPillHeightPx.toFloat())
+        val horizontalHalfExtentPx = maxOf(loupeRadiusPx, measuredGroupWidthPx * 0.5f)
 
         val (centerX, centerY) = computeHudLoupeCenterPx(
             fingerX = reticleX,
@@ -266,6 +312,12 @@ internal fun HudPrecisionLoupeOverlay(
             safeInsetTopPx = safeInsetTopPx,
             safeInsetRightPx = safeInsetRightPx,
             safeInsetBottomPx = safeInsetBottomPx,
+            posture = windowPosture,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            containerOriginXPx = containerOriginInWindow.x.toFloat(),
+            containerOriginYPx = containerOriginInWindow.y.toFloat(),
+            horizontalHalfExtentPx = horizontalHalfExtentPx,
         )
 
         val lp = LocalLinkpoint.current
@@ -379,10 +431,16 @@ internal fun HudPrecisionLoupeOverlay(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .offset {
-                    val left = (centerX - loupeRadiusPx).roundToInt()
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset {
+                    val left = (centerX - horizontalHalfExtentPx).roundToInt()
                     val top = (centerY - loupeRadiusPx).roundToInt()
                     IntOffset(left, top)
+                }
+                .onSizeChanged { size ->
+                    if (size.width != measuredGroupWidthPx) {
+                        measuredGroupWidthPx = size.width
+                    }
                 }
                 .testTag("world_hud_loupe_lens_group"),
         ) {
@@ -513,6 +571,11 @@ internal fun HudPrecisionLoupeOverlay(
                 shape = look.chipShape,
                 borderColor = cs.hudOverlayBorderColor(look),
                 modifier = Modifier
+                    .onSizeChanged { size ->
+                        if (size.height != measuredActionPillHeightPx) {
+                            measuredActionPillHeightPx = size.height
+                        }
+                    }
                     .padding(top = 4.dp)
                     .testTag("world_hud_loupe_action_pill"),
             ) {

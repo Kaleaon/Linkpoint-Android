@@ -195,6 +195,14 @@ class AppAudioFocusCoordinator constructor(
     val isRemoteCastingActive: Boolean
         get() = synchronized(lock) { remoteCastingActive }
 
+    /**
+     * Marks whether an active Android Telecom voice call is currently held (`onSetInactive`).
+     *
+     * While Telecom voice is active and held, parcel media transitions to [MediaFocusState.PAUSED]
+     * (matching raw voice `AUDIOFOCUS_LOSS_TRANSIENT`) so parcel audio never bleeds over an
+     * interrupting phone call. When hold ends, parcel media returns to
+     * [higherThanMediaFocusStateLocked].
+     */
     fun setTelecomVoiceHeld(held: Boolean) {
         val preemptedDictation: PreemptedTransientLane?
         synchronized(lock) {
@@ -1406,6 +1414,7 @@ class AppAudioFocusCoordinator constructor(
         syncNoisyReceiver()
     }
 
+    /** Single-use reference-counted lease token returned by [acquireOverlayMediaLease]. */
     class OverlayMediaFocusLease internal constructor(
         internal val generation: Long,
     ) {

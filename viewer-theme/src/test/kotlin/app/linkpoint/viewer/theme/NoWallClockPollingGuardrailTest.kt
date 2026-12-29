@@ -5,9 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Static guardrail preventing `:viewer-theme` JVM unit tests from introducing wall-clock polling
- * loops, standalone `Thread.sleep()` calls, local polling helpers, tight `System.nanoTime()`
- * microbenchmark assertions, or unratcheted real-dispatcher timing waits.
+ * Static guardrail preventing `:viewer-theme` JVM unit tests from introducing wall-clock
+ * polling loops, standalone `Thread.sleep()` calls, local polling helpers, tight
+ * `System.nanoTime()` microbenchmark assertions, or unratcheted real-dispatcher timing waits.
  */
 class NoWallClockPollingGuardrailTest {
 

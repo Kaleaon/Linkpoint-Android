@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -236,6 +239,7 @@ internal fun ContactSheetGridPreview(
                                 val isSelected = tile != null && slotIndex == selectedTileIndex
                                 val isSwapSource = tile != null && slotIndex == swapSourceIndex
                                 val isRetakingThis = retakingTileIndex == slotIndex
+                                val tileInteractionSource = remember(slotIndex) { MutableInteractionSource() }
                                 val cellModifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(CONTACT_SHEET_TILE_ASPECT_RATIO)
@@ -243,7 +247,7 @@ internal fun ContactSheetGridPreview(
                                     .then(
                                         if (isSelected || isSwapSource) {
                                             Modifier.themedBorder(
-                                                width = 2.dp,
+                                                width = look.emphasisBorderWidth(2.dp),
                                                 color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
                                                 shape = MaterialTheme.shapes.extraSmall,
                                             )
@@ -251,7 +255,13 @@ internal fun ContactSheetGridPreview(
                                             Modifier
                                         },
                                     )
+                                    .linkpointFocusRingIndicator(
+                                        interactionSource = tileInteractionSource,
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                    )
                                     .clickable(
+                                        interactionSource = tileInteractionSource,
+                                        indication = LocalIndication.current,
                                         enabled = tile != null && controlsEnabled,
                                         role = Role.Button,
                                     ) {

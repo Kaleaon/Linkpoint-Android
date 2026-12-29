@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -209,16 +210,21 @@ class ShoppingWishlistController(
         }
     }
 
+    /** Evicts in-memory state and queued saves for [accountScope] without performing disk I/O. */
+    internal fun evictAccountInMemory(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+    }
+
     /** Evicts in-memory state if [accountScope] is bound and deletes persisted wishlist files for it. */
     fun clearAccount(accountScope: String) {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && current.equals(normalized, ignoreCase = true)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.remove(scopeKey(normalized))
+            evictAccountInMemoryLocked(normalized)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -231,18 +237,32 @@ class ShoppingWishlistController(
         }
     }
 
+    /**
+     * Evicts in-memory state synchronously and awaits deletion of persisted wishlist files for
+     * [accountScope] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearAccountAndAwait(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearAccount(normalized)
+        } else {
+            withContext(dispatcher) {
+                store.clearAccount(normalized)
+            }
+        }
+    }
+
     /** Evicts in-memory state if the bound account belongs to [gridCacheKey] and purges grid storage. */
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && ShoppingWishlistStore.matchesGrid(current, safeGrid)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
-                ShoppingWishlistStore.matchesGrid(pending.accountScope, safeGrid)
-            }
+            evictGridInMemoryLocked(safeGrid)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -252,6 +272,44 @@ class ShoppingWishlistController(
                     store.clearGrid(gridCacheKey)
                 }
             }
+        }
+    }
+
+    /**
+     * Evicts in-memory state synchronously and awaits purging of persisted wishlist files for
+     * [gridCacheKey] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearGridAndAwait(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            evictGridInMemoryLocked(safeGrid)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearGrid(gridCacheKey)
+        } else {
+            withContext(dispatcher) {
+                store.clearGrid(gridCacheKey)
+            }
+        }
+    }
+
+    private fun evictAccountInMemoryLocked(normalized: String) {
+        val current = boundAccountScope
+        if (current != null && current.equals(normalized, ignoreCase = true)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.remove(scopeKey(normalized))
+    }
+
+    private fun evictGridInMemoryLocked(safeGrid: String) {
+        val current = boundAccountScope
+        if (current != null && ShoppingWishlistStore.matchesGrid(current, safeGrid)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
+            ShoppingWishlistStore.matchesGrid(pending.accountScope, safeGrid)
         }
     }
 
