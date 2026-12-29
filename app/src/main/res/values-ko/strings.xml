@@ -7569,6 +7569,8 @@
     <string name="settings_cache_shared_group_notice_digest_label">그룹 공지 요약</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">인벤토리 항목 태그</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">인벤토리 스마트 컬렉션</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
     <string name="settings_cache_shared_mute_list_cache_label">음소거 목록 캐시</string>

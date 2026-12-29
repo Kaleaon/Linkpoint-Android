@@ -7846,6 +7846,8 @@
     <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">Inventory Item Tags</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">Inventory Smart Collections</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_mute_list_cache_label">Mute List Cache</string>

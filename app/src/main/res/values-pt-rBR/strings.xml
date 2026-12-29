@@ -8071,6 +8071,8 @@
     <string name="settings_cache_shared_group_notice_digest_label">Resumo de avisos de grupo</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">Etiquetas de itens do inventário</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">Coleções inteligentes do inventário</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantâneos do inventário offline</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
     <string name="settings_cache_shared_mute_list_cache_label">Cache da lista de silenciados</string>

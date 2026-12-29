@@ -223,6 +223,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     hopItineraryController.bindAccount(activeAccountKey())
     hypergridPassportController.bindAccount(activeAccountKey())
     shoppingWishlistController.bindAccount(activeAccountKey())
+    inventoryOrganizationController.bindAccount(activeAccountKey())
     scope.launch {
         var lastPassportAttemptId = -1L
         session.teleportSession.collect { tpState ->

@@ -2,32 +2,24 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.data.InventoryItemTagStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
-import java.util.WeakHashMap
-
-private val inventorySmartCollectionStoresLock = Any()
-private val inventorySmartCollectionStores = WeakHashMap<ViewerHost, InventorySmartCollectionStore>()
-
-private val inventoryItemTagStoresLock = Any()
-private val inventoryItemTagStores = WeakHashMap<ViewerHost, InventoryItemTagStore>()
 
 /**
- * Per-host [InventorySmartCollectionStore] attached via [WeakHashMap] without growing `ViewerHost.kt`.
+ * Eager per-host [InventorySmartCollectionStore] owned by [ViewerHostRuntime] without growing `ViewerHost.kt`.
  * Stores per-account, grid-scoped saved inventory filter presets purely locally (zero server mutations).
  */
 val ViewerHost.inventorySmartCollectionStore: InventorySmartCollectionStore
-    get() = synchronized(inventorySmartCollectionStoresLock) {
-        inventorySmartCollectionStores.getOrPut(this) {
-            InventorySmartCollectionStore(runtime.app)
-        }
-    }
+    get() = runtime.inventorySmartCollectionStore
 
 /**
- * Per-host [InventoryItemTagStore] attached via [WeakHashMap] without growing `ViewerHost.kt`.
+ * Eager per-host [InventoryItemTagStore] owned by [ViewerHostRuntime] without growing `ViewerHost.kt`.
  * Stores per-account, grid-scoped custom item/folder tags and color labels purely locally (zero server mutations).
  */
 val ViewerHost.inventoryItemTagStore: InventoryItemTagStore
-    get() = synchronized(inventoryItemTagStoresLock) {
-        inventoryItemTagStores.getOrPut(this) {
-            InventoryItemTagStore(runtime.app)
-        }
-    }
+    get() = runtime.inventoryItemTagStore
+
+/**
+ * Eager per-host [InventoryOrganizationController] owned by [ViewerHostRuntime] without growing `ViewerHost.kt`.
+ * Coordinates reactive smart collections and item tags with serialized I/O and purge fencing.
+ */
+val ViewerHost.inventoryOrganizationController: InventoryOrganizationController
+    get() = runtime.inventoryOrganizationController

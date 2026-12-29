@@ -7569,6 +7569,8 @@
     <string name="settings_cache_shared_group_notice_digest_label">グループ通知ダイジェスト</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
     <string name="settings_cache_shared_inbound_shares_label">受信した共有画像</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">インベントリアイテムタグ</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">インベントリのスマートコレクション</string>
     <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
     <string name="settings_cache_shared_mute_list_cache_label">ミュートリストキャッシュ</string>
