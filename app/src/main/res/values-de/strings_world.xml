@@ -1836,8 +1836,8 @@
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
-        <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="one">%1$d Prim verwendet ein Mesh-, lokales oder nicht hochgeladenes Sculpt-Asset, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims verwenden Mesh-, lokale oder nicht hochgeladene Sculpt-Assets, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d Prim enthält vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
@@ -1980,6 +1980,15 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Materialaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Materialaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Medienaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
@@ -2432,8 +2441,14 @@
     <string name="world_build_studio_outliner_focus_cd">Kamera auf %1$s fokussieren</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Linkset %1$s einklappen</string>
     <string name="world_build_studio_outliner_group_expand_cd">Linkset %1$s ausklappen</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d Teile</string>
-    <string name="world_build_studio_outliner_search_placeholder">%1$d Teile nach Name oder # filtern</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d Teil</item>
+        <item quantity="other">%1$s · %2$d Teile</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">%1$d Teil nach Name oder # filtern</item>
+        <item quantity="other">%1$d Teile nach Name oder # filtern</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Kind %1$d von %2$d</string>
     <string name="world_build_studio_part_root_badge">Wurzel (1 von %1$d)</string>
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
@@ -2945,6 +2960,11 @@
     <string name="world_command_palette_voice_state_idle">Bereit</string>
     <string name="world_command_palette_voice_state_listening">Hört zu</string>
     <string name="world_command_palette_voice_stop_cd">Zuhören beenden</string>
+    <string name="world_compass_guidance_chip_cd_locked">Kompass auf Ziel ausgerichtet. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_cd_off">Kompassführung aus. Tippen, um räumliche Haptik zu aktivieren</string>
+    <string name="world_compass_guidance_chip_cd_on">Kompassführung ein. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_label">Kompass</string>
+    <string name="world_compass_guidance_chip_locked">Kompass · Ausgerichtet</string>
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" ist gesperrt, um versehentliche Änderungen zu verhindern. Möchtest du es wirklich aus der Region löschen?</string>
     <string name="world_confirm_delete_locked_object_title">Gesperrtes Objekt löschen?</string>

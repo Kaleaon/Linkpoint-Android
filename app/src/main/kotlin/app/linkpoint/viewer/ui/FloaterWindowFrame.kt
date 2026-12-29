@@ -103,6 +103,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -935,26 +937,37 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.EDITORIAL -> Modifier.drawBehind {
-                                val primaryStroke = 1.5.dp.toPx()
-                                val secondaryStroke = 0.5.dp.toPx()
-                                val gap = 2.dp.toPx()
-                                val inset = 8.dp.toPx()
-                                val endX = (size.width - inset).coerceAtLeast(inset)
-                                val secondaryY = size.height - secondaryStroke / 2f
-                                val primaryY = size.height - secondaryStroke - gap - primaryStroke / 2f
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(inset, primaryY),
-                                    end = Offset(endX, primaryY),
-                                    strokeWidth = primaryStroke,
+                            DesktopHeaderStyle.EDITORIAL -> {
+                                val ruleGeometry = resolveEditorialHeaderRuleGeometry(
+                                    chrome = chrome,
+                                    shaded = shaded,
+                                    highContrast = look.highContrast,
                                 )
-                                drawLine(
-                                    color = chrome.headerSecondaryRuleColor,
-                                    start = Offset(inset, secondaryY),
-                                    end = Offset(endX, secondaryY),
-                                    strokeWidth = secondaryStroke,
-                                )
+                                if (ruleGeometry != null) {
+                                    Modifier.drawBehind {
+                                        val primaryStroke = ruleGeometry.primaryStrokeWidth.toPx()
+                                        val secondaryStroke = ruleGeometry.secondaryStrokeWidth.toPx()
+                                        val gap = ruleGeometry.gap.toPx()
+                                        val inset = ruleGeometry.inset.toPx()
+                                        val endX = (size.width - inset).coerceAtLeast(inset)
+                                        val secondaryY = size.height - secondaryStroke / 2f
+                                        val primaryY = size.height - secondaryStroke - gap - primaryStroke / 2f
+                                        drawLine(
+                                            color = chrome.headerAccentRuleColor,
+                                            start = Offset(inset, primaryY),
+                                            end = Offset(endX, primaryY),
+                                            strokeWidth = primaryStroke,
+                                        )
+                                        drawLine(
+                                            color = chrome.headerSecondaryRuleColor,
+                                            start = Offset(inset, secondaryY),
+                                            end = Offset(endX, secondaryY),
+                                            strokeWidth = secondaryStroke,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
                             }
 
                             DesktopHeaderStyle.TERMINAL_BAR -> {
@@ -1458,6 +1471,11 @@ internal fun FloaterWindowFrame(
                             ) {
                                 CompositionLocalProvider(
                                     LocalCompactNavBarAvailableWidth provides floaterBodyWidthDp,
+                                    LocalTonalContainerTier provides resolveTonalSurfaceTier(
+                                        containerColor = chrome.windowSurface,
+                                        colorScheme = cs,
+                                        fallback = LocalTonalContainerTier.current,
+                                    ),
                                 ) {
                                     content()
                                 }
@@ -1947,4 +1965,40 @@ internal fun resolveTerminalBarHeaderRuleStrokeWidth(
     0.dp
 } else {
     chrome.borderWidth.coerceAtLeast(1.dp)
+}
+
+@Immutable
+internal data class EditorialHeaderRuleGeometry(
+    val primaryStrokeWidth: Dp,
+    val secondaryStrokeWidth: Dp,
+    val gap: Dp = 2.dp,
+    val inset: Dp = 8.dp,
+)
+
+/**
+ * Resolves the double bottom rule geometry for [DesktopHeaderStyle.EDITORIAL] floater titlebars.
+ * Returns `null` when [shaded] is `true` so the titlebar rules do not overlap the outer bottom
+ * frame border, preserves the `1.5.dp`/`0.5.dp` editorial pair in standard mode, and scales both
+ * strokes to at least [ResolvedFloaterChrome.borderWidth] (`>= 2.dp`) in High Contrast mode.
+ */
+internal fun resolveEditorialHeaderRuleGeometry(
+    chrome: ResolvedFloaterChrome,
+    shaded: Boolean,
+    highContrast: Boolean = false,
+): EditorialHeaderRuleGeometry? {
+    if (shaded) return null
+    val effectiveHighContrast = highContrast || chrome.borderWidth >= 2.dp
+    val baseStroke = chrome.borderWidth.coerceAtLeast(1.dp)
+    return if (effectiveHighContrast) {
+        val scaledBase = baseStroke.coerceAtLeast(2.dp)
+        EditorialHeaderRuleGeometry(
+            primaryStrokeWidth = (scaledBase * 1.5f).coerceAtLeast(2.dp),
+            secondaryStrokeWidth = scaledBase,
+        )
+    } else {
+        EditorialHeaderRuleGeometry(
+            primaryStrokeWidth = maxOf(1.5.dp, baseStroke),
+            secondaryStrokeWidth = 0.5.dp,
+        )
+    }
 }

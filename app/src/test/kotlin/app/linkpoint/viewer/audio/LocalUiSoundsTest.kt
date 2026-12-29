@@ -1024,9 +1024,9 @@ class LocalUiSoundsTest {
         assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.ALERT))
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_INCREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_OFFLINE))
-        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_INCREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_DECREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.INVENTORY_UNPACKED))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.TELEPORT))
@@ -1131,6 +1131,93 @@ class LocalUiSoundsTest {
         testScope.advanceUntilIdle()
         assertEquals(playersBeforeDnd, createdPlayers.size)
         assertEquals(3, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `LINDEN_SALES custom tone and Silent muting apply to MONEY_INCREASE while preserving SL UUID priority and isolating MONEY_DECREASE`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val slSoundUuid = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        val slPlayedUuids = CopyOnWriteArrayList<UUID>()
+        val tones = mutableMapOf<BackgroundNotificationChannel, String?>(
+            BackgroundNotificationChannel.LINDEN_SALES to "content://media/internal/audio/media/77",
+            BackgroundNotificationChannel.INVENTORY_OFFERS to "content://media/internal/audio/media/88",
+        )
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch -> tones[ch] },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+            soundAssetPlayer = object : UiSoundAssetPlayer {
+                override fun preload(soundIds: Collection<UUID>) = Unit
+
+                override fun isAssetReady(soundId: UUID): Boolean = true
+
+                override fun play(
+                    soundId: UUID,
+                    volume: Float,
+                    onCompleted: () -> Unit,
+                    onFailed: () -> Unit,
+                ): Boolean {
+                    slPlayedUuids += soundId
+                    onCompleted()
+                    return true
+                }
+
+                override fun stop() = Unit
+            },
+        )
+
+        // 1. Custom Android tone on LINDEN_SALES plays for MONEY_INCREASE when no SL UUID is set.
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals("content://media/internal/audio/media/77", createdPlayers[0].preparedUri)
+        assertTrue(slPlayedUuids.isEmpty())
+        createdPlayers[0].simulateCompletion()
+        testScope.runCurrent()
+
+        // 2. Explicit SL sound UUID takes priority over custom Android tone on LINDEN_SALES.
+        clock.advance(500L)
+        settings.value = settings.value.withCustomSoundUuid(UiSoundEffect.MONEY_INCREASE, slSoundUuid)
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        testScope.runCurrent()
+        assertEquals(listOf(slSoundUuid), slPlayedUuids)
+        assertEquals(1, createdPlayers.size)
+
+        // 3. Silent tone on LINDEN_SALES suppresses MONEY_INCREASE even when a custom SL UUID is set.
+        clock.advance(500L)
+        tones[BackgroundNotificationChannel.LINDEN_SALES] = Prefs.NOTIFICATION_TONE_SILENT
+        assertFalse(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        testScope.runCurrent()
+        assertEquals(1, slPlayedUuids.size)
+        assertEquals(1, createdPlayers.size)
+
+        // 4. MONEY_DECREASE remains unaffected by LINDEN_SALES Silent and INVENTORY_OFFERS custom tone.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.MONEY_DECREASE))
+        testScope.advanceUntilIdle()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(1, pool.playCalls.size)
         sounds.release()
     }
 

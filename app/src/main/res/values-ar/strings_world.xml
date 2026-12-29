@@ -2128,12 +2128,12 @@
         <item quantity="other">%1$d كائن تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول.</item>
-        <item quantity="one">كائن واحد (%1$d) يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="two">كائنان (%1$d) يستخدمان هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="few">%1$d كائنات تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="many">%1$d كائنًا تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="other">%1$d كائن تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم أصول شبكة أو منحوتات محلية أو غير مرفوعة لا يمكن مزامنتها عبر البروتوكول.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم أصل شبكة أو منحوتة محلية أو غير مرفوعة لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان أصول شبكة أو منحوتات محلية أو غير مرفوعة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات تستخدم أصول شبكة أو منحوتات محلية أو غير مرفوعة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا تستخدم أصول شبكة أو منحوتات محلية أو غير مرفوعة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن تستخدم أصول شبكة أو منحوتات محلية أو غير مرفوعة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على محتويات محضّرة غير قابلة للرفع المباشر.</item>
@@ -2360,6 +2360,23 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="zero">فشلت تحديثات المواد على %1$d كائن.</item>
+        <item quantity="one">فشلت تحديثات المواد على كائن واحد (%1$d).</item>
+        <item quantity="two">فشلت تحديثات المواد على كائنين (%1$d).</item>
+        <item quantity="few">فشلت تحديثات المواد على %1$d كائنات.</item>
+        <item quantity="many">فشلت تحديثات المواد على %1$d كائنًا.</item>
+        <item quantity="other">فشلت تحديثات المواد على %1$d كائن.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="zero">فشلت تحديثات الوسائط على %1$d كائن.</item>
+        <item quantity="one">فشلت تحديثات الوسائط على كائن واحد (%1$d).</item>
+        <item quantity="two">فشلت تحديثات الوسائط على كائنين (%1$d).</item>
+        <item quantity="few">فشلت تحديثات الوسائط على %1$d كائنات.</item>
+        <item quantity="many">فشلت تحديثات الوسائط على %1$d كائنًا.</item>
+        <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
@@ -2860,8 +2877,22 @@
     <string name="world_build_studio_outliner_focus_cd">توجيه الكاميرا نحو %1$s</string>
     <string name="world_build_studio_outliner_group_collapse_cd">طي المجموعة المرتبطة %1$s</string>
     <string name="world_build_studio_outliner_group_expand_cd">توسيع المجموعة المرتبطة %1$s</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d أجزاء</string>
-    <string name="world_build_studio_outliner_search_placeholder">تصفية %1$d أجزاء بالاسم أو #</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="zero">%1$s · %2$d جزء</item>
+        <item quantity="one">%1$s · جزء واحد (%2$d)</item>
+        <item quantity="two">%1$s · جزءان (%2$d)</item>
+        <item quantity="few">%1$s · %2$d أجزاء</item>
+        <item quantity="many">%1$s · %2$d جزءًا</item>
+        <item quantity="other">%1$s · %2$d جزء</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="zero">تصفية %1$d جزء بالاسم أو #</item>
+        <item quantity="one">تصفية جزء واحد (%1$d) بالاسم أو #</item>
+        <item quantity="two">تصفية جزأين (%1$d) بالاسم أو #</item>
+        <item quantity="few">تصفية %1$d أجزاء بالاسم أو #</item>
+        <item quantity="many">تصفية %1$d جزءًا بالاسم أو #</item>
+        <item quantity="other">تصفية %1$d جزء بالاسم أو #</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">الجزء الفرعي %1$d من %2$d</string>
     <string name="world_build_studio_part_root_badge">الجذر (1 من %1$d)</string>
     <string name="world_build_studio_paste_face">لصق الوجه</string>
@@ -3433,6 +3464,11 @@
     <string name="world_command_palette_voice_state_idle">خامل</string>
     <string name="world_command_palette_voice_state_listening">جارٍ الاستماع</string>
     <string name="world_command_palette_voice_stop_cd">إيقاف الاستماع</string>
+    <string name="world_compass_guidance_chip_cd_locked">البوصلة مقفلة على الهدف. انقر لإيقاف اللمس المكاني مؤقتًا</string>
+    <string name="world_compass_guidance_chip_cd_off">توجيه البوصلة متوقف. انقر لتفعيل اللمس المكاني</string>
+    <string name="world_compass_guidance_chip_cd_on">توجيه البوصلة قيد التشغيل. انقر لإيقاف اللمس المكاني مؤقتًا</string>
+    <string name="world_compass_guidance_chip_label">البوصلة</string>
+    <string name="world_compass_guidance_chip_locked">البوصلة · مقفلة</string>
     <string name="world_confirm_delete_action">حذف</string>
     <string name="world_confirm_delete_locked_object_message">الكائن \"%1$s\" مقفل لمنع التعديلات غير المقصودة. هل أنت متأكد من حذفه من المنطقة؟</string>
     <string name="world_confirm_delete_locked_object_title">حذف كائن مقفل؟</string>

@@ -619,19 +619,27 @@ class SharedHudControlCoordinator(
     fun isHudEditActive(): Boolean = canShowHudProvider() && displayedHudId != null && hudEditLayoutMode
 
     fun onHudPinch(ratio: Float) {
+        val beforeState = multiHudState.stateRevision
         val beforeDurable = multiHudState.durableStateRevision
         multiHudState.multiplyScale(ratio)
         if (multiHudState.durableStateRevision != beforeDurable) {
             onHudStateMutated(false)
         }
+        if (multiHudState.stateRevision != beforeState) {
+            invalidateVirtualNodes()
+        }
     }
 
     fun onHudPan(panDx: Float, panDy: Float, viewHeight: Int) {
         val unit = viewHeight.coerceAtLeast(1) / 2f
+        val beforeState = multiHudState.stateRevision
         val beforeDurable = multiHudState.durableStateRevision
         multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
         if (multiHudState.durableStateRevision != beforeDurable) {
             onHudStateMutated(false)
+        }
+        if (multiHudState.stateRevision != beforeState) {
+            invalidateVirtualNodes()
         }
     }
 

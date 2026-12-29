@@ -627,7 +627,14 @@
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">تم نقل %1$d من النسخ التجريبية المتخطاة إلى المهملات</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="zero">تم نقل %1$d نسخة تجريبية متخطاة إلى المهملات</item>
+        <item quantity="one">تم نقل نسخة تجريبية متخطاة واحدة (%1$d) إلى المهملات</item>
+        <item quantity="two">تم نقل نسختين تجريبيتين متخطاتين (%1$d) إلى المهملات</item>
+        <item quantity="few">تم نقل %1$d نسخ تجريبية متخطاة إلى المهملات</item>
+        <item quantity="many">تم نقل %1$d نسخة تجريبية متخطاة إلى المهملات</item>
+        <item quantity="other">تم نقل %1$d نسخة تجريبية متخطاة إلى المهملات</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">لا توجد نسخ تجريبية متخطاة غير مرتداة لنقلها إلى المهملات.</string>
     <string name="commerce_wishlist_trash_skipped">حذف المتخطى (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">ارتداء التجريبي</string>

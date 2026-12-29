@@ -602,17 +602,18 @@ class AppearanceBakeCoordinator(
 
     /**
      * Run a COF mutation inside the coordinator's serialization mutex (used by `suspend` callers
-     * like `wearOutfitFolder`) and schedule appearance sync strictly after it completes.
+     * like `wearOutfitFolder`) and schedule appearance sync strictly after it completes when
+     * [triggerSync] is `true` and [shouldSync] returns `true` for the mutation result.
      */
     suspend fun <T> runCofMutationAndSync(
         triggerSync: Boolean = true,
+        shouldSync: (T) -> Boolean = { true },
         mutation: suspend () -> T,
     ): T {
         var cancelLegacyBake = false
         val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
-                pendingSyncNeeded = true
                 if (bakeJob != null) {
                     val _ = bakeGeneration.incrementAndGet()
                     bakeJob?.cancel()
@@ -625,14 +626,22 @@ class AppearanceBakeCoordinator(
         if (cancelLegacyBake) {
             onCancelLegacyBake()
         }
+        var shouldTriggerAfterMutation = false
         return try {
-            mutationMutex.withLock {
+            val result = mutationMutex.withLock {
                 mutation()
             }
+            if (triggerSync && shouldSync(result)) {
+                shouldTriggerAfterMutation = true
+            }
+            result
         } finally {
             val shouldSchedule =
                 synchronized(scheduleLock) {
                     pendingMutations--
+                    if (shouldTriggerAfterMutation) {
+                        pendingSyncNeeded = true
+                    }
                     val needed = pendingSyncNeeded && pendingMutations == 0
                     if (needed) pendingSyncNeeded = false
                     needed

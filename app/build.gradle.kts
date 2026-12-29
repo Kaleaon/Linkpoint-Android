@@ -986,6 +986,8 @@ val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-toke
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
+val navigationTaxonomySnapshot =
+    layout.projectDirectory.file("src/test/resources/navigation/navigation-taxonomy.v1.json")
 val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -1038,6 +1040,7 @@ val verifyDesignTokensParity =
             skinContractsFile.set(skinContractsSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             screenCatalogFile.set(screenCatalogSnapshot)
+            navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
@@ -1074,6 +1077,7 @@ if (!isImportBuild) {
         skinContractsFile.set(skinContractsSnapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
+        navigationTaxonomyFile.set(navigationTaxonomySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

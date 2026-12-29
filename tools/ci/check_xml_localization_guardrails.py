@@ -102,6 +102,38 @@ FORMAT_PLACEHOLDER_STRIP_RE = re.compile(
 )
 BASE_ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
 PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
+TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
+COUNTABLE_NOUN_RE = re.compile(
+    r"%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}"
+    r"(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|"
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b",
+    re.IGNORECASE,
+)
+UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
+    r"%\d+\$d\s+(?:[A-Za-z]+\s+){0,2}"
+    r"(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|"
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b",
+    re.IGNORECASE,
+)
+KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
+    {
+        "world_build_rez_studio_plan_failed_missing_asset_payload",
+        "world_lsl_preproc_diag_output_size_limit_exceeded",
+        "world_oxp_backup_cancelled_summary",
+        "world_oxp_backup_completed_summary",
+        "world_oxp_backup_completed_with_skips",
+        "world_oxp_backup_failed_downloads_detail",
+        "world_oxp_backup_failed_summary",
+        "world_oxp_backup_interrupted_summary",
+        "world_oxp_backup_limit_exceeded_summary",
+        "world_oxp_backup_summary_counts",
+        "world_oxp_import_cancelled_summary",
+        "world_oxp_import_completed_linked",
+        "world_oxp_import_completed_unlinked",
+        "world_oxp_import_confirm_fee_message",
+        "world_oxp_import_interrupted_summary",
+    }
+)
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
 TIME_24_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
@@ -939,6 +971,29 @@ def check_xml_localization(
                             detail=f'embeds literal plural suffix "(s)" (use <plurals>): "{text}"',
                         )
                     )
+                ignored_checks = [
+                    part.strip()
+                    for part in child.attrib.get(TOOLS_IGNORE_ATTR, "").split(",")
+                    if part.strip()
+                ]
+                ignores_plurals_candidate = "PluralsCandidate" in ignored_checks
+                if name not in KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS:
+                    if ignores_plurals_candidate and COUNTABLE_NOUN_RE.search(text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="suppressed_countable_plural",
+                                location=f"values/{file_name}:string:{name}",
+                                detail=f'suppresses PluralsCandidate on countable noun (use <plurals>): "{text}"',
+                            )
+                        )
+                    elif not ignores_plurals_candidate and UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE.search(text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="fixed_plural_string",
+                                location=f"values/{file_name}:string:{name}",
+                                detail=f'uses fixed-plural <string> for integer count (use <plurals>): "{text}"',
+                            )
+                        )
                 base_without_ph = FORMAT_PLACEHOLDER_STRIP_RE.sub("", text)
                 has_ascii = BASE_ASCII_LETTER_RE.search(base_without_ph) is not None
                 strings[name] = BaseStringEntry(

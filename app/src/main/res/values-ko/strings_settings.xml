@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">컴팩트 바 슬롯</string>
     <string name="settings_nav_layout_description">탐색 항목의 순서를 변경하거나 위치를 바꾸고 숨길 수 있습니다. 3D 월드와 더 보기(설정)는 복구를 위해 항상 접근할 수 있습니다.</string>
+    <string name="settings_nav_layout_desktop_notice_body">데스크톱 플로터 모드에서는 데스크톱 메뉴 바와 작업 표시줄을 사용합니다. 여기의 변경 사항은 모바일 및 레일 레이아웃용으로 저장됩니다.</string>
+    <string name="settings_nav_layout_desktop_notice_title">데스크톱 작업 공간 활성</string>
     <string name="settings_nav_layout_destinations_title">탐색 항목</string>
     <string name="settings_nav_layout_hide_cd">%1$s 숨기기</string>
     <string name="settings_nav_layout_move_down_cd">%1$s 아래로 이동</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">기본값으로 재설정</string>
     <string name="settings_nav_layout_reset_undo">탐색 레이아웃을 기본값으로 재설정했습니다</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">저장된 비데스크톱 레이아웃 미리보기</string>
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">저장됨 · 컴팩트 및 레일</string>
+    <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
     <string name="settings_nav_layout_status_wide_rail">와이드 레일</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$s 위치 바꾸기 취소</string>
@@ -3051,6 +3057,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp 클래식, 브러시드 건메탈 베벨과 상징적 네온그린 LED 및 EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB 미드나이트 웨이브</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB 웨이브, 아이스 시안과 바이올렛이 빛나는 옵시디언 인디고 실크 파동</string>
+    <string name="settings_wayfinding_haptics_intensity_label">길 안내 햅틱 강도</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">방향 고정 진동, 근접 펄스, 도착 신호의 세기를 조절합니다</string>
+    <string name="settings_wayfinding_haptics_summary_off">꺼짐 — 비콘, 추적 중인 친구, 투어 경유지가 나침반 햅틱을 발생시키지 않습니다</string>
+    <string name="settings_wayfinding_haptics_summary_on">비콘, 친구, 투어 경유지에 대해 방향 고정 진동, 근접 펄스, 도착 알림을 제공합니다</string>
+    <string name="settings_wayfinding_haptics_title">촉각 공간 나침반</string>
     <string name="settings_world_haptics_intensity_label">월드 햅틱 강도</string>
     <string name="settings_world_haptics_intensity_summary">월드 이벤트용 휴대전화 파형과 블루투스 게임패드 진동 강도를 조절합니다</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">꺼짐 — 월드 이벤트 진동이 강도 슬라이더와 방해 금지 상태를 따릅니다</string>
@@ -3168,11 +3179,13 @@
     <string name="sound_ui_preview_teleport">텔레포트</string>
     <string name="sound_ui_reset_button">초기화</string>
     <string name="sound_ui_source_android_tone">Android 알림음</string>
+    <string name="sound_ui_source_android_tone_silent">Android 알림음 · 무음</string>
     <string name="sound_ui_source_custom">사용자 지정 SL 소리</string>
     <string name="sound_ui_source_custom_named">사용자 지정 SL 소리 · %1$s</string>
     <string name="sound_ui_source_default_chime">기본 알림음</string>
     <string name="sound_ui_source_muted">음소거됨</string>
     <string name="sound_ui_source_parent_muted">카테고리에서 음소거됨</string>
+    <string name="sound_ui_source_silent_notification_tone">무음 알림음</string>
     <string name="sound_ui_uuid_error_malformed">유효한 36자리 UUID를 입력하세요</string>
     <string name="sound_ui_uuid_error_sentinel">빈 UUID나 자리표시자 UUID는 UI 소리로 사용할 수 없습니다</string>
     <string name="sound_ui_uuid_field_label">소리 에셋 UUID</string>

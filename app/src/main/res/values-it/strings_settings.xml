@@ -2292,6 +2292,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Spazi barra compatta</string>
     <string name="settings_nav_layout_description">Riordina, scambia o nascondi le destinazioni di navigazione. Mondo 3D e Altro (Impostazioni) restano raggiungibili per il ripristino.</string>
+    <string name="settings_nav_layout_desktop_notice_body">La modalità finestre mobili desktop usa la barra dei menu e la barra delle applicazioni. Le modifiche vengono salvate per i layout mobili e a binario.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Area di lavoro desktop attiva</string>
     <string name="settings_nav_layout_destinations_title">Destinazioni</string>
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Sposta %1$s in basso</string>
@@ -2313,6 +2315,7 @@
     <string name="settings_nav_layout_reset_action">Ripristina predefiniti</string>
     <string name="settings_nav_layout_reset_undo">Layout di navigazione ripristinato ai valori predefiniti</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Anteprima layout salvato non desktop</string>
     <string name="settings_nav_layout_show_cd">Mostra %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
@@ -2321,6 +2324,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Altro e binario ampio</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Salvato · barra compatta e binario</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
     <string name="settings_nav_layout_status_wide_rail">Binario ampio</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annulla scambio per %1$s</string>
@@ -3201,6 +3207,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp classico, smussi metallo spazzolato con display LED verde neon e picchi EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">Onda XMB Mezzanotte</string>
     <string name="settings_theme_palette_xmb_wave_note">Onda XMB, serene onde di seta PlayStation indaco ossidiana con ciano ghiaccio e viola</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensità orientamento</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Regola la forza degli scatti di direzione, impulsi di prossimità e segnali di arrivo</string>
+    <string name="settings_wayfinding_haptics_summary_off">Disattivata — segnalatori, amici seguiti e tappe del tour non attivano l’aptica della bussola</string>
+    <string name="settings_wayfinding_haptics_summary_on">Scatto di allineamento, impulsi di prossimità e segnale di arrivo per segnalatori, amici e tappe</string>
+    <string name="settings_wayfinding_haptics_title">Bussola spaziale aptica</string>
     <string name="settings_world_haptics_intensity_label">Intensità aptica del mondo</string>
     <string name="settings_world_haptics_intensity_summary">Regola la forza delle forme d\'onda del telefono e della vibrazione del gamepad Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Disattiva — le vibrazioni del mondo seguono lo slider di intensità e Non disturbare</string>
@@ -3318,11 +3329,13 @@
     <string name="sound_ui_preview_teleport">Teletrasporto</string>
     <string name="sound_ui_reset_button">Ripristina</string>
     <string name="sound_ui_source_android_tone">Tono Android</string>
+    <string name="sound_ui_source_android_tone_silent">Tono Android · Silenzioso</string>
     <string name="sound_ui_source_custom">Suono SL personalizzato</string>
     <string name="sound_ui_source_custom_named">Suono SL personalizzato · %1$s</string>
     <string name="sound_ui_source_default_chime">Suono predefinito</string>
     <string name="sound_ui_source_muted">Silenziato</string>
     <string name="sound_ui_source_parent_muted">Silenziato dalla categoria</string>
+    <string name="sound_ui_source_silent_notification_tone">Tono di notifica silenzioso</string>
     <string name="sound_ui_uuid_error_malformed">Inserisci un UUID valido di 36 caratteri</string>
     <string name="sound_ui_uuid_error_sentinel">Gli UUID nulli o segnaposto non possono essere usati come suoni UI</string>
     <string name="sound_ui_uuid_field_label">UUID risorsa audio</string>

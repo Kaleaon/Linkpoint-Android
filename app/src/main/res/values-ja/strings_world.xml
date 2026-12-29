@@ -1763,7 +1763,7 @@
         <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">%1$d 個のプリムにスカルプト形状がありますが、プロトコル経由では同期できないため省略されます。</item>
+        <item quantity="other">%1$d 個のプリムにメッシュ、ローカル、または未アップロードのスカルプトアセットがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d 個のプリムにステージ済みコンテンツ（スクリプトまたはノートカード）が含まれていますが、グリッド同期では直接アップロードできないため省略されます。</item>
@@ -1885,6 +1885,13 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">%1$d 個のプリムでマテリアルの更新に失敗しました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
     </plurals>
@@ -2325,8 +2332,12 @@
     <string name="world_build_studio_outliner_focus_cd">%1$s にカメラをフォーカス</string>
     <string name="world_build_studio_outliner_group_collapse_cd">リンクセット %1$s を折りたたむ</string>
     <string name="world_build_studio_outliner_group_expand_cd">リンクセット %1$s を展開</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d プリム</string>
-    <string name="world_build_studio_outliner_search_placeholder">%1$d パーツを名前または # で絞り込む</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="other">%1$s · %2$d プリム</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="other">%1$d パーツを名前または # で絞り込む</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">面を貼り付け</string>
@@ -2823,6 +2834,11 @@
     <string name="world_command_palette_voice_state_idle">待機中</string>
     <string name="world_command_palette_voice_state_listening">聞き取り中</string>
     <string name="world_command_palette_voice_stop_cd">聞き取りを停止</string>
+    <string name="world_compass_guidance_chip_cd_locked">ターゲット方向にロック中です。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_cd_off">コンパス案内はオフです。タップして空間ハプティクスを有効にします</string>
+    <string name="world_compass_guidance_chip_cd_on">コンパス案内はオンです。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_label">コンパス</string>
+    <string name="world_compass_guidance_chip_locked">コンパス · ロック中</string>
     <string name="world_confirm_delete_action">削除</string>
     <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
     <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
