@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -567,6 +569,54 @@ class ShellErgonomicsAndA11yContractTest {
                 pendingOffersCount = -1,
             ),
         )
+    }
+
+    @Test
+    fun resolveShellDestinationBadgesWithMoreRollup_handlesPresetsAndHiddenDestinationsWithoutDoubleCountingNotices() {
+        val baseBadges = resolveShellDestinationBadges(
+            chatUnread = ChatUnreadState(localCount = 5),
+            unreadNotices = 4,
+            pendingOffersCount = 2,
+        )
+        assertEquals(5, baseBadges[NavDestination.CHAT])
+        assertEquals(6, baseBadges[NavDestination.FRIENDS])
+        assertEquals(4, baseBadges[NavDestination.GROUPS])
+
+        // Default compact bar keeps CHAT and FRIENDS visible, so unreadNotices must not roll into MORE.
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val defaultCompactVisible = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val defaultCompactRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, defaultCompactVisible)
+        assertEquals(0, defaultCompactRolled[NavDestination.MORE])
+
+        // BUILDER preset keeps CHAT visible but hides FRIENDS and GROUPS: MORE = pendingOffers (2) + unreadNotices (4) = 6 (no double-count).
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val builderCompactVisible = resolveVisibleNavDestinations(builderProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val builderCompactRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, builderCompactVisible)
+        assertEquals(6, builderCompactRolled[NavDestination.MORE])
+
+        // 4-slot compact bar hiding CHAT, FRIENDS, and GROUPS rolls all three without double-counting unreadNotices: 5 + 2 + 4 = 11.
+        val fourSlotProjection = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            compactPrimarySlots = NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS,
+        ).toProjection()
+        val fourSlotVisible = resolveVisibleNavDestinations(fourSlotProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val fourSlotRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, fourSlotVisible)
+        assertEquals(11, fourSlotRolled[NavDestination.MORE])
+
+        // Hidden FRIENDS with visible GROUPS rolls only pendingOffers (2), leaving unreadNotices (4) on GROUPS.
+        val hiddenFriendsVisibleGroups = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.GROUPS,
+            NavDestination.MORE,
+        )
+        val hiddenFriendsRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, hiddenFriendsVisibleGroups)
+        assertEquals(2, hiddenFriendsRolled[NavDestination.MORE])
+
+        // Wide rail shows CHAT, FRIENDS, and GROUPS, so MORE rollup is 0.
+        val wideRailVisible = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.START_RAIL)
+        val wideRailRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, wideRailVisible)
+        assertEquals(0, wideRailRolled[NavDestination.MORE])
     }
 
     @Test
