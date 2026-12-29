@@ -67,6 +67,8 @@ fun computeMinimapAndBannerClearance(
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
     leadingOcclusionWidthDp: Dp = 0.dp,
     topStripHeightDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
     movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     actionClusterScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     isSeated: Boolean = false,
@@ -181,14 +183,22 @@ fun computeMinimapAndBannerClearance(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
         topStripHeightDp = topStripHeightDp,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
+    val minimapEndPaddingForBanner = if (sideToolbarEndClearanceDp > 0.dp) {
+        maxOf(10.dp + extraHorizontalInsetDp, sideToolbarEndClearanceDp)
+    } else {
+        10.dp
+    }
     val topBannerLayout = computeTopBannerSlotLayout(
         viewportWidthDp = viewportWidthDp,
         minimapVisible = !zenMode && minimapVisible && !anyBottomSheetExpanded,
         minimapWidthDp = minimapBudget.widthDp,
-        trailingOcclusionWidthDp = trailingDrawerClearance,
+        minimapEndPadding = minimapEndPaddingForBanner,
+        trailingOcclusionWidthDp = maxOf(trailingDrawerClearance, sideToolbarEndClearanceDp),
         safePaneWidthDp = topSafePaneWidthDp,
-        leadingOcclusionWidthDp = leadingOcclusionWidthDp,
+        leadingOcclusionWidthDp = maxOf(leadingOcclusionWidthDp, sideToolbarStartClearanceDp),
     )
     return WorldMinimapAndBannerClearance(
         minimapTopClearance = minimapTopClearance,

@@ -332,8 +332,13 @@ fun computeDefaultMinimapBounds(
     minimapBudget: WorldMinimapBudget,
     extraHorizontalInsetDp: Dp = 0.dp,
     minimapEndPadding: Dp = 10.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): HudRect {
-    val right = (viewportWidthDp.value - (minimapEndPadding.value + extraHorizontalInsetDp.value))
+    val effectiveEndInset = maxOf(
+        minimapEndPadding.value + extraHorizontalInsetDp.value,
+        sideToolbarEndClearanceDp.value,
+    )
+    val right = (viewportWidthDp.value - effectiveEndInset)
         .coerceAtLeast(minimapBudget.widthDp.value)
         .coerceAtMost(viewportWidthDp.value)
     val left = (right - minimapBudget.widthDp.value).coerceAtLeast(0f)
@@ -383,9 +388,12 @@ fun computeDesktopCameraHudPlacement(
     hasDesktopTaskbar: Boolean = false,
     minimapBounds: HudRect? = null,
     topBannerBounds: HudRect? = null,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): DesktopCameraHudPlacement {
-    val startEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
-    val endOffset = maxOf(startEdgePadding, trailingDrawerClearance)
+    val baseEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
+    val startEdgePadding = maxOf(baseEdgePadding, sideToolbarStartClearanceDp)
+    val endOffset = maxOf(baseEdgePadding, trailingDrawerClearance, sideToolbarEndClearanceDp)
     val taskbarBottomOffset = 6.dp + extraBottomInsetDp
     val minPanelBottom = if (hasDesktopTaskbar) {
         HUD_HIDDEN_BOTTOM_CLEARANCE + extraBottomInsetDp
