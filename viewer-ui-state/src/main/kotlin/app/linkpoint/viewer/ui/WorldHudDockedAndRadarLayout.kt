@@ -577,6 +577,7 @@ fun collectSoundRadarHudObstacles(
     oneHandedGeometry: WorldHudOneHandedLayoutGeometry? = null,
     macroStripBounds: HudRect? = null,
     desktopCameraHudObstacles: List<HudRect> = emptyList(),
+    desktopTaskbarToggleObstacles: List<HudRect> = emptyList(),
     topStartEndPaddingDp: Float = 0f,
     perfLagTopOffsetDp: Float = 8f,
     perfLagEndPaddingDp: Float = topStartEndPaddingDp,
@@ -608,9 +609,18 @@ fun collectSoundRadarHudObstacles(
 
     addIfValid(hingeObstacleBounds)
     addIfValid(topBannerBounds)
-    addIfValid(macroStripBounds)
-    for (desktopObstacle in desktopCameraHudObstacles) {
-        addIfValid(desktopObstacle)
+    if (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MACRO_STRIP)) {
+        addIfValid(macroStripBounds)
+    }
+    if (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.DESKTOP_CAMERA_HUD)) {
+        for (desktopObstacle in desktopCameraHudObstacles) {
+            addIfValid(desktopObstacle)
+        }
+    }
+    for (taskbarObstacle in desktopTaskbarToggleObstacles) {
+        if (taskbarObstacle !in obstacles) {
+            addIfValid(taskbarObstacle)
+        }
     }
 
     if (effectiveOneHandedMode.isActive && oneHandedGeometry != null) {
