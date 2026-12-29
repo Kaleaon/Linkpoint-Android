@@ -1239,10 +1239,10 @@ internal fun PostGroupNoticeDialogContent(
                 }
             }
             if (templateSavedNotice) {
-                ThemedInlineStatusText(
-                    text = stringResource(R.string.group_notice_template_saved),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.group_notice_template_saved),
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_template_saved"),
                 )

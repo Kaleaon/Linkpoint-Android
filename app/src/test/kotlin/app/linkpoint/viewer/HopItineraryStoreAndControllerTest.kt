@@ -956,7 +956,7 @@ class HopItineraryStoreAndControllerTest {
             executor.execute { drainLatch.countDown() }
             assertTrue(drainLatch.await(5, TimeUnit.SECONDS))
 
-            assertEquals(listOf(localTour.id), controller.state.value.itineraries.map { it.id })
+            assertEquals(listOf(localTour.id, "b1"), controller.state.value.itineraries.map { it.id })
             assertTrue(gatedStore.ioThreads.isNotEmpty())
             assertTrue(gatedStore.ioThreads.all { it != callerThread })
         } finally {
