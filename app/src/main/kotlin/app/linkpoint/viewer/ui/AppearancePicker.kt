@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -409,12 +410,13 @@ fun AppearanceBottomSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 280.dp else 120.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
@@ -423,7 +425,9 @@ fun AppearanceBottomSheet(
                 .adaptiveSheetFillHeight(0.88f)
                 .testTag("appearance_sheet_body"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            ) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 val isCompactStudioViewport = rememberIsCompactViewport()
@@ -456,42 +460,56 @@ fun AppearanceBottomSheet(
 
                 when (activeTab) {
                     ThemeStudioTab.CUSTOMIZE -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "custom_theme_studio_body") {
-                                CustomThemeStudioTabContent(
-                                    draftTheme = draftTheme,
-                                    fallbackColors = fallbackColors,
-                                    contrastWarnings = contrastWarnings,
-                                    errorMessage = resolvedErrorMessage,
-                                    statusMessage = statusMessage,
-                                    onDismissError = {
-                                        errorMessage = null
-                                        validationErrors = emptyList()
-                                    },
-                                    onRenameTheme = { nextName ->
-                                        val updated = draftTheme.copy(
-                                            active = true,
-                                            name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
-                                        )
-                                        draftTheme = updated
-                                        statusMessage = null
-                                        host.setCustomThemePreview(updated)
-                                    },
-                                    onSelectToken = { token ->
-                                        editingTokenPreEditDraft = draftTheme
-                                        editingTokenPreEditLiveTheme = host.customTheme.value
-                                        editingToken = token
-                                    },
-                                    useVoidBackground = useVoidBackground,
-                                    activeLayoutName = activeLayout.name,
-                                    isLightPalette = isLightPaletteDraft,
-                                )
+                        val customizeContent: @Composable () -> Unit = {
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = resolvedErrorMessage,
+                                statusMessage = statusMessage,
+                                onDismissError = {
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                },
+                                onRenameTheme = { nextName ->
+                                    val updated = draftTheme.copy(
+                                        active = true,
+                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                    )
+                                    draftTheme = updated
+                                    statusMessage = null
+                                    host.setCustomThemePreview(updated)
+                                },
+                                onSelectToken = { token ->
+                                    editingTokenPreEditDraft = draftTheme
+                                    editingTokenPreEditLiveTheme = host.customTheme.value
+                                    editingToken = token
+                                },
+                                useVoidBackground = useVoidBackground,
+                                activeLayoutName = activeLayout.name,
+                                isLightPalette = isLightPaletteDraft,
+                            )
+                        }
+                        if (unifiedScroll) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                customizeContent()
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                item(key = "custom_theme_studio_body") {
+                                    customizeContent()
+                                }
                             }
                         }
                         CustomThemeStudioFooter(
@@ -554,93 +572,130 @@ fun AppearanceBottomSheet(
                     }
 
                     ThemeStudioTab.PALETTES -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag("appearance_palettes_list"),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "palettes_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                                    LiveDesignPreviewCard(
-                                        activeLayout = activeLayout,
-                                        activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
-                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                        largeTypeEnabled = largeTypeEnabled,
-                                    )
-                                    FeaturedDesignCombosStrip(
-                                        currentLayoutKey = layoutKey,
-                                        currentPaletteKey = paletteKey,
-                                        onSelectCombo = { combo ->
-                                            applyPaletteSelection(
-                                                nextPaletteKey = combo.paletteKey,
-                                                nextLayoutKey = combo.layoutKey,
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                            item(key = "section_colour_packs") {
-                                AppearanceColourPackSection(
+                        val palettesPreview: @Composable () -> Unit = {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                                LiveDesignPreviewCard(
+                                    activeLayout = activeLayout,
+                                    activePalette = activePalette,
+                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                    largeTypeEnabled = largeTypeEnabled,
+                                )
+                                FeaturedDesignCombosStrip(
+                                    currentLayoutKey = layoutKey,
                                     currentPaletteKey = paletteKey,
-                                    selectedFamily = family,
-                                    onSelectFamily = { family = it },
-                                    onSelectPalette = { nextKey ->
-                                        applyPaletteSelection(nextPaletteKey = nextKey)
+                                    onSelectCombo = { combo ->
+                                        applyPaletteSelection(
+                                            nextPaletteKey = combo.paletteKey,
+                                            nextLayoutKey = combo.layoutKey,
+                                        )
                                     },
                                 )
+                            }
+                        }
+                        val palettesSection: @Composable () -> Unit = {
+                            AppearanceColourPackSection(
+                                currentPaletteKey = paletteKey,
+                                selectedFamily = family,
+                                onSelectFamily = { family = it },
+                                onSelectPalette = { nextKey ->
+                                    applyPaletteSelection(nextPaletteKey = nextKey)
+                                },
+                            )
+                        }
+                        if (unifiedScroll) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(sheetPad)
+                                    .testTag("appearance_palettes_list"),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                palettesPreview()
+                                palettesSection()
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .testTag("appearance_palettes_list"),
+                                contentPadding = PaddingValues(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                item(key = "palettes_live_preview") {
+                                    palettesPreview()
+                                }
+                                item(key = "section_colour_packs") {
+                                    palettesSection()
+                                }
                             }
                         }
                     }
 
                     ThemeStudioTab.LAYOUTS -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "layouts_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                                    LiveDesignPreviewCard(
-                                        activeLayout = activeLayout,
-                                        activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
-                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                        largeTypeEnabled = largeTypeEnabled,
-                                    )
-                                    AppearanceLayoutsDisplayToggles(
-                                        compactDensityEnabled = compactDensityEnabled,
-                                        largeTypeEnabled = largeTypeEnabled,
-                                        desktopFloatersEnabled = desktopFloatersEnabled,
-                                        reduceMotionEnabled = reduceMotionEnabled,
-                                        onToggleCompactDensity = host::setCompactDensityEnabled,
-                                        onToggleLargeType = host::setLargeTypeEnabled,
-                                        onToggleDesktopFloaters = host::setDesktopFloatersEnabled,
-                                        onToggleReduceMotion = host::setReduceMotionEnabled,
-                                        performHaptic = performHaptic,
-                                    )
-                                }
-                            }
-                            item(key = "section_layout_packs") {
-                                AppearanceLayoutPackSection(
-                                    currentLayoutKey = layoutKey,
-                                    crtEffectsEnabled = crtEffectsEnabled,
-                                    glassEffectsEnabled = glassEffectsEnabled,
+                        val layoutsPreview: @Composable () -> Unit = {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                                LiveDesignPreviewCard(
+                                    activeLayout = activeLayout,
+                                    activePalette = activePalette,
+                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                     crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                     glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    onSelectLayout = host::setLayout,
-                                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                                    onToggleGlassEffects = host::setGlassEffectsEnabled,
+                                    largeTypeEnabled = largeTypeEnabled,
                                 )
+                                AppearanceLayoutsDisplayToggles(
+                                    compactDensityEnabled = compactDensityEnabled,
+                                    largeTypeEnabled = largeTypeEnabled,
+                                    desktopFloatersEnabled = desktopFloatersEnabled,
+                                    reduceMotionEnabled = reduceMotionEnabled,
+                                    onToggleCompactDensity = host::setCompactDensityEnabled,
+                                    onToggleLargeType = host::setLargeTypeEnabled,
+                                    onToggleDesktopFloaters = host::setDesktopFloatersEnabled,
+                                    onToggleReduceMotion = host::setReduceMotionEnabled,
+                                    performHaptic = performHaptic,
+                                )
+                            }
+                        }
+                        val layoutsSection: @Composable () -> Unit = {
+                            AppearanceLayoutPackSection(
+                                currentLayoutKey = layoutKey,
+                                crtEffectsEnabled = crtEffectsEnabled,
+                                glassEffectsEnabled = glassEffectsEnabled,
+                                crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                onSelectLayout = host::setLayout,
+                                onToggleCrtEffects = host::setCrtEffectsEnabled,
+                                onToggleGlassEffects = host::setGlassEffectsEnabled,
+                            )
+                        }
+                        if (unifiedScroll) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                layoutsPreview()
+                                layoutsSection()
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                item(key = "layouts_live_preview") {
+                                    layoutsPreview()
+                                }
+                                item(key = "section_layout_packs") {
+                                    layoutsSection()
+                                }
                             }
                         }
                     }

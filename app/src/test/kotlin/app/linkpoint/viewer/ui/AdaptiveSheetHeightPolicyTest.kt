@@ -141,4 +141,139 @@ class AdaptiveSheetHeightPolicyTest {
             resolveAdaptiveDialogListSizingMode(unifiedScroll = true),
         )
     }
+
+    @Test
+    fun adaptiveSheetFillHeightPreservesBottomSheetFractionOnPortraitPhoneWithoutIme() {
+        assertEquals(
+            0.72f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeightDp = 915.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.88f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeightDp = 800.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun adaptiveSheetFillHeightExpandsToFullHeightOnCompactLandscapePhone() {
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeightDp = 360.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeightDp = 479.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun adaptiveSheetFillHeightExpandsToFullHeightWhenImeIsVisibleEvenOnTallPortrait() {
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeightDp = 915.dp,
+                isImeVisible = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeightDp = 360.dp,
+                isImeVisible = true,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun adaptiveSheetFillHeightPreservesFractionAtThresholdAndUnspecifiedHeightsWithoutIme() {
+        assertEquals(
+            0.72f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeightDp = 480.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.88f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeightDp = 0.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.88f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeightDp = Dp.Unspecified,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun adaptiveSheetFillHeightAlwaysReturnsFullHeightForSideSheetAndCenteredModal() {
+        for (presentation in listOf(
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+            AdaptiveSheetPresentation.CENTERED_MODAL,
+        )) {
+            assertEquals(
+                1f,
+                resolveAdaptiveSheetFillHeightFraction(
+                    presentation = presentation,
+                    bottomSheetFraction = 0.72f,
+                    windowHeightDp = 1280.dp,
+                    isImeVisible = false,
+                ),
+                0.0001f,
+            )
+            assertEquals(
+                1f,
+                resolveAdaptiveSheetFillHeightFraction(
+                    presentation = presentation,
+                    bottomSheetFraction = 0.72f,
+                    windowHeightDp = 360.dp,
+                    isImeVisible = true,
+                ),
+                0.0001f,
+            )
+        }
+    }
 }
