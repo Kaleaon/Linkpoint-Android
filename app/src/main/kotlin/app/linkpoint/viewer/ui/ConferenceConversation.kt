@@ -68,7 +68,6 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
@@ -705,12 +704,12 @@ internal fun ConferenceConversationView(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                modifier = Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        showRoster = false
-                                        host.openProfile(pid, pname)
-                                    }
-                                    .testTag("conference_roster_member_$pid"),
+                                modifier = Modifier.testTag("conference_roster_member_$pid"),
+                                role = Role.Button,
+                                onClick = {
+                                    showRoster = false
+                                    host.openProfile(pid, pname)
+                                },
                             )
                         }
                     }

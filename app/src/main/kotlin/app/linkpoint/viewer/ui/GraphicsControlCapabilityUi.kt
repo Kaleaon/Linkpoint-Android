@@ -1,15 +1,25 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 
 @Composable
@@ -53,6 +63,54 @@ internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> stringResource(R.string.settings_graphics_badge_thermal_limit)
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
     GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> stringResource(R.string.settings_graphics_badge_vulkan_below_1_2)
+    GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED -> stringResource(R.string.settings_graphics_badge_governor_balanced)
+    GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE -> stringResource(R.string.settings_graphics_badge_governor_conserve)
+}
+
+@StringRes
+internal fun GovernorDegradationPriority.labelRes(): Int = when (this) {
+    GovernorDegradationPriority.BALANCED -> R.string.settings_graphics_governor_priority_balanced
+    GovernorDegradationPriority.PROTECT_AVATARS -> R.string.settings_graphics_governor_priority_protect_avatars
+    GovernorDegradationPriority.PROTECT_WORLD -> R.string.settings_graphics_governor_priority_protect_world
+}
+
+@StringRes
+internal fun GovernorDegradationPriority.summaryRes(): Int = when (this) {
+    GovernorDegradationPriority.BALANCED -> R.string.settings_graphics_governor_priority_summary_balanced
+    GovernorDegradationPriority.PROTECT_AVATARS -> R.string.settings_graphics_governor_priority_summary_protect_avatars
+    GovernorDegradationPriority.PROTECT_WORLD -> R.string.settings_graphics_governor_priority_summary_protect_world
+}
+
+@Composable
+internal fun BackendCapabilityBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.extraSmall,
+        containerColor = cs.surfaceVariant,
+        contentColor = cs.onSurfaceVariant,
+        borderColor = cs.outlineVariant,
+        modifier = modifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = density.compactSpacing, vertical = 2.dp),
+        )
+    }
+}
+
+@StringRes
+internal fun FrameRateCap.labelRes(): Int = when (this) {
+    FrameRateCap.AUTO -> R.string.frame_rate_cap_auto
+    FrameRateCap.FPS_24 -> R.string.frame_rate_cap_24
+    FrameRateCap.FPS_30 -> R.string.frame_rate_cap_30
+    FrameRateCap.FPS_45 -> R.string.frame_rate_cap_45
+    FrameRateCap.FPS_60 -> R.string.frame_rate_cap_60
 }
 
 @Composable

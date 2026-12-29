@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -36,11 +38,28 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+@Composable
+internal fun rememberPipBoySectionDividerColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    return remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        ).sectionDivider
+    }
+}
 
 internal fun pipBoyInventoryLeadingHeaderItemCount(hasQuickRecents: Boolean): Int = if (hasQuickRecents) 1 else 0
 
@@ -60,7 +79,17 @@ internal fun pipBoyQuickRecentsLeadingHeaderItems(
     }
     return listOf(
         InventoryScrollHeaderItem(key = "pipboy_header_quick_recents") {
+            val cs = MaterialTheme.colorScheme
+            val lp = LocalLinkpoint.current
             val look = LocalLinkpointLook.current
+            val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+                resolvePipBoyRuntimeContrastTokens(
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackOutline,
+                    highContrast = look.highContrast,
+                )
+            }
             val ruleWidth = look.panelBorder?.width ?: 1.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 InventoryQuickRecentsStrip(
@@ -75,7 +104,7 @@ internal fun pipBoyQuickRecentsLeadingHeaderItems(
                 )
                 ThemedHorizontalDivider(
                     thickness = ruleWidth,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    color = contrastTokens.sectionDivider,
                 )
             }
         },
@@ -168,7 +197,23 @@ internal fun PipBoyInspectorActionButton(
     stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        )
+    }
+    val activeBorder = remember(cs.primary, cs.surface, look.highContrast) {
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.surface,
+            highContrast = look.highContrast,
+        )
+    }
     val bg = if (primary) cs.primary else Color.Transparent
     val fg = if (primary) cs.onPrimary else cs.primary
     ThemedSurface(
@@ -177,7 +222,7 @@ internal fun PipBoyInspectorActionButton(
         containerColor = bg,
         contentColor = fg,
         border = look.borderStroke(
-            color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),
+            color = if (enabled) activeBorder else contrastTokens.inactiveBorder,
             width = look.panelBorder?.width ?: 1.dp,
         ),
         applySurfaceTreatment = false,

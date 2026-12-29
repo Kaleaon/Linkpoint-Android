@@ -5,6 +5,8 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import kotlin.math.roundToInt
 
 /**
@@ -18,6 +20,8 @@ enum class GraphicsCapabilityBadgeKey {
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
     VULKAN_BELOW_1_2,
+    GOVERNOR_BALANCED,
+    GOVERNOR_CONSERVE,
 }
 
 enum class PbrMaterialsSummaryKey {
@@ -202,7 +206,18 @@ data class GraphicsControlCapabilities(
     } else {
         optionalPostFxBadgeKey
     },
+    val governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
+    val governorBadgeKey: GraphicsCapabilityBadgeKey? = null,
 ) {
+    /**
+     * Returns the active governor badge key for a graphics slider when its effective runtime value
+     * is scaled down below the user's saved target value, or `null` when unaffected or at `FULL`.
+     */
+    fun sliderGovernorBadgeKey(isScaledDown: Boolean): GraphicsCapabilityBadgeKey? = if (isScaledDown) {
+        governorBadgeKey
+    } else {
+        null
+    }
     fun effectivePbrMaterialsChecked(rawEnabled: Boolean): Boolean = pbrMaterialsControlEnabled && rawEnabled
 
     fun pbrMaterialsSummaryKey(rawEnabled: Boolean): PbrMaterialsSummaryKey = when {
@@ -331,9 +346,26 @@ data class GraphicsControlCapabilities(
 }
 
 /**
+ * Parse a serialized [AdaptiveFrameGovernor.BudgetTier] name from [WorldStats.thermalGovernor]
+ * or [WorldStats.budgetTier], returning `null` when unmeasured or unrecognized.
+ */
+fun parseGovernorBudgetTier(rawTier: String?): AdaptiveFrameGovernor.BudgetTier? {
+    val trimmed = rawTier?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return AdaptiveFrameGovernor.BudgetTier.entries.firstOrNull {
+        it.name.equals(trimmed, ignoreCase = true)
+    }
+}
+
+/**
+ * Resolve the live [AdaptiveFrameGovernor.BudgetTier] from [WorldStats], preferring
+ * [WorldStats.thermalGovernor] and falling back to [WorldStats.budgetTier].
+ */
+fun resolveActiveGovernorBudgetTier(stats: WorldStats): AdaptiveFrameGovernor.BudgetTier? = parseGovernorBudgetTier(stats.thermalGovernor?.budgetTier ?: stats.budgetTier)
+
+/**
  * Resolve all graphics and Phototools control gates from [RenderBackendStatus], [DeviceTier],
- * [batterySaverEnabled], and [thermalProtectionActive] using [RenderTierPolicy.forTier] as the
- * single source of truth.
+ * [batterySaverEnabled], [thermalProtectionActive], and live [governorBudgetTier] using
+ * [RenderTierPolicy.forTier] as the single source of truth.
  */
 fun resolveGraphicsControlCapabilities(
     status: RenderBackendStatus,
@@ -341,6 +373,7 @@ fun resolveGraphicsControlCapabilities(
     batterySaverEnabled: Boolean = false,
     labels: RenderBackendLabels = RenderBackendLabels(),
     thermalProtectionActive: Boolean = false,
+    governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -488,6 +521,18 @@ fun resolveGraphicsControlCapabilities(
         optionalPostFxBadgeKey
     }
 
+    val effectiveGovernorTier = when {
+        batterySaverEnabled || thermalProtectionActive -> AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        else -> governorBudgetTier
+    }
+    val governorBadgeKey = when {
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
+        else -> null
+    }
+
     return GraphicsControlCapabilities(
         backend = backend,
         tierPolicy = tierPolicy,
@@ -534,5 +579,7 @@ fun resolveGraphicsControlCapabilities(
         stereoPreviewBadgeKey = stereoPreviewBadgeKey,
         adaptiveExposureEnabled = adaptiveExposureEnabled,
         adaptiveExposureBadgeKey = adaptiveExposureBadgeKey,
+        governorBudgetTier = effectiveGovernorTier,
+        governorBadgeKey = governorBadgeKey,
     )
 }

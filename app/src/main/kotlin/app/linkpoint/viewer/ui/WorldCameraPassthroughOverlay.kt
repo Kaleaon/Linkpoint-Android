@@ -732,7 +732,7 @@ private fun ArShutterButton(
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
         containerColor = Color.Transparent,
-        border = look.borderStroke(scrimColors.shutterRingColor, 4.dp),
+        border = look.borderStroke(scrimColors.shutterRingColor, look.emphasisBorderWidth(4.dp)),
         useDefaultBorder = false,
         applySurfaceTreatment = false,
         modifier = Modifier

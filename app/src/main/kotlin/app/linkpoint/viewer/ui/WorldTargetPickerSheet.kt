@@ -223,6 +223,11 @@ internal fun WorldTargetPickerSheet(
     }
 
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.ALL
+    } else {
+        selectedFilter
+    }
 
     val entries by produceState<List<TargetPickerEntry>>(
         initialValue = emptyList(),
@@ -350,6 +355,7 @@ internal fun WorldTargetPickerSheetContent(
                 selected = canShowNearby && selectedFilter == TargetPickerFilter.AVATARS,
                 enabled = canShowNearby,
                 onClick = { onSelectFilter(TargetPickerFilter.AVATARS) },
+                enabled = canShowNearby,
                 modifier = Modifier.testTag("world_target_picker_filter_avatars"),
             )
             TargetPickerFilterChip(

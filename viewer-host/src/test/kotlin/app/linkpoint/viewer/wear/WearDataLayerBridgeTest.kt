@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -25,8 +27,10 @@ import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceKeys
+import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
@@ -1706,6 +1710,290 @@ class WearDataLayerBridgeTest {
                 dispatched.single { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
             ).offers.isEmpty(),
         )
+    }
+
+    @Test
+    fun `snapshot mapper redacts routines across all run states and saved outfits under Privacy Shield`() {
+        val shieldPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = true,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+        val secretRoutine = QuickRoutine(
+            id = "custom_secret_routine",
+            name = "Secret VIP Routine",
+            summary = "Visit private skybox",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = emptyList(),
+            isBuiltIn = false,
+        )
+        val statuses = listOf(
+            QuickRoutineStatus.Idle,
+            QuickRoutineStatus.Running(
+                routineId = secretRoutine.id,
+                routineName = secretRoutine.name,
+                stepIndex = 0,
+                totalSteps = 2,
+                stepLabel = "Teleporting to private skybox",
+                stepToolName = "teleport_to_landmark",
+            ),
+            QuickRoutineStatus.Completed(
+                routineId = secretRoutine.id,
+                routineName = secretRoutine.name,
+                stepsExecuted = 2,
+                summary = "Arrived at private skybox",
+            ),
+            QuickRoutineStatus.Cancelled(
+                routineId = secretRoutine.id,
+                routineName = secretRoutine.name,
+                completedSteps = 1,
+                totalSteps = 2,
+                reason = "Cancelled at private skybox",
+            ),
+            QuickRoutineStatus.Failed(
+                routineId = secretRoutine.id,
+                routineName = secretRoutine.name,
+                failedStepIndex = 1,
+                totalSteps = 2,
+                failedStepLabel = "Teleporting to private skybox",
+                failedToolName = "teleport_to_landmark",
+                errorMessage = "Failed at private skybox",
+            ),
+        )
+
+        for (status in statuses) {
+            val redactedRoutines = WearCompanionSnapshotMapper.mapRoutines(
+                connectionState = ConnectionState.CONNECTED,
+                routines = listOf(secretRoutine) + BuiltInRoutines.ALL,
+                status = status,
+                privacyPolicy = shieldPolicy,
+            )
+            assertTrue(redactedRoutines.connected)
+            assertTrue(redactedRoutines.routines.isEmpty())
+            assertEquals(WearRoutineRunState.IDLE, redactedRoutines.runState)
+            assertNull(redactedRoutines.activeRoutineId)
+            assertNull(redactedRoutines.activeRoutineName)
+            assertNull(redactedRoutines.statusMessage)
+            val json = redactedRoutines.toJsonString()
+            for (secret in listOf("Secret VIP Routine", "private skybox", "Photo Studio", "custom_secret_routine")) {
+                assertFalse("Redacted routines JSON must not contain $secret", json.contains(secret))
+            }
+        }
+
+        assertEquals(
+            WearRoutinesSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapRoutines(
+                connectionState = ConnectionState.DISCONNECTED,
+                routines = listOf(secretRoutine),
+                status = QuickRoutineStatus.Idle,
+                privacyPolicy = shieldPolicy,
+            ),
+        )
+
+        val folder1 = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val folder2 = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val parentId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+        val outfitsSnap = OutfitsInventorySnapshot(
+            activeBaseOutfitId = folder1,
+            activeOutfitTitle = "Private Gala Gown",
+            savedOutfitFolders = listOf(
+                InventoryFolder(id = folder1, parentId = parentId, name = "Private Gala Gown", typeDefault = 47, version = 1),
+                InventoryFolder(id = folder2, parentId = parentId, name = "Secret Costume", typeDefault = 47, version = 1),
+            ),
+        )
+        val redactedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = outfitsSnap,
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(redactedOutfits.connected)
+        assertNull(redactedOutfits.activeOutfitId)
+        assertNull(redactedOutfits.activeOutfitTitle)
+        assertTrue(redactedOutfits.outfits.isEmpty())
+        val outfitsJson = redactedOutfits.toJsonString()
+        for (secret in listOf("Private Gala Gown", "Secret Costume", folder1.toString(), folder2.toString())) {
+            assertFalse("Redacted outfits JSON must not contain $secret", outfitsJson.contains(secret))
+        }
+
+        assertEquals(
+            WearOutfitsSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapSavedOutfits(
+                connectionState = ConnectionState.DISCONNECTED,
+                snapshot = outfitsSnap,
+                privacyPolicy = shieldPolicy,
+            ),
+        )
+    }
+
+    @Test
+    fun `companion publisher forceImmediate and interleaved replay protect routines and outfits under Privacy Shield`() {
+        var now = 50_000L
+        val dispatched = mutableListOf<Triple<String, DataMap, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            dispatched += Triple(path, dataMap, urgent)
+        }
+
+        val plaintextRoutines = WearRoutinesSnapshot(
+            connected = true,
+            routines = listOf(
+                WearQuickRoutineItem(
+                    id = "vip_routine",
+                    name = "Secret VIP Routine",
+                    summary = "Private summary",
+                    iconKey = "SPARKLES",
+                    stepCount = 2,
+                    isBuiltIn = false,
+                ),
+            ),
+            runState = WearRoutineRunState.RUNNING,
+            activeRoutineId = "vip_routine",
+            activeRoutineName = "Secret VIP Routine",
+            stepIndex = 1,
+            totalSteps = 2,
+            statusMessage = "Running private step",
+        )
+        val plaintextOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = "outfit-1",
+            activeOutfitTitle = "Private Gala Gown",
+            outfits = listOf(WearSavedOutfitItem(folderId = "outfit-1", name = "Private Gala Gown")),
+        )
+
+        assertTrue(WearCompanionPublisher.publishRoutinesState(context, plaintextRoutines))
+        assertTrue(WearCompanionPublisher.publishSavedOutfits(context, plaintextOutfits))
+        dispatched.clear()
+
+        // Within throttle windows (+100ms), Privacy Shield forceImmediate = true publishes immediately as urgent.
+        now += 100L
+        val redactedRoutines = WearRoutinesSnapshot(
+            connected = true,
+            routines = emptyList(),
+            runState = WearRoutineRunState.IDLE,
+        )
+        val redactedOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = null,
+            activeOutfitTitle = null,
+            outfits = emptyList(),
+        )
+        assertTrue(WearCompanionPublisher.publishRoutinesState(context, redactedRoutines, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishSavedOutfits(context, redactedOutfits, forceImmediate = true))
+        assertEquals(2, dispatched.size)
+        assertTrue(dispatched.all { it.third })
+
+        // Replaying via publishAllLatest emits only the redacted cached snapshots.
+        dispatched.clear()
+        now += 100L
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(2, dispatched.size)
+        val replayedRoutines = WearCompanionDataMapCodec.routinesFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.ROUTINES_STATE_DATA_PATH }.second,
+        )
+        val replayedOutfits = WearCompanionDataMapCodec.outfitsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }.second,
+        )
+        assertTrue(replayedRoutines.connected && replayedRoutines.routines.isEmpty() && replayedRoutines.runState == WearRoutineRunState.IDLE)
+        assertTrue(replayedOutfits.connected && replayedOutfits.outfits.isEmpty() && replayedOutfits.activeOutfitTitle == null)
+
+        // Interleaved redaction during an earlier replay channel must not be overwritten by stale plaintext.
+        dispatched.clear()
+        now += 10_000L
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, WearImUnreadSnapshot(connected = true, threads = emptyList())))
+        assertTrue(WearCompanionPublisher.publishRoutinesState(context, plaintextRoutines, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishSavedOutfits(context, plaintextOutfits, forceImmediate = true))
+        dispatched.clear()
+
+        var redactDuringReplay = true
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            dispatched += Triple(path, dataMap, urgent)
+            if (redactDuringReplay && path == WearDataLayerPaths.IM_UNREAD_DATA_PATH) {
+                redactDuringReplay = false
+                val _ = WearCompanionPublisher.publishRoutinesState(context, redactedRoutines, forceImmediate = true)
+                val _ = WearCompanionPublisher.publishSavedOutfits(context, redactedOutfits, forceImmediate = true)
+            }
+        }
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertFalse(redactDuringReplay)
+
+        val routineUpdates = dispatched.filter { it.first == WearDataLayerPaths.ROUTINES_STATE_DATA_PATH }
+        val outfitUpdates = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+        assertTrue(routineUpdates.isNotEmpty() && outfitUpdates.isNotEmpty())
+        assertTrue(routineUpdates.all { WearCompanionDataMapCodec.routinesFromDataMap(it.second).routines.isEmpty() })
+        assertTrue(outfitUpdates.all { WearCompanionDataMapCodec.outfitsFromDataMap(it.second).outfits.isEmpty() })
+    }
+
+    @Test
+    fun `superseded plaintext routines and outfits cannot publish after redacted snapshot installs during probe`() {
+        var now = 70_000L
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var probeIntercept: (() -> Unit)? = null
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeIntercept?.invoke()
+            onResult(true)
+        }
+
+        val plaintextRoutines = WearRoutinesSnapshot(
+            connected = true,
+            routines = listOf(WearQuickRoutineItem("vip", "Secret Routine", "Summary", "SPARKLES", 1, false)),
+            runState = WearRoutineRunState.IDLE,
+        )
+        val redactedRoutines = WearRoutinesSnapshot(
+            connected = true,
+            routines = emptyList(),
+            runState = WearRoutineRunState.IDLE,
+        )
+        probeIntercept = {
+            probeIntercept = null
+            val _ = WearCompanionPublisher.publishRoutinesState(context, redactedRoutines, forceImmediate = true)
+        }
+        assertFalse(WearCompanionPublisher.publishRoutinesState(context, plaintextRoutines, forceImmediate = true))
+        val routineDispatches = dispatched.filter { it.first == WearDataLayerPaths.ROUTINES_STATE_DATA_PATH }
+        assertTrue(routineDispatches.isNotEmpty())
+        assertTrue(routineDispatches.all { WearCompanionDataMapCodec.routinesFromDataMap(it.second).routines.isEmpty() })
+
+        // Repeat for saved outfits with a fresh probe state.
+        WearPresencePublisher.resetForTesting()
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeIntercept?.invoke()
+            onResult(true)
+        }
+        dispatched.clear()
+        val plaintextOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = "outfit-1",
+            activeOutfitTitle = "Secret Outfit",
+            outfits = listOf(WearSavedOutfitItem("outfit-1", "Secret Outfit")),
+        )
+        val redactedOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = null,
+            activeOutfitTitle = null,
+            outfits = emptyList(),
+        )
+        probeIntercept = {
+            probeIntercept = null
+            val _ = WearCompanionPublisher.publishSavedOutfits(context, redactedOutfits, forceImmediate = true)
+        }
+        assertFalse(WearCompanionPublisher.publishSavedOutfits(context, plaintextOutfits, forceImmediate = true))
+        val outfitDispatches = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+        assertTrue(outfitDispatches.isNotEmpty())
+        assertTrue(outfitDispatches.all { WearCompanionDataMapCodec.outfitsFromDataMap(it.second).outfits.isEmpty() })
     }
 
     @Test

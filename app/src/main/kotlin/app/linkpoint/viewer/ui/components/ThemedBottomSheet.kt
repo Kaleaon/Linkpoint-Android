@@ -1063,6 +1063,7 @@ private fun ThemedBottomSheetImpl(
             CompositionLocalProvider(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 LocalInsideModalWindow provides true,
+                LocalEmbeddedInFloater provides false,
             ) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,
