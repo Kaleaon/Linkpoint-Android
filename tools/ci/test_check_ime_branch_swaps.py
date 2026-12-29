@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/ci/check_ime_branch_swaps.py."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+
+TOOLS_CI_DIR = Path(__file__).resolve().parent
+REPO_ROOT = TOOLS_CI_DIR.parents[1]
+if str(TOOLS_CI_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_CI_DIR))
+
+import check_ime_branch_swaps as checker  # noqa: E402
+
+
+class CheckImeBranchSwapsTests(unittest.TestCase):
+    def test_detects_unguarded_ime_and_soft_key_if_else_branch_swaps(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun BadHost(content: @Composable () -> Unit) {
+    val imeVisible = rememberImeVisible()
+    val showSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !imeVisible
+    if (showSoftKeyBar) {
+        Column {
+            Box { content() }
+            SoftKeyBar()
+        }
+    } else {
+        content()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/BadHost.kt")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].kind, "if-else")
+        self.assertEqual(findings[0].condition, "showSoftKeyBar")
+        self.assertIn("BadHost.kt:8:", findings[0].format_diagnostic())
+        self.assertIn("movableContentOf", findings[0].format_diagnostic())
+
+    def test_detects_unguarded_compact_unified_scroll_and_compact_height_swaps(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun CompactSheet(unifiedScroll: Boolean, isCompactHeight: Boolean) {
+    if (unifiedScroll) {
+        Column {
+            SheetHeader()
+            SheetList()
+        }
+    } else {
+        ViewportBoundedSheetBody(
+            header = { SheetHeader() },
+            body = { SheetList() },
+        )
+    }
+
+    if (isCompactHeight) {
+        CompactLayout()
+    } else {
+        ExpandedLayout()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/CompactSheet.kt")
+        self.assertEqual(len(findings), 2)
+        self.assertEqual([f.condition for f in findings], ["unifiedScroll", "isCompactHeight"])
+
+    def test_detects_complementary_if_pair_without_movable_content(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ComplementaryHost(content: @Composable () -> Unit) {
+    val imeVisible = rememberImeVisible()
+    if (!imeVisible) {
+        Column {
+            Box { content() }
+            SoftKeyBar()
+        }
+    }
+    if (imeVisible) {
+        Box { content() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/ComplementaryHost.kt")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].kind, "complementary-if")
+        self.assertEqual(findings[0].line, 7)
+        self.assertEqual(findings[0].pair_line, 13)
+        self.assertIn("paired with line 13", findings[0].format_diagnostic())
+
+    def test_allows_movable_content_of_guarded_branch_swap(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GoodMovableHost(
+    useCompactUnifiedScroll: Boolean,
+    body: @Composable (Modifier) -> Unit,
+) {
+    val currentBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf<Modifier> { mod ->
+            currentBody(mod)
+        }
+    }
+    if (useCompactUnifiedScroll) {
+        Column {
+            movableBody(Modifier.fillMaxWidth())
+        }
+    } else {
+        Box {
+            movableBody(Modifier.fillMaxSize())
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/GoodMovableHost.kt")
+        self.assertEqual(findings, [])
+
+    def test_allows_movable_content_of_guarded_complementary_pair(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GoodMovableComplementary(imeVisible: Boolean, body: @Composable () -> Unit) {
+    val currentBody by rememberUpdatedState(body)
+    val movableSlot = remember {
+        movableContentOf { currentBody() }
+    }
+    if (imeVisible) {
+        Box { movableSlot() }
+    }
+    if (!imeVisible) {
+        Column { movableSlot() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/GoodMovableComplementary.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_ignores_stable_sibling_chrome_and_pure_modifier_padding_scalar_branches(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun StableHost(
+    imeVisible: Boolean,
+    showSoftKeyBar: Boolean,
+    isCompactHeight: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val spacing = if (isCompactHeight) 4.dp else 12.dp
+    val pad = if (imeVisible) {
+        PaddingValues(0.dp)
+    } else {
+        PaddingValues(bottom = 16.dp)
+    }
+    val mod = Modifier.then(
+        if (showSoftKeyBar) {
+            Modifier.padding(top = 8.dp)
+        } else {
+            Modifier.padding(bottom = 8.dp)
+        }
+    )
+    Column(modifier = mod) {
+        Box(modifier = Modifier.weight(1f)) {
+            content()
+        }
+        if (showSoftKeyBar) {
+            SoftKeyBar()
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/StableHost.kt")
+        self.assertEqual(findings, [])
+
+    def test_ignores_non_ui_key_dispatch_and_comments_and_strings(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+fun handleKey(imeVisible: Boolean): Boolean {
+    // if (imeVisible) { Box {} } else { Column {} }
+    val sample = "if (showSoftKeyBar) { Column {} } else { Box {} }"
+    if (imeVisible) {
+        return false
+    } else {
+        return true
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/KeyDispatch.kt")
+        self.assertEqual(findings, [])
+
+    def test_ratcheted_allowlist_passes_fails_on_new_and_fails_on_stale_entry(self) -> None:
+        bad_kt = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun LegacyScreen(unifiedScroll: Boolean) {
+    if (unifiedScroll) {
+        Column { Body() }
+    } else {
+        Box { Body() }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            ui_dir = root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            ui_dir.mkdir(parents=True)
+            ci_dir = root / "tools/ci"
+            ci_dir.mkdir(parents=True)
+            legacy_file = ui_dir / "LegacyScreen.kt"
+            legacy_file.write_text(bad_kt, encoding="utf-8")
+            allowlist = ci_dir / "ime_branch_swaps_allowlist.txt"
+            allowlist.write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
+                encoding="utf-8",
+            )
+
+            # Baseline matches cleanly.
+            errors, findings = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(findings), 1)
+
+            # --no-allowlist mode reports the legacy site.
+            no_allow_errors, _ = checker.check_ime_branch_swaps(
+                root, allowlist_path=allowlist, use_allowlist=False
+            )
+            self.assertEqual(len(no_allow_errors), 1)
+            self.assertIn("LegacyScreen.kt:6:", no_allow_errors[0])
+
+            # Adding a new unguarded file fails with file:line diagnostic.
+            new_file = ui_dir / "NewScreen.kt"
+            new_file.write_text(bad_kt, encoding="utf-8")
+            new_errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
+            self.assertEqual(len(new_errors), 1)
+            self.assertIn("NewScreen.kt:6:", new_errors[0])
+            new_file.unlink()
+
+            # Fixing the legacy file without removing the allowlist entry fails the downward ratchet.
+            legacy_file.write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+            stale_errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
+            self.assertEqual(len(stale_errors), 1)
+            self.assertIn("stale allowlist entry", stale_errors[0])
+
+    def test_live_repository_passes_baseline_within_five_seconds(self) -> None:
+        started = time.monotonic()
+        errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
+        elapsed = time.monotonic() - started
+        self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
+        self.assertGreater(len(findings), 0)
+        self.assertLess(elapsed, 5.0, f"Expected deterministic scan under 5s, took {elapsed:.2f}s")
+
+
+if __name__ == "__main__":
+    unittest.main()
