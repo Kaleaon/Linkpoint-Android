@@ -3,14 +3,17 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -60,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -249,6 +254,19 @@ private fun HudAnchorsGridCard(
             listOf(AttachmentPoint.HUD_BOTTOM_LEFT, AttachmentPoint.HUD_BOTTOM, AttachmentPoint.HUD_BOTTOM_RIGHT),
         )
     }
+    val hudAnchorPoints = remember {
+        listOf(
+            AttachmentPoint.HUD_TOP_LEFT,
+            AttachmentPoint.HUD_TOP,
+            AttachmentPoint.HUD_TOP_RIGHT,
+            AttachmentPoint.HUD_CENTER,
+            AttachmentPoint.HUD_CENTER_2,
+            AttachmentPoint.HUD_BOTTOM_LEFT,
+            AttachmentPoint.HUD_BOTTOM,
+            AttachmentPoint.HUD_BOTTOM_RIGHT,
+        )
+    }
+    val scaledMinCellWidth = adaptiveGridMinCellSize(92.dp)
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
@@ -266,21 +284,17 @@ private fun HudAnchorsGridCard(
                 .padding(densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
+            AdaptiveContentActionRow(
+                horizontalSpacing = densityTokens.compactSpacing,
+                verticalSpacing = densityTokens.microSpacing,
+                content = {
                     Icon(
                         imageVector = LinkpointIcons.Layout.Layers,
                         contentDescription = null,
                         tint = cs.secondary,
                         modifier = Modifier.size(18.dp),
                     )
+                    Spacer(modifier = Modifier.width(densityTokens.compactSpacing))
                     Text(
                         text = stringResource(
                             R.string.outfits_hud_anchors_title,
@@ -290,113 +304,132 @@ private fun HudAnchorsGridCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                Text(
-                    text = stringResource(R.string.outfits_hud_anchors_screen_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+                },
+                actions = {
+                    Text(
+                        text = stringResource(R.string.outfits_hud_anchors_screen_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                hudGridRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        row.forEach { pointId ->
-                            if (pointId == null) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainerLowest,
-                                    borderColor = null,
-                                    useDefaultBorder = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 56.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.TilesGrid,
-                                            contentDescription = null,
-                                            tint = cs.outlineVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                val slot = snapshot.slotsByPointId[pointId]
-                                val count = slot?.count ?: 0
-                                val isStacked = count > 1
-                                val isOccupied = count > 0
-                                val isSelected = selectedHudPointId == pointId
-                                val cellBg = when {
-                                    isStacked -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
-                                    isOccupied -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                                    else -> cs.surfaceContainerLow
-                                }
-                                val cellBorder = when {
-                                    isSelected -> cs.primary
-                                    isStacked -> cs.tertiary
-                                    isOccupied -> cs.primary
-                                    else -> null
-                                }
-                                val titleColor = when {
-                                    isStacked -> cs.tertiary
-                                    isOccupied -> cs.primary
-                                    else -> cs.onSurfaceVariant
-                                }
-                                val shortLabel = hudAnchorShortLabel(pointId)
-                                val countText = when {
-                                    isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, count)
-                                    isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
-                                    else -> stringResource(R.string.outfits_hud_anchor_free)
-                                }
-                                ThemedSurface(
-                                    onClick = { onSelectHudPoint(pointId) },
-                                    enabled = isOccupied,
-                                    role = ThemedSurfaceRole.TILE,
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cellBg,
-                                    borderColor = cellBorder,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 56.dp)
-                                        .semantics {
-                                            role = Role.Button
-                                            onClick(label = shortLabel, action = null)
-                                        }
-                                        .testTag("hud_anchor_cell_$pointId"),
-                                ) {
-                                    Column(
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val cellStep = (scaledMinCellWidth + densityTokens.listSpacing).coerceAtLeast(1.dp)
+                val columns = ((maxWidth + densityTokens.listSpacing) / cellStep).toInt().coerceIn(1, 3)
+                val displayRows: List<List<Int?>> = if (columns >= 3) {
+                    hudGridRows
+                } else {
+                    hudAnchorPoints.chunked(columns)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                    displayRows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            row.forEach { pointId ->
+                                if (pointId == null) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        shape = MaterialTheme.shapes.small,
+                                        containerColor = cs.surfaceContainerLowest,
+                                        borderColor = null,
+                                        useDefaultBorder = false,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(densityTokens.compactSpacing),
-                                        verticalArrangement = Arrangement.SpaceBetween,
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 56.dp),
                                     ) {
-                                        Text(
-                                            text = shortLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = titleColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = countText,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = if (isOccupied) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = when {
-                                                isStacked -> cs.tertiary
-                                                isOccupied -> cs.onSurface
-                                                else -> cs.outline
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.TilesGrid,
+                                                contentDescription = null,
+                                                tint = cs.outlineVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val slot = snapshot.slotsByPointId[pointId]
+                                    val count = slot?.count ?: 0
+                                    val isStacked = count > 1
+                                    val isOccupied = count > 0
+                                    val isSelected = selectedHudPointId == pointId
+                                    val cellBg = when {
+                                        isStacked -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
+                                        isOccupied -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                                        else -> cs.surfaceContainerLow
+                                    }
+                                    val cellBorder = when {
+                                        isSelected -> cs.primary
+                                        isStacked -> cs.tertiary
+                                        isOccupied -> cs.primary
+                                        else -> null
+                                    }
+                                    val titleColor = when {
+                                        isStacked -> cs.tertiary
+                                        isOccupied -> cs.primary
+                                        else -> cs.onSurfaceVariant
+                                    }
+                                    val shortLabel = hudAnchorShortLabel(pointId)
+                                    val countText = when {
+                                        isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, count)
+                                        isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
+                                        else -> stringResource(R.string.outfits_hud_anchor_free)
+                                    }
+                                    ThemedSurface(
+                                        onClick = { onSelectHudPoint(pointId) },
+                                        enabled = isOccupied,
+                                        role = ThemedSurfaceRole.TILE,
+                                        shape = MaterialTheme.shapes.small,
+                                        containerColor = cellBg,
+                                        borderColor = cellBorder,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 56.dp)
+                                            .semantics {
+                                                role = Role.Button
+                                                onClick(label = shortLabel, action = null)
+                                            }
+                                            .testTag("hud_anchor_cell_$pointId"),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(densityTokens.compactSpacing),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = shortLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = titleColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = countText,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = if (isOccupied) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = when {
+                                                    isStacked -> cs.tertiary
+                                                    isOccupied -> cs.onSurface
+                                                    else -> cs.outline
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                            repeat(columns - row.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -54,6 +55,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
@@ -313,79 +315,91 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 1. Duration Preset Pills (15m, 30m, 45m, 60m) + Custom toggle
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (minutes in BEDTIME_TIMER_PRESET_MINUTES) {
-                    val isSelected = activePresetMinutes == minutes && !customExpanded
-                    BedtimePresetPill(
-                        label = stringResource(R.string.bedtime_wind_down_preset_minutes, minutes),
-                        selected = isSelected,
-                        minTouchTarget = minTouchTarget,
-                        borderWidth = ruleWidth,
-                        onClick = {
-                            customExpanded = false
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
-                            onStartPreset(minutes)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bedtime_preset_${minutes}m"),
-                    )
-                }
-            }
-            BedtimePresetPill(
-                label = stringResource(R.string.bedtime_wind_down_custom_label),
-                selected = customExpanded || (sleepTimerState.isActive && activePresetMinutes !in BEDTIME_TIMER_PRESET_MINUTES),
-                minTouchTarget = minTouchTarget,
-                borderWidth = ruleWidth,
-                onClick = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    customExpanded = !customExpanded
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("bedtime_preset_custom_toggle"),
+        val effectiveFontScale = currentEffectiveFontScale()
+        val presetSpacing = look.densityTokens.listSpacing
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactPresetControls = isCompactActionBarSpace(
+                maxWidth = maxWidth,
+                fontScale = effectiveFontScale,
             )
-            if (customExpanded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = customMinutesDraft,
-                        onValueChange = { raw ->
-                            customMinutesDraft = raw.filter(Char::isDigit).take(3)
-                        },
-                        label = { Text(stringResource(R.string.bedtime_wind_down_custom_minutes_hint)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bedtime_custom_minutes_input"),
-                    )
+            val pillsPerRow = if (compactPresetControls) 2 else BEDTIME_TIMER_PRESET_MINUTES.size
+            Column(verticalArrangement = Arrangement.spacedBy(presetSpacing)) {
+                for (rowMinutes in BEDTIME_TIMER_PRESET_MINUTES.chunked(pillsPerRow)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(presetSpacing),
+                    ) {
+                        for (minutes in rowMinutes) {
+                            val isSelected = activePresetMinutes == minutes && !customExpanded
+                            BedtimePresetPill(
+                                label = stringResource(R.string.bedtime_wind_down_preset_minutes, minutes),
+                                selected = isSelected,
+                                minTouchTarget = minTouchTarget,
+                                borderWidth = ruleWidth,
+                                onClick = {
+                                    customExpanded = false
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    onStartPreset(minutes)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bedtime_preset_${minutes}m"),
+                            )
+                        }
+                    }
+                }
+                BedtimePresetPill(
+                    label = stringResource(R.string.bedtime_wind_down_custom_label),
+                    selected = customExpanded || (sleepTimerState.isActive && activePresetMinutes !in BEDTIME_TIMER_PRESET_MINUTES),
+                    minTouchTarget = minTouchTarget,
+                    borderWidth = ruleWidth,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        customExpanded = !customExpanded
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bedtime_preset_custom_toggle"),
+                )
+                if (customExpanded) {
                     val parsedMinutes = customMinutesDraft.toIntOrNull()
                     val validCustom = parsedMinutes != null &&
                         parsedMinutes in AudioSettings.MIN_SLEEP_TIMER_MINUTES..AudioSettings.MAX_SLEEP_TIMER_MINUTES
-                    ThemedButton(
-                        onClick = {
-                            val mins = parsedMinutes ?: return@ThemedButton
-                            customExpanded = false
-                            onStartPreset(mins)
+                    MovableReflowRowOrColumn(
+                        useRow = !compactPresetControls,
+                        horizontalSpacing = presetSpacing,
+                        verticalSpacing = presetSpacing,
+                        primaryContent = { slotModifier ->
+                            ThemedTextField(
+                                value = customMinutesDraft,
+                                onValueChange = { raw ->
+                                    customMinutesDraft = raw.filter(Char::isDigit).take(3)
+                                },
+                                label = { Text(stringResource(R.string.bedtime_wind_down_custom_minutes_hint)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = slotModifier.testTag("bedtime_custom_minutes_input"),
+                            )
                         },
-                        enabled = validCustom,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = minTouchTarget)
-                            .testTag("bedtime_custom_minutes_start"),
-                    ) {
-                        Text(stringResource(R.string.bedtime_wind_down_custom_apply))
-                    }
+                        secondaryContent = { slotModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    val mins = parsedMinutes ?: return@ThemedButton
+                                    customExpanded = false
+                                    onStartPreset(mins)
+                                },
+                                enabled = validCustom,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = slotModifier
+                                    .defaultMinSize(minHeight = minTouchTarget)
+                                    .testTag("bedtime_custom_minutes_start"),
+                            ) {
+                                Text(stringResource(R.string.bedtime_wind_down_custom_apply))
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -649,6 +663,8 @@ private fun BedtimePresetPill(
                 color = textColor,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = look.densityTokens.microSpacing),
             )
         }
     }
