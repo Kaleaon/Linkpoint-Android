@@ -143,7 +143,10 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Platzkonflikt: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Hochladen bestätigen (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Alle %1$d Bilder speichern</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">%1$d Bild speichern</item>
+        <item quantity="other">Alle %1$d Bilder speichern</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Bogen speichern</string>
     <string name="contact_sheet_action_saving_frames">Bilder werden gespeichert…</string>
     <string name="contact_sheet_action_saving_sheet">Wird gespeichert…</string>
@@ -156,7 +159,10 @@
     <string name="contact_sheet_retake_angle">Winkel neu aufnehmen</string>
     <string name="contact_sheet_retaking_angle">Wird neu aufgenommen…</string>
     <string name="contact_sheet_status_save_failed">Kontaktbogen konnte nicht gespeichert werden.</string>
-    <string name="contact_sheet_status_saved_frames">%1$d Bilder in Pictures/Linkpoint gespeichert</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">%1$d Bild in Pictures/Linkpoint gespeichert</item>
+        <item quantity="other">%1$d Bilder in Pictures/Linkpoint gespeichert</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Kontaktbogen gespeichert: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einem Grid mit Upload-Funktion, um in das SL-Fotoalbum hochzuladen.</string>
     <string name="contact_sheet_status_uploaded_sl">Kontaktbogen in das SL-Fotoalbum hochgeladen.</string>
@@ -1438,7 +1444,10 @@
         <item quantity="one">%1$d Link · Kopierbar</item>
         <item quantity="other">%1$d Links · Kopierbar</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d von %2$d persönlichen Ordnern geprüft. Restliche Ordner für vollständige Ergebnisse scannen.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">%1$d von %2$d persönlichem Ordner geprüft. Restliche Ordner für vollständige Ergebnisse scannen.</item>
+        <item quantity="other">%1$d von %2$d persönlichen Ordnern geprüft. Restliche Ordner für vollständige Ergebnisse scannen.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">%1$d defekten Link löschen</item>
         <item quantity="other">%1$d defekte Links löschen</item>
@@ -2443,7 +2452,10 @@
     <string name="phototools_turnaround_status_cancelled">Rundumaufnahme abgebrochen; Kamera und Hintergrund wiederhergestellt.</string>
     <string name="phototools_turnaround_status_composing">Kontaktbogen wird zusammengestellt…</string>
     <string name="phototools_turnaround_status_failed">Rundumaufnahme fehlgeschlagen; Kamera und Hintergrund wiederhergestellt.</string>
-    <string name="phototools_turnaround_status_ready">Kontaktbogen bereit (%1$d Winkel)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Kontaktbogen bereit (%1$d Winkel)</item>
+        <item quantity="other">Kontaktbogen bereit (%1$d Winkel)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Aufnahme %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Zeitüberschreitung bei Rundumaufnahme; Kamera und Hintergrund wiederhergestellt.</string>
     <string name="phototools_turnaround_thermal_fallback">Energiesparmodus oder Überhitzungsschutz aktiv — verwende 4-Winkel-Lookbook mit reduzierter Kachelauflösung.</string>

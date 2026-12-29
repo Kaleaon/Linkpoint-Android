@@ -130,6 +130,7 @@ internal fun AttachmentBudgetMeter(
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_count"),
             )
             Box(
@@ -155,6 +156,7 @@ internal fun AttachmentBudgetMeter(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = if (isFull) cs.error else cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_status"),
             )
         }
@@ -387,6 +389,7 @@ private fun HudAnchorsGridCard(
                                                 else -> cs.outline
                                             },
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }

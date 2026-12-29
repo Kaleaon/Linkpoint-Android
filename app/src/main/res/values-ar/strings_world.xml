@@ -2877,8 +2877,22 @@
     <string name="world_build_studio_outliner_focus_cd">توجيه الكاميرا نحو %1$s</string>
     <string name="world_build_studio_outliner_group_collapse_cd">طي المجموعة المرتبطة %1$s</string>
     <string name="world_build_studio_outliner_group_expand_cd">توسيع المجموعة المرتبطة %1$s</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d أجزاء</string>
-    <string name="world_build_studio_outliner_search_placeholder">تصفية %1$d أجزاء بالاسم أو #</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="zero">%1$s · %2$d جزء</item>
+        <item quantity="one">%1$s · جزء واحد (%2$d)</item>
+        <item quantity="two">%1$s · جزءان (%2$d)</item>
+        <item quantity="few">%1$s · %2$d أجزاء</item>
+        <item quantity="many">%1$s · %2$d جزءًا</item>
+        <item quantity="other">%1$s · %2$d جزء</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="zero">تصفية %1$d جزء بالاسم أو #</item>
+        <item quantity="one">تصفية جزء واحد (%1$d) بالاسم أو #</item>
+        <item quantity="two">تصفية جزأين (%1$d) بالاسم أو #</item>
+        <item quantity="few">تصفية %1$d أجزاء بالاسم أو #</item>
+        <item quantity="many">تصفية %1$d جزءًا بالاسم أو #</item>
+        <item quantity="other">تصفية %1$d جزء بالاسم أو #</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">الجزء الفرعي %1$d من %2$d</string>
     <string name="world_build_studio_part_root_badge">الجذر (1 من %1$d)</string>
     <string name="world_build_studio_paste_face">لصق الوجه</string>

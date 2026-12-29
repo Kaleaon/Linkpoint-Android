@@ -706,6 +706,7 @@ private fun StudioSecondaryFooterButton(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurface,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
