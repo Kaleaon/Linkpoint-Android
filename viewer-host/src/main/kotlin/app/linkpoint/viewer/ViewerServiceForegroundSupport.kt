@@ -502,6 +502,15 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         return Service.START_NOT_STICKY
     }
 
+    if (intent?.action == ViewerService.ACTION_MEDIA_SLEEP_TIMER_EXTEND) {
+        if (!ViewerService.isRunning && !hasLiveHost()) {
+            stopColdOrRunningService(startId)
+            return Service.START_NOT_STICKY
+        }
+        invokeMediaSleepTimerExtend()
+        return Service.START_NOT_STICKY
+    }
+
     if (intent?.action == ViewerService.ACTION_SPOKEN_READOUT_SKIP) {
         if (!ViewerService.isRunning && !hasLiveHost()) {
             stopColdOrRunningService(startId)

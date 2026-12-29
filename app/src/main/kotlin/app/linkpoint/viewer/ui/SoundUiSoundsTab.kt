@@ -47,12 +47,12 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
-import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
 import app.linkpoint.viewer.audio.UiSoundUuidValidator
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -142,8 +142,6 @@ private fun UiSoundCategory.labelRes(): Int = when (this) {
     UiSoundCategory.WORLD_EVENTS -> R.string.sound_ui_category_world_title
     UiSoundCategory.CAMERA_AND_UI -> R.string.sound_ui_category_camera_title
 }
-
-private fun UiSoundEffect.notificationChannelOrNull(): BackgroundNotificationChannel? = app.linkpoint.viewer.audio.LocalUiSounds.notificationChannelFor(this)
 
 @Composable
 internal fun SoundUiSoundsTabContent(
@@ -255,19 +253,17 @@ internal fun SoundUiSoundsTabContent(
                 items = effectsToShow,
                 key = { effect -> "ui_sound_event_${effect.name}" },
             ) { effect ->
-                val customUuid = cfg.customSoundUuidFor(effect)
-                val customSoundName = customUuid?.let { soundNameByAssetId[it] }
-                val channel = effect.notificationChannelOrNull()
-                val channelToneUri = channel?.let { notificationToneUris[it] }
-                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !Prefs.isSilentNotificationTone(channelToneUri)
+                val effectiveState = UiSoundRowEffectiveState.resolve(
+                    effect = effect,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val customSoundName = effectiveState.customSoundUuid?.let { soundNameByAssetId[it] }
                 val isExpanded = expandedEffectName == effect.name
 
                 UiSoundEventCard(
-                    effect = effect,
-                    cfg = cfg,
-                    customUuid = customUuid,
+                    effectiveState = effectiveState,
                     customSoundName = customSoundName,
-                    hasCustomAndroidTone = hasCustomAndroidTone,
                     expanded = isExpanded,
                     onToggleExpand = {
                         expandedEffectName = if (isExpanded) null else effect.name
@@ -386,11 +382,8 @@ internal fun MoneyThresholdCard(
 
 @Composable
 private fun UiSoundEventCard(
-    effect: UiSoundEffect,
-    cfg: AudioSettings,
-    customUuid: UUID?,
+    effectiveState: UiSoundRowEffectiveState,
     customSoundName: String?,
-    hasCustomAndroidTone: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -401,10 +394,9 @@ private fun UiSoundEventCard(
     onCopyUuid: (String) -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
+    val effect = effectiveState.effect
+    val customUuid = effectiveState.customSoundUuid
     val tagSuffix = effect.name.lowercase()
-    val perEventEnabled = effect !in cfg.mutedUiSoundEffects
-    val parentEnabled = cfg.effectiveUiOn && cfg.isCategoryEnabled(effect.category)
-    val effectivelyEnabled = parentEnabled && perEventEnabled
 
     var uuidDraft by remember(effect, customUuid) {
         mutableStateOf(customUuid?.toString().orEmpty())
@@ -420,19 +412,23 @@ private fun UiSoundEventCard(
         -> null
     }
 
-    val sourceSubtitle = when {
-        !parentEnabled -> stringResource(R.string.sound_ui_source_parent_muted)
+    val sourceSubtitle = when (effectiveState.source) {
+        UiSoundEffectiveSource.PARENT_MUTED -> stringResource(R.string.sound_ui_source_parent_muted)
 
-        !perEventEnabled -> stringResource(R.string.sound_ui_source_muted)
+        UiSoundEffectiveSource.EVENT_MUTED -> stringResource(R.string.sound_ui_source_muted)
 
-        customUuid != null && !customSoundName.isNullOrBlank() ->
+        UiSoundEffectiveSource.CUSTOM_SL_SOUND -> if (!customSoundName.isNullOrBlank()) {
             stringResource(R.string.sound_ui_source_custom_named, customSoundName)
+        } else {
+            stringResource(R.string.sound_ui_source_custom)
+        }
 
-        customUuid != null -> stringResource(R.string.sound_ui_source_custom)
+        UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE ->
+            stringResource(R.string.sound_ui_source_silent_notification_tone)
 
-        hasCustomAndroidTone -> stringResource(R.string.sound_ui_source_android_tone)
+        UiSoundEffectiveSource.ANDROID_TONE -> stringResource(R.string.sound_ui_source_android_tone)
 
-        else -> stringResource(R.string.sound_ui_source_default_chime)
+        UiSoundEffectiveSource.DEFAULT_CHIME -> stringResource(R.string.sound_ui_source_default_chime)
     }
 
     val eventTitle = stringResource(effect.labelRes())
@@ -476,20 +472,20 @@ private fun UiSoundEventCard(
                 }
                 ThemedIconButton(
                     onClick = onPreview,
-                    enabled = effectivelyEnabled,
+                    enabled = effectiveState.canPreview,
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(48.dp, 48.dp)
                         .testTag("sound_ui_event_preview_$tagSuffix"),
                 ) {
                     Icon(
-                        imageVector = if (effectivelyEnabled) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        imageVector = if (effectiveState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                         contentDescription = stringResource(R.string.sound_ui_event_preview_cd, eventTitle),
                     )
                 }
                 ThemedSwitch(
-                    checked = perEventEnabled,
-                    enabled = parentEnabled,
+                    checked = effectiveState.perEventEnabled,
+                    enabled = effectiveState.parentEnabled,
                     onCheckedChange = onToggleEnabled,
                     modifier = Modifier
                         .semantics { contentDescription = eventTitle }
@@ -564,7 +560,7 @@ private fun UiSoundEventCard(
                     }
                     ThemedButton(
                         onClick = onPreview,
-                        enabled = effectivelyEnabled,
+                        enabled = effectiveState.canPreview,
                         variant = ThemedButtonVariant.TONAL,
                         playInteractionSound = false,
                         modifier = Modifier.testTag("sound_ui_event_expanded_preview_$tagSuffix"),
@@ -582,7 +578,7 @@ private fun UiSoundEventCard(
                             uuidDraft = ""
                             onReset()
                         },
-                        enabled = customUuid != null || !perEventEnabled || uuidDraft.isNotBlank(),
+                        enabled = customUuid != null || !effectiveState.perEventEnabled || uuidDraft.isNotBlank(),
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("sound_ui_event_reset_$tagSuffix"),
                     ) {

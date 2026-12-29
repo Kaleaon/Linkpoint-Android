@@ -247,15 +247,20 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 voiceTelecomCoordinator.refreshPrivacyPolicy(policy)
             }
     }
-    // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
+    // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer
+    // and any active bedtime wind-down countdown (quantized to 1-second ticks to avoid excess notifies).
     scope.launch {
+        val sleepTimerNotificationTextFlow = sleepTimer.state
+            .map { st -> if (st.isActive) st.formattedRemaining else null }
+            .distinctUntilChanged()
         kotlinx.coroutines.flow.combine(
             parcelAudio.mediaNotificationState,
             audioSettings,
             parcelAudioLocaleRefresh,
-        ) { mediaState, audio, _ ->
-            mediaState to audio.masterMuted
-        }.collect { (mediaState, masterMuted) ->
+            sleepTimerNotificationTextFlow,
+        ) { mediaState, audio, _, sleepTimerRemainingText ->
+            Triple(mediaState, audio.masterMuted, sleepTimerRemainingText)
+        }.collect { (mediaState, masterMuted, sleepTimerRemainingText) ->
             withContext(Dispatchers.Main) {
                 ViewerService.syncMediaNotification(
                     context = app,
@@ -263,6 +268,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                     metadata = mediaState.metadata,
                     isPlaying = mediaState.isPlaying,
                     masterMuted = masterMuted,
+                    sleepTimerRemainingText = sleepTimerRemainingText,
                 )
             }
         }

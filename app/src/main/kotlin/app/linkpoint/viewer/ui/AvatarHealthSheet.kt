@@ -358,7 +358,6 @@ fun AvatarHealthSheet(
 
         // Show Friends Only crowd-control toggle
         ThemedCard(
-            containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedSwitchRow(

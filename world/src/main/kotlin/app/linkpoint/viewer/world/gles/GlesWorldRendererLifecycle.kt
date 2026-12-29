@@ -416,6 +416,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterPrimSyncCache.markDirty()
     parcelOverlayRenderer.resetAfterContextLoss()
     physicsOverlayRenderer.resetAfterContextLoss()
+    renderMetadataOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
     textures?.onBeforeDestroyTexture = null
     textures?.onAssetTextureUploaded = null
@@ -820,6 +821,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
     val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
+    val renderMetadataOverlay: GlesRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
@@ -834,6 +836,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         waterPrimGeometryBytes = waterPrimRenderer.estimatedGeometryBytes,
         parcelOverlayGeometryBytes = parcelOverlayRenderer.estimatedGeometryBytes,
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
+        renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
@@ -988,6 +991,9 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             }
             if (aggressive || !renderDebugFilter.showPhysicsShapes) {
                 physicsOverlayRenderer.clearGpuResources()
+            }
+            if (aggressive || !renderDebugFilter.hasActiveRenderMetadataGeometry) {
+                renderMetadataOverlayRenderer.clearGpuResources()
             }
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
@@ -1553,6 +1559,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()
         physicsOverlayRenderer.destroy()
+        renderMetadataOverlayRenderer.destroy()
         hudPass?.destroy()
         hudPass = null
         postBloomPass?.destroy()

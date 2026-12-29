@@ -422,6 +422,7 @@ internal fun ShoppingWishlistCategoryPreviewRow(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "·",

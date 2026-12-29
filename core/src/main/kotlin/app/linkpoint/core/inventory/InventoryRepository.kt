@@ -1,7 +1,9 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -45,6 +47,27 @@ class PartialBatchUpdateItemPropertiesException(
     val failedIndices: Set<Int> = emptySet(),
 ) : Exception(firstError.message ?: "Partial batch item property update failure", firstError)
 
+/** Snapshot of a folder's direct child subfolders and items used to reconcile AISv3 creation faults. */
+data class FolderReconciliationSnapshot(
+    val folders: List<InventoryFolder> = emptyList(),
+    val items: List<InventoryItem> = emptyList(),
+)
+
+/**
+ * Captures pre-call folder children and refreshes the target folder from the server before
+ * [InventoryRepository] falls back to UDP after an ambiguous AISv3 `SERVICE_FAULT`.
+ */
+interface FolderReconciler {
+    /** Returns the currently known direct children of [folderId] prior to an AISv3 creation attempt, or `null` if unavailable. */
+    fun snapshotFolder(folderId: String): FolderReconciliationSnapshot?
+
+    /**
+     * Refreshes [folderId] from the server and returns its authoritative direct children.
+     * Returning `null` or throwing indicates server state could not be confirmed (fail closed).
+     */
+    suspend fun refreshFolder(folderId: String): FolderReconciliationSnapshot?
+}
+
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource,
@@ -53,6 +76,7 @@ class InventoryRepository(
     private val cooldownMs: Long = DEFAULT_COOLDOWN_MS,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val mutationGate: InventoryMutationGate = InventoryMutationGate.AllowAll,
+    private val folderReconciler: FolderReconciler? = null,
 ) {
     init {
         require(failureThreshold >= 1) { "failureThreshold must be >= 1, got $failureThreshold" }
@@ -171,11 +195,56 @@ class InventoryRepository(
         preferredFolderId: UUID? = null,
     ): String {
         mutationGate.requireCreateFolderAllowed(parentId)
-        return withFallback(
-            operation = AisOperation.CREATE_FOLDER,
-            aisCall = { it.createFolder(parentId, name, folderType) },
-            udpCall = { udpDataSource.createFolder(parentId, name, folderType, preferredFolderId).also { onUdpFolderMutated?.invoke(parentId) } },
-        )
+        val udpCreate: () -> String = {
+            udpDataSource.createFolder(parentId, name, folderType, preferredFolderId).also {
+                onUdpFolderMutated?.invoke(parentId)
+            }
+        }
+        val permit = tryAcquireAisPermit(AisOperation.CREATE_FOLDER) ?: return udpCreate()
+        val beforeSnapshot = folderReconciler?.snapshotFolder(parentId)
+        return try {
+            val createdId = permit.ais.createFolder(parentId, name, folderType)
+            recordAisSuccess(permit.isProbe)
+            createdId
+        } catch (e: CancellationException) {
+            releaseProbeOnCancel(permit.isProbe)
+            throw e
+        } catch (e: Throwable) {
+            when (classifyError(e)) {
+                AisErrorKind.RESOURCE_ERROR -> {
+                    recordReachableNonFault(permit.isProbe)
+                    throw e
+                }
+
+                AisErrorKind.UNSUPPORTED_OPERATION -> {
+                    recordOperationUnsupported(AisOperation.CREATE_FOLDER, permit.isProbe)
+                    udpCreate()
+                }
+
+                AisErrorKind.CAPABILITY_GONE -> {
+                    recordCapabilityGone(permit.isProbe)
+                    udpCreate()
+                }
+
+                AisErrorKind.SERVICE_FAULT -> {
+                    recordServiceFault(permit.isProbe)
+                    val afterSnapshot = reconcileFolderAfterServiceFault(parentId, beforeSnapshot, e)
+                    val existingFolder = findNewlyCreatedSubfolder(
+                        parentId = parentId,
+                        name = name,
+                        folderType = folderType,
+                        beforeSnapshot = beforeSnapshot!!,
+                        afterSnapshot = afterSnapshot,
+                    )
+                    existingFolder?.id?.toString() ?: udpCreate()
+                }
+
+                AisErrorKind.PROPAGATE -> {
+                    recordPropagatedError(e, permit.isProbe)
+                    throw e
+                }
+            }
+        }
     }
 
     suspend fun renameFolder(
@@ -643,6 +712,7 @@ class InventoryRepository(
         val batchSize = (aisClient as? AisClient)?.maxLinksPerBatch ?: AisClient.MAX_LINKS_PER_BATCH
         val chunks = links.chunked(batchSize)
         val createdIds = ArrayList<String?>(links.size)
+        val knownCommittedIds = HashSet<UUID>()
         val mergedVersions = LinkedHashMap<String, Int>()
         var usedUdp = false
         var fallbackRemainingToUdp = false
@@ -674,10 +744,12 @@ class InventoryRepository(
                 continue
             }
 
+            val beforeSnapshot = folderReconciler?.snapshotFolder(folderId)
             try {
                 val chunkResult = aisCreateChunk(permit.ais, chunk)
                 recordAisSuccess(permit.isProbe)
                 createdIds.addAll(chunkResult.value)
+                recordCommittedUuidIds(chunkResult.value, knownCommittedIds)
                 mergeCategoryVersions(mergedVersions, chunkResult.updatedCategoryVersions)
             } catch (e: CancellationException) {
                 releaseProbeOnCancel(permit.isProbe)
@@ -712,14 +784,47 @@ class InventoryRepository(
 
                     AisErrorKind.SERVICE_FAULT -> {
                         recordServiceFault(permit.isProbe)
-                        usedUdp = true
+                        val afterSnapshot = try {
+                            reconcileFolderAfterServiceFault(folderId, beforeSnapshot, e)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (reconcileErr: Throwable) {
+                            throwCreateLinksError(reconcileErr, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                        }
+                        val matchedIds = matchNewlyCreatedLinks(
+                            folderId = folderId,
+                            requests = chunk,
+                            beforeSnapshot = beforeSnapshot!!,
+                            afterSnapshot = afterSnapshot,
+                            previouslyCommittedIds = knownCommittedIds,
+                        )
                         fallbackRemainingToUdp = true
-                        try {
-                            createLinkChunkOverUdp(folderId, chunk, createdIds)
-                        } catch (udpErr: CancellationException) {
-                            throw udpErr
-                        } catch (udpErr: Throwable) {
-                            throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                        for (index in chunk.indices) {
+                            val committedId = matchedIds[index]
+                            if (committedId != null) {
+                                createdIds += committedId.toString()
+                                knownCommittedIds += committedId
+                            } else {
+                                usedUdp = true
+                                try {
+                                    val req = chunk[index]
+                                    val linkId = udpDataSource.linkItem(
+                                        folderId = folderId,
+                                        targetId = req.targetId,
+                                        assetType = req.assetType,
+                                        invType = req.invType,
+                                        name = req.name,
+                                        description = req.description,
+                                    )
+                                    onUdpFolderMutated?.invoke(folderId)
+                                    createdIds += linkId
+                                    recordCommittedUuidIds(listOf(linkId), knownCommittedIds)
+                                } catch (udpErr: CancellationException) {
+                                    throw udpErr
+                                } catch (udpErr: Throwable) {
+                                    throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                                }
+                            }
                         }
                     }
 
@@ -752,22 +857,76 @@ class InventoryRepository(
         description: String = "",
     ): AisMutationResult<String?> {
         mutationGate.requireCreateLinkAllowed(folderId, targetId)
-        return withFallback(
-            operation = AisOperation.CREATE_LINK,
-            aisCall = {
-                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
-                AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
-            },
-            udpCall = {
-                val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
-                onUdpFolderMutated?.invoke(folderId)
-                AisMutationResult(
-                    value = created,
-                    categoryVersions = emptyMap(),
-                    usedAis = false,
-                )
-            },
-        )
+        val udpLink: suspend () -> AisMutationResult<String?> = {
+            val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
+            onUdpFolderMutated?.invoke(folderId)
+            AisMutationResult(
+                value = created,
+                categoryVersions = emptyMap(),
+                usedAis = false,
+            )
+        }
+        val permit = tryAcquireAisPermit(AisOperation.CREATE_LINK) ?: return udpLink()
+        val beforeSnapshot = folderReconciler?.snapshotFolder(folderId)
+        return try {
+            val res = permit.ais.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+            recordAisSuccess(permit.isProbe)
+            AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
+        } catch (e: CancellationException) {
+            releaseProbeOnCancel(permit.isProbe)
+            throw e
+        } catch (e: Throwable) {
+            when (classifyError(e)) {
+                AisErrorKind.RESOURCE_ERROR -> {
+                    recordReachableNonFault(permit.isProbe)
+                    throw e
+                }
+
+                AisErrorKind.UNSUPPORTED_OPERATION -> {
+                    recordOperationUnsupported(AisOperation.CREATE_LINK, permit.isProbe)
+                    udpLink()
+                }
+
+                AisErrorKind.CAPABILITY_GONE -> {
+                    recordCapabilityGone(permit.isProbe)
+                    udpLink()
+                }
+
+                AisErrorKind.SERVICE_FAULT -> {
+                    recordServiceFault(permit.isProbe)
+                    val afterSnapshot = reconcileFolderAfterServiceFault(folderId, beforeSnapshot, e)
+                    val matchedId = matchNewlyCreatedLinks(
+                        folderId = folderId,
+                        requests = listOf(
+                            AisLinkRequest(
+                                targetId = targetId,
+                                assetType = assetType,
+                                invType = invType,
+                                name = name,
+                                description = description,
+                            ),
+                        ),
+                        beforeSnapshot = beforeSnapshot!!,
+                        afterSnapshot = afterSnapshot,
+                        previouslyCommittedIds = emptySet(),
+                    ).firstOrNull()
+                    if (matchedId != null) {
+                        AisMutationResult(
+                            value = matchedId.toString(),
+                            categoryVersions = emptyMap(),
+                            usedAis = true,
+                        )
+                    } else {
+                        udpLink()
+                    }
+                }
+
+                AisErrorKind.PROPAGATE -> {
+                    recordPropagatedError(e, permit.isProbe)
+                    throw e
+                }
+            }
+        }
     }
 
     private suspend fun executeSingleAisUpdateItemProperties(
@@ -948,6 +1107,84 @@ class InventoryRepository(
             categoryVersions = emptyMap(),
             usedAis = false,
         )
+    }
+
+    private suspend fun reconcileFolderAfterServiceFault(
+        folderId: String,
+        beforeSnapshot: FolderReconciliationSnapshot?,
+        originalError: Throwable,
+    ): FolderReconciliationSnapshot {
+        val reconciler = folderReconciler ?: throw originalError
+        if (beforeSnapshot == null) throw originalError
+        val refreshed = try {
+            reconciler.refreshFolder(folderId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (reconcileErr: Throwable) {
+            originalError.addSuppressed(reconcileErr)
+            throw originalError
+        }
+        return refreshed ?: throw originalError
+    }
+
+    private fun findNewlyCreatedSubfolder(
+        parentId: String,
+        name: String,
+        folderType: Int,
+        beforeSnapshot: FolderReconciliationSnapshot,
+        afterSnapshot: FolderReconciliationSnapshot,
+    ): InventoryFolder? {
+        val beforeFolderIds = beforeSnapshot.folders.mapTo(HashSet()) { it.id }
+        return afterSnapshot.folders.firstOrNull { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id !in beforeFolderIds &&
+                !candidate.id.toString().equals(parentId, ignoreCase = true) &&
+                candidate.name == name &&
+                candidate.typeDefault == folderType
+        }
+    }
+
+    private fun matchNewlyCreatedLinks(
+        folderId: String,
+        requests: List<AisLinkRequest>,
+        beforeSnapshot: FolderReconciliationSnapshot,
+        afterSnapshot: FolderReconciliationSnapshot,
+        previouslyCommittedIds: Set<UUID>,
+    ): List<UUID?> {
+        val excludedIds = beforeSnapshot.items.mapTo(HashSet()) { it.id }
+        excludedIds += previouslyCommittedIds
+        val matchedIds = HashSet<UUID>()
+        return requests.map { req ->
+            val candidates = afterSnapshot.items.filter { candidate ->
+                candidate.id != Messages.NULL_UUID &&
+                    candidate.id !in excludedIds &&
+                    candidate.id !in matchedIds &&
+                    !candidate.id.toString().equals(req.targetId, ignoreCase = true) &&
+                    !candidate.id.toString().equals(folderId, ignoreCase = true) &&
+                    candidate.assetType == req.assetType &&
+                    candidate.assetId?.toString()?.equals(req.targetId, ignoreCase = true) == true
+            }
+            val matched = candidates.firstOrNull { it.name.equals(req.name, ignoreCase = true) }
+                ?: candidates.firstOrNull()
+            if (matched != null) {
+                matchedIds += matched.id
+            }
+            matched?.id
+        }
+    }
+
+    private fun recordCommittedUuidIds(
+        ids: List<String?>,
+        target: MutableSet<UUID>,
+    ) {
+        for (raw in ids) {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) continue
+            val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: continue
+            if (parsed != Messages.NULL_UUID) {
+                target += parsed
+            }
+        }
     }
 
     private suspend fun createLinkChunkOverUdp(

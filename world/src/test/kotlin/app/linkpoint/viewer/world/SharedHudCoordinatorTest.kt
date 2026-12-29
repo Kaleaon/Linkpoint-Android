@@ -5390,4 +5390,148 @@ class SharedHudCoordinatorTest {
         controls.onHudGrabMove(1000, 1000, allowedNode.centerXPx, allowedNode.centerYPx)
         assertNull(controls.activeHudGrab)
     }
+
+    @Test
+    fun `onHudPinch invalidates virtual nodes when scale changes and skips when clamped or without active HUD`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        var invalidations = 0
+        var nonImmediateMutations = 0
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> HudTapOutcome.MISS },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+            onHudStateMutated = { immediate ->
+                if (!immediate) nonImmediateMutations++
+            },
+        )
+
+        // 1. Without an active HUD, pinch is a no-op and does not invalidate.
+        controls.onHudPinch(1.25f)
+        assertEquals(0, invalidations)
+        assertEquals(0, nonImmediateMutations)
+
+        // 2. Non-durable active HUD invalidates virtual nodes on scale change without durable persistence.
+        controls.setHudVisible(700L, true)
+        invalidations = 0
+        controls.onHudPinch(1.25f)
+        assertEquals(1, invalidations)
+        assertEquals(0, nonImmediateMutations)
+
+        // No-op ratio (1f) does not invalidate.
+        controls.onHudPinch(1f)
+        assertEquals(1, invalidations)
+
+        // Pinching to maxScale invalidates once, then clamped subsequent pinches skip invalidation.
+        controls.onHudPinch(10f)
+        assertEquals(2, invalidations)
+        assertEquals(MultiHudState.DEFAULT_HUD_SCALE_MAX, controls.hudTransformFor(700L).scaleFactor, 1e-4f)
+        controls.onHudPinch(1.5f)
+        assertEquals(2, invalidations)
+
+        // Pinching down to minScale invalidates once, then clamped subsequent pinches skip invalidation.
+        controls.onHudPinch(0.01f)
+        assertEquals(3, invalidations)
+        assertEquals(MultiHudState.DEFAULT_HUD_SCALE_MIN, controls.hudTransformFor(700L).scaleFactor, 1e-4f)
+        controls.onHudPinch(0.5f)
+        assertEquals(3, invalidations)
+
+        // 3. Durable active HUD invalidates virtual nodes and still triggers non-immediate persistence.
+        val durableUuid = UUID.randomUUID()
+        assertTrue(multiHudState.reconcileWornHuds(listOf(WornHudIdentity(localId = 701L, fullId = durableUuid))))
+        controls.selectHud(701L)
+        invalidations = 0
+        nonImmediateMutations = 0
+        controls.onHudPinch(1.2f)
+        assertEquals(1, invalidations)
+        assertEquals(1, nonImmediateMutations)
+    }
+
+    @Test
+    fun `onHudPan invalidates virtual nodes when offset changes and skips when clamped or without active HUD`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        var invalidations = 0
+        var nonImmediateMutations = 0
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> HudTapOutcome.MISS },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+            onHudStateMutated = { immediate ->
+                if (!immediate) nonImmediateMutations++
+            },
+        )
+
+        // 1. Without an active HUD, pan is a no-op and does not invalidate.
+        controls.onHudPan(panDx = -50f, panDy = 25f, viewHeight = 1000)
+        assertEquals(0, invalidations)
+        assertEquals(0, nonImmediateMutations)
+
+        // 2. Non-durable active HUD invalidates virtual nodes on offset change without durable persistence.
+        controls.setHudVisible(710L, true)
+        invalidations = 0
+        controls.onHudPan(panDx = -50f, panDy = 25f, viewHeight = 1000)
+        assertEquals(1, invalidations)
+        assertEquals(0, nonImmediateMutations)
+
+        // Zero-delta pan does not invalidate.
+        controls.onHudPan(panDx = 0f, panDy = 0f, viewHeight = 1000)
+        assertEquals(1, invalidations)
+
+        // Panning to +maxOffset invalidates once, then clamped subsequent pans skip invalidation.
+        controls.onHudPan(panDx = -10_000f, panDy = -10_000f, viewHeight = 1000)
+        assertEquals(2, invalidations)
+        assertEquals(MultiHudState.DEFAULT_HUD_OFFSET_MAX, controls.hudTransformFor(710L).offsetX, 1e-4f)
+        assertEquals(MultiHudState.DEFAULT_HUD_OFFSET_MAX, controls.hudTransformFor(710L).offsetY, 1e-4f)
+        controls.onHudPan(panDx = -500f, panDy = -500f, viewHeight = 1000)
+        assertEquals(2, invalidations)
+
+        // Panning to -maxOffset invalidates once, then clamped subsequent pans skip invalidation.
+        controls.onHudPan(panDx = 20_000f, panDy = 20_000f, viewHeight = 1000)
+        assertEquals(3, invalidations)
+        assertEquals(-MultiHudState.DEFAULT_HUD_OFFSET_MAX, controls.hudTransformFor(710L).offsetX, 1e-4f)
+        assertEquals(-MultiHudState.DEFAULT_HUD_OFFSET_MAX, controls.hudTransformFor(710L).offsetY, 1e-4f)
+        controls.onHudPan(panDx = 500f, panDy = 500f, viewHeight = 1000)
+        assertEquals(3, invalidations)
+
+        // 3. Durable active HUD invalidates virtual nodes and still triggers non-immediate persistence.
+        val durableUuid = UUID.randomUUID()
+        assertTrue(multiHudState.reconcileWornHuds(listOf(WornHudIdentity(localId = 711L, fullId = durableUuid))))
+        controls.selectHud(711L)
+        invalidations = 0
+        nonImmediateMutations = 0
+        controls.onHudPan(panDx = -100f, panDy = 50f, viewHeight = 1000)
+        assertEquals(1, invalidations)
+        assertEquals(1, nonImmediateMutations)
+    }
 }

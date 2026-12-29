@@ -41,41 +41,93 @@ internal data class ThemedInlineStatusBannerColors(
     val contentColor: Color,
 )
 
+private const val TONAL_SEMANTIC_BANNER_BLEND_FRACTION = 0.16f
+
+private fun resolveTonalInlineStatusBannerBaseSurface(
+    cs: ColorScheme,
+): Color = if (cs.surfaceContainerHigh.copy(alpha = 1f) != cs.surfaceContainerLow.copy(alpha = 1f)) {
+    cs.surfaceContainerHigh.copy(alpha = 1f)
+} else {
+    cs.surfaceContainerHighest.copy(alpha = 1f)
+}
+
+private fun resolveTonalInlineStatusBannerSemanticFill(
+    baseSurface: Color,
+    accent: Color,
+    rawText: Color,
+    highContrast: Boolean,
+): Color = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+    parentSurface = baseSurface,
+    tintSource = accent,
+    blendFraction = TONAL_SEMANTIC_BANNER_BLEND_FRACTION,
+    rawText = rawText,
+    rawIcon = accent,
+    rawBorder = accent,
+    highContrast = highContrast,
+).effectiveBackground.copy(alpha = 1f)
+
 internal fun resolveThemedInlineStatusBannerColors(
     tone: StatusBadgeTone,
     cs: ColorScheme,
     lp: LinkpointColors,
     highContrast: Boolean = false,
-): ThemedInlineStatusBannerColors = when (tone) {
-    StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
-        borderColor = cs.error,
-        contentColor = cs.error,
-    )
+    cardStyle: CardStyle? = null,
+): ThemedInlineStatusBannerColors {
+    val isTonal = cardStyle == CardStyle.TONAL
+    val tonalBase = if (isTonal) {
+        resolveTonalInlineStatusBannerBaseSurface(cs = cs)
+    } else {
+        cs.surfaceContainerLow
+    }
+    return when (tone) {
+        StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
+            containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+            borderColor = cs.error,
+            contentColor = cs.error,
+        )
 
-    StatusBadgeTone.WARNING -> ThemedInlineStatusBannerColors(
-        containerColor = cs.surfaceContainerLow,
-        borderColor = lp.warn,
-        contentColor = cs.onSurface,
-    )
+        StatusBadgeTone.WARNING -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) {
+                resolveTonalInlineStatusBannerSemanticFill(
+                    baseSurface = tonalBase,
+                    accent = lp.warn,
+                    rawText = cs.onSurface,
+                    highContrast = highContrast,
+                )
+            } else {
+                cs.surfaceContainerLow
+            },
+            borderColor = lp.warn,
+            contentColor = cs.onSurface,
+        )
 
-    StatusBadgeTone.POSITIVE -> ThemedInlineStatusBannerColors(
-        containerColor = cs.surfaceContainerLow,
-        borderColor = lp.ok,
-        contentColor = cs.onSurface,
-    )
+        StatusBadgeTone.POSITIVE -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) {
+                resolveTonalInlineStatusBannerSemanticFill(
+                    baseSurface = tonalBase,
+                    accent = lp.ok,
+                    rawText = cs.onSurface,
+                    highContrast = highContrast,
+                )
+            } else {
+                cs.surfaceContainerLow
+            },
+            borderColor = lp.ok,
+            contentColor = cs.onSurface,
+        )
 
-    StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
-        borderColor = cs.primary,
-        contentColor = cs.primary,
-    )
+        StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
+            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+            borderColor = cs.primary,
+            contentColor = cs.primary,
+        )
 
-    StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
-        contentColor = cs.onSurfaceVariant,
-    )
+        StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) tonalBase else cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            contentColor = cs.onSurfaceVariant,
+        )
+    }
 }
 
 @Immutable
@@ -113,6 +165,7 @@ internal fun resolveThemedInlineStatusBannerSurfaceStyle(
         cs = colorScheme,
         lp = linkpointColors,
         highContrast = look.highContrast,
+        cardStyle = look.look.card,
     )
     val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
     val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
@@ -140,6 +193,10 @@ internal fun resolveThemedInlineStatusBannerForegroundColors(
         StatusBadgeTone.NEUTRAL -> colorScheme.onSurfaceVariant
     }
     val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
+    val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
+        !hasFrostedEnvelope &&
+        containerColor != Color.Unspecified &&
+        (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
     val effectiveEnvelope = if (
         hasFrostedEnvelope &&
         containerColor != Color.Unspecified &&
@@ -151,36 +208,52 @@ internal fun resolveThemedInlineStatusBannerForegroundColors(
     } else {
         look.frostedCardEnvelope
     }
-    val contentColor = if (
+    val contentColor = when {
         hasFrostedEnvelope &&
-        (tone == StatusBadgeTone.ERROR || tone == StatusBadgeTone.PRIMARY) &&
-        containerColor != Color.Unspecified &&
-        containerColor.alpha < 1f
-    ) {
-        ColorContrast.ensureMinContrastAgainstAll(
-            fg = rawContentColor,
-            backgrounds = effectiveEnvelope,
-            minRatio = look.textFloor,
-        )
-    } else {
-        rawContentColor
+            (tone == StatusBadgeTone.ERROR || tone == StatusBadgeTone.PRIMARY) &&
+            containerColor != Color.Unspecified &&
+            containerColor.alpha < 1f -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawContentColor,
+                backgrounds = effectiveEnvelope,
+                minRatio = look.textFloor,
+            )
+        }
+
+        isTonalOpaqueTone -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawContentColor,
+                bg = containerColor.copy(alpha = 1f),
+                minRatio = look.textFloor,
+            )
+        }
+
+        else -> rawContentColor
     }
     val rawIconTint = when (tone) {
         StatusBadgeTone.WARNING -> linkpointColors.warn
         StatusBadgeTone.POSITIVE -> linkpointColors.ok
         else -> contentColor
     }
-    val iconTint = if (
+    val iconTint = when {
         hasFrostedEnvelope &&
-        (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE)
-    ) {
-        ColorContrast.ensureMinContrastAgainstAll(
-            fg = rawIconTint,
-            backgrounds = effectiveEnvelope,
-            minRatio = look.chromeFloor,
-        )
-    } else {
-        rawIconTint
+            (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE) -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawIconTint,
+                backgrounds = effectiveEnvelope,
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        isTonalOpaqueTone -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawIconTint,
+                bg = containerColor.copy(alpha = 1f),
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        else -> rawIconTint
     }
     return ThemedInlineStatusBannerForegroundColors(
         contentColor = contentColor,

@@ -1433,4 +1433,547 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `unloaded COF loads on retry and deletes server COF links for RLVa detach and remoutfit commands`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 94)
+        val outfitsFolderId = UUID(0, 95)
+        val nestedRootId = UUID(0, 96)
+        val nestedChildId = UUID(0, 97)
+
+        val remattachItemId = UUID(70, 1)
+        val detachPointItemId = UUID(70, 2)
+        val detachMeItemId = UUID(70, 3)
+        val detachAllAttachId = UUID(70, 4)
+        val detachAllPantsId = UUID(70, 5)
+        val detachThisCollarId = UUID(70, 6)
+        val detachThisChildId = UUID(70, 7)
+        val remoutfitShirtId = UUID(70, 8)
+
+        val remattachFullId = UUID(71, 1)
+        val detachPointFullId = UUID(71, 2)
+        val detachMeFullId = UUID(71, 3)
+        val detachThisCollarFullId = UUID(71, 6)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(outfitsFolderId, rlvRootId, "Outfits", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(nestedRootId, rlvRootId, "Nested", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(nestedChildId, nestedRootId, "Inner", typeDefault = -1)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(remattachItemId, MockGrid.INV_ROOT, "Chest Badge", assetType = 6, invType = 6, assetId = UUID(72, 1)),
+                MockGrid.MockInventoryItemSpec(detachPointItemId, MockGrid.INV_ROOT, "Hand Sword", assetType = 6, invType = 6, assetId = UUID(72, 2)),
+                MockGrid.MockInventoryItemSpec(detachMeItemId, MockGrid.INV_ROOT, "Self HUD", assetType = 6, invType = 6, assetId = UUID(72, 3)),
+                MockGrid.MockInventoryItemSpec(remoutfitShirtId, MockGrid.INV_ROOT, "Shirt", assetType = 5, invType = 18, assetId = UUID(72, 8), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[outfitsFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(detachAllAttachId, outfitsFolderId, "Outfit Ring", assetType = 6, invType = 6, assetId = UUID(72, 4)),
+                MockGrid.MockInventoryItemSpec(detachAllPantsId, outfitsFolderId, "Outfit Pants", assetType = 5, invType = 18, assetId = UUID(72, 5), flags = WearableType.PANTS.code),
+            )
+            extraFolderItems[nestedRootId] = listOf(
+                MockGrid.MockInventoryItemSpec(detachThisCollarId, nestedRootId, "Nested Collar", assetType = 6, invType = 6, assetId = UUID(72, 6)),
+            )
+            extraFolderItems[nestedChildId] = listOf(
+                MockGrid.MockInventoryItemSpec(detachThisChildId, nestedChildId, "Nested Charm", assetType = 6, invType = 6, assetId = UUID(72, 7)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(73, 1), cofId, "Chest Badge", assetType = 24, invType = 6, assetId = remattachItemId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 2), cofId, "Hand Sword", assetType = 24, invType = 6, assetId = detachPointItemId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 3), cofId, "Self HUD", assetType = 24, invType = 6, assetId = detachMeItemId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 4), cofId, "Outfit Ring", assetType = 24, invType = 6, assetId = detachAllAttachId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 5), cofId, "Outfit Pants", assetType = 24, invType = 18, assetId = detachAllPantsId, flags = WearableType.PANTS.code),
+                MockGrid.MockInventoryItemSpec(UUID(73, 6), cofId, "Nested Collar", assetType = 24, invType = 6, assetId = detachThisCollarId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 7), cofId, "Nested Charm", assetType = 24, invType = 6, assetId = detachThisChildId),
+                MockGrid.MockInventoryItemSpec(UUID(73, 8), cofId, "Shirt", assetType = 24, invType = 18, assetId = remoutfitShirtId, flags = WearableType.SHIRT.code),
+            )
+        }
+
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val remainingCofFetchFailures = java.util.concurrent.atomic.AtomicInteger(0)
+            val flakyHttp = object : app.linkpoint.core.net.Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ) = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): app.linkpoint.core.net.HttpResponse {
+                    if (url.endsWith("/inv") &&
+                        body.decodeToString().contains(cofId.toString()) &&
+                        remainingCofFetchFailures.getAndUpdate { if (it > 0) it - 1 else 0 } > 0
+                    ) {
+                        throw java.io.IOException("Simulated transient COF fetch failure")
+                    }
+                    return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                }
+            }
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-unloaded-cof-retry-test"),
+                )
+                val session = createTestViewerSession(flakyHttp, scope)
+                session.inventoryHttpFetchMaxAttempts = 1
+                session.inventoryHttpFetchRetryBaseDelayMs = 0L
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val selfLocalId = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self avatar in scene") {
+                    it.findByFullId(session.agentId)?.localId
+                }
+                session.scene.putForTest(SimObject(localId = 701L, fullId = remattachFullId, parentId = selfLocalId, attachmentPoint = 1, attachItemId = remattachItemId))
+                session.scene.putForTest(SimObject(localId = 702L, fullId = detachPointFullId, parentId = selfLocalId, attachmentPoint = 6, attachItemId = detachPointItemId))
+                session.scene.putForTest(SimObject(localId = 703L, fullId = detachMeFullId, parentId = selfLocalId, attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT, attachItemId = detachMeItemId))
+                session.scene.putForTest(SimObject(localId = 704L, fullId = detachThisCollarFullId, parentId = selfLocalId, attachmentPoint = 39, attachItemId = detachThisCollarId))
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, remoutfitShirtId, UUID(72, 8), "Shirt")),
+                        WearableType.PANTS to listOf(WornWearable(WearableType.PANTS, detachAllPantsId, UUID(72, 5), "Outfit Pants")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                fun unloadCofAndArmTransientFailure(failures: Int = 1) {
+                    session._inventory.value = session._inventory.value.let { st ->
+                        st.copy(loaded = st.loaded - cofId, items = st.items - cofId)
+                    }
+                    remainingCofFetchFailures.set(failures)
+                }
+
+                suspend fun awaitChannel(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on $channel") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == channel }?.second
+                }
+
+                suspend fun awaitCofLinkRemoved(targetId: UUID, label: String) {
+                    grid.awaitState(timeoutMs = 5_000L, what = "$label removes COF link for $targetId") { g ->
+                        if (g.extraFolderItems[cofId].orEmpty().none { it.assetId == targetId }) Unit else null
+                    }
+                }
+
+                val controllerId = UUID.randomUUID()
+
+                // 1. @remattach:chest=force with unloaded COF failing initial fetch (loads on CofSyncCoordinator retry).
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(controllerId, "Collar", "@remattach:chest=force,getattach:chest=7001")
+                assertEquals("0", awaitChannel(7001))
+                awaitCofLinkRemoved(remattachItemId, "@remattach=force")
+
+                // 2. @detach:right hand=force with unloaded COF failing twice (ensureCurrentOutfitFolderLoaded + first coordinator attempt).
+                unloadCofAndArmTransientFailure(failures = 2)
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:right hand=force,getattach:right hand=7002")
+                assertEquals("0", awaitChannel(7002))
+                awaitCofLinkRemoved(detachPointItemId, "@detach=force")
+
+                // 3. @detachme=force with unloaded COF.
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(detachMeFullId, "Self HUD", "@detachme=force,getattach:hud top right=7003")
+                assertEquals("0", awaitChannel(7003))
+                awaitCofLinkRemoved(detachMeItemId, "@detachme=force")
+
+                // 4. @detachall:Outfits=force with unloaded COF (both attachment and wearable links).
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(controllerId, "Collar", "@detachall:Outfits=force,getoutfit:pants=7004")
+                assertEquals("0", awaitChannel(7004))
+                awaitCofLinkRemoved(detachAllAttachId, "@detachall attachment")
+                awaitCofLinkRemoved(detachAllPantsId, "@detachall wearable")
+
+                // 5. @detachthis=force and @detachallthis=force with unloaded COF.
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(detachThisCollarFullId, "Nested Collar", "@detachthis=force,getattach:neck=7005")
+                val _ = awaitChannel(7005)
+                awaitCofLinkRemoved(detachThisCollarId, "@detachthis")
+                assertTrue(
+                    "@detachthis must leave child folder link intact before @detachallthis",
+                    grid.extraFolderItems[cofId].orEmpty().any { it.assetId == detachThisChildId },
+                )
+
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(detachThisCollarFullId, "Nested Collar", "@detachallthis=force,getattach:neck=7006")
+                val _ = awaitChannel(7006)
+                awaitCofLinkRemoved(detachThisChildId, "@detachallthis")
+
+                // 6. @remoutfit:shirt=force with unloaded COF failing initial fetch.
+                unloadCofAndArmTransientFailure(failures = 1)
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit:shirt=force,getoutfit:shirt=7007")
+                assertEquals("0", awaitChannel(7007))
+                awaitCofLinkRemoved(remoutfitShirtId, "@remoutfit")
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `failed COF load during RLVa detach preserves simulator Detached fallback and enqueues deferred removal`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 98)
+        val sharedFolderId = UUID(0, 99)
+        val chestItemId = UUID(74, 1)
+        val sharedAttachId = UUID(74, 2)
+        val chestFullId = UUID(75, 1)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(sharedFolderId, rlvRootId, "Gear", typeDefault = -1)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(chestItemId, MockGrid.INV_ROOT, "Chest Badge", assetType = 6, invType = 6, assetId = UUID(76, 1)),
+            )
+            extraFolderItems[sharedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(sharedAttachId, sharedFolderId, "Shared Cuff", assetType = 6, invType = 6, assetId = UUID(76, 2)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(77, 1), cofId, "Chest Badge", assetType = 24, invType = 6, assetId = chestItemId),
+                MockGrid.MockInventoryItemSpec(UUID(77, 2), cofId, "Shared Cuff", assetType = 24, invType = 6, assetId = sharedAttachId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-failed-cof-fallback-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.regionTransitionAttachmentGraceMs = 1L
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "initial region transition grace window elapsed") {
+                    if (!session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                }
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(sharedFolderId)
+
+                val selfLocalId = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self avatar in scene") {
+                    it.findByFullId(session.agentId)?.localId
+                }
+                val chestLocalId = 710L
+                session.scene.putForTest(
+                    SimObject(localId = chestLocalId, fullId = chestFullId, parentId = selfLocalId, attachmentPoint = 1, attachItemId = chestItemId),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                // Force COF fetches to fail while COF is unloaded.
+                session.inventoryHttpFetchMaxAttempts = 1
+                session.inventoryHttpFetchRetryBaseDelayMs = 0L
+                grid.failInventoryFetch = true
+                val controllerId = UUID.randomUUID()
+
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:chest=force,getattach:chest=7101")
+                val reply = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7101") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7101 }?.second
+                }
+                assertEquals("0", reply)
+                assertTrue(
+                    "Server COF link must still exist while COF fetch failed",
+                    grid.extraFolderItems[cofId].orEmpty().any { it.assetId == chestItemId },
+                )
+                // Clear any deferred queue entry so the only path that can delete the COF link below
+                // is the simulator Detached fallback (which runs only if consumeOptimisticCofRemoval returns false).
+                val _ = session.attachmentStateReconciler.drainDeferredCofRemovals()
+
+                // Re-enable inventory fetches and simulate simulator Detached event (KillObject).
+                // Because optimistic COF removal was NOT recorded on failed sync, simulator fallback must delete the COF link.
+                grid.failInventoryFetch = false
+                val killBody = app.linkpoint.core.net.WireWriter().u8(1).u32(chestLocalId).toByteArray()
+                val _ = session.scene.process(app.linkpoint.core.net.Received(Msg.KillObject, killBody))
+                assertTrue(
+                    "chest object should be removed from scene by KillObject",
+                    session.scene.findByFullId(chestFullId) == null,
+                )
+                assertFalse(
+                    "region transition must not be active",
+                    session.attachmentStateReconciler.hasActiveRegionTransition(),
+                )
+                session.reconcileAttachmentLifecycle()
+                grid.awaitState(timeoutMs = 5_000L, what = "simulator Detached fallback deletes chest COF link") { g ->
+                    if (g.extraFolderItems[cofId].orEmpty().none { it.assetId == chestItemId }) Unit else null
+                }
+
+                // Also verify dispatchRlvaSharedDetachLocked does not record optimistic removal on COF failure.
+                session._inventory.value = session._inventory.value.let { st ->
+                    st.copy(loaded = st.loaded - cofId, items = st.items - cofId)
+                }
+                grid.failInventoryFetch = true
+                grid.sendOwnerSay(controllerId, "Collar", "@detachall:Gear=force,getattach:chest=7102")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7102") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7102 }?.second
+                }
+                assertFalse(
+                    "consumeOptimisticCofRemoval must return false when @detachall COF sync failed",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(sharedAttachId),
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `null cofId during reconcileRlvaForceDetachLocked queues deferred removals and flushes when COF becomes available`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val chestItemId = UUID(78, 1)
+        val chestFullId = UUID(79, 1)
+
+        // Start with NO Current Outfit folder in the login inventory skeleton so cofId is null.
+        val grid = MockGrid().apply {
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(chestItemId, MockGrid.INV_ROOT, "Chest Badge", assetType = 6, invType = 6, assetId = UUID(80, 1)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(81, 1), cofId, "Chest Badge", assetType = 24, invType = 6, assetId = chestItemId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-null-cof-deferral-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val selfLocalId = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self avatar in scene") {
+                    it.findByFullId(session.agentId)?.localId
+                }
+                val chestLocalId = 720L
+                session.scene.putForTest(
+                    SimObject(localId = chestLocalId, fullId = chestFullId, parentId = selfLocalId, attachmentPoint = 1, attachItemId = chestItemId),
+                )
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:chest=force,getattach:chest=7201")
+                val reply = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7201") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7201 }?.second
+                }
+                assertEquals("0", reply)
+                assertFalse(
+                    "consumeOptimisticCofRemoval must return false when cofId was null",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(chestItemId),
+                )
+                assertTrue(
+                    "Null cofId during reconcileRlvaForceDetachLocked must queue deferred COF removal",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+
+                // Simulator removes the detached object from the scene, then COF becomes available in inventory state.
+                val killBody = app.linkpoint.core.net.WireWriter().u8(1).u32(chestLocalId).toByteArray()
+                val _ = session.scene.process(app.linkpoint.core.net.Received(Msg.KillObject, killBody))
+                val cofFolder = app.linkpoint.core.model.InventoryFolder(
+                    id = cofId,
+                    parentId = MockGrid.INV_ROOT,
+                    name = "Current Outfit",
+                    typeDefault = 46,
+                    version = 1,
+                )
+                session._inventory.value = session._inventory.value.let { st ->
+                    st.copy(folders = st.folders + (cofId to cofFolder))
+                }
+                session.flushDeferredCofRemovals()
+                grid.awaitState(timeoutMs = 5_000L, what = "deferred COF removal flushed after COF became available") { g ->
+                    if (g.extraFolderItems[cofId].orEmpty().none { it.assetId == chestItemId }) Unit else null
+                }
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `failing COF load during remoutfit and detachall skips SSA UpdateAvatarAppearance while preserving non-SSA AgentSetAppearance`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 100)
+        val outfitsFolderId = UUID(0, 101)
+        val shirtItemId = UUID(82, 1)
+        val pantsItemId = UUID(82, 2)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(outfitsFolderId, rlvRootId, "Outfits", typeDefault = -1)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(shirtItemId, MockGrid.INV_ROOT, "Shirt", assetType = 5, invType = 18, assetId = UUID(83, 1), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[outfitsFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(pantsItemId, outfitsFolderId, "Pants", assetType = 5, invType = 18, assetId = UUID(83, 2), flags = WearableType.PANTS.code),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(84, 1), cofId, "Shirt", assetType = 24, invType = 18, assetId = shirtItemId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(UUID(84, 2), cofId, "Pants", assetType = 24, invType = 18, assetId = pantsItemId, flags = WearableType.PANTS.code),
+            )
+        }
+
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val ssaBakePosts = java.util.concurrent.atomic.AtomicInteger(0)
+            val ssaHttp = object : app.linkpoint.core.net.Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ) = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): app.linkpoint.core.net.HttpResponse {
+                    if (url.endsWith("/update-appearance")) {
+                        val _ = ssaBakePosts.incrementAndGet()
+                        val reply = app.linkpoint.core.llsd.Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray()
+                        return app.linkpoint.core.net.HttpResponse(200, reply)
+                    }
+                    val resp = baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    if (url.contains("/seed") && resp.status == 200) {
+                        val parsed = app.linkpoint.core.llsd.Llsd.parseXml(resp.body) as? Map<*, *>
+                        if (parsed != null) {
+                            val augmented = LinkedHashMap<String, Any>()
+                            for ((k, v) in parsed) {
+                                if (k is String && v != null) augmented[k] = v
+                            }
+                            augmented["UpdateAvatarAppearance"] = "http://127.0.0.1/update-appearance"
+                            return app.linkpoint.core.net.HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(augmented).toByteArray())
+                        }
+                    }
+                    return resp
+                }
+            }
+
+            // Part 1: SSA-enabled grid — failing COF load must NOT trigger UpdateAvatarAppearance.
+            val ssaScope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-ssa-no-rebake-test"),
+                )
+                val session = createTestViewerSession(ssaHttp, ssaScope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000L, what = "SSA enabled") {
+                    it.isSsaEnabled
+                }
+                assertTrue("Expected SSA to be enabled", session.appearanceBakeCoordinator.isSsaEnabled)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(outfitsFolderId)
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID(83, 1), "Shirt")),
+                        WearableType.PANTS to listOf(WornWearable(WearableType.PANTS, pantsItemId, UUID(83, 2), "Pants")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                grid.failInventoryFetch = true
+                val ssaBefore = ssaBakePosts.get()
+                val controllerId = UUID.randomUUID()
+
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit:shirt=force,getoutfit:shirt=7301")
+                val shirtReply = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7301") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7301 }?.second
+                }
+                assertEquals("0", shirtReply)
+                assertTrue(session.wornWearables.value[WearableType.SHIRT].isNullOrEmpty())
+
+                grid.sendOwnerSay(controllerId, "Collar", "@detachall:Outfits=force,getoutfit:pants=7302")
+                val pantsReply = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7302") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7302 }?.second
+                }
+                assertEquals("0", pantsReply)
+                assertTrue(session.wornWearables.value[WearableType.PANTS].isNullOrEmpty())
+
+                delay(400)
+                assertEquals(
+                    "SSA UpdateAvatarAppearance must not run when COF fails to load during @remoutfit/@detachall",
+                    ssaBefore,
+                    ssaBakePosts.get(),
+                )
+
+                session.logout()
+            } finally {
+                ssaScope.cancel()
+            }
+
+            // Part 2: Non-SSA grid — failing COF load must still preserve legacy AgentSetAppearance sync.
+            val legacyScope = liveIoTestScope()
+            try {
+                grid.failInventoryFetch = false
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-legacy-sync-test"),
+                )
+                val session = createTestViewerSession(baseHttp, legacyScope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertFalse("Expected non-SSA grid", session.appearanceBakeCoordinator.isSsaEnabled)
+                session.setRlvaEnabled(true)
+                session.inventoryHttpFetchMaxAttempts = 1
+                session.inventoryHttpFetchRetryBaseDelayMs = 0L
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = session.agentId,
+                    textureEntryBytes = app.linkpoint.core.scene.TextureEntry(
+                        app.linkpoint.core.scene.FaceAppearance(UUID.randomUUID(), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        emptyMap(),
+                    ).serialize(),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                )
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID(83, 1), "Shirt")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                grid.failInventoryFetch = true
+                val legacyBefore = grid.packetsReceived.count { it == Msg.AgentSetAppearance }
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit:shirt=force,getoutfit:shirt=7303")
+                val shirtReply = grid.awaitState(timeoutMs = 5_000L, what = "reply on 7303") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 7303 }?.second
+                }
+                assertEquals("0", shirtReply)
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "legacy AgentSetAppearance on non-SSA grid") { g ->
+                    g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it > legacyBefore }
+                }
+
+                session.logout()
+            } finally {
+                legacyScope.cancel()
+            }
+        }
+    }
 }

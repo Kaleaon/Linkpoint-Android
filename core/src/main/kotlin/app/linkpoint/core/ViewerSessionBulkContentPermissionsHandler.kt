@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.model.TaskPermissionUpdatePolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
@@ -20,18 +21,25 @@ import java.util.UUID
 
 internal const val BULK_TASK_INVENTORY_PACKET_DELAY_MS: Long = 50L
 internal const val BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS: Long = 10_000L
+private val ZERO_UUID = UUID(0L, 0L)
 
 private data class ModifiableBulkPrim(
     val prim: SimObject,
     val objectId: UUID,
-    val properties: ObjectInspectInfo?,
 )
 
 private data class BulkTaskItemTarget(
     val prim: SimObject,
-    val properties: ObjectInspectInfo?,
+    val objectId: UUID,
     val item: TaskInventoryItem,
 )
+
+private fun hasVerifiedPrimProperties(properties: ObjectInspectInfo?): Boolean = properties != null &&
+    properties.ownerMask != 0L &&
+    (
+        properties.ownerId?.let { it != ZERO_UUID } == true ||
+            properties.groupId?.let { it != ZERO_UUID } == true
+        )
 
 internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
     selectedLocalId: Long,
@@ -116,12 +124,17 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
         )
     }
 
+    fun isSameActiveSession(): Boolean = _state.value == ConnectionState.CONNECTED &&
+        circuit === expectedCircuit &&
+        reqAgentId == agentId &&
+        reqSessionId == sessionId
+
     try {
         val modifiablePrims = ArrayList<ModifiableBulkPrim>(targetPrims.size)
         for (prim in targetPrims) {
             currentCoroutineContext().ensureActive()
             val objId = prim.fullId
-            if (objId == null) {
+            if (objId == null || objId == ZERO_UUID) {
                 synchronized(progressLock) {
                     skippedPrims++
                     emitDiscoveryProgressLocked()
@@ -129,7 +142,10 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
                 continue
             }
             val properties = objectPropertiesBacking[objId] ?: _objectProperties.value[objId]
-            if (!ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value)) {
+            if (!hasVerifiedPrimProperties(properties) ||
+                !ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value) ||
+                !worldInteractionRlvaGate.canEditObject(localId = prim.localId, objectId = objId).isAllowed
+            ) {
                 synchronized(progressLock) {
                     skippedPrims++
                     emitDiscoveryProgressLocked()
@@ -139,7 +155,6 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
             modifiablePrims += ModifiableBulkPrim(
                 prim = prim,
                 objectId = objId,
-                properties = properties,
             )
         }
 
@@ -176,114 +191,21 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
             for (item in matchingItems) {
                 matchingEntries += BulkTaskItemTarget(
                     prim = candidate.prim,
-                    properties = candidate.properties,
+                    objectId = candidate.objectId,
                     item = item,
                 )
             }
         }
 
         val totalMatching = matchingEntries.size
-        onProgress(
-            BulkContentPermissionsProgress(
-                processedPrims = targetPrims.size,
-                totalPrims = targetPrims.size,
-                processedItems = 0,
-                totalMatchingItems = totalMatching,
-                updatedItems = 0,
-                skippedItems = 0,
-                failedItems = 0,
-                fetchingInventories = false,
-            ),
-        )
+        var emittedRlvaNotice = false
 
-        for ((index, entry) in matchingEntries.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            if (_state.value != ConnectionState.CONNECTED || circuit !== expectedCircuit) {
-                failedItems += totalMatching - index
-                onProgress(
-                    BulkContentPermissionsProgress(
-                        processedPrims = targetPrims.size,
-                        totalPrims = targetPrims.size,
-                        processedItems = totalMatching,
-                        totalMatchingItems = totalMatching,
-                        updatedItems = updatedItems,
-                        skippedItems = skippedItems,
-                        failedItems = failedItems,
-                        fetchingInventories = false,
-                    ),
-                )
-                break
-            }
-
-            if (!ObjectPermissionsLogic.canModifyTaskItem(entry.properties, entry.item, selfId, _activeGroupId.value)) {
-                skippedItems++
-                onProgress(
-                    BulkContentPermissionsProgress(
-                        processedPrims = targetPrims.size,
-                        totalPrims = targetPrims.size,
-                        processedItems = index + 1,
-                        totalMatchingItems = totalMatching,
-                        updatedItems = updatedItems,
-                        skippedItems = skippedItems,
-                        failedItems = failedItems,
-                        fetchingInventories = false,
-                    ),
-                )
-                continue
-            }
-
-            val sanitizedNextOwner = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                ownerMask = entry.item.ownerMask,
-                desiredNextOwnerMask = desiredNextOwnerMask,
-                assetType = entry.item.assetType,
-            )
-            val sanitizedGroup = ObjectPermissionsLogic.sanitizeTaskItemGroupMask(
-                ownerMask = entry.item.ownerMask,
-                shareWithGroup = shareWithGroup,
-            )
-            val sanitizedEveryone = ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(
-                ownerMask = entry.item.ownerMask,
-                allowCopy = allowEveryoneCopy,
-            )
-
-            if (sanitizedNextOwner == entry.item.nextOwnerMask &&
-                sanitizedGroup == entry.item.groupMask &&
-                sanitizedEveryone == entry.item.everyoneMask
-            ) {
-                skippedItems++
-                onProgress(
-                    BulkContentPermissionsProgress(
-                        processedPrims = targetPrims.size,
-                        totalPrims = targetPrims.size,
-                        processedItems = index + 1,
-                        totalMatchingItems = totalMatching,
-                        updatedItems = updatedItems,
-                        skippedItems = skippedItems,
-                        failedItems = failedItems,
-                        fetchingInventories = false,
-                    ),
-                )
-                continue
-            }
-
-            expectedCircuit.send(
-                Messages.updateTaskInventory(
-                    agentId = reqAgentId,
-                    sessionId = reqSessionId,
-                    localId = entry.prim.localId,
-                    item = entry.item,
-                    nextOwnerMask = sanitizedNextOwner,
-                    groupMask = sanitizedGroup,
-                    everyoneMask = sanitizedEveryone,
-                ),
-            )
-            updatedItems++
-            val _ = updatedPrimLocalIds.add(entry.prim.localId)
+        fun emitMutationProgress(processedItems: Int) {
             onProgress(
                 BulkContentPermissionsProgress(
                     processedPrims = targetPrims.size,
                     totalPrims = targetPrims.size,
-                    processedItems = index + 1,
+                    processedItems = processedItems,
                     totalMatchingItems = totalMatching,
                     updatedItems = updatedItems,
                     skippedItems = skippedItems,
@@ -291,6 +213,131 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
                     fetchingInventories = false,
                 ),
             )
+        }
+
+        fun checkRlvaEditAllowed(localId: Long, objectId: UUID): Boolean = if (!emittedRlvaNotice) {
+            val allowed = worldInteractionRlvaGate.requireRlvaEditAllowed(
+                localId = localId,
+                objectId = objectId,
+            )
+            if (!allowed) {
+                emittedRlvaNotice = true
+            }
+            allowed
+        } else {
+            worldInteractionRlvaGate.canEditObject(
+                localId = localId,
+                objectId = objectId,
+            ).isAllowed
+        }
+
+        emitMutationProgress(processedItems = 0)
+
+        for ((index, entry) in matchingEntries.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            if (!isSameActiveSession()) {
+                failedItems += totalMatching - index
+                emitMutationProgress(processedItems = totalMatching)
+                break
+            }
+
+            if (!checkRlvaEditAllowed(localId = entry.prim.localId, objectId = entry.objectId)) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            val currentItem = TaskPermissionUpdatePolicy.currentItem(
+                actualObjectId = scene.get(entry.prim.localId)?.fullId,
+                expectedObjectId = entry.objectId,
+                inventoryState = taskInventoryStates.value[entry.objectId],
+                requestedItem = entry.item,
+            )
+            if (currentItem == null) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            val properties = objectPropertiesBacking[entry.objectId] ?: _objectProperties.value[entry.objectId]
+            if (!TaskPermissionUpdatePolicy.canEdit(properties, currentItem, selfId, _activeGroupId.value)) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            val allowedMask = currentItem.ownerMask and currentItem.baseMask
+            val desiredMct = desiredNextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
+            val effectiveDesiredMct = if (
+                currentItem.assetType == ObjectPermissionsLogic.ASSET_TYPE_SETTINGS &&
+                (allowedMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+            ) {
+                desiredMct or ObjectPermissionsLogic.PERM_COPY
+            } else {
+                desiredMct
+            }
+            val requestedNextOwnerMask =
+                (currentItem.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS.inv()) or
+                    effectiveDesiredMct
+            val sanitizedNextOwner = TaskPermissionUpdatePolicy.exactNextOwnerMask(
+                item = currentItem,
+                requestedMask = requestedNextOwnerMask,
+            )
+            if (sanitizedNextOwner == null) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            val sanitizedGroup = ObjectPermissionsLogic.sanitizeTaskItemGroupMask(
+                ownerMask = allowedMask,
+                shareWithGroup = shareWithGroup,
+            )
+            val sanitizedEveryone = ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(
+                ownerMask = allowedMask,
+                allowCopy = allowEveryoneCopy,
+            )
+
+            if (sanitizedNextOwner == currentItem.nextOwnerMask &&
+                sanitizedGroup == currentItem.groupMask &&
+                sanitizedEveryone == currentItem.everyoneMask
+            ) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            val packet = Messages.updateTaskInventory(
+                agentId = reqAgentId,
+                sessionId = reqSessionId,
+                localId = entry.prim.localId,
+                item = currentItem,
+                nextOwnerMask = sanitizedNextOwner,
+                groupMask = sanitizedGroup,
+                everyoneMask = sanitizedEveryone,
+            )
+
+            if (!isSameActiveSession()) {
+                failedItems += totalMatching - index
+                emitMutationProgress(processedItems = totalMatching)
+                break
+            }
+            val stillCurrent = TaskPermissionUpdatePolicy.currentItem(
+                actualObjectId = scene.get(entry.prim.localId)?.fullId,
+                expectedObjectId = entry.objectId,
+                inventoryState = taskInventoryStates.value[entry.objectId],
+                requestedItem = currentItem,
+            ) != null
+            if (!stillCurrent || !checkRlvaEditAllowed(localId = entry.prim.localId, objectId = entry.objectId)) {
+                skippedItems++
+                emitMutationProgress(processedItems = index + 1)
+                continue
+            }
+
+            expectedCircuit.send(packet)
+            updatedItems++
+            val _ = updatedPrimLocalIds.add(entry.prim.localId)
+            emitMutationProgress(processedItems = index + 1)
 
             if (packetDelayMs > 0L && index + 1 < totalMatching) {
                 delay(packetDelayMs)
@@ -306,10 +353,7 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
             cancelled = false,
         )
     } finally {
-        if (updatedPrimLocalIds.isNotEmpty() &&
-            _state.value == ConnectionState.CONNECTED &&
-            circuit === expectedCircuit
-        ) {
+        if (updatedPrimLocalIds.isNotEmpty() && isSameActiveSession()) {
             for (localId in updatedPrimLocalIds) {
                 scheduleTaskInventoryRefresh(
                     localId = localId,

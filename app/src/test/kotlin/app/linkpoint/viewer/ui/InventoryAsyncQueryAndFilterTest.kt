@@ -298,10 +298,11 @@ class InventoryAsyncQueryAndFilterTest {
         )
         val infoFile = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate InventoryScreen.kt from ${File(".").absolutePath}")
-        // Contextual action sheet host lives in its own file; join it so the
-        // filter-chip transition pins below still span the moved block.
+        // Contextual action sheet host and loading effects live in sibling files; join them so the
+        // browse/async query and filter-chip transition pins below still span the moved blocks.
         val infoSrc = listOf(
             infoFile,
+            File(infoFile.parentFile, "InventoryLoadingEffects.kt"),
             File(infoFile.parentFile, "InventoryContextualActionSheetHost.kt"),
         ).joinToString("") { it.readText() }
 

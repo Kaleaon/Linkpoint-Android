@@ -76,6 +76,10 @@
         { type : float,  name : uSheenRoughness },
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+        // KHR_materials_iridescence scalar parameters (zero-sampler analytic thin-film Fresnel shift).
+        { type : float,  name : uIridescenceFactor, default : 0.0 },
+        { type : float,  name : uIridescenceIor, default : 1.3 },
+        { type : float,  name : uIridescenceThickness, default : 400.0 },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one

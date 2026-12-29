@@ -625,6 +625,7 @@ fun TeleportModalSheetContent(
                                     ),
                                     textAlign = TextAlign.Start,
                                     maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.clearAndSetSemantics {},
                                 )
                             }
