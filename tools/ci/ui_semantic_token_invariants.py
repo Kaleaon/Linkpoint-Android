@@ -526,17 +526,6 @@ class UiRatchetedTokenAllowlists:
     legacy_fixed_height_container_allowlist: Mapping[str, int]
     legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
-    legacy_themed_surface_material_shapes_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
-    legacy_themed_surface_outline_variant_border_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
-    legacy_clip_material_shapes_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.legacy_themed_surface_material_shapes_allowlist is None:
-            object.__setattr__(self, "legacy_themed_surface_material_shapes_allowlist", {})
-        if self.legacy_themed_surface_outline_variant_border_allowlist is None:
-            object.__setattr__(self, "legacy_themed_surface_outline_variant_border_allowlist", {})
-        if self.legacy_clip_material_shapes_allowlist is None:
-            object.__setattr__(self, "legacy_clip_material_shapes_allowlist", {})
 
 
 _RATCHETED_ALLOWLIST_MAP_KEYS = (
@@ -548,9 +537,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_fixed_height_container_allowlist",
     "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
-    "legacy_themed_surface_material_shapes_allowlist",
-    "legacy_themed_surface_outline_variant_border_allowlist",
-    "legacy_clip_material_shapes_allowlist",
 )
 
 
@@ -566,9 +552,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_fixed_height_container_allowlist={},
         legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
-        legacy_themed_surface_material_shapes_allowlist={},
-        legacy_themed_surface_outline_variant_border_allowlist={},
-        legacy_clip_material_shapes_allowlist={},
     )
 
 
@@ -632,11 +615,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
             legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
-            legacy_themed_surface_material_shapes_allowlist=parsed_maps["legacy_themed_surface_material_shapes_allowlist"],
-            legacy_themed_surface_outline_variant_border_allowlist=parsed_maps[
-                "legacy_themed_surface_outline_variant_border_allowlist"
-            ],
-            legacy_clip_material_shapes_allowlist=parsed_maps["legacy_clip_material_shapes_allowlist"],
         ),
         errors,
     )
@@ -4016,9 +3994,6 @@ def check_ui_semantic_token_invariants(
     observed_fixed_height: dict[str, list[str]] = {}
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
-    observed_themed_surface_material_shapes: dict[str, list[str]] = {}
-    observed_themed_surface_outline_variant_border: dict[str, list[str]] = {}
-    observed_clip_material_shapes: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
         display = _resolve_ui_display_path(
@@ -4401,15 +4376,11 @@ def check_ui_semantic_token_invariants(
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
-        surface_shape_hits = find_themed_surface_material_shapes_violations(source, display)
-        if surface_shape_hits:
-            observed_themed_surface_material_shapes.setdefault(rel_ui, []).extend(surface_shape_hits)
-        surface_border_hits = find_themed_surface_outline_variant_border_violations(source, display)
-        if surface_border_hits:
-            observed_themed_surface_outline_variant_border.setdefault(rel_ui, []).extend(surface_border_hits)
-        clip_shape_hits = find_clip_material_shapes_violations(source, display)
-        if clip_shape_hits:
-            observed_clip_material_shapes.setdefault(rel_ui, []).extend(clip_shape_hits)
+
+        # Zero-exemption layout-pack shape, outlineVariant border, and .clip(MaterialTheme.shapes.*) bans
+        violations.extend(find_themed_surface_material_shapes_violations(source, display))
+        violations.extend(find_themed_surface_outline_variant_border_violations(source, display))
+        violations.extend(find_clip_material_shapes_violations(source, display))
 
         # Interactive state guardrails: zero raw click modifiers on SafeListItem,
         # zero missing themedInteractiveState in audited shared component wrappers,
@@ -4549,42 +4520,6 @@ def check_ui_semantic_token_invariants(
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
             enforce_count_ceiling=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_themed_surface_material_shapes,
-            ratcheted_allowlists.legacy_themed_surface_material_shapes_allowlist,
-            allowlist_name="legacy_themed_surface_material_shapes_allowlist",
-            label="ThemedSurface/ThemedClickableSurface MaterialTheme.shapes override",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_themed_surface_outline_variant_border,
-            ratcheted_allowlists.legacy_themed_surface_outline_variant_border_allowlist,
-            allowlist_name="legacy_themed_surface_outline_variant_border_allowlist",
-            label="ThemedSurface/ThemedClickableSurface/ThemedCard outlineVariant border override",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_clip_material_shapes,
-            ratcheted_allowlists.legacy_clip_material_shapes_allowlist,
-            allowlist_name="legacy_clip_material_shapes_allowlist",
-            label=".clip(MaterialTheme.shapes.*) bypass",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
         )
     )
 

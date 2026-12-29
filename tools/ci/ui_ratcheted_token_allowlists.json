@@ -345,8 +345,5 @@
     "WorldAoDrawer.kt": 1,
     "poser/PoseCaptureDialog.kt": 1,
     "poser/PoserPublishDialog.kt": 2
-  },
-  "legacy_themed_surface_material_shapes_allowlist": {},
-  "legacy_themed_surface_outline_variant_border_allowlist": {},
-  "legacy_clip_material_shapes_allowlist": {}
+  }
 }
