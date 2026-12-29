@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -176,6 +177,7 @@ fun WorldRadialPieMenu(
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
@@ -270,6 +272,7 @@ fun WorldRadialPieMenu(
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
         takeBlockedByRlva = !rlvaAllowsEdit,
+        payBlockedByRlva = commerceRlva.payBlockedByRlva,
         isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
@@ -300,6 +303,7 @@ fun WorldRadialPieMenu(
             else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
         takeRlvaBlockedState = stringResource(R.string.core_notice_rlva_edit_restricted),
+        payRlvaBlockedState = commerceRlva.payBlockedMessage ?: stringResource(R.string.core_notice_rlva_pay_restricted),
     )
 
     val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
@@ -398,7 +402,7 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.PAY -> {
-                    if (targetId != null) {
+                    if (targetId != null && commerceRlva.canPay) {
                         if (hit.isAvatar) {
                             if (!isSelfAvatar) {
                                 host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
@@ -782,7 +786,7 @@ internal fun WorldRadialPieMenuContent(
                 null
             }
         }
-        val sliceStrokeWidthPx = with(density) { 1.dp.toPx() }
+        val sliceStrokeWidthPx = with(density) { resolveRadialPieSliceStrokeWidth(look).toPx() }
         val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
         val pipBoyReticleHaloStroke = remember(sliceStrokeWidthPx) {
             Stroke(width = sliceStrokeWidthPx * 3.0f)
@@ -1422,14 +1426,23 @@ internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
 internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome == NavChrome.PIP_BOY || look.look.card == CardStyle.CRT
 
 /**
+ * Resolves the radial pie slice divider and wedge stroke width from [ResolvedLook.controlBorderWidth]
+ * so slices match the `1.dp` standard and `2.dp` High Contrast wireframe borders of the center hub
+ * and More Actions pills.
+ */
+internal fun resolveRadialPieSliceStrokeWidth(look: ResolvedLook): Dp = look.controlBorderWidth
+
+/**
  * Resolves the focus ring shape for individual radial pie slice targets: uses
  * [ResolvedLook.buttonShape] for Pip-Boy, Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
- * and Brutalist chrome ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), preserving
- * [CircleShape] for Stargate and all other sibling layout packs.
+ * Terminal ([NavChrome.BOTTOM_TERMINAL]), and Brutalist chrome ([NavChrome.BRUTALIST] or
+ * [ChromeProfile.BRUTALIST]), preserving [CircleShape] for Stargate and all other sibling
+ * layout packs.
  */
 internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
     isPipBoyRadialPieLook(look) ||
     look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BOTTOM_TERMINAL ||
     look.navChrome == NavChrome.BRUTALIST ||
     look.chromeProfile == ChromeProfile.BRUTALIST
 ) {

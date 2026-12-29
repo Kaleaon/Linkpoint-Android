@@ -605,23 +605,28 @@ internal fun ViewerSession.clearMuteXfers() {
     }
 }
 
+internal fun ViewerSession.publishRlvaRestrictionsState() {
+    _rlvaRestrictions.value = rlva.activeRestrictions()
+    _rlvaVisionSphere.value = rlva.visionSphereState()
+    onRlvaRestrictionsChangedForServerDm()
+}
+
 internal fun ViewerSession.setRlvaEnabledImpl(enabled: Boolean) {
     rlva.enabled = enabled
     if (!enabled) rlva.clearAll()
-    _rlvaRestrictions.value = rlva.activeRestrictions()
-    _rlvaVisionSphere.value = rlva.visionSphereState()
+    publishRlvaRestrictionsState()
 }
 
 internal fun ViewerSession.releaseRlvaObjectImpl(objectId: UUID) {
     rlva.releaseObject(objectId)
-    _rlvaRestrictions.value = rlva.activeRestrictions()
-    _rlvaVisionSphere.value = rlva.visionSphereState()
+    publishRlvaRestrictionsState()
 }
 
 internal fun ViewerSession.clearRlvaRestrictionsImpl() {
     rlva.clearAll()
     _rlvaRestrictions.value = emptyList()
     _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+    onRlvaRestrictionsChangedForServerDm()
 }
 
 /** Snapshot of currently worn wearable and attachment inventory item IDs (including COF links). */

@@ -1191,4 +1191,111 @@ class StudioPlanCollaboratorsTest {
             dispatcher.close()
         }
     }
+
+    @Test
+    fun linksetReconcilerOrdersPhase3ItemsByLiveDepthBeforeProjectDepthOnRootChildSwap() {
+        val session = MinimalSession()
+        // Live scene: 100L is the live root, 200L is its live child.
+        session.emitObject(localId = 100L, parent = 0L, position = Vec3(128f, 128f, 25f))
+        session.emitObject(localId = 200L, parent = 100L, position = Vec3(2f, 0f, 0f))
+
+        val reconciler = StudioPlanLinksetReconciler(session, rezObjectTimeoutMs = 1_000L)
+
+        // Project swaps roles: project prim 2 (live child 200L) is promoted to root;
+        // project prim 1 (live root 100L) is demoted to child of prim 2.
+        val demotedLiveRoot = LocalScenePrim(
+            localId = 1L,
+            name = "OldRoot",
+            x = 129f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 2L,
+        )
+        val promotedLiveChild = LocalScenePrim(
+            localId = 2L,
+            name = "NewRoot",
+            x = 130f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+        )
+
+        val liveRootItem = StudioBuildReconcileItem(
+            prim = demotedLiveRoot,
+            kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+            existingLocalId = 100L,
+            existingFullId = UUID(0x1234L, 100L),
+            targetPosition = Vec3(129f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            projectPropertyHash = "hash-1",
+        )
+        val liveChildItem = StudioBuildReconcileItem(
+            prim = promotedLiveChild,
+            kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+            existingLocalId = 200L,
+            existingFullId = UUID(0x1234L, 200L),
+            targetPosition = Vec3(130f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            projectPropertyHash = "hash-2",
+        )
+
+        val orderedPromotedFirst = reconciler.orderPhase3Items(
+            items = listOf(liveChildItem, liveRootItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedPromotedFirst.map { it.prim.localId })
+
+        val orderedRootFirst = reconciler.orderPhase3Items(
+            items = listOf(liveRootItem, liveChildItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedRootFirst.map { it.prim.localId })
+
+        // Unchanged live child listed before updated live root must also be ordered after the live root.
+        val unchangedChildItem = liveChildItem.copy(kind = StudioBuildReconcileActionKind.SKIP_UNCHANGED)
+        val orderedWithSkippedChild = reconciler.orderPhase3Items(
+            items = listOf(unchangedChildItem, liveRootItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedWithSkippedChild.map { it.prim.localId })
+    }
+
+    @Test
+    fun primPropertyApplierResolveWireTransformUsesParentWorldOverrideBeforeSceneUpdate() {
+        val session = MinimalSession()
+        val staleParentPos = Vec3(100f, 100f, 25f)
+        val staleParentRot = Quat.IDENTITY
+        session.emitObject(localId = 10L, position = staleParentPos, rotation = staleParentRot)
+        session.emitObject(localId = 11L, parent = 10L, position = Vec3(2f, 0f, 0f), rotation = Quat.IDENTITY)
+
+        val updatedParentPos = Vec3(110f, 105f, 27f)
+        val updatedParentRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val childTargetWorldPos = Vec3(102f, 100f, 25f)
+        val childTargetWorldRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 4.0).toFloat())
+
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val (childWirePos, childWireRot) = applier.resolveWireTransform(
+            localId = 11L,
+            targetWorldPosition = childTargetWorldPos,
+            targetWorldRotation = childTargetWorldRot,
+            parentWorldTransformOverrides = mapOf(10L to (updatedParentPos to updatedParentRot)),
+        )
+
+        val reconstructedWorldPos = updatedParentPos + updatedParentRot.rotate(childWirePos)
+        assertEquals(childTargetWorldPos.x, reconstructedWorldPos.x, 1e-3f)
+        assertEquals(childTargetWorldPos.y, reconstructedWorldPos.y, 1e-3f)
+        assertEquals(childTargetWorldPos.z, reconstructedWorldPos.z, 1e-3f)
+        val reconstructedWorldRot = (updatedParentRot * childWireRot).normalized()
+        val dot = reconstructedWorldRot.x * childTargetWorldRot.x +
+            reconstructedWorldRot.y * childTargetWorldRot.y +
+            reconstructedWorldRot.z * childTargetWorldRot.z +
+            reconstructedWorldRot.w * childTargetWorldRot.w
+        assertTrue("Expected reconstructed rotation to match target", kotlin.math.abs(dot) > 0.999f)
+    }
 }

@@ -1353,6 +1353,29 @@ internal fun resolveShellDestinationBadges(
 )
 
 /**
+ * Rolls unread counts from hidden or overflowed badged destinations (`CHAT`, `FRIENDS`, `GROUPS`)
+ * onto [NavDestination.MORE] based on [visibleNavDestinations], without double-counting shared
+ * group notices (`unreadNotices`) or rolling them into `MORE` while `FRIENDS` is visible.
+ */
+internal fun resolveShellDestinationBadgesWithMoreRollup(
+    baseBadges: Map<NavDestination, Int>,
+    visibleNavDestinations: Collection<NavDestination>,
+): Map<NavDestination, Int> {
+    val chatCount = (baseBadges[NavDestination.CHAT] ?: 0).coerceAtLeast(0)
+    val friendsCount = (baseBadges[NavDestination.FRIENDS] ?: 0).coerceAtLeast(0)
+    val unreadNotices = (baseBadges[NavDestination.GROUPS] ?: 0).coerceAtLeast(0)
+    val pendingOffersCount = (friendsCount - unreadNotices).coerceAtLeast(0)
+    val chatVisible = NavDestination.CHAT in visibleNavDestinations
+    val friendsVisible = NavDestination.FRIENDS in visibleNavDestinations
+    val groupsVisible = NavDestination.GROUPS in visibleNavDestinations
+    val moreCount =
+        (if (!chatVisible) chatCount else 0) +
+            (if (!friendsVisible) pendingOffersCount else 0) +
+            (if (!friendsVisible && !groupsVisible) unreadNotices else 0)
+    return baseBadges + (NavDestination.MORE to moreCount)
+}
+
+/**
  * Observes incremental session unread/social counters ([ViewerSession.chatUnreadState],
  * [ViewerSession.unreadNoticeCount], and [ViewerSession.offers]) to derive top-level shell
  * destination badge counts without subscribing to or rescanning full chat transcripts.

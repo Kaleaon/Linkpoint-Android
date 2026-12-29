@@ -10,20 +10,31 @@ internal object GraphicsPresetMatching {
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+        excludeAntiAliasing: Boolean = false,
     ): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
-        preset.toSnapshot().approxEquals(snapshot, scope = scope)
+        preset.toSnapshot().approxEquals(
+            snapshot,
+            scope = scope,
+            excludeAntiAliasing = excludeAntiAliasing,
+        )
     }
 
     fun nearestPresetLevel(
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+        excludeAntiAliasing: Boolean = false,
     ): Int {
-        matchingPreset(snapshot, scope = scope)?.let { return it.level }
+        matchingPreset(
+            snapshot,
+            scope = scope,
+            excludeAntiAliasing = excludeAntiAliasing,
+        )?.let { return it.level }
         var best = GraphicsPreset.MID
         var bestScore = Float.MAX_VALUE
         for (p in GraphicsPreset.entries) {
             var score = 0f
             if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
+                val aaPenalty = if (excludeAntiAliasing || p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f
                 score +=
                     abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
                     abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
@@ -35,7 +46,7 @@ internal object GraphicsPresetMatching {
                     abs(p.bounceLightLevel - snapshot.bounceLightLevel) * 0.3f +
                     (if (p.adaptiveExposure == snapshot.adaptiveExposure) 0f else 0.2f) +
                     (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
-                    (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
+                    aaPenalty +
                     abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
                     (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
                     (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f) +

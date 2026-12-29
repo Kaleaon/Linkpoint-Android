@@ -852,7 +852,39 @@ internal fun RezStudioPlanWizardDialog(
                                 )
                             }
                         }
-                        onStatus(summaryMsg + removalSuffix, false)
+                        val warningSuffix = if (result.hasMaterialOrMediaWarnings) {
+                            buildString {
+                                if (result.failedMaterialPrimCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_rez_studio_plan_warning_failed_materials,
+                                            result.failedMaterialPrimCount,
+                                            result.failedMaterialPrimCount,
+                                        ),
+                                    )
+                                }
+                                if (result.failedMediaPrimCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_rez_studio_plan_warning_failed_media,
+                                            result.failedMediaPrimCount,
+                                            result.failedMediaPrimCount,
+                                        ),
+                                    )
+                                }
+                                append(' ')
+                                append(
+                                    resources.getString(
+                                        R.string.world_build_rez_studio_plan_warning_retry_reconcile,
+                                    ),
+                                )
+                            }
+                        } else {
+                            ""
+                        }
+                        onStatus(summaryMsg + removalSuffix + warningSuffix, false)
                     }
                 } finally {
                     progress = null
@@ -1771,7 +1803,7 @@ private fun RezStudioPlanOutcomeSection(
                 }
                 ThemedInlineStatusBanner(
                     message = primaryMsg,
-                    tone = StatusBadgeTone.POSITIVE,
+                    tone = if (outcome.hasWarnings) StatusBadgeTone.WARNING else StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
                 if (outcome.hasLinksetWarnings) {
@@ -1801,6 +1833,29 @@ private fun RezStudioPlanOutcomeSection(
                         message = warningParts.joinToString(" "),
                         tone = StatusBadgeTone.WARNING,
                         modifier = Modifier.testTag("rez_studio_plan_outcome_linkset_warning_banner"),
+                    )
+                }
+                if (outcome.hasMaterialOrMediaWarnings) {
+                    val warningParts = ArrayList<String>(3)
+                    if (outcome.failedMaterialPrimCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_failed_materials,
+                            outcome.failedMaterialPrimCount,
+                            outcome.failedMaterialPrimCount,
+                        )
+                    }
+                    if (outcome.failedMediaPrimCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_failed_media,
+                            outcome.failedMediaPrimCount,
+                            outcome.failedMediaPrimCount,
+                        )
+                    }
+                    warningParts += stringResource(R.string.world_build_rez_studio_plan_warning_retry_reconcile)
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_material_media_warning_banner"),
                     )
                 }
                 if (outcome.deletedCount > 0) {

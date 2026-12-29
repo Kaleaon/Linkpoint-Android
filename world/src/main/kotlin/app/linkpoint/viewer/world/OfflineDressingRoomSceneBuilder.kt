@@ -177,6 +177,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
             WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
             -> mats.face(
                 app = OfflineDressingRoomRenderer.DEFAULT_FACE_APPEARANCE,
                 texture = gpuTex,
@@ -266,7 +267,8 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                 bakedSlotTextures = snapshot.bakedSlotTextures,
                 legacyMaterial = legacyMat,
                 allowLitRefraction = renderProfile.screenSpaceRefractionEnabled &&
-                    mats.primLitRefract != null,
+                    mats.primLitRefract != null &&
+                    mats.primLitRefractThin != null,
                 isRigged = isRigged,
             )
             if (decision.isHidden) {
@@ -370,6 +372,26 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
 
                 WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
                     mats.faceLitRefract(
+                        app = faceApp,
+                        texture = baseTex,
+                        pbr = effectivePbr,
+                        khr = baseKhr,
+                        normalTexture = normalTex,
+                        normalKhr = normalKhr,
+                        mrTexture = mrTex,
+                        mrKhr = mrKhr,
+                        emissiveTexture = emissiveTex,
+                        emissiveKhr = emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                        occlusionTexture = occlusionTex,
+                        occlusionKhr = occlusionKhr,
+                    )
+
+                WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
+                    mats.faceLitRefractThin(
                         app = faceApp,
                         texture = baseTex,
                         pbr = effectivePbr,

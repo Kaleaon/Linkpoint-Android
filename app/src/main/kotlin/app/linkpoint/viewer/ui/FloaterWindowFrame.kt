@@ -103,6 +103,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -664,6 +666,10 @@ internal fun FloaterWindowFrame(
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
     var activeResizeEdge by remember(panelId) { mutableStateOf<FloaterResizeEdge?>(null) }
+    val isGeometricSteppedChrome = chrome.isGeometricStepped &&
+        !isSharpBevel &&
+        !chrome.isStargateTacticalFrame &&
+        !chrome.isCyberpunkCornerTicksFrame
 
     Box(
         modifier = modifier
@@ -785,10 +791,6 @@ internal fun FloaterWindowFrame(
             } else {
                 chrome.titleBarBackground
             }
-            val isGeometricSteppedChrome = chrome.isGeometricStepped &&
-                !isSharpBevel &&
-                !chrome.isStargateTacticalFrame &&
-                !chrome.isCyberpunkCornerTicksFrame
             val isMacAquaChrome = chrome.isMacAquaChrome
             val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
             val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
@@ -1458,6 +1460,11 @@ internal fun FloaterWindowFrame(
                             ) {
                                 CompositionLocalProvider(
                                     LocalCompactNavBarAvailableWidth provides floaterBodyWidthDp,
+                                    LocalTonalContainerTier provides resolveTonalSurfaceTier(
+                                        containerColor = chrome.windowSurface,
+                                        colorScheme = cs,
+                                        fallback = LocalTonalContainerTier.current,
+                                    ),
                                 ) {
                                     content()
                                 }
@@ -1487,6 +1494,7 @@ internal fun FloaterWindowFrame(
                 onRectCommit = { currentOnRectCommit?.invoke() },
                 onClose = { currentOnClose() },
                 onMinimise = { currentOnMinimise() },
+                showPrimaryGripIcon = !isGeometricSteppedChrome,
             )
         }
     }

@@ -410,7 +410,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val expectedCompactBarShells =
             listOf(
@@ -473,7 +473,7 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun winampTitlebarAndLcarsLowerSpine_useDefaultMinSizeInsteadOfFixedHeight() {
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
         val winamp = sliceFunction(classic, "internal fun WinampClassicShell(")
         assertFalse(
             "Winamp titlebar must not clamp text container to fixed .height(22.dp)",
@@ -512,7 +512,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val shellsWithAdaptiveRails =
             listOf(
@@ -909,7 +909,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",

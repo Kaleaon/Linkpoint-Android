@@ -21,10 +21,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatDraftKey
@@ -69,6 +71,27 @@ import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.delay
 import java.util.UUID
+
+internal fun isRlvaRestrictedIncomingServerDm(
+    entry: ChatEntry,
+    rlvaEnabled: Boolean,
+    rlva: RlvaEngine,
+): Boolean {
+    if (!rlvaEnabled) return false
+    if (entry.kind != ChatKind.IM || entry.outgoing) return false
+    if (!entry.isHistorical || entry.serverMessageId == null) return false
+    val senderName = entry.fromName.ifBlank { entry.peerName.orEmpty() }.takeIf { it.isNotBlank() }
+    return !RlvaImGate.canReceiveIm(rlva, entry.fromId, senderName)
+}
+
+internal fun filterRlvaRestrictedServerDmEntries(
+    ims: List<ChatEntry>,
+    rlvaEnabled: Boolean,
+    rlva: RlvaEngine,
+): List<ChatEntry> {
+    if (!rlvaEnabled) return ims
+    return ims.filterNot { isRlvaRestrictedIncomingServerDm(it, rlvaEnabled = true, rlva = rlva) }
+}
 
 @Composable
 internal fun Messages(
@@ -212,10 +235,19 @@ internal fun Messages(
         }
     }
 
-    val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
-        buildImThreadSummaries(
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val visibleIms = remember(ims, rlvaEnabled, rlvaRestrictions) {
+        filterRlvaRestrictedServerDmEntries(
             ims = ims,
+            rlvaEnabled = rlvaEnabled,
+            rlva = host.session.rlva,
+        )
+    }
+    val imsBySession = remember(visibleIms) { visibleIms.groupBy { it.sessionId } }
+    val threads = remember(visibleIms, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
+        buildImThreadSummaries(
+            ims = visibleIms,
             offers = offers,
             openPeerId = openId,
             openPeerName = openName,
@@ -267,8 +299,6 @@ internal fun Messages(
     // the same thread preserves the pending burst. The conference
     // announcer below is bound the same way to the open conference.
     val chatAnnounceLabels = chatAnnouncementLabels()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !host.session.rlva.canShowNames() }
     val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
     val imCoalescer = remember(id, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
@@ -850,10 +880,16 @@ internal fun Messages(
                 val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
                 val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
-                val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
-                val loadingServerHistory = id in serverDmLoadingPeers
-                LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
-                    if (isConnected && serverDmSyncEnabled) {
+                val peerNameForRlva = openName.ifBlank {
+                    knownNames[id] ?: friendsById[id]?.name.orEmpty()
+                }.takeIf { it.isNotBlank() }
+                val peerBlockedByRlvaRecvim = remember(rlvaEnabled, rlvaRestrictions, id, peerNameForRlva) {
+                    rlvaEnabled && !RlvaImGate.canReceiveIm(host.session.rlva, id, peerNameForRlva)
+                }
+                val hasMoreServerHistory = serverDmSyncEnabled && !peerBlockedByRlvaRecvim && (serverDmHasMore[id] == true)
+                val loadingServerHistory = !peerBlockedByRlvaRecvim && (id in serverDmLoadingPeers)
+                LaunchedEffect(id, isConnected, serverDmSyncEnabled, peerBlockedByRlvaRecvim) {
+                    if (isConnected && serverDmSyncEnabled && !peerBlockedByRlvaRecvim) {
                         host.session.ensureServerDmThreadLoaded(id)
                     }
                 }

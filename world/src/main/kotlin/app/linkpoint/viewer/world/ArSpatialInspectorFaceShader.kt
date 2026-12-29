@@ -21,14 +21,20 @@ internal val DEFAULT_AR_INSPECTOR_MESH_APPEARANCE = FaceAppearance(
 )
 
 /**
- * Routes [WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT] to `BLEND_LIT` or `OPAQUE_LIT`
+ * Routes [WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT] and
+ * [WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT] to `BLEND_LIT` or `OPAQUE_LIT`
  * whenever screen-space refraction is disabled by tier policy or live power/thermal state.
  */
 internal fun resolveArInspectorFaceShader(
     shader: WorldRenderOptimization.FilamentFaceShader,
     allowScreenSpaceRefraction: Boolean,
     allowLitBlend: Boolean,
-): WorldRenderOptimization.FilamentFaceShader = if (shader == WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT && !allowScreenSpaceRefraction) {
+): WorldRenderOptimization.FilamentFaceShader = if (
+    (
+        shader == WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ||
+            shader == WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT
+        ) && !allowScreenSpaceRefraction
+) {
     if (allowLitBlend) {
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT
     } else {
