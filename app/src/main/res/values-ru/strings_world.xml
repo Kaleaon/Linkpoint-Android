@@ -2564,6 +2564,7 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
     <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
+    <string name="world_build_studio_display_overlays_section_title">Наложения отображения</string>
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
@@ -3168,6 +3169,10 @@
     <string name="world_build_studio_shininess_low">Низкий</string>
     <string name="world_build_studio_shininess_medium">Средний</string>
     <string name="world_build_studio_shininess_none">Нет</string>
+    <string name="world_build_studio_show_hidden_selection_label">Показать скрытое выделение</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Отрисовывать контуры выделенных объектов сквозь стены и геометрию</string>
+    <string name="world_build_studio_show_light_radius_label">Показать радиус света для выделения</string>
+    <string name="world_build_studio_show_light_radius_summary">Предпросмотр 3D-радиуса точечных источников света вокруг выделения</string>
     <string name="world_build_studio_size_copied">Размер скопирован</string>
     <string name="world_build_studio_size_lock_ratio_cd">Зафиксировать пропорции размера</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Разблокировано</string>

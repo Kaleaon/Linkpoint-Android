@@ -796,6 +796,8 @@ class Prefs(
         const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
         const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
         const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
+        const val KEY_BUILD_SHOW_LIGHT_RADIUS = "build_show_light_radius"
+        const val KEY_BUILD_SHOW_HIDDEN_SELECTION = "build_show_hidden_selection"
         const val KEY_DEFAULT_CREATION_PERMS_OBJECTS = "default_creation_perms_objects"
         const val KEY_DEFAULT_CREATION_PERMS_UPLOADS = "default_creation_perms_uploads"
         const val KEY_DEFAULT_CREATION_PERMS_SCRIPTS = "default_creation_perms_scripts"

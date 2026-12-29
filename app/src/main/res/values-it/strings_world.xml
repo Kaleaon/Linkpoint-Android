@@ -2444,6 +2444,7 @@
     <string name="world_build_studio_delink">Scollega</string>
     <string name="world_build_studio_description">Descrizione</string>
     <string name="world_build_studio_discard_body">Hai modifiche non salvate all\'oggetto. Scartarle e chiudere lo studio?</string>
+    <string name="world_build_studio_display_overlays_section_title">Sovrapposizioni di visualizzazione</string>
     <string name="world_build_studio_edit">Modifica</string>
     <string name="world_build_studio_edit_linked">Modifica parti collegate</string>
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
@@ -3031,6 +3032,10 @@
     <string name="world_build_studio_shininess_low">Bassa</string>
     <string name="world_build_studio_shininess_medium">Media</string>
     <string name="world_build_studio_shininess_none">Nessuna</string>
+    <string name="world_build_studio_show_hidden_selection_label">Mostra selezione nascosta</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Disegna i contorni degli oggetti selezionati attraverso pareti e geometria</string>
+    <string name="world_build_studio_show_light_radius_label">Mostra raggio luce per la selezione</string>
+    <string name="world_build_studio_show_light_radius_summary">Anteprima della portata 3D delle luci puntiformi selezionate</string>
     <string name="world_build_studio_size_copied">Dimensione copiata</string>
     <string name="world_build_studio_size_lock_ratio_cd">Blocca proporzioni delle dimensioni</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Sbloccato</string>

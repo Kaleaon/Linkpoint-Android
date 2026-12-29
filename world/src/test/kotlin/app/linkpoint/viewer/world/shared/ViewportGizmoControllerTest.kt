@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.Quat
@@ -435,5 +436,179 @@ class ViewportGizmoControllerTest {
         assertEquals(updatedPinA.worldPoint, pinDrags.last().second)
         assertFalse(pinDrags.last().third)
         assertTrue(appliedTransforms.isEmpty())
+    }
+
+    @Test
+    fun lightRadiusSphereProjectsThreeOrthogonalRingsAndSkipsInvalidRadius() {
+        val scene = SceneStore()
+        val validLight = SimObject(
+            localId = 101L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 12f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+            light = LightParams(
+                colorR = 0.95f,
+                colorG = 0.65f,
+                colorB = 0.2f,
+                intensity = 0.9f,
+                radius = 3.5f,
+                falloff = 0.75f,
+                cutoff = 0f,
+            ),
+        )
+        val zeroRadiusLight = SimObject(
+            localId = 102L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(12f, 12f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+            light = LightParams.DEFAULT.copy(radius = 0f),
+        )
+        val nanRadiusLight = SimObject(
+            localId = 103L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(8f, 12f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+            light = LightParams.DEFAULT.copy(radius = Float.NaN),
+        )
+        scene.putForTest(validLight)
+        scene.putForTest(zeroRadiusLight)
+        scene.putForTest(nanRadiusLight)
+
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                selectedLocalIds = listOf(101L, 102L, 103L),
+                buildMultiSelectMode = true,
+                showLightRadius = true,
+                showHiddenSelection = false,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val state = controller.gizmoState.value
+        assertTrue(state.active)
+        assertEquals(1, state.lightRadiusSpheres.size)
+        val sphere = state.lightRadiusSpheres.first()
+        assertEquals(101L, sphere.localId)
+        assertEquals(3.5f, sphere.radiusMeters, 1e-4f)
+        assertEquals(0.95f, sphere.colorR, 1e-4f)
+        assertEquals(3, sphere.rings.size)
+        assertTrue(sphere.rings.all { it.points.size >= 10 })
+        assertNotNull(sphere.labelScreenX)
+        assertNotNull(sphere.labelScreenY)
+        assertTrue(state.hiddenSelectionOutlines.isEmpty())
+    }
+
+    @Test
+    fun lightRadiusSphereNearPlaneClippingSplitsContoursCleanly() {
+        val sphere = ViewportGizmoProjector.projectLightRadiusSphere(
+            localId = 201L,
+            centerWorld = Vec3(10f, 6f, 1f),
+            light = LightParams.DEFAULT.copy(radius = 10f),
+            pose = camera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+        )
+        assertNotNull(sphere)
+        assertTrue("Expected at least one clipped ring crossing near plane", sphere!!.rings.any { !it.closed })
+        for (ring in sphere.rings) {
+            assertTrue(ring.points.size >= 2)
+            assertTrue(ring.points.all { (x, y) -> x.isFinite() && y.isFinite() })
+        }
+    }
+
+    @Test
+    fun multiPrimLinksetProjectsChildLightAndHiddenSelectionWireframeEdgesWithBounds() {
+        val scene = SceneStore()
+        val root = SimObject(
+            localId = 301L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 11f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1.5f, 1.0f, 2.0f),
+        )
+        val childLight = SimObject(
+            localId = 302L,
+            fullId = UUID.randomUUID(),
+            parentId = 301L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 1.2f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.4f, 0.4f, 0.4f),
+            light = LightParams.DEFAULT.copy(radius = 5f),
+        )
+        scene.putForTest(root)
+        scene.putForTest(childLight)
+
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                selectedLocalIds = listOf(301L),
+                showLightRadius = true,
+                showHiddenSelection = true,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val state = controller.gizmoState.value
+        assertEquals(listOf(302L), state.lightRadiusSpheres.map { it.localId })
+        assertEquals(setOf(301L, 302L), state.hiddenSelectionOutlines.map { it.localId }.toSet())
+        for (outline in state.hiddenSelectionOutlines) {
+            assertEquals("Full visible OBB should project 12 edges", 12, outline.edges.size)
+        }
+
+        // Verify Edit Linked mode restricts overlays to the explicitly selected prim.
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                selectedLocalIds = listOf(301L),
+                buildEditLinkedMode = true,
+                showLightRadius = true,
+                showHiddenSelection = true,
+            ),
+        )
+        updateDefaultFrame(controller)
+        val editLinkedState = controller.gizmoState.value
+        assertTrue(editLinkedState.lightRadiusSpheres.isEmpty())
+        assertEquals(listOf(301L), editLinkedState.hiddenSelectionOutlines.map { it.localId })
+
+        // Verify bounded counts cap large multi-selections.
+        val manyIds = ArrayList<Long>(50)
+        for (i in 1..50) {
+            val id = 1000L + i
+            manyIds += id
+            scene.putForTest(
+                SimObject(
+                    localId = id,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(8f + (i % 5) * 0.8f, 12f + (i / 5) * 0.8f, 1f),
+                    scale = Vec3(0.5f, 0.5f, 0.5f),
+                    light = LightParams.DEFAULT.copy(radius = 2f),
+                ),
+            )
+        }
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                selectedLocalIds = manyIds,
+                buildMultiSelectMode = true,
+                showLightRadius = true,
+                showHiddenSelection = true,
+            ),
+        )
+        updateDefaultFrame(controller)
+        val cappedState = controller.gizmoState.value
+        assertEquals(ViewportGizmoProjector.MAX_PROJECTED_LIGHT_SPHERES, cappedState.lightRadiusSpheres.size)
+        assertEquals(ViewportGizmoProjector.MAX_PROJECTED_HIDDEN_OUTLINES, cappedState.hiddenSelectionOutlines.size)
     }
 }

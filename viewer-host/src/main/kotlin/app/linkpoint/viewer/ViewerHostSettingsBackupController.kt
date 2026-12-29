@@ -91,6 +91,7 @@ import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
 import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
+import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadCameraBookmarks
 import app.linkpoint.viewer.data.loadCameraRails
 import app.linkpoint.viewer.data.loadChatAiOptOutThreadIds
@@ -312,11 +313,15 @@ class ViewerHostSettingsBackupController(
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode
+        val reloadedBuildGrid = prefs.loadBuildGridSettings()
+        host.buildGridSettings.value = reloadedBuildGrid
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
             renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
+            showLightRadius = reloadedBuildGrid.showLightRadius,
+            showHiddenSelection = reloadedBuildGrid.showHiddenSelection,
         )
         host.syncPrivacyShieldFromPrefs()
         host.antiAliasingMode.value = prefs.antiAliasingMode

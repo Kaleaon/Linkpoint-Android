@@ -857,6 +857,11 @@ internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_select_owned_only_label" -> R.string.world_build_studio_select_owned_only_label
     "world_build_studio_select_owned_only_summary" -> R.string.world_build_studio_select_owned_only_summary
     "world_build_studio_selection_filters_section_title" -> R.string.world_build_studio_selection_filters_section_title
+    "world_build_studio_display_overlays_section_title" -> R.string.world_build_studio_display_overlays_section_title
+    "world_build_studio_show_hidden_selection_label" -> R.string.world_build_studio_show_hidden_selection_label
+    "world_build_studio_show_hidden_selection_summary" -> R.string.world_build_studio_show_hidden_selection_summary
+    "world_build_studio_show_light_radius_label" -> R.string.world_build_studio_show_light_radius_label
+    "world_build_studio_show_light_radius_summary" -> R.string.world_build_studio_show_light_radius_summary
     "world_build_studio_set_sale" -> R.string.world_build_studio_set_sale
     "world_build_studio_shape_copied_status" -> R.string.world_build_studio_shape_copied_status
     "world_build_studio_shape_copy_invalid_sculpt" -> R.string.world_build_studio_shape_copy_invalid_sculpt

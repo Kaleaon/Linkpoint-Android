@@ -2444,6 +2444,7 @@
     <string name="world_build_studio_delink">Déconnecter</string>
     <string name="world_build_studio_description">Désignation des marchandises</string>
     <string name="world_build_studio_discard_body">Vous avez des modifications d\'objet non enregistrées. Les ignorer et fermer le studio ?</string>
+    <string name="world_build_studio_display_overlays_section_title">Superpositions d\'affichage</string>
     <string name="world_build_studio_edit">Modifier</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_edit_permissions">Modifier les autorisations</string>
@@ -3031,6 +3032,10 @@
     <string name="world_build_studio_shininess_low">Faible</string>
     <string name="world_build_studio_shininess_medium">Moyenne</string>
     <string name="world_build_studio_shininess_none">Aucune</string>
+    <string name="world_build_studio_show_hidden_selection_label">Afficher la sélection masquée</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Dessiner les contours des objets sélectionnés à travers les murs et la géométrie</string>
+    <string name="world_build_studio_show_light_radius_label">Afficher le rayon lumineux de la sélection</string>
+    <string name="world_build_studio_show_light_radius_summary">Prévisualiser la portée 3D des lumières ponctuelles sélectionnées</string>
     <string name="world_build_studio_size_copied">Taille copiée</string>
     <string name="world_build_studio_size_lock_ratio_cd">Verrouiller les proportions de taille</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Déverrouillé</string>

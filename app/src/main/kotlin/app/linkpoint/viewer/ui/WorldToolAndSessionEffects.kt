@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun WorldScreenState.SyncViewportGizmoEffects() {
+    val buildGridSettings = host.buildGridSettings.collectAsStateWithLifecycle().value
     val primaryFullId = if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
         buildStudioTarget?.first?.obj?.fullId
     } else {
@@ -93,6 +94,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         terrainCanTerraform,
         terrainGroups.size,
         terrainSculptLockedHeight,
+        buildGridSettings.showLightRadius,
+        buildGridSettings.showHiddenSelection,
     ) {
         val selectedBuildIds = when {
             buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
@@ -134,6 +137,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 } else {
                     null
                 },
+                showLightRadius = buildGridSettings.showLightRadius,
+                showHiddenSelection = buildGridSettings.showHiddenSelection,
             ),
         )
     }

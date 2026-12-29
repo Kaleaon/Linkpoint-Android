@@ -641,6 +641,15 @@ internal class ViewerHostWorldNavigationDomainImpl(
             if (next == buildGridSettings.value) return
             prefs.saveBuildGridSettings(next)
             buildGridSettings.value = next
+            val currentFilter = renderDebugFilter.value
+            if (currentFilter.showLightRadius != next.showLightRadius ||
+                currentFilter.showHiddenSelection != next.showHiddenSelection
+            ) {
+                renderDebugFilter.value = currentFilter.copy(
+                    showLightRadius = next.showLightRadius,
+                    showHiddenSelection = next.showHiddenSelection,
+                )
+            }
         }
     }
 

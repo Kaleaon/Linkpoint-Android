@@ -2804,6 +2804,7 @@
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
     <string name="world_build_studio_discard_body">لديك تغييرات غير محفوظة على الكائن. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
+    <string name="world_build_studio_display_overlays_section_title">تراكبات العرض</string>
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
@@ -3442,6 +3443,10 @@
     <string name="world_build_studio_shininess_low">منخفض</string>
     <string name="world_build_studio_shininess_medium">متوسط</string>
     <string name="world_build_studio_shininess_none">بلا</string>
+    <string name="world_build_studio_show_hidden_selection_label">إظهار التحديد المخفي</string>
+    <string name="world_build_studio_show_hidden_selection_summary">رسم حدود الكائنات المحددة عبر الجدران والهندسة</string>
+    <string name="world_build_studio_show_light_radius_label">إظهار نطاق الضوء للتحديد</string>
+    <string name="world_build_studio_show_light_radius_summary">معاينة مدى الضوء النقطي ثلاثي الأبعاد حول الأضواء المحددة</string>
     <string name="world_build_studio_size_copied">تم نسخ الحجم</string>
     <string name="world_build_studio_size_lock_ratio_cd">قفل نسبة أبعاد الحجم</string>
     <string name="world_build_studio_size_lock_ratio_state_off">غير مقفل</string>
