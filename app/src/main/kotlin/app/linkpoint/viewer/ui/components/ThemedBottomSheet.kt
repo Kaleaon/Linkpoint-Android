@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -317,84 +318,89 @@ fun resolveAdaptiveSheetSpec(
     } else {
         windowHeightDp
     }
-    if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
-        return AdaptiveSheetSpec(
+    val bottomSheetMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = Dp.Unspecified,
+        lookMeasure = lookMeasure,
+    )
+    val baseSpec = if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+        AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
+            maxWidth = bottomSheetMaxWidth,
             twoColumn = false,
         )
-    }
-    val baseSpec = when (archetype) {
-        AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
-            twoColumn = false,
-        )
-
-        AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+    } else {
+        when (archetype) {
+            AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
+                maxWidth = bottomSheetMaxWidth,
                 twoColumn = false,
             )
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 340.dp,
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 360.dp,
-                twoColumn = false,
-            )
-        }
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = 340.dp,
+                    twoColumn = false,
+                )
 
-        AdaptiveSheetArchetype.CONTENT_READER -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
-                twoColumn = false,
-            )
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = 360.dp,
+                    twoColumn = false,
+                )
+            }
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.CONTENT_READER -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
-                twoColumn = false,
-            )
-        }
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
+                    twoColumn = false,
+                )
 
-        AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
-                twoColumn = false,
-            )
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
+                    twoColumn = false,
+                )
+            }
 
-            windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = (windowWidthDp - 32.dp).coerceAtMost(840.dp),
-                twoColumn = true,
-            )
+                windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = 1040.dp,
-                twoColumn = true,
-            )
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = (windowWidthDp - 32.dp).coerceAtMost(840.dp),
+                    twoColumn = true,
+                )
+
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = 1040.dp,
+                    twoColumn = true,
+                )
+            }
         }
     }
     if (safePaneWidthDp == Dp.Unspecified || safePaneWidthDp <= 0.dp) {
@@ -794,6 +800,7 @@ fun ThemedBottomSheet(
     onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
@@ -825,6 +832,7 @@ fun ThemedBottomSheet(
         onClose = onClose,
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
+        leadingHeaderContent = leadingHeaderContent,
         headerActions = headerActions,
         enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
@@ -890,6 +898,7 @@ fun ThemedBottomSheet(
         onClose = null,
         closeTestTag = null,
         closeContentDescription = null,
+        leadingHeaderContent = null,
         headerActions = null,
         enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
@@ -944,6 +953,7 @@ private fun ThemedBottomSheetImpl(
     onClose: (() -> Unit)?,
     closeTestTag: String?,
     closeContentDescription: String?,
+    leadingHeaderContent: (@Composable () -> Unit)?,
     headerActions: (@Composable () -> Unit)?,
     enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
@@ -1034,6 +1044,7 @@ private fun ThemedBottomSheetImpl(
     val currentAccentColor by rememberUpdatedState(accentColor)
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
+    val currentLeadingHeaderContent by rememberUpdatedState(leadingHeaderContent)
     val currentHeaderActions by rememberUpdatedState(headerActions)
     val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
@@ -1148,6 +1159,7 @@ private fun ThemedBottomSheetImpl(
                                 playCloseSound = currentPlayHeaderCloseSound,
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
+                                leadingHeaderContent = currentLeadingHeaderContent,
                                 headerActions = currentHeaderActions,
                                 enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,
@@ -1360,6 +1372,11 @@ private fun ThemedBottomSheetImpl(
                 }
             },
             sheetState = effectiveSheetState,
+            sheetMaxWidth = if (adaptiveSpec.maxWidth != Dp.Unspecified) {
+                adaptiveSpec.maxWidth
+            } else {
+                BottomSheetDefaults.SheetMaxWidth
+            },
             shape = RectangleShape,
             containerColor = Color.Transparent,
             contentColor = tokens.contentColor,
@@ -1501,8 +1518,13 @@ private fun ThemedBottomSheetImpl(
                             }
                             val foldableMaxHeightDp =
                                 (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
+                            val sheetMaxWidth = if (adaptiveSpec.maxWidth != Dp.Unspecified) {
+                                adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                            } else {
+                                activePane.paneWidthDp
+                            }
                             modifier
-                                .widthIn(max = activePane.paneWidthDp)
+                                .widthIn(max = sheetMaxWidth)
                                 .fillMaxWidth()
                                 .heightIn(max = foldableMaxHeightDp)
                         }

@@ -113,6 +113,23 @@ internal fun OfflineBuildStudioRenderer.destroyUploadedPrim(localId: Long, sc: S
     }
 }
 
+internal fun OfflineBuildStudioRenderer.rebuildSinglePrim(localId: Long) {
+    val sc = scene ?: return
+    val mats = materials ?: return
+    val obj = session.scene.get(localId)
+    destroyUploadedPrim(localId, sc)
+    if (obj == null || obj.isAvatar) return
+    val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+    uploadStudioPrim(
+        sc = sc,
+        mats = mats,
+        lighting = currentLighting(),
+        obj = obj,
+        worldPos = worldPos,
+        worldRot = worldRot,
+    )
+}
+
 internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
     sc: Scene,
     mats: Materials,
@@ -127,6 +144,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
         worldRot = worldRot,
         peekMesh = assetResolver::peekMesh,
         peekSculpt = assetResolver::peekSculpt,
+        peekEditableMesh = editableMeshProvider,
     )
     if (unprojectedFaces.isEmpty()) return
 

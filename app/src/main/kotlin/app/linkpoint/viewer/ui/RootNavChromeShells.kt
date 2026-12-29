@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1565,6 +1566,8 @@ internal fun PressEditorialShell(
                         stringResource(R.string.shell_root_contents),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     ThemedHorizontalDivider(
                         thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
@@ -1597,6 +1600,20 @@ internal fun PressEditorialShell(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .width((chromeRuleWidth * 1.5f).coerceAtLeast(2.dp))
+                                    .height(20.dp)
+                                    .background(if (active) cs.primary else Color.Transparent)
+                                    .then(
+                                        if (active) {
+                                            Modifier.testTag("press_rail_tab_indicator_${dest.testTagKey}")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
                             Text(
                                 text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.titleSmall.copy(
@@ -1611,7 +1628,11 @@ internal fun PressEditorialShell(
                             ShellTabBadge(count = badgeCount, destination = dest, active = active)
                         }
                         ThemedHorizontalDivider(
-                            thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
+                            thickness = if (state.look.highContrast) {
+                                chromeRuleWidth
+                            } else {
+                                (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp)
+                            },
                             style = ThemedDividerStyle.SUBTLE,
                         )
                     }
@@ -1674,6 +1695,7 @@ internal fun PressEditorialShell(
                         Column(
                             modifier =
                             itemModifier
+                                .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
@@ -1706,7 +1728,9 @@ internal fun PressEditorialShell(
                             Spacer(Modifier.height(2.dp))
                             Box(
                                 modifier =
-                                (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
+                                Modifier
+                                    .defaultMinSize(minWidth = 32.dp)
+                                    .fillMaxWidth(0.7f)
                                     .height(chromeRuleWidth.coerceAtLeast(1.dp))
                                     .background(if (active) cs.primary else Color.Transparent)
                                     .then(
@@ -1757,6 +1781,7 @@ internal fun CompactDockShell(
     )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val effectiveFontScale = currentEffectiveFontScale()
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
@@ -1779,6 +1804,7 @@ internal fun CompactDockShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveCompactDockPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,

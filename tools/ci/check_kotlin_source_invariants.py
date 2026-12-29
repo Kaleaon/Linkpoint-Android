@@ -137,6 +137,7 @@ from ui_semantic_token_invariants import (  # noqa: E402
     check_ui_semantic_token_invariants,
     collect_lcars_branch_lines,
     default_ui_token_exemption_manifest,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_corner_large_clamp_and_percent_shape_violations,
     find_density_adoption_violations,
     find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations,
@@ -1707,7 +1708,7 @@ _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
 _LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
-_ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptiveSheetListHeight\s*\(")
+_ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptive(?:Sheet|Panel)ListHeight\s*\(")
 
 
 def _extract_function_body(masked: str, func_name: str) -> str | None:

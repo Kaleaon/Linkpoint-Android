@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1026,22 +1028,13 @@ internal fun GraphicsSettingsPanel(
             GraphicsSettingsTab.LIGHTING -> {
                 val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
                 backendCap.statusLine?.let { statusText ->
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.surfaceVariant.copy(alpha = 0.55f),
-                        contentColor = cs.primary,
-                        borderColor = cs.outlineVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_lighting_gles_status"),
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        )
-                    }
+                    ThemedInlineStatusBanner(
+                        message = statusText,
+                        tone = StatusBadgeTone.PRIMARY,
+                        icon = null,
+                        textStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        modifier = Modifier.testTag("settings_lighting_gles_status"),
+                    )
                 }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_atmospheric_sky),

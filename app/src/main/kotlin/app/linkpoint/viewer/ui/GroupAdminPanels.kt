@@ -52,12 +52,13 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -189,10 +190,10 @@ internal fun GroupInlineLoaderStateView(
                 .testTag(errorTestTag),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedInlineStatusText(
-                text = state.errorMessage.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = state.errorMessage.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("${errorTestTag}_message"),
             )
@@ -303,39 +304,38 @@ internal fun GroupRoleAbilityChips(
     }
     val overflowCount = (activeAbilityLabels.size - visibleAbilities.size).coerceAtLeast(0)
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    val chipPad = LocalLinkpointDensity.current.textButtonHorizontalPadding
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         visibleAbilities.forEach { desc ->
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = chipColors.container,
-            ) {
-                Text(
-                    text = stringResource(desc.labelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chipColors.content,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
-                )
+            val label = stringResource(desc.labelRes)
+            if (look.chipsEnabled) {
+                ThemedSurface(shape = MaterialTheme.shapes.small, containerColor = chipColors.container) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = chipColors.content, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
+                }
+            } else {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
         if (overflowCount > 0) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
-                modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
-            ) {
-                Text(
-                    text = pluralStringResource(R.plurals.group_role_abilities_overflow_chip, overflowCount, overflowCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
-                )
+            val overflowText = pluralStringResource(R.plurals.group_role_abilities_overflow_chip, overflowCount, overflowCount)
+            if (look.chipsEnabled) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
+                ) {
+                    Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
+                }
+            } else {
+                Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.testTag("group_role_abilities_overflow_chip"))
             }
         }
     }
@@ -459,6 +459,11 @@ internal fun LazyListScope.groupBansTabContent(
     onRefresh: () -> Unit,
     onAddBan: () -> Unit,
     onUnban: (GroupBanEntry) -> Unit,
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {},
+    selectedBanIds: Set<UUID> = emptySet(),
+    onToggleBanSelected: (UUID) -> Unit = {},
+    onBulkUnban: ((List<UUID>) -> Unit)? = null,
 ) {
     if (!canBanAccess) {
         item(key = "grp_bans_no_perm") {
@@ -555,16 +560,25 @@ internal fun LazyListScope.groupBansTabContent(
                     }
                 }
             }
+            if (onBulkUnban != null && banListState.entries.isNotEmpty()) {
+                GroupBansBulkSelectionRow(
+                    entries = banListState.entries,
+                    selectionMode = selectionMode,
+                    selectedBanIds = selectedBanIds,
+                    onToggleSelectionMode = onToggleSelectionMode,
+                    onBulkUnban = onBulkUnban,
+                )
+            }
         }
     }
 
     val combinedError = actionError ?: banListState.error
     if (combinedError != null) {
         item(key = "grp_bans_error") {
-            ThemedInlineStatusText(
-                text = combinedError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = combinedError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_bans_error"),
             )
@@ -591,51 +605,14 @@ internal fun LazyListScope.groupBansTabContent(
         }
     } else {
         items(banListState.entries, key = { "ban_${it.agentId}" }) { entry ->
-            val resolvedName = knownNames[entry.agentId]?.ifBlank { null } ?: "—"
-            val dateDisplay = entry.banDateIso.ifBlank { "—" }
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("group_ban_row_${entry.agentId}"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                        Text(
-                            text = resolvedName,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(R.string.group_ban_date_label, dateDisplay),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = entry.agentId.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = { onUnban(entry) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_unban_${entry.agentId}"),
-                    ) {
-                        Text(stringResource(R.string.group_action_unban))
-                    }
-                }
-            }
+            GroupBanEntryCard(
+                entry = entry,
+                resolvedName = knownNames[entry.agentId]?.ifBlank { null } ?: "—",
+                selectionMode = selectionMode,
+                isBanSelected = entry.agentId in selectedBanIds,
+                onToggleBanSelected = onToggleBanSelected,
+                onUnban = onUnban,
+            )
         }
     }
 }

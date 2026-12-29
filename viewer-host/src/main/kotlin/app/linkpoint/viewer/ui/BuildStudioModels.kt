@@ -43,6 +43,7 @@ enum class BuildStudioTab(
     CONTENTS("Contents", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
     FEATURES("Features", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES)),
     ALIGN("Align", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN)),
+    ARRAY("Array", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY)),
 }
 
 enum class BuildEditKind {

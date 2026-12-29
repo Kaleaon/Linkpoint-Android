@@ -59,12 +59,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.SegmentedMeter
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -620,35 +622,12 @@ internal fun TryOnDiffBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 if (!noticeText.isNullOrBlank()) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointAssertiveAlert()
-                            .testTag("try_on_diff_notice_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.BadgeAlert,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = noticeText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
+                    ThemedInlineStatusBanner(
+                        message = noticeText,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.BadgeAlert,
+                        modifier = Modifier.testTag("try_on_diff_notice_banner"),
+                        trailingAction = {
                             ThemedIconButton(
                                 onClick = onDismissNotice,
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -659,8 +638,8 @@ internal fun TryOnDiffBottomSheet(
                                     tint = cs.onSurfaceVariant,
                                 )
                             }
-                        }
-                    }
+                        },
+                    )
                 }
 
                 // Section 1: Displaced Attachments

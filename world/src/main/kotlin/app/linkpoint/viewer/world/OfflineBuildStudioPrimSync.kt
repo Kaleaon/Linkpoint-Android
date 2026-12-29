@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvCacheKey
@@ -23,31 +24,37 @@ internal fun buildOfflineStudioUnprojectedPrimFaces(
     worldRot: Quat,
     peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
     peekSculpt: (UUID) -> J2kImage? = { null },
+    peekEditableMesh: (Long) -> EditableStudioMesh? = { null },
     sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
 ): List<MeshFace> {
-    val baseFaces: List<MeshFace> = when (val sculpt = obj.sculpt) {
-        null -> PrimVolume.build(obj.params).faces
+    val editableMesh = peekEditableMesh(obj.localId)
+    val baseFaces: List<MeshFace> = if (editableMesh != null) {
+        editableMesh.toPrimMesh().faces
+    } else {
+        when (val sculpt = obj.sculpt) {
+            null -> PrimVolume.build(obj.params).faces
 
-        else -> when (sculpt.kind) {
-            SculptKind.MESH -> {
-                val decoded = peekMesh(sculpt.assetId, "high_lod")
-                if (decoded != null && decoded.faces.isNotEmpty()) {
-                    decoded.faces
-                } else {
-                    PrimVolume.build(obj.params).faces
+            else -> when (sculpt.kind) {
+                SculptKind.MESH -> {
+                    val decoded = peekMesh(sculpt.assetId, "high_lod")
+                    if (decoded != null && decoded.faces.isNotEmpty()) {
+                        decoded.faces
+                    } else {
+                        PrimVolume.build(obj.params).faces
+                    }
                 }
-            }
 
-            SculptKind.SCULPT -> {
-                val image = peekSculpt(sculpt.assetId)
-                if (image != null) {
-                    listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
-                } else {
-                    PrimVolume.build(obj.params).faces
+                SculptKind.SCULPT -> {
+                    val image = peekSculpt(sculpt.assetId)
+                    if (image != null) {
+                        listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
+                    } else {
+                        PrimVolume.build(obj.params).faces
+                    }
                 }
-            }
 
-            SculptKind.NONE -> PrimVolume.build(obj.params).faces
+                SculptKind.NONE -> PrimVolume.build(obj.params).faces
+            }
         }
     }
     if (baseFaces.isEmpty()) return baseFaces
@@ -61,16 +68,17 @@ internal fun buildOfflineStudioUnprojectedPrimFaces(
 
 /**
  * Builds CPU [MeshFace] geometry for a single offline Build Studio prim using pre-resolved
- * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), or
- * fallback [PrimVolume.build]. Applies negative-scale mirroring, optional static rest-pose
- * flexible deformation at `timeSeconds = 0f`, and planar UV projection via
- * [PrimGeometryNormalizer] and [PlanarUvProjector.applyIfNeeded].
+ * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), active
+ * [EditableStudioMesh] overrides ([peekEditableMesh]), or fallback [PrimVolume.build]. Applies
+ * negative-scale mirroring, optional static rest-pose flexible deformation at `timeSeconds = 0f`,
+ * and planar UV projection via [PrimGeometryNormalizer] and [PlanarUvProjector.applyIfNeeded].
  */
 internal fun buildOfflineStudioPrimFaces(
     obj: SimObject,
     worldRot: Quat,
     peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
     peekSculpt: (UUID) -> J2kImage? = { null },
+    peekEditableMesh: (Long) -> EditableStudioMesh? = { null },
     sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
 ): List<MeshFace> {
     val unprojected = buildOfflineStudioUnprojectedPrimFaces(
@@ -78,6 +86,7 @@ internal fun buildOfflineStudioPrimFaces(
         worldRot = worldRot,
         peekMesh = peekMesh,
         peekSculpt = peekSculpt,
+        peekEditableMesh = peekEditableMesh,
         sculptGridSize = sculptGridSize,
     )
     return PlanarUvProjector.applyIfNeeded(unprojected, obj.scale, obj.textures)

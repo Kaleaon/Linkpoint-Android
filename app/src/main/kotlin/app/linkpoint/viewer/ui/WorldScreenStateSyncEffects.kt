@@ -336,34 +336,33 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
-    )
-    requestCameraPassthroughPermission = remember(this, cameraPassthroughPermissionRequester, host, ctx) {
-        {
-            cameraPassthroughPermissionRequester.request(
-                onGranted = {
-                    passthroughPermissionGranted = true
-                    passthroughPermissionDenied = false
-                    passthroughNoticeOverride = null
-                    passthroughCameraError = null
-                    passthroughMemoryTrimPaused = false
-                    host.auroraWeather.updateCinematicLook(
-                        CameraPassthroughPolicy.resolveBackdropSelection(
-                            current = this.cinematicLook,
-                            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
-                            hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
-                        ),
-                    )
-                },
-                onDenied = {
-                    passthroughPermissionGranted = false
-                    passthroughPermissionDenied = true
-                    passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-                    performHaptic(HapticEffect.REJECT)
-                    if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                        host.auroraWeather.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
-                    }
-                },
+        onGranted = {
+            passthroughPermissionGranted = true
+            passthroughPermissionDenied = false
+            passthroughNoticeOverride = null
+            passthroughCameraError = null
+            passthroughMemoryTrimPaused = false
+            host.auroraWeather.updateCinematicLook(
+                CameraPassthroughPolicy.resolveBackdropSelection(
+                    current = this.cinematicLook,
+                    backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                    hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
+                ),
             )
+        },
+        onDenied = {
+            passthroughPermissionGranted = false
+            passthroughPermissionDenied = true
+            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+            performHaptic(HapticEffect.REJECT)
+            if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
+                host.auroraWeather.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+            }
+        },
+    )
+    requestCameraPassthroughPermission = remember(cameraPassthroughPermissionRequester) {
+        {
+            cameraPassthroughPermissionRequester.request()
         }
     }
     LaunchedEffect(isWorldResumed) {
@@ -1087,12 +1086,18 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
                     haltWorldInputs()
                     diagnosticPickMode = false
                     renderer.diagnosticPickMode = false
+                    dofTapFocusPickMode = false
+                    dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                    renderer.tapFocusPickMode = false
                 }
                 renderer.start()
             } else {
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
+                dofTapFocusPickMode = false
+                dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                renderer.tapFocusPickMode = false
                 // Pause Choreographer immediately whenever the World viewport is not visible
                 // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
                 renderer.stop()

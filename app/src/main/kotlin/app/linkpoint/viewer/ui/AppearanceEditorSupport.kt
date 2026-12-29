@@ -6,11 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -48,25 +46,21 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -200,8 +194,9 @@ internal fun AppearanceTexturePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val slotLabel = wearableTextureSlotLabel(activeTextureSlot)
     ThemedDialog(
-        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
+        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, slotLabel),
         onDismissRequest = onDismiss,
         scrollableBody = false,
         confirmButton = {
@@ -333,73 +328,36 @@ internal fun AppearanceEditorSyncStatusBanner(
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             val activeSyncStatusMessage = syncState.formatLocalized()
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_progress_banner"),
-            ) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                        .linkpointPoliteStatus(
-                            activeSyncStatusMessage,
-                            mergeDescendants = true,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = if (syncState is AppearanceSyncState.Uploading) {
+                    stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                } else {
+                    stringResource(R.string.settings_outfits_appearance_shape_baking)
+                },
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
                         variant = CrystalLoaderVariant.Inline,
                     )
-                    Text(
-                        text =
-                        if (syncState is AppearanceSyncState.Uploading) {
-                            stringResource(R.string.settings_outfits_appearance_shape_uploading)
-                        } else {
-                            stringResource(R.string.settings_outfits_appearance_shape_baking)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
-            }
+                },
+                liveRegionAnnouncement = activeSyncStatusMessage,
+                modifier = Modifier.testTag("shape_sync_progress_banner"),
+            )
         }
 
         activeSyncError != null -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error,
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = activeSyncError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
+            ThemedInlineStatusBanner(
+                message = activeSyncError,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                modifier = Modifier.testTag("shape_sync_error_banner"),
+                trailingAction = {
                     if (requiresSaveAsNew && selectedSlot == WearableType.SHAPE) {
                         ThemedButton(
                             onClick = onSaveAsNewShape,
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("shape_error_save_as_new"),
                             variant = ThemedButtonVariant.TEXT,
@@ -411,8 +369,7 @@ internal fun AppearanceEditorSyncStatusBanner(
                     } else {
                         ThemedButton(
                             onClick = onRetry,
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("shape_sync_retry_button"),
                             variant = ThemedButtonVariant.TEXT,
@@ -420,41 +377,20 @@ internal fun AppearanceEditorSyncStatusBanner(
                             Text(stringResource(R.string.settings_outfits_appearance_retry))
                         }
                     }
-                }
-            }
+                },
+            )
         }
 
         syncState is AppearanceSyncState.Succeeded -> {
             val successMessage = syncState.formatLocalized()
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary,
-                modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
-            ) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointPoliteStatus(successMessage, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        LinkpointIcons.Status.CloudSynced,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = cs.primary,
-                    )
-                    Text(
-                        text = successMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = successMessage,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.CloudSynced,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionAnnouncement = successMessage,
+                modifier = Modifier.testTag("shape_sync_success_banner"),
+            )
         }
     }
 }

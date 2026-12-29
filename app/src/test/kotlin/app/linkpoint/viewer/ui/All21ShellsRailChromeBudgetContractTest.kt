@@ -266,6 +266,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveCompactDockPrimaryItemMinHeight(fontScale = fontScale),
                 )
             }
 
@@ -1111,6 +1112,56 @@ class All21ShellsRailChromeBudgetContractTest(
                     hcCompactMetrics.headerHeight + highContrastMerged.extraFixedHeight >=
                         highContrastMerged.expectedMinChromeHeight - 0.01.dp,
                 )
+
+                // Preserve 1.0x-1.5x layout geometry by keeping primaryItemMinHeight at 48.dp.
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    resolveCompactDockPrimaryItemMinHeight(fontScale = 1.0f),
+                )
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    resolveCompactDockPrimaryItemMinHeight(fontScale = 1.5f),
+                )
+
+                // Compressed badged items at 1.5x (55dp), 1.75x (61dp), 2.0x (67dp), and 2.3x (74.2dp)
+                // must never be clamped below their rendered height (4dp padding + 18dp icon
+                // + badge top clearance + 16dp*scale).
+                for ((scale, expectedFloor) in listOf(
+                    1.5f to 55.dp,
+                    1.75f to 61.dp,
+                    2.0f to 67.dp,
+                    2.3f to 74.2.dp,
+                )) {
+                    val specScaled = resolveSpec(mergeHeaderIntoRail = false, fontScale = scale, highContrast = false)
+                    val renderedBadgedTabHeight = 4.dp + 18.dp +
+                        resolveShellTabBadgeClearance(fontScale = scale, iconSize = 18.dp).top +
+                        SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * scale
+                    assertEquals(expectedFloor.value, renderedBadgedTabHeight.value, 0.01f)
+
+                    val compressed = computeFitRailMetrics(
+                        availableHeight = 768.dp - specScaled.verticalPadding,
+                        itemCount = specScaled.itemCount,
+                        baseItemHeight = specScaled.baseItemHeight,
+                        baseHeaderHeight = specScaled.baseHeaderHeight,
+                        baseGap = specScaled.baseGap,
+                        primaryItemMinHeight = specScaled.primaryItemMinHeight,
+                        minHeaderHeight = specScaled.minHeaderHeight,
+                        extraFixedHeight = specScaled.extraFixedHeight,
+                        fontScale = scale,
+                    )
+                    assertTrue(
+                        "CompactDockShell compressed itemHeight (${compressed.itemHeight}) at ${scale}x must cover badged tab height ($expectedFloor) without clipping",
+                        compressed.itemHeight >= renderedBadgedTabHeight - 0.01.dp,
+                    )
+                }
+
+                // Non-finite and sub-unity fontScale inputs must clamp to 1.0f.
+                for (invalidScale in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.5f, 0f)) {
+                    assertEquals(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                        resolveCompactDockPrimaryItemMinHeight(fontScale = invalidScale),
+                    )
+                }
             }
 
             NavChrome.STARGATE_COMMAND -> {

@@ -68,6 +68,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             destroyCategoryBeaconResources()
             physicsOverlayRenderer.destroy(engine, scene)
+            arrayGhostOverlayRenderer.destroy(engine, scene)
             renderMetadataOverlayRenderer.destroy(engine, scene)
             beaconFace?.destroy(engine)
             beaconFace = null
@@ -160,13 +161,16 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             if (!arLayerFlushed) {
                 return@destroyFilamentRendererBounded false
             }
-            studioLightEntity?.let { entity ->
-                scene.remove(entity)
-                lm.destroy(entity)
-                engine.destroyEntity(entity)
-                EntityManager.get().destroy(entity)
+            for (i in studioLightEntities.indices) {
+                val entity = studioLightEntities[i]
+                if (entity != 0) {
+                    scene.remove(entity)
+                    lm.destroy(entity)
+                    engine.destroyEntity(entity)
+                    EntityManager.get().destroy(entity)
+                    studioLightEntities[i] = 0
+                }
             }
-            studioLightEntity = null
             _studioLightThermalCapActive.value = false
             scene.remove(sunEntity)
             engine.destroyEntity(sunEntity)
@@ -287,7 +291,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     activeLocalProbeTexture = null
     activeLocalProbeSh = null
     reflections.shutdownWorkerOnly()
-    studioLightEntity = null
+    studioLightEntities.fill(0)
     _studioLightThermalCapActive.value = false
     pendingHdrCapture.getAndSet(null)?.let { req ->
         req.cancelled.set(true)

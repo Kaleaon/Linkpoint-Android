@@ -301,10 +301,82 @@
     <string name="enum_recent_time_window_last_30d">30d</string>
     <string name="enum_recent_time_window_last_7d">7d</string>
     <string name="enum_recent_time_window_since_login">Since login</string>
+    <plurals name="group_bans_bulk_unban_action">
+        <item quantity="one">Unban %1$d resident</item>
+        <item quantity="other">Unban %1$d residents</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_body">
+        <item quantity="one">Ban %1$d selected member from %2$s? They will be removed and prevented from rejoining.</item>
+        <item quantity="other">Ban %1$d selected members from %2$s? They will be removed and prevented from rejoining.</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_title">
+        <item quantity="one">Ban %1$d member?</item>
+        <item quantity="other">Ban %1$d members?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_body">
+        <item quantity="one">Remove %1$d selected member from %2$s?</item>
+        <item quantity="other">Remove %1$d selected members from %2$s?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_title">
+        <item quantity="one">Eject %1$d member?</item>
+        <item quantity="other">Eject %1$d members?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_partial_failure">
+        <item quantity="one">%1$d member could not be ejected (%2$d succeeded).</item>
+        <item quantity="other">%1$d members could not be ejected (%2$d succeeded).</item>
+    </plurals>
+    <plurals name="group_bulk_protected_skipped_warning">
+        <item quantity="one">%1$d protected member (owner or yourself) was skipped.</item>
+        <item quantity="other">%1$d protected members (owners or yourself) were skipped.</item>
+    </plurals>
+    <string name="group_bulk_roles_mode_add">Add roles</string>
+    <string name="group_bulk_roles_mode_remove">Remove roles</string>
+    <plurals name="group_bulk_roles_partial_failure">
+        <item quantity="one">%1$d member could not be updated (%2$d succeeded).</item>
+        <item quantity="other">%1$d members could not be updated (%2$d succeeded).</item>
+    </plurals>
+    <string name="group_bulk_roles_select_required">Select at least one role to update.</string>
+    <plurals name="group_bulk_roles_title">
+        <item quantity="one">Update roles for %1$d member</item>
+        <item quantity="other">Update roles for %1$d members</item>
+    </plurals>
+    <string name="group_member_protected_label">Protected</string>
+    <string name="group_members_bulk_action_ban">Ban</string>
+    <string name="group_members_bulk_action_eject">Eject</string>
+    <string name="group_members_bulk_action_roles">Roles</string>
+    <string name="group_members_bulk_clear_selection">Clear</string>
+    <string name="group_members_bulk_select">Select</string>
+    <string name="group_members_bulk_select_all">Select all (%1$d)</string>
+    <string name="group_members_filter_all">All</string>
+    <string name="group_members_filter_over_30d">&gt;30d</string>
+    <string name="group_members_filter_over_90d">&gt;90d</string>
+    <string name="group_members_filter_unknown">Unknown</string>
+    <plurals name="group_members_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="group_members_sort_cd">Sort members</string>
+    <string name="group_members_sort_default">Sort: Default</string>
+    <string name="group_members_sort_name">Sort: Name</string>
+    <string name="group_members_sort_oldest">Oldest login</string>
+    <string name="group_members_sort_recent">Recent login</string>
     <string name="group_notice_attachment_generic">Attachment</string>
+    <string name="group_notice_attachment_requires_copy_transfer">Notice attachments require Copy and Transfer permissions.</string>
+    <string name="group_notice_clear_draft">Clear draft</string>
+    <string name="group_notice_close_save_draft">Save draft</string>
+    <string name="group_notice_delivery_now">Send now</string>
+    <string name="group_notice_delivery_schedule">Schedule</string>
     <string name="group_notice_hide">Hide</string>
     <string name="group_notice_loading">Loading notice…</string>
     <string name="group_notice_no_subject">(No Subject)</string>
+    <string name="group_notice_save_template">Save template</string>
+    <string name="group_notice_schedule_action">Schedule notice</string>
+    <string name="group_notice_schedule_must_be_future">Choose a future date and time.</string>
+    <string name="group_notice_schedule_offline_hint">Sends automatically if connected; posts a local reminder when offline.</string>
+    <string name="group_notice_template_delete">Delete template</string>
+    <string name="group_notice_template_saved">Template saved for this group.</string>
+    <string name="group_notice_templates_empty">No saved templates yet.</string>
+    <string name="group_notice_templates_label">Templates</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
     <plurals name="group_notices_digest_banner_summary">
@@ -333,6 +405,25 @@
     <string name="group_notices_sort_date_desc">Newest first</string>
     <string name="group_notices_sort_sender_asc">Sender (A–Z)</string>
     <string name="group_notices_sort_subject_asc">Subject (A–Z)</string>
+    <string name="group_scheduled_notice_reminder_body">%1$s — open Linkpoint when connected to send.</string>
+    <string name="group_scheduled_notice_reminder_title">Scheduled notice due: %1$s</string>
+    <string name="group_scheduled_notice_send_now">Send now</string>
+    <string name="group_scheduled_notice_sent_snackbar">Scheduled group notice sent.</string>
+    <string name="group_scheduled_notice_status_due_offline">Due while offline · Tap Send now when connected</string>
+    <string name="group_scheduled_notice_status_failed">Delivery failed</string>
+    <string name="group_scheduled_notice_status_failed_detail">Failed: %1$s</string>
+    <string name="group_scheduled_notice_status_pending">Scheduled · %1$s</string>
+    <string name="group_scheduled_notice_status_sent">Sent</string>
+    <plurals name="group_scheduled_notices_due_offline_strip">
+        <item quantity="one">%1$d scheduled notice due (offline)</item>
+        <item quantity="other">%1$d scheduled notices due (offline)</item>
+    </plurals>
+    <string name="group_scheduled_notices_manage">Manage</string>
+    <string name="group_scheduled_notices_section_title">Scheduled notices</string>
+    <plurals name="group_scheduled_notices_strip_summary">
+        <item quantity="one">%1$d scheduled notice · Next %2$s</item>
+        <item quantity="other">%1$d scheduled notices · Next %2$s</item>
+    </plurals>
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>

@@ -708,6 +708,12 @@ data class InventoryState(
     fun isAttachableItem(item: InventoryItem): Boolean = isAttachableAssetType(effectiveAssetType(item))
 
     /**
+     * True when [item] (or its resolved `AT_LINK` target / unloaded link `invType` fallback)
+     * is eligible for Favorite Wearables (clothing `5`, body part `13`, object `6`, or mesh `49`).
+     */
+    fun isFavoriteWearableItem(item: InventoryItem): Boolean = isFavoriteWearableAssetType(effectiveAssetType(item))
+
+    /**
      * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
      * [resolveItem]), avoiding redundant link resolution in hot filtering loops.
      */
@@ -1214,6 +1220,45 @@ data class InventoryState(
 
     /** True when any subfolder strictly inside [folderId]'s subtree is user-protected. */
     fun hasProtectedDescendant(folderId: UUID): Boolean = firstProtectedDescendant(folderId) != null
+
+    /**
+     * Returns the nearest user-protected ancestor folder strictly above [folderId],
+     * or `null` when no ancestor is user-protected.
+     */
+    fun firstProtectedAncestor(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        val visited = HashSet<UUID>()
+        val _ = visited.add(folderId)
+        var cur: UUID? = folders[folderId]?.parentId
+        while (cur != null && visited.add(cur)) {
+            if (isUserProtectedFolder(cur)) {
+                folders[cur]?.let { return it }
+            }
+            cur = folders[cur]?.parentId
+        }
+        return null
+    }
+
+    /**
+     * Returns [folderId] itself when it is user-protected, otherwise the nearest user-protected
+     * ancestor folder strictly above [folderId], or `null` when neither is user-protected.
+     */
+    fun protectingUserFolder(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        if (isUserProtectedFolder(folderId)) {
+            folders[folderId]?.let { return it }
+        }
+        return firstProtectedAncestor(folderId)
+    }
+
+    /** True when [folderId] is user-protected or resides inside a user-protected ancestor folder. */
+    fun isInUserProtectedSubtree(folderId: UUID): Boolean {
+        if (userProtectedFolderIds.isEmpty()) return false
+        return isUserProtectedFolder(folderId) || firstProtectedAncestor(folderId) != null
+    }
+
+    /** True when [item] resides directly in or inside a subfolder of a user-protected folder. */
+    fun isItemInUserProtectedSubtree(item: InventoryItem): Boolean = isInUserProtectedSubtree(item.parentId)
 
     /**
      * True when [folderId] is an eligible personal custom folder that can be protected by the resident.
@@ -1850,6 +1895,12 @@ data class InventoryState(
         /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
         fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
 
+        /**
+         * True when [assetType] is eligible for Favorite Wearables: clothing (`5`), body parts
+         * (`13`), or any attachable asset type ([isAttachableAssetType]: object `6` or mesh `49`).
+         */
+        fun isFavoriteWearableAssetType(assetType: Int): Boolean = assetType == 5 || assetType == 13 || isAttachableAssetType(assetType)
+
         private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
@@ -1861,100 +1912,5 @@ data class InventoryState(
                 val byDate = b.creationDate.compareTo(a.creationDate)
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
-    }
-}
-
-/**
- * Bounded top-K collector using an inline max-heap (worst item at index 0) with `O(K)` memory
- * and `O(N log K)` worst-case time, preserving first-seen insertion order on comparator ties
- * and deduplicating by [InventoryItem.id].
- */
-internal class BoundedTopKInventoryCollector(
-    private val limit: Int,
-    private val comparator: Comparator<InventoryItem>,
-) {
-    private var heapItems: Array<InventoryItem?> = arrayOfNulls(minOf(limit, 64))
-    private var heapOrder: IntArray = IntArray(heapItems.size)
-    private var size: Int = 0
-    private var nextOrder: Int = 0
-    private val inHeapIds: HashSet<UUID> = HashSet(minOf(limit, 64) * 2)
-
-    fun offer(item: InventoryItem) {
-        if (limit <= 0) return
-        if (size == limit) {
-            val worst = heapItems[0]!!
-            if (comparator.compare(item, worst) >= 0) return
-            if (item.id in inHeapIds) return
-            val _ = inHeapIds.remove(worst.id)
-            val _ = inHeapIds.add(item.id)
-            heapItems[0] = item
-            heapOrder[0] = nextOrder++
-            siftDown(0, size)
-            return
-        }
-        if (!inHeapIds.add(item.id)) return
-        if (size == heapItems.size) {
-            val newCap = minOf(limit, heapItems.size * 2)
-            heapItems = heapItems.copyOf(newCap)
-            heapOrder = heapOrder.copyOf(newCap)
-        }
-        val idx = size++
-        heapItems[idx] = item
-        heapOrder[idx] = nextOrder++
-        siftUp(idx)
-    }
-
-    fun toSortedList(): List<InventoryItem> {
-        if (size == 0) return emptyList()
-        var remaining = size
-        while (remaining > 1) {
-            remaining--
-            swap(0, remaining)
-            siftDown(0, remaining)
-        }
-        val result = ArrayList<InventoryItem>(size)
-        for (i in 0 until size) {
-            val _ = result.add(heapItems[i]!!)
-        }
-        return result
-    }
-
-    private fun isWorse(aIdx: Int, bIdx: Int): Boolean {
-        val cmp = comparator.compare(heapItems[aIdx]!!, heapItems[bIdx]!!)
-        return if (cmp != 0) cmp > 0 else heapOrder[aIdx] > heapOrder[bIdx]
-    }
-
-    private fun siftUp(startIdx: Int) {
-        var idx = startIdx
-        while (idx > 0) {
-            val parent = (idx - 1) ushr 1
-            if (!isWorse(idx, parent)) break
-            swap(idx, parent)
-            idx = parent
-        }
-    }
-
-    private fun siftDown(startIdx: Int, heapSize: Int) {
-        var idx = startIdx
-        val half = heapSize ushr 1
-        while (idx < half) {
-            var child = (idx shl 1) + 1
-            val right = child + 1
-            if (right < heapSize && isWorse(right, child)) {
-                child = right
-            }
-            if (!isWorse(child, idx)) break
-            swap(idx, child)
-            idx = child
-        }
-    }
-
-    private fun swap(i: Int, j: Int) {
-        val tmpItem = heapItems[i]
-        heapItems[i] = heapItems[j]
-        heapItems[j] = tmpItem
-        val tmpOrder = heapOrder[i]
-        heapOrder[i] = heapOrder[j]
-        heapOrder[j] = tmpOrder
     }
 }

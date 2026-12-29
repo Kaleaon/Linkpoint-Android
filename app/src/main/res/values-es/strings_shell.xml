@@ -544,6 +544,7 @@
     <string name="offline_build_edit_kind_prim_params">Parámetros de forma</string>
     <string name="offline_build_edit_kind_rotation">Rotación</string>
     <string name="offline_build_edit_kind_scale">Escala</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">Edición de malla de subobjetos</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="one">Se rehízo %1$s (%2$d prim)</item>
         <item quantity="many">Se rehízo %1$s (%2$d prims)</item>
@@ -599,6 +600,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">Cambiar el visor al modo vista previa 3D</string>
     <string name="offline_build_studio_viewport_reset">Restablecer vista</string>
     <string name="offline_build_studio_viewport_reset_cd">Restablecer la cámara del visor 3D</string>
+    <string name="offline_build_sub_object_banner_converted">Convertido a malla editable. Los controles de forma paramétrica ahora están desactivados para este prim.</string>
+    <string name="offline_build_sub_object_banner_locked">Desbloquea este prim antes de convertir o editar la geometría de malla de subobjetos.</string>
+    <string name="offline_build_sub_object_banner_rigged">Las mallas con rig, pesos de piel o articulaciones no se pueden editar en modo de subobjetos.</string>
+    <string name="offline_build_sub_object_convert_action">Convertir a malla editable</string>
+    <string name="offline_build_sub_object_convert_confirm">Convertir</string>
+    <string name="offline_build_sub_object_convert_dialog_body">Convertir este prim paramétrico en una malla editable fija su forma actual en vértices, aristas y triángulos. Los controles de forma paramétrica dejarán de aplicarse, aunque puedes deshacer la conversión.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">¿Convertir a malla editable?</string>
+    <string name="offline_build_sub_object_edit_enter">Editar subobjetos</string>
+    <string name="offline_build_sub_object_edit_exit">Salir del modo de subobjetos</string>
+    <string name="offline_build_sub_object_mode_edge">Arista</string>
+    <string name="offline_build_sub_object_mode_triangle">Triángulo</string>
+    <string name="offline_build_sub_object_mode_vertex">Vértice</string>
+    <string name="offline_build_sub_object_section_title">Editor de malla de subobjetos</string>
+    <string name="offline_build_sub_object_selection_hint">Toca un vértice, una arista o un triángulo en la vista y arrastra el gizmo para desplazarlo.</string>
+    <string name="offline_build_sub_object_selection_summary">Seleccionado: %1$d · V:%2$d A:%3$d T:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">La vista previa 3D no está disponible en este backend gráfico; se muestra la miniatura 2D del catálogo.</string>
     <string name="offline_dressing_room_close_cd">Cerrar vestidor</string>
     <string name="offline_dressing_room_light_neutral_daylight">Luz diurna</string>
@@ -618,6 +634,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Aún no hay una instantánea de apariencia 3D en caché para este atuendo. Úsalo o guárdalo mientras estés conectado para habilitar la inspección 3D sin conexión.</string>
     <string name="offline_dressing_room_open_preview_cd">Abrir vista previa 3D de %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Orbitar cámara hacia abajo</string>
+    <string name="offline_dressing_room_orbit_left_cd">Orbitar cámara hacia la izquierda</string>
+    <string name="offline_dressing_room_orbit_right_cd">Orbitar cámara hacia la derecha</string>
+    <string name="offline_dressing_room_orbit_up_cd">Orbitar cámara hacia arriba</string>
     <string name="offline_dressing_room_partial_assets_banner">Faltan algunos recursos en caché (%1$s, %2$s). Se muestran las partes disponibles en caché.</string>
     <string name="offline_dressing_room_portrait_failed">No se pudo capturar una nueva miniatura de retrato.</string>
     <string name="offline_dressing_room_portrait_saved">Nueva miniatura de retrato guardada en el catálogo.</string>
@@ -630,6 +650,8 @@
     <string name="offline_dressing_room_queue_next_login">En cola para el próximo inicio</string>
     <string name="offline_dressing_room_reset_camera_cd">Restablecer vista de cámara</string>
     <string name="offline_dressing_room_save_portrait">Guardar retrato</string>
+    <string name="offline_dressing_room_zoom_in_cd">Acercar cámara</string>
+    <string name="offline_dressing_room_zoom_out_cd">Alejar cámara</string>
     <string name="offline_grid_iar_creator">Creador: %1$s</string>
     <string name="offline_grid_iar_empty">No se encontraron carpetas ni objetos en este archivo .iar.</string>
     <string name="offline_grid_iar_import_btn">Importar selección</string>
@@ -1552,6 +1574,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Alternar herramientas de construcción</string>
     <string name="shell_desktop_shortcut_upload_asset">Subir recurso</string>
     <string name="shell_desktop_shortcut_world_map">Mapa del mundo</string>
+    <string name="shell_desktop_strip_scroll_end">Desplazar la barra hacia adelante</string>
+    <string name="shell_desktop_strip_scroll_start">Desplazar la barra hacia atrás</string>
     <string name="shell_desktop_theme_studio">Estudio de temas</string>
     <string name="shell_desktop_window_state_active">Ventana activa</string>
     <string name="shell_desktop_window_state_minimized">Minimizada</string>
@@ -2006,6 +2030,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
     <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
     <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
+    <string name="shell_reader_dyslexia_label">Hiperlegible</string>
+    <string name="shell_reader_dyslexia_state_off">Modo de lectura para dislexia desactivado</string>
+    <string name="shell_reader_dyslexia_state_on">Modo de lectura para dislexia activado</string>
+    <string name="shell_reader_dyslexia_toggle_cd">Modo de lectura para dislexia</string>
     <string name="shell_reader_typography_large">Aa GRANDE</string>
     <string name="shell_reader_typography_normal">Aa ESTÁNDAR</string>
     <string name="shell_reader_typography_state_large">Texto grande</string>
@@ -2119,6 +2147,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
     <string name="shell_subview_build_align_short">ALIN</string>
+    <string name="shell_subview_build_array_short">MAT</string>
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NUEV</string>
     <string name="shell_subview_build_features_short">FUNC</string>

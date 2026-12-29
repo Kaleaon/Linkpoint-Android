@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 @Composable
@@ -250,19 +248,17 @@ internal fun NotificationCard(
         canShowInventoryOfferPreview = canShowInventoryOfferPreview,
     )
     ThemedCard(
+        onClick = if (isUnread) {
+            { host.session.markNotificationRead(item.id) }
+        } else {
+            null
+        },
         containerColor = cardSurfaceStyle.containerColor,
         border = cardSurfaceStyle.border,
         accentBarColor = cardSurfaceStyle.accentBarColor,
         modifier = Modifier
             .fillMaxWidth()
             .clip(look.cardShape)
-            .then(
-                if (isUnread) {
-                    Modifier.audioClickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
-                } else {
-                    Modifier
-                },
-            )
             .testTag("notification_card_${item.kind.name.lowercase()}"),
     ) {
         Row(

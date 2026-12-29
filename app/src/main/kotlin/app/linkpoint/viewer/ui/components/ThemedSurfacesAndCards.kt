@@ -115,7 +115,7 @@ internal fun resolveThemedSurfaceRuleStyle(
     val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
@@ -170,7 +170,7 @@ internal fun resolveThemedCardRuleStyle(
         ?: routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
@@ -196,6 +196,16 @@ internal fun Modifier.drawTopHairlineRule(
     }
 } else {
     this
+}
+
+internal fun resolveThemedCardHorizontalPadding(
+    look: ResolvedLook,
+    defaultHorizontal: Dp,
+    containerColor: Color = look.cardSurface,
+): Dp = if (look.look.card == CardStyle.QUIET && (containerColor == Color.Transparent || containerColor.alpha == 0f)) {
+    0.dp
+} else {
+    defaultHorizontal
 }
 
 internal fun resolveThemedCardContentPadding(
@@ -779,6 +789,7 @@ fun ThemedSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable () -> Unit,
@@ -799,6 +810,7 @@ fun ThemedSurface(
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        applySurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         content = content,

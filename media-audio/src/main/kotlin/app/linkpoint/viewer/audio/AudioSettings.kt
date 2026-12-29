@@ -18,6 +18,9 @@ import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
+import app.linkpoint.viewer.data.sleepTimerFadeSeconds
+import app.linkpoint.viewer.data.sleepTimerPostFadeAction
 import app.linkpoint.viewer.data.soundOn
 import app.linkpoint.viewer.data.soundRadarMode
 import app.linkpoint.viewer.data.soundVolume
@@ -74,7 +77,6 @@ data class AudioSettings(
     val imAndGroupSoundsOn: Boolean = true,
     val inventoryAndCommerceSoundsOn: Boolean = true,
     val worldEventSoundsOn: Boolean = true,
-    val damageAlertSoundOn: Boolean = true,
     val healthReductionThreshold: Float = DEFAULT_HEALTH_REDUCTION_THRESHOLD,
     val cameraAndUiSoundsOn: Boolean = true,
     val mutedUiSoundEffects: Set<UiSoundEffect> = emptySet(),
@@ -98,6 +100,9 @@ data class AudioSettings(
     val spokenReadoutGroupChat: Boolean = false,
     val spokenReadoutRadarAlerts: Boolean = true,
     val spokenReadoutScriptDialogs: Boolean = true,
+    val sleepTimerDefaultMinutes: Int = DEFAULT_SLEEP_TIMER_MINUTES,
+    val sleepTimerFadeSeconds: Int = DEFAULT_SLEEP_TIMER_FADE_SECONDS,
+    val sleepTimerPostFadeAction: SleepTimerPostFadeAction = SleepTimerPostFadeAction.PAUSE_STREAM,
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
@@ -144,6 +149,12 @@ data class AudioSettings(
     val effectiveExplicitBriefingVolume: Float get() = spokenReadoutVolume.coerceIn(0f, 1f)
     val effectiveSpokenReadoutRate: Float
         get() = spokenReadoutRate.coerceIn(MIN_SPOKEN_READOUT_RATE, MAX_SPOKEN_READOUT_RATE)
+
+    val effectiveSleepTimerDefaultMinutes: Int
+        get() = sleepTimerDefaultMinutes.coerceIn(MIN_SLEEP_TIMER_MINUTES, MAX_SLEEP_TIMER_MINUTES)
+
+    val effectiveSleepTimerFadeSeconds: Int
+        get() = sleepTimerFadeSeconds.coerceIn(MIN_SLEEP_TIMER_FADE_SECONDS, MAX_SLEEP_TIMER_FADE_SECONDS)
 
     fun isSpokenReadoutChannelEnabled(channel: SpokenReadoutChannel): Boolean = when (channel) {
         SpokenReadoutChannel.LOCAL_CHAT -> spokenReadoutLocalChat
@@ -214,13 +225,14 @@ data class AudioSettings(
     val effectiveUiInteractionVolume: Float
         get() = if (effectiveUiInteractionOn) effectiveUiVolume else 0f
 
+    val damageAlertSoundOn: Boolean
+        get() = UiSoundEffect.HEALTH_REDUCTION !in mutedUiSoundEffects
+
     val effectiveHealthReductionThreshold: Float
         get() = healthReductionThreshold.coerceIn(MIN_HEALTH_REDUCTION_THRESHOLD, MAX_HEALTH_REDUCTION_THRESHOLD)
 
     /** True when a health reduction of [dropAmount] points should play [UiSoundEffect.HEALTH_REDUCTION]. */
-    fun shouldPlayHealthReductionAlert(dropAmount: Float): Boolean = effectiveUiOn &&
-        worldEventSoundsOn &&
-        damageAlertSoundOn &&
+    fun shouldPlayHealthReductionAlert(dropAmount: Float): Boolean = isEffectEnabled(UiSoundEffect.HEALTH_REDUCTION) &&
         dropAmount.isFinite() &&
         dropAmount >= effectiveHealthReductionThreshold
 
@@ -240,6 +252,12 @@ data class AudioSettings(
         const val MAX_HEALTH_REDUCTION_THRESHOLD: Float = 100f
         const val DEFAULT_HEALTH_REDUCTION_THRESHOLD: Float = 10f
         const val DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD: Int = 10
+        const val MIN_SLEEP_TIMER_MINUTES: Int = 1
+        const val MAX_SLEEP_TIMER_MINUTES: Int = 480
+        const val DEFAULT_SLEEP_TIMER_MINUTES: Int = 30
+        const val MIN_SLEEP_TIMER_FADE_SECONDS: Int = 10
+        const val MAX_SLEEP_TIMER_FADE_SECONDS: Int = 120
+        const val DEFAULT_SLEEP_TIMER_FADE_SECONDS: Int = 30
 
         private val LEGACY_IM_SPLIT_EFFECT_NAMES: List<String> = listOf(
             UiSoundEffect.VIP_FRIEND_IM.name,
@@ -252,6 +270,12 @@ data class AudioSettings(
                 legacyEffectName = UiSoundEffect.IM_RECEIVED.name,
                 splitEffectNames = LEGACY_IM_SPLIT_EFFECT_NAMES,
             )
+            val mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
+                UiSoundEffect.entries.firstOrNull { it.name == name }
+            }
+            if (!p.damageAlertSoundOn) {
+                val _ = mutedUiSoundEffects.add(UiSoundEffect.HEALTH_REDUCTION)
+            }
             return AudioSettings(
                 masterMuted = p.masterMuted,
                 masterVolume = p.masterVolume,
@@ -268,12 +292,9 @@ data class AudioSettings(
                 imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
                 inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
                 worldEventSoundsOn = p.uiSoundsWorldEventsOn,
-                damageAlertSoundOn = p.damageAlertSoundOn,
                 healthReductionThreshold = p.healthReductionThreshold,
                 cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
-                mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
-                    UiSoundEffect.entries.firstOrNull { it.name == name }
-                },
+                mutedUiSoundEffects = mutedUiSoundEffects,
                 customUiSoundUuids = buildMap {
                     for ((name, rawUuid) in p.uiSoundCustomUuids) {
                         val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
@@ -300,6 +321,9 @@ data class AudioSettings(
                 spokenReadoutGroupChat = p.spokenReadoutGroupChat,
                 spokenReadoutRadarAlerts = p.spokenReadoutRadarAlerts,
                 spokenReadoutScriptDialogs = p.spokenReadoutScriptDialogs,
+                sleepTimerDefaultMinutes = p.sleepTimerDefaultMinutes,
+                sleepTimerFadeSeconds = p.sleepTimerFadeSeconds,
+                sleepTimerPostFadeAction = p.sleepTimerPostFadeAction,
             )
         }
     }

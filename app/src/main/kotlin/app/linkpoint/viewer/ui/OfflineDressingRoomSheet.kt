@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -51,8 +50,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -343,10 +340,9 @@ internal fun OfflineDressingRoomSheet(
     }
 
     val effectiveAudit = liveAudit ?: loadState.initialAudit
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val windowWidthDp = windowLayoutClass.widthDp.dp
+    val windowHeightDp = windowLayoutClass.heightDp.dp
     val isTabletOrDesktop = resolveTabletModalBounds(
         windowWidthDp = windowWidthDp,
         windowHeightDp = windowHeightDp,

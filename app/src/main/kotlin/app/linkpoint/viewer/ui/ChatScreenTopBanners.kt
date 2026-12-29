@@ -25,9 +25,31 @@ internal fun ChatScreenTopBanners(
     chatContext: Context,
 ) {
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
+    val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
+    val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
+    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
+    val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
+    fun acceptPendingIncomingCall() {
+        val pendingCall = incomingVoiceCall ?: return
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CALL_SIGNALING,
+            runningLabel = busyCallingLabel,
+            scopeKey = "incoming",
+            formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
+        ) {
+            host.session.acceptVoiceCallResult(pendingCall)
+        }
+    }
     val micPermRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.VOICE,
+        onGranted = { acceptPendingIncomingCall() },
+        onDenied = {
+            host.session.voice.setMicrophoneMuted(true)
+            acceptPendingIncomingCall()
+        },
     )
     if (!isConnected) {
         ResponsiveReadingChromeContainer {
@@ -37,11 +59,6 @@ internal fun ChatScreenTopBanners(
             )
         }
     }
-    val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
-    val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
-    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
-    val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
     val pendingCall = incomingVoiceCall
     if (pendingCall != null) {
         ResponsiveReadingChromeContainer {
@@ -49,26 +66,7 @@ internal fun ChatScreenTopBanners(
                 call = pendingCall,
                 onAccept = {
                     host.incomingCallRingtone.stop()
-                    val acceptAction = {
-                        val _ = host.voiceActionCoordinator.tryLaunch(
-                            scope = scope,
-                            group = VoiceActionGroup.CALL_SIGNALING,
-                            runningLabel = busyCallingLabel,
-                            scopeKey = "incoming",
-                            formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
-                        ) {
-                            host.session.acceptVoiceCallResult(pendingCall)
-                        }
-                    }
-                    micPermRequester.request(
-                        onGranted = {
-                            acceptAction()
-                        },
-                        onDenied = {
-                            host.session.voice.setMicrophoneMuted(true)
-                            acceptAction()
-                        },
-                    )
+                    micPermRequester.request()
                 },
                 onDecline = {
                     host.incomingCallRingtone.stop()

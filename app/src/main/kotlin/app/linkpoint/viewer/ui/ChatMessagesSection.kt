@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.*
@@ -8,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -16,7 +14,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +50,8 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.PresenceMarkerKind
+import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -451,31 +450,34 @@ internal fun Messages(
                             val cs = MaterialTheme.colorScheme
                             val lp = LocalLinkpoint.current
                             val presenceDotContent: (@Composable () -> Unit)? = if (blocked || friend != null) {
-                                val dotColor = when {
-                                    blocked -> cs.error
-                                    friend?.online == true -> lp.ok
-                                    else -> cs.outlineVariant
+                                val markerKind = when {
+                                    blocked -> PresenceMarkerKind.BLOCKED
+                                    friend?.online == true -> PresenceMarkerKind.ONLINE
+                                    else -> PresenceMarkerKind.OFFLINE
+                                }
+                                val dotColor = when (markerKind) {
+                                    PresenceMarkerKind.BLOCKED -> cs.error
+                                    PresenceMarkerKind.ONLINE -> lp.ok
+                                    PresenceMarkerKind.OFFLINE -> cs.outlineVariant
                                 }
                                 val dotCd = stringResource(
-                                    when {
-                                        blocked -> R.string.social_people_badge_blocked
-                                        friend?.online == true -> R.string.presence_status_online
-                                        else -> R.string.presence_status_offline
+                                    when (markerKind) {
+                                        PresenceMarkerKind.BLOCKED -> R.string.social_people_badge_blocked
+                                        PresenceMarkerKind.ONLINE -> R.string.presence_status_online
+                                        PresenceMarkerKind.OFFLINE -> R.string.presence_status_offline
                                     },
                                 )
-                                val dotTag = when {
-                                    blocked -> "im_thread_chip_presence_blocked_${thread.peerId}"
-                                    friend?.online == true -> "im_thread_chip_presence_online_${thread.peerId}"
-                                    else -> "im_thread_chip_presence_offline_${thread.peerId}"
+                                val dotTag = when (markerKind) {
+                                    PresenceMarkerKind.BLOCKED -> "im_thread_chip_presence_blocked_${thread.peerId}"
+                                    PresenceMarkerKind.ONLINE -> "im_thread_chip_presence_online_${thread.peerId}"
+                                    PresenceMarkerKind.OFFLINE -> "im_thread_chip_presence_offline_${thread.peerId}"
                                 }
                                 {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(LocalLinkpointLook.current.statusDotShape)
-                                            .background(dotColor)
-                                            .semantics { contentDescription = dotCd }
-                                            .testTag(dotTag),
+                                    PresenceStatusMarker(
+                                        kind = markerKind,
+                                        color = dotColor,
+                                        contentDescription = dotCd,
+                                        modifier = Modifier.testTag(dotTag),
                                     )
                                 }
                             } else {

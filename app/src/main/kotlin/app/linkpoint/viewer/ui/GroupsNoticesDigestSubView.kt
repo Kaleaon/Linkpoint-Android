@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,7 +36,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -508,35 +506,35 @@ internal fun GroupsNoticesDigestSubView(
                     verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     ThemedCard(
+                        onClick = {
+                            if (host.isDigestNoticeActionAllowed(item.groupId, item.noticeId)) {
+                                host.markDigestNoticeRead(item.noticeId)
+                            }
+                            if (isExpanded) {
+                                expandedNoticeId = null
+                                if (loadingNoticeId == item.noticeId) {
+                                    loadingNoticeId = null
+                                }
+                                if (noticeLoadError?.first == item.noticeId) {
+                                    noticeLoadError = null
+                                }
+                            } else {
+                                expandedNoticeId = item.noticeId
+                                if (loadedNotice == null) {
+                                    requestNoticeBodySafe(item.groupId, item.noticeId)
+                                } else {
+                                    loadingNoticeId = null
+                                    if (noticeLoadError?.first == item.noticeId) {
+                                        noticeLoadError = null
+                                    }
+                                }
+                            }
+                        },
                         borderColor = if (isExpanded) cs.primary else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("groups_digest_row_${item.noticeId}")
-                            .audioClickable(role = Role.Button) {
-                                if (host.isDigestNoticeActionAllowed(item.groupId, item.noticeId)) {
-                                    host.markDigestNoticeRead(item.noticeId)
-                                }
-                                if (isExpanded) {
-                                    expandedNoticeId = null
-                                    if (loadingNoticeId == item.noticeId) {
-                                        loadingNoticeId = null
-                                    }
-                                    if (noticeLoadError?.first == item.noticeId) {
-                                        noticeLoadError = null
-                                    }
-                                } else {
-                                    expandedNoticeId = item.noticeId
-                                    if (loadedNotice == null) {
-                                        requestNoticeBodySafe(item.groupId, item.noticeId)
-                                    } else {
-                                        loadingNoticeId = null
-                                        if (noticeLoadError?.first == item.noticeId) {
-                                            noticeLoadError = null
-                                        }
-                                    }
-                                }
-                            },
+                            .testTag("groups_digest_row_${item.noticeId}"),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

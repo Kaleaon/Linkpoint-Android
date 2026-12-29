@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
@@ -232,6 +234,43 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
             WorldViewportLabelsAndReticle(boxScope = this)
+            if (activeTool == ActiveWorldTool.PHOTOTOOLS && cinematicLook.dofEnabled) {
+                val liveDofDist by renderer.liveDofFocusDistanceMeters.collectAsStateWithLifecycle()
+                DofTapFocusReticleOverlay(
+                    cinematicLook = cinematicLook,
+                    tapFocusPickMode = dofTapFocusPickMode,
+                    captureSlot = dofTapFocusCaptureSlot,
+                    liveFocusDistanceMeters = liveDofDist,
+                    onDoneTapFocus = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        dofTapFocusPickMode = false
+                        dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                    },
+                    onToggleTrackSubject = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        val current = host.cinematicLook.value
+                        val tapTarget = current.dofTapFocusTarget ?: return@DofTapFocusReticleOverlay
+                        if (!tapTarget.isTrackableEntity) return@DofTapFocusReticleOverlay
+                        val nextTracking = !(current.dofFocusMode == app.linkpoint.core.scene.DofFocusMode.TRACK_SUBJECT && tapTarget.trackSubject)
+                        host.auroraWeather.updateCinematicLook(
+                            current.copy(
+                                dofFocusMode = if (nextTracking) {
+                                    app.linkpoint.core.scene.DofFocusMode.TRACK_SUBJECT
+                                } else {
+                                    app.linkpoint.core.scene.DofFocusMode.LOCKED
+                                },
+                                dofFocusDistanceMeters = liveDofDist.coerceIn(
+                                    app.linkpoint.core.scene.CinematicLook.TAP_FOCUS_MIN_DISTANCE_METERS,
+                                    app.linkpoint.core.scene.CinematicLook.TAP_FOCUS_MAX_DISTANCE_METERS,
+                                ),
+                                dofTapFocusTarget = tapTarget.copy(trackSubject = nextTracking),
+                                dofRackFocus = current.dofRackFocus.copy(activePull = null),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (activeTool == ActiveWorldTool.BUILD_STUDIO &&
                 (buildBoxSelectMode || buildCopySelectionMode || buildMarqueeRect != null)
             ) {

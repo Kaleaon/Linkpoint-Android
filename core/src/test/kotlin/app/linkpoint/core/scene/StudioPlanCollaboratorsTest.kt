@@ -2,6 +2,8 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.image.DecodedLocalTextureRgba
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.llsd.Llsd
@@ -27,6 +29,7 @@ import app.linkpoint.core.sim.PrimforgeProject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -39,7 +42,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class StudioPlanCollaboratorsTest {
@@ -1099,6 +1104,92 @@ class StudioPlanCollaboratorsTest {
             )
         }
         assertEquals(0, materialUploadCalls)
+    }
+
+    @Test
+    fun assetUploaderPrepareUploadsOffloadsTranscodingAndSupportsCacheClear() = runTest {
+        val workerName = "collaborator-transcode-worker"
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, workerName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        try {
+            val session = MinimalSession()
+            val decodeThreads = Collections.synchronizedList(ArrayList<String>())
+            val codec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    val _ = decodeThreads.add(Thread.currentThread().name)
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val uploader = StudioPlanAssetUploader(
+                session = session,
+                assetBatchConcurrency = 1,
+                pngCodec = codec,
+                transcodeDispatcher = dispatcher,
+            )
+            val texId = UUID.fromString("aaaaaaaa-3333-4333-8333-333333333333")
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "uploader-transcode", projectName = "Uploader Transcode"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "TexturedBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    texId to PfsBundledAsset(
+                        id = texId,
+                        extension = "png",
+                        bytes = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0xFF.toByte() }, width = 4, height = 4),
+                        kind = PfsAssetKind.TEXTURE,
+                    ),
+                ),
+            )
+
+            val first = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, first.textureUploadQueue.size)
+            assertEquals(listOf(workerName), decodeThreads.toList())
+
+            // Cached on second prepareUploads without re-decoding.
+            val second = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, second.textureUploadQueue.size)
+            assertEquals(listOf(workerName), decodeThreads.toList())
+
+            // Evicting cache forces re-transcoding on transcodeDispatcher.
+            uploader.clearTranscodedCache()
+            val third = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, third.textureUploadQueue.size)
+            assertEquals(listOf(workerName, workerName), decodeThreads.toList())
+        } finally {
+            dispatcher.close()
+        }
     }
 
     @Test
