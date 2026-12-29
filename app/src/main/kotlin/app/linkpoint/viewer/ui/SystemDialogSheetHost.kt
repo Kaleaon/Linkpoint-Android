@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +101,6 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -1826,6 +1826,18 @@ private fun ScriptDialogSheetContent(
             if (!showHistoryTab) {
                 val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
                 ThemedSurface(
+                    onClick = {
+                        if (activeRecording == null) {
+                            showSaveMacroForm = false
+                            session.startScriptDialogMacroRecording(dialog)
+                        } else if (activeRecording.steps.isEmpty()) {
+                            session.cancelScriptDialogMacroRecording()
+                            showSaveMacroForm = false
+                        } else {
+                            macroNameInput = activeRecording.steps.last().value.take(ScriptDialogMacroEngine.MAX_MACRO_NAME_CHARS)
+                            showSaveMacroForm = true
+                        }
+                    },
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
                     containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
@@ -1834,18 +1846,7 @@ private fun ScriptDialogSheetContent(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
-                        .audioClickable(role = Role.Button) {
-                            if (activeRecording == null) {
-                                showSaveMacroForm = false
-                                session.startScriptDialogMacroRecording(dialog)
-                            } else if (activeRecording.steps.isEmpty()) {
-                                session.cancelScriptDialogMacroRecording()
-                                showSaveMacroForm = false
-                            } else {
-                                macroNameInput = activeRecording.steps.last().value.take(ScriptDialogMacroEngine.MAX_MACRO_NAME_CHARS)
-                                showSaveMacroForm = true
-                            }
-                        }
+                        .semantics { role = Role.Button }
                         .testTag("script_dialog_record_macro"),
                 ) {
                     Row(

@@ -6,7 +6,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 
 @Composable
 internal fun rememberMaterialYouPreviewSwatches(): List<Color> {
@@ -131,6 +135,10 @@ internal fun FeaturedDesignCombosStrip(
                 }
                 val comboAccent = comboSwatches[1]
                 ThemedSurface(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onSelectCombo(combo)
+                    },
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
                     containerColor = chipColors.containerColor,
@@ -164,10 +172,7 @@ internal fun FeaturedDesignCombosStrip(
                                 Modifier
                             },
                         )
-                        .audioClickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onSelectCombo(combo)
-                        }
+                        .semantics { role = Role.Button }
                         .testTag("featured_combo_${combo.id}"),
                 ) {
                     Row(
@@ -758,13 +763,20 @@ private fun LayoutPackTile(
     }
 
     val tileLook = LocalLinkpointLook.current
+    val tileInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
             .clip(tileLook.tileShape)
+            .themedInteractiveState(
+                interactionSource = tileInteractionSource,
+                shape = tileLook.tileShape,
+            )
             .audioSelectable(
                 selected = selected,
+                interactionSource = tileInteractionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 role = Role.RadioButton,
                 sound = null,

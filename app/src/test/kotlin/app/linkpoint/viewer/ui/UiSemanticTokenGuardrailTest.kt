@@ -206,7 +206,6 @@ class UiSemanticTokenGuardrailTest {
         val legacyFixedHeightContainerAllowlist: Map<String, Int>,
         val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
-        val legacyRawClickableSurfaceAllowlist: Map<String, Int>,
     )
 
     private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
@@ -223,7 +222,6 @@ class UiSemanticTokenGuardrailTest {
             legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
             legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
-            legacyRawClickableSurfaceAllowlist = root.requireIntMap("legacy_raw_clickable_surface_allowlist"),
         )
     }
 
@@ -5150,9 +5148,7 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun rawClickableThemedSurfaceAndCardSitesRespectRatchetedAllowlist() {
         val uiDir = resolveUiDir()
-        val allowlist = sharedRatchetedAllowlists.legacyRawClickableSurfaceAllowlist
-        val observed = linkedMapOf<String, List<String>>()
-        val componentViolations = mutableListOf<String>()
+        val violations = mutableListOf<String>()
 
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -5161,41 +5157,19 @@ class UiSemanticTokenGuardrailTest {
                 val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
                 val source = file.readText(Charsets.UTF_8)
                 if ("ThemedSurface" in source || "ThemedCard" in source) {
-                    val hits = findRawClickableCalls(
+                    violations += findRawClickableCalls(
                         source = source,
                         relPath = relPath,
                         callRegex = themedSurfaceOrCardCallRegex,
                         label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
                     )
-                    if (hits.isNotEmpty()) {
-                        if (relPath.startsWith("components/")) {
-                            componentViolations += hits
-                        } else {
-                            observed[relPath] = hits
-                        }
-                    }
                 }
             }
 
         assertTrue(
-            "Found raw clickable ThemedSurface/ThemedCard under components/ (zero allowed):\n" +
-                componentViolations.joinToString("\n"),
-            componentViolations.isEmpty(),
-        )
-
-        // Listed files are exempt regardless of hit count (no ceiling);
-        // stale/slack allowlist entries do not fail; unlisted files fail.
-        val failures = mutableListOf<String>()
-        for ((relPath, hits) in observed) {
-            if (relPath !in allowlist) {
-                failures += "$relPath: new raw clickable ThemedSurface/ThemedCard (${hits.size}) not in legacy_raw_clickable_surface_allowlist"
-                failures += hits
-            }
-        }
-        assertTrue(
-            "Raw clickable ThemedSurface/ThemedCard unlisted violations:\n" +
-                failures.joinToString("\n"),
-            failures.isEmpty(),
+            "Found raw clickable ThemedSurface/ThemedCard without themedInteractiveState (zero allowed):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
         )
     }
 

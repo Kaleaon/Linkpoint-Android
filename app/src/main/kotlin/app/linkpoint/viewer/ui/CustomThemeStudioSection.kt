@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -381,6 +382,7 @@ private fun TokenSwatchTile(
     val shape = MaterialTheme.shapes.small
 
     ThemedSurface(
+        onClick = onClick,
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
@@ -388,7 +390,7 @@ private fun TokenSwatchTile(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .semantics { role = Role.Button }
             .testTag("theme_token_${token.key}"),
     ) {
         Row(
@@ -682,6 +684,7 @@ private fun StudioSecondaryFooterButton(
     val shape = MaterialTheme.shapes.small
 
     ThemedSurface(
+        onClick = onClick,
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
@@ -689,7 +692,7 @@ private fun StudioSecondaryFooterButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .semantics { role = Role.Button }
             .testTag(tag),
     ) {
         Box(

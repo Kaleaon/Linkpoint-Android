@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,7 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1347,15 +1347,14 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
             ) {
                 for (group in publicGroups) {
                     ThemedSurface(
+                        onClick = { inspectedGroup = group },
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
                         borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
-                            .audioClickable(role = Role.Button) {
-                                inspectedGroup = group
-                            }
+                            .semantics { role = Role.Button }
                             .testTag("profile_group_item_${group.groupId}"),
                     ) {
                         Row(
