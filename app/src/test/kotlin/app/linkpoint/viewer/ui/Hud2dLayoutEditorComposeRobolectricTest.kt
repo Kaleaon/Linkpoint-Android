@@ -159,7 +159,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                 context.getString(
                     R.string.hud_layout_preview_cd,
                     context.getString(R.string.hud_layout_orientation_landscape),
-                    6,
+                    5,
                     settingsWithCustomCluster.globalScalePercent,
                     settingsWithCustomCluster.horizontalPaddingPercent,
                     settingsWithCustomCluster.topPaddingPercent,
