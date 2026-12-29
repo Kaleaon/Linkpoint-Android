@@ -3339,13 +3339,54 @@ def _evaluate_ratcheted_count_map(
     label: str,
     display_prefix_for_key,
     strict_manifest_checks: bool,
+    enforce_count_ceiling: bool = False,
 ) -> list[str]:
-    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
-    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+    """Evaluate a per-file allowlist map.
+
+    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
+    enforces exact-count zero-slack ratcheting: unlisted files, growth above
+    budget, stale zero-hit entries, and over-sized budgets all fail.
+    Otherwise, rejects hits in unlisted files while exempting listed files
+    without a count ceiling (preserving commit a8f7389877 policy).
+    """
     violations: list[str] = []
+    if not enforce_count_ceiling:
+        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+        for key, hits in sorted(observed_by_key.items()):
+            if hits and key not in allowlist:
+                violations.extend(hits)
+        return violations
+
     for key, hits in sorted(observed_by_key.items()):
-        if hits and key not in allowlist:
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
             violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
     return violations
 
 
@@ -3833,6 +3874,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3843,6 +3885,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3853,6 +3896,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3903,6 +3947,7 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(

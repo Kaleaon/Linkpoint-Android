@@ -3745,7 +3745,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
-        # Listed files exempt regardless of count; slack/stale informational (no ceiling).
+        # Spacing allowlists enforce exact-count zero-slack ratcheting (exact match passes,
+        # growth fails, slack/stale fail when strict), while non-spacing allowlists remain uncapped.
         minimal_manifest = UiTokenExemptionManifest(
             schema_version=1,
             inline_exemption_markers={},
@@ -3773,6 +3774,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         one_pad = "fun A() { Box(Modifier.padding(8.dp)) {} }\n"
         two_pad = "fun A() { Box(Modifier.padding(8.dp)) {}; Box(Modifier.padding(12.dp)) {} }\n"
+        clean_src = "fun A() { Box(Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {} }\n"
         budget_one = UiRatchetedTokenAllowlists(
             schema_version=1,
             legacy_literal_padding_allowlist={"ScreenA.kt": 1},
@@ -3814,7 +3816,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=False,
                 ratcheted_allowlists=budget_one,
             )
-            self.assertEqual(growth, [])
+            self.assertTrue(
+                any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth),
+                f"Expected growth violation, got: {growth}",
+            )
             slack = check_ui_semantic_token_invariants(
                 root,
                 {"ScreenA.kt": one_pad},
@@ -3822,7 +3827,139 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
-            self.assertFalse(any("over-sized legacy_literal_padding_allowlist budget" in v for v in slack))
+            self.assertTrue(
+                any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack),
+                f"Expected slack violation, got: {slack}",
+            )
+            stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=budget_one,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_padding_allowlist entry" in v for v in stale),
+                f"Expected stale violation, got: {stale}",
+            )
+
+            # Verify contentPadding, spacer, and inline override allowlists also enforce ceilings & stale pruning.
+            two_content_pad = (
+                "fun A() {\n"
+                "    LazyColumn(contentPadding = PaddingValues(12.dp)) {}\n"
+                "    LazyColumn(contentPadding = PaddingValues(16.dp)) {}\n"
+                "}\n"
+            )
+            cp_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={"ScreenA.kt": 1},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            cp_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_content_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=cp_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_content_padding_allowlist budget (1 -> 2" in v for v in cp_growth),
+                f"Expected contentPadding growth violation, got: {cp_growth}",
+            )
+
+            two_spacers = "fun A() { Spacer(Modifier.height(6.dp)); Spacer(Modifier.width(8.dp)) }\n"
+            spacer_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={"ScreenA.kt": 1},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            spacer_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_spacers},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=spacer_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_spacer_allowlist budget (1 -> 2" in v for v in spacer_growth),
+                f"Expected spacer growth violation, got: {spacer_growth}",
+            )
+
+            two_overrides = (
+                "fun A() {\n"
+                "    val a = 1 // guardrail-allow-literal-spacing: reason 1\n"
+                "    val b = 2 // guardrail-allow-literal-spacing: reason 2\n"
+                "}\n"
+            )
+            override_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={"ScreenA.kt": 1},
+            )
+            override_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_overrides},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=override_budget,
+            )
+            self.assertTrue(
+                any("exceeded inline_spacing_override_allowlist budget (1 -> 2" in v for v in override_growth),
+                f"Expected inline override growth violation, got: {override_growth}",
+            )
+
+            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            two_round_rects = (
+                "fun A() {\n"
+                "    drawRoundRect(color = c)\n"
+                "    drawRoundRect(color = c)\n"
+                "}\n"
+            )
+            non_spacing_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={"ScreenA.kt": 1, "StaleScreen.kt": 1},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            non_spacing_violations = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_round_rects},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=non_spacing_budget,
+            )
+            self.assertFalse(
+                any(
+                    "draw_round_rect_non_chamfer_allowlist" in v
+                    or "ScreenA.kt" in v
+                    or "StaleScreen.kt" in v
+                    for v in non_spacing_violations
+                ),
+                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+            )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
         from ui_semantic_token_invariants import find_ungated_multi_button_row_violations
