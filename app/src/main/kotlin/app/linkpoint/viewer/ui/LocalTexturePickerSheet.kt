@@ -209,6 +209,15 @@ internal fun LocalTexturePickerSheet(
             localCameraPermissionRequested = true
             dependencies.markCameraPermissionRequested()
         },
+        onGranted = {
+            statusNotice = null
+            statusError = null
+            showCameraDialog = true
+        },
+        onDenied = {
+            statusNotice = null
+            statusError = ctx.getString(R.string.upload_camera_permission_denied)
+        },
     )
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -332,17 +341,7 @@ internal fun LocalTexturePickerSheet(
                             if (!hasCameraHardware(ctx)) {
                                 statusError = ctx.getString(R.string.upload_camera_unavailable)
                             } else {
-                                cameraPermissionRequester.request(
-                                    onGranted = {
-                                        statusNotice = null
-                                        statusError = null
-                                        showCameraDialog = true
-                                    },
-                                    onDenied = {
-                                        statusNotice = null
-                                        statusError = ctx.getString(R.string.upload_camera_permission_denied)
-                                    },
-                                )
+                                cameraPermissionRequester.request()
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,

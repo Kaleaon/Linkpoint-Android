@@ -92,6 +92,7 @@ internal fun BuildStudioPbrSection(
     isConnected: Boolean = backend.canMutate,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)? = null,
     onRecordPbrMaterialEdit: (
         prevPbr: BuildPbrMaterialSnapshot,
         nextPbr: BuildPbrMaterialSnapshot,
@@ -762,11 +763,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texBaseColorStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.BaseColorTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_BASE_COLOR,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -789,11 +796,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texMetallicRoughnessStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_METALLIC_ROUGHNESS,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -816,11 +829,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texNormalStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.NormalTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_NORMAL,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic
@@ -843,11 +862,17 @@ internal fun BuildStudioPbrSection(
         worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
-            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
                 texEmissiveStr = assetId.toString()
                 onPicked(itemName)
                 commitPbrEdit(MaterialEdit.EmissiveTexture(assetId))
             }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_EMISSIVE,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
         },
         onApply = {
             BuildStudioTextureLogic

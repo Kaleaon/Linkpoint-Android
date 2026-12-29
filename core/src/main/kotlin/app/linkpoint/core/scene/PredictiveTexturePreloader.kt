@@ -783,6 +783,7 @@ class PredictiveTexturePreloader(
         TextureSlot.EMISSIVE,
         TextureSlot.SPECULAR,
         TextureSlot.SHEEN_COLOR,
+        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
         -> PredictiveTextureUsageHint.SRGB_COLOR
 
         TextureSlot.NORMAL,
@@ -793,6 +794,9 @@ class PredictiveTexturePreloader(
         TextureSlot.CLEARCOAT_NORMAL,
         TextureSlot.SHEEN_ROUGHNESS,
         TextureSlot.ANISOTROPY,
+        TextureSlot.IRIDESCENCE,
+        TextureSlot.IRIDESCENCE_THICKNESS,
+        TextureSlot.DIFFUSE_TRANSMISSION,
         -> PredictiveTextureUsageHint.LINEAR_DATA
     }
 
@@ -882,6 +886,7 @@ class PredictiveTexturePreloader(
             TextureSlot.EMISSIVE,
             TextureSlot.SPECULAR,
             TextureSlot.SHEEN_COLOR,
+            TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
             -> PredictiveTextureUsage.SRGB_COLOR
 
             TextureSlot.NORMAL,
@@ -892,6 +897,9 @@ class PredictiveTexturePreloader(
             TextureSlot.CLEARCOAT_NORMAL,
             TextureSlot.SHEEN_ROUGHNESS,
             TextureSlot.ANISOTROPY,
+            TextureSlot.IRIDESCENCE,
+            TextureSlot.IRIDESCENCE_THICKNESS,
+            TextureSlot.DIFFUSE_TRANSMISSION,
             -> PredictiveTextureUsage.LINEAR_DATA
         }
 

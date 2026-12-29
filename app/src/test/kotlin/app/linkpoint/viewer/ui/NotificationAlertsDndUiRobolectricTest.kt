@@ -986,6 +986,52 @@ class NotificationAlertsDndUiRobolectricTest {
     }
 
     @Test
+    fun dispatchUiSoundSuppressesSilentChannelWithoutCustomUuidAndPlaysWithValidCustomUuid() {
+        val host = createHost("dispatch_ui_sound_silent_precedence_test")
+        host.onActivityStarted()
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        host.setAudio {
+            it.copy(
+                uiSoundsOn = true,
+                imAndGroupSoundsOn = true,
+                mutedUiSoundEffects = emptySet(),
+                customUiSoundUuids = emptyMap(),
+            )
+        }
+
+        val recorded = mutableListOf<UiSoundEffect>()
+        host.uiSoundPolicy.resetCooldowns()
+        host.dispatchUiSound(
+            effect = UiSoundEffect.IM_RECEIVED,
+            play = { playedEffect, _, _, _ ->
+                recorded += playedEffect
+                true
+            },
+        )
+        assertEquals(
+            "Silent channel with no custom UUID must suppress foreground dispatch",
+            emptyList<UiSoundEffect>(),
+            recorded,
+        )
+
+        val customUuid = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        host.setAudio { it.withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customUuid) }
+        host.uiSoundPolicy.resetCooldowns()
+        host.dispatchUiSound(
+            effect = UiSoundEffect.IM_RECEIVED,
+            play = { playedEffect, _, _, _ ->
+                recorded += playedEffect
+                true
+            },
+        )
+        assertEquals(
+            "Valid custom SL sound UUID must override Silent channel tone for foreground dispatch",
+            listOf(UiSoundEffect.IM_RECEIVED),
+            recorded,
+        )
+    }
+
+    @Test
     fun channelAndVipActionButtonsExposeUniqueScopedContentDescriptionsAndSinglePreviewSpeech() {
         val host = createHost("notif_a11y_action_buttons_test")
         host.backgroundNotifications.ensureChannelsRegistered()

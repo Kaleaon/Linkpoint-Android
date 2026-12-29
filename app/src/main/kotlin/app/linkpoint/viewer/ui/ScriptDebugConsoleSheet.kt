@@ -393,6 +393,7 @@ fun ScriptDebugConsoleSheet(
                             text = filterLabel,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
@@ -873,6 +874,7 @@ fun ScriptDebugConsoleSheet(
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = look.monoFontFamily,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -890,6 +892,7 @@ fun ScriptDebugConsoleSheet(
                     text = chatTypeLabel,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

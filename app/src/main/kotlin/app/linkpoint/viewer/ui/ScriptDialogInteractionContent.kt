@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal data class ScriptDialogButtonItem(
@@ -295,6 +298,7 @@ internal fun ScriptDialogInteractionContent(
                                 } else {
                                     stringResource(R.string.script_dialog_pin_action_cd, item.label)
                                 }
+                                val buttonInteractionSource = remember { MutableInteractionSource() }
                                 ThemedSurface(
                                     shape = look.buttonShape,
                                     role = ThemedSurfaceRole.CARD,
@@ -316,7 +320,14 @@ internal fun ScriptDialogInteractionContent(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.buttonShape)
+                                        .themedInteractiveState(
+                                            interactionSource = buttonInteractionSource,
+                                            enabled = isConnected,
+                                            shape = look.buttonShape,
+                                        )
                                         .audioCombinedClickable(
+                                            interactionSource = buttonInteractionSource,
+                                            indication = LocalIndication.current,
                                             enabled = isConnected,
                                             role = Role.Button,
                                             onClickLabel = selectButtonCd,
@@ -419,6 +430,7 @@ private fun ScriptDialogShortcutDeck(
                     val runMacroCd = stringResource(R.string.script_dialog_run_macro_cd, macro.name)
                     val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
+                    val macroInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
@@ -429,7 +441,14 @@ private fun ScriptDialogShortcutDeck(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
+                            .themedInteractiveState(
+                                interactionSource = macroInteractionSource,
+                                enabled = chipEnabled,
+                                shape = look.chipShape,
+                            )
                             .audioCombinedClickable(
+                                interactionSource = macroInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = chipEnabled,
                                 role = Role.Button,
                                 onClickLabel = runMacroCd,
@@ -481,6 +500,7 @@ private fun ScriptDialogShortcutDeck(
                 pinnedItems.forEach { item ->
                     val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
                     val unpinCd = stringResource(R.string.script_dialog_unpin_action_cd, item.label)
+                    val pinnedInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
@@ -491,7 +511,14 @@ private fun ScriptDialogShortcutDeck(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
+                            .themedInteractiveState(
+                                interactionSource = pinnedInteractionSource,
+                                enabled = isConnected,
+                                shape = look.chipShape,
+                            )
                             .audioCombinedClickable(
+                                interactionSource = pinnedInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = isConnected,
                                 role = Role.Button,
                                 onClickLabel = selectButtonCd,

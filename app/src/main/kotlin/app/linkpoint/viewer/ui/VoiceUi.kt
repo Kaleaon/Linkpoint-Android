@@ -162,11 +162,6 @@ fun VoiceCockpitPill(
         }
     }
 
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
-
     fun rejoinWithMicrophone() {
         if (!host.session.isConnected()) return
         val _ = host.voiceActionCoordinator.tryLaunch(
@@ -178,6 +173,27 @@ fun VoiceCockpitPill(
             voice.rejoinActiveWithMicrophoneResult()
         }
     }
+
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+        onGranted = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                rejoinWithMicrophone()
+            } else {
+                joinVoice(listenOnlyJoin = false)
+            }
+        },
+        onDenied = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                voice.setMicrophoneMuted(true)
+            } else {
+                joinVoice(listenOnlyJoin = true)
+            }
+        },
+    )
 
     val activeSpeakers = participants.values.count { it.speaking }
     val channelError = (channelActionState.feedback as? AsyncActionFeedback.Error)?.message
@@ -394,24 +410,7 @@ fun VoiceCockpitPill(
                             }
 
                             listenOnly -> {
-                                micPermRequester.request(
-                                    onGranted = {
-                                        val currentState = voice.state.value
-                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                            rejoinWithMicrophone()
-                                        } else {
-                                            joinVoice(listenOnlyJoin = false)
-                                        }
-                                    },
-                                    onDenied = {
-                                        val currentState = voice.state.value
-                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                            voice.setMicrophoneMuted(true)
-                                        } else {
-                                            joinVoice(listenOnlyJoin = true)
-                                        }
-                                    },
-                                )
+                                micPermRequester.request()
                             }
 
                             moderatorMuted -> Unit
@@ -431,24 +430,7 @@ fun VoiceCockpitPill(
                     VoiceSessionState.CONNECTING -> Unit
 
                     else -> {
-                        micPermRequester.request(
-                            onGranted = {
-                                val currentState = voice.state.value
-                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                    rejoinWithMicrophone()
-                                } else {
-                                    joinVoice(listenOnlyJoin = false)
-                                }
-                            },
-                            onDenied = {
-                                val currentState = voice.state.value
-                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                    voice.setMicrophoneMuted(true)
-                                } else {
-                                    joinVoice(listenOnlyJoin = true)
-                                }
-                            },
-                        )
+                        micPermRequester.request()
                     }
                 }
             }

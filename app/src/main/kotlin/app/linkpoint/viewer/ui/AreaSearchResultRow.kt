@@ -32,6 +32,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +81,8 @@ import java.util.UUID
 internal fun AreaSearchBulkActionBar(
     selectedItems: List<AreaSearchItem>,
     isConnected: Boolean,
+    buyEnabled: Boolean = isConnected,
+    buyDisabledState: String? = null,
     onReturn: () -> Unit,
     onDelete: () -> Unit,
     onTake: () -> Unit,
@@ -152,10 +155,15 @@ internal fun AreaSearchBulkActionBar(
             if (singleForSale != null) {
                 item(key = "buy") {
                     ThemedButton(
-                        onClick = onBuy,
-                        enabled = isConnected,
+                        onClick = { if (buyEnabled) onBuy() },
+                        enabled = buyEnabled,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (!buyEnabled && buyDisabledState != null) {
+                                    stateDescription = buyDisabledState
+                                }
+                            }
                             .testTag("area_search_bulk_buy"),
                     ) {
                         Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -387,6 +395,7 @@ internal fun AreaSearchInlineInspectContent(
     } else {
         true
     }
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
     val linksetMembers = remember(obj.localId, liveObj, inspectHit.isAvatar) {
         if (inspectHit.isAvatar || liveObj.isAvatar) {
@@ -550,13 +559,15 @@ internal fun AreaSearchInlineInspectContent(
             displayName = inspectDisplayName,
             objectId = targetId,
             touchLabel = touchLabel,
-            payEnabled = targetId != null && !isInspectSelfAvatar,
+            payEnabled = targetId != null && !isInspectSelfAvatar && commerceRlva.canPay,
+            payDisabledState = commerceRlva.payBlockedMessage,
             resetScriptsEnabled = targetId != null && !inspectHit.isAvatar && rlvaAllowsEdit,
             derenderEnabled = targetId != null && !isInspectSelfAvatar,
             canTeleport = !isInspectSelfAvatar,
             canOpenOwnerProfile = ownerId != null,
             salePrice = if (props?.isForSale == true && !inspectHit.isAvatar) props.salePrice else null,
-            buyEnabled = isConnected,
+            buyEnabled = isConnected && commerceRlva.canBuy,
+            buyDisabledState = commerceRlva.buyBlockedMessage,
             onUuidCopied = onUpdateStatus,
             onTouch = {
                 if (runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
@@ -737,9 +748,12 @@ internal fun AreaSearchResultRow(
     onTeleport: (() -> Unit)? = null,
     onBuy: (() -> Unit)? = null,
     buyEnabled: Boolean = true,
+    buyDisabledState: String? = null,
     onPinWishlist: (() -> Unit)? = null,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
+    payEnabled: Boolean = true,
+    payDisabledState: String? = null,
     isSeatedOnItem: Boolean = false,
     onSit: (() -> Unit)? = null,
     onStand: (() -> Unit)? = null,
@@ -1060,19 +1074,25 @@ internal fun AreaSearchResultRow(
                             }
                             if (onPay != null) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(payLabel, color = cs.primary) },
+                                    text = { Text(payLabel, color = if (payEnabled) cs.primary else cs.onSurfaceVariant) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = LinkpointIcons.World.PayLinden,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = if (payEnabled) cs.primary else cs.onSurfaceVariant,
                                         )
                                     },
+                                    enabled = payEnabled,
+                                    stateDescription = if (payEnabled) null else payDisabledState,
                                     onClick = {
-                                        menuExpanded = false
-                                        onPay()
+                                        if (payEnabled) {
+                                            menuExpanded = false
+                                            onPay()
+                                        }
                                     },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_pay_btn_${item.localId}"),
                                 )
                             }
                         }
@@ -1170,7 +1190,7 @@ internal fun AreaSearchResultRow(
                         icon = LinkpointIcons.Inventory.ShoppingCart,
                         active = buyEnabled,
                         enabled = buyEnabled,
-                        stateDescription = if (buyEnabled) null else buyUnavailableLabel,
+                        stateDescription = if (buyEnabled) null else (buyDisabledState ?: buyUnavailableLabel),
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, displayName),
                         onClick = { if (buyEnabled) onBuy() },

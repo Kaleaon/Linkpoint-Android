@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -55,13 +57,13 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -899,10 +901,10 @@ internal fun PostGroupNoticeDialogContent(
                 },
             )
             if (!rlvaAllowsShare) {
-                ThemedInlineStatusText(
-                    text = rlvaShareBlockedMsg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = rlvaShareBlockedMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_rlva_share_notice"),
                 )
@@ -914,10 +916,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                ThemedInlineStatusText(
-                    text = validationError.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = validationError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )
@@ -1137,6 +1139,7 @@ internal fun InviteGroupMemberDialog(
                 ) {
                     candidates.forEach { (id, name) ->
                         val isSelected = selectedInvitee?.first == id
+                        val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             shape = MaterialTheme.shapes.small,
@@ -1146,8 +1149,14 @@ internal fun InviteGroupMemberDialog(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_invite_candidate_$id")
+                                .themedInteractiveState(
+                                    interactionSource = candidateInteractionSource,
+                                    shape = MaterialTheme.shapes.small,
+                                )
                                 .audioSelectable(
                                     selected = isSelected,
+                                    interactionSource = candidateInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.RadioButton,
                                     onClick = {
                                         selectedInvitee = id to name

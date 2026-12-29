@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
@@ -387,6 +388,11 @@ fun BuyLandModal(
     val allGroups by session.groups.collectAsStateWithLifecycle()
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
+        session.rlvaLandPurchaseBlockReason(rlvaEnabled = rlvaEnabled)
+    }
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -443,7 +449,9 @@ fun BuyLandModal(
         covenantLoaded = covenantReady,
         covenantAccepted = covenantAccepted,
     )
-    val canConfirm = covenant != null && validation is ParcelPurchaseValidationResult.Valid
+    val canConfirm = covenant != null &&
+        validation is ParcelPurchaseValidationResult.Valid &&
+        rlvaBlockReason == null
 
     val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
     val parcelTitle = parcel.name.ifBlank { parcelFallback }
@@ -688,6 +696,14 @@ fun BuyLandModal(
                 }
             }
 
+            rlvaBlockReason?.let { reason ->
+                ThemedInlineStatusBanner(
+                    message = reason.formatLocalized(context),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("buy_land_rlva_warning_banner"),
+                )
+            }
+
             submissionError?.let { errorMessage ->
                 ThemedInlineStatusBanner(
                     message = errorMessage,
@@ -737,6 +753,12 @@ fun BuyLandModal(
                                     R.string.commerce_buy_land_rejected,
                                     BuyLandModalDefaults.validationSummary(context, result.reason, locale = activeLocale),
                                 )
+                                submissionError = message
+                                onStatus(message)
+                            }
+
+                            is ParcelPurchaseSubmissionResult.BlockedByRlva -> {
+                                val message = result.reason.formatLocalized(context)
                                 submissionError = message
                                 onStatus(message)
                             }

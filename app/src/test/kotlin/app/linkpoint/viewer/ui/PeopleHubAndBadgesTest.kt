@@ -138,7 +138,13 @@ class PeopleHubAndBadgesTest {
             "ui/RootOrbitalShell.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }
         val designPacksSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val classicSrc = File(uiDir(), "ui/ClassicAppShells.kt").readText()
+        val classicSrc = listOf(
+            "ui/ClassicWinampShell.kt",
+            "ui/ClassicWin95Shell.kt",
+            "ui/ClassicFrutigerAeroShell.kt",
+            "ui/ClassicPspXmbShell.kt",
+            "ui/ClassicMacAquaShell.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         val canonicalSrc = File(uiDir(), "ui/CanonicalPackShells.kt").readText()
 
         assertTrue("destinationBadges = destinationBadges" in rootSrc)

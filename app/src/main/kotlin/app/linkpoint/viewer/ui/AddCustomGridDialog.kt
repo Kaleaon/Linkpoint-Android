@@ -573,7 +573,6 @@ internal fun AddCustomGridDialog(
             }
             val summaryGrid = resolvedGrid ?: editingGrid
             ThemedCard(
-                containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_grid_resolved_info_card"),

@@ -224,6 +224,7 @@ internal fun ColumnScope.LoginBrandHeader(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 }

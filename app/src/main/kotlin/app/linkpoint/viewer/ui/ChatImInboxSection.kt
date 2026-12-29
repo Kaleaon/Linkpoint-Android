@@ -235,6 +235,7 @@ internal fun ChatImInboxSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("conference_thread_timestamp_${conf.sessionId}"),
                                 )
                             }
@@ -381,6 +382,7 @@ internal fun ChatImInboxSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("im_thread_timestamp_${thread.peerId}"),
                                 )
                             }

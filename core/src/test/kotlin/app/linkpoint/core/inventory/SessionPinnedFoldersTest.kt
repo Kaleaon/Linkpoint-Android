@@ -32,7 +32,7 @@ class SessionPinnedFoldersTest {
     private val customSourceId = UUID.fromString("00000000-0000-4000-8000-000000000110")
     private val customDestId = UUID.fromString("00000000-0000-4000-8000-000000000111")
     private val asyncCreatedId = UUID.fromString("00000000-0000-4000-8000-000000000120")
-    private val fireAndForgetCreatedId = UUID.fromString("00000000-0000-4000-8000-000000000121")
+    private val secondCreatedId = UUID.fromString("00000000-0000-4000-8000-000000000121")
     private val customItemId = UUID.fromString("10000000-0000-4000-8000-000000000110")
     private val systemItemId = UUID.fromString("10000000-0000-4000-8000-000000000111")
 
@@ -82,7 +82,7 @@ class SessionPinnedFoldersTest {
                     }
 
                     url.startsWith("https://sim.test/ais") && method == "POST" -> {
-                        val createdId = if (createCounter.getAndIncrement() == 0) asyncCreatedId else fireAndForgetCreatedId
+                        val createdId = if (createCounter.getAndIncrement() == 0) asyncCreatedId else secondCreatedId
                         val respXml = Llsd.toXml(
                             mapOf(
                                 "category_id" to rootId,
@@ -164,12 +164,10 @@ class SessionPinnedFoldersTest {
                 assertEquals(asyncCreatedId, createdAsync)
                 assertTrue(asyncCreatedId in session.inventory.value.sessionPinnedFolderIds)
 
-                // 2. createInventoryFolder (fire-and-forget) pins the newly created folder.
-                val _ = session.createInventoryFolder(rootId, "Quick Folder")
-                val afterFireAndForget = session.inventory.awaitState(what = "fire-and-forget folder pinned") {
-                    fireAndForgetCreatedId in it.sessionPinnedFolderIds
-                }
-                assertTrue(fireAndForgetCreatedId in afterFireAndForget.sessionPinnedFolderIds)
+                // 2. Subsequent createInventoryFolderAsync returns server UUID and pins the newly created folder.
+                val createdSecond = session.createInventoryFolderAsync(rootId, "Quick Folder")
+                assertEquals(secondCreatedId, createdSecond)
+                assertTrue(secondCreatedId in session.inventory.value.sessionPinnedFolderIds)
 
                 // 3. Moving the last item out of a custom folder pins that custom folder.
                 session.moveInventoryItemAsync(customItemId, customDestId)

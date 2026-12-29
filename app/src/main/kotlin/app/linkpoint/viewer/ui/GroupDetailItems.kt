@@ -13,6 +13,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +54,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -567,6 +568,27 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSurface(
+                    onClick = {
+                        if (isExpanded) {
+                            onExpandedNoticeIdChange(null)
+                            if (loadingNoticeId == n.noticeId) {
+                                onLoadingNoticeIdChange(null)
+                            }
+                            if (noticeLoadError?.first == n.noticeId) {
+                                onNoticeLoadErrorChange(null)
+                            }
+                        } else {
+                            onExpandedNoticeIdChange(n.noticeId)
+                            if (loadedNotice == null) {
+                                requestNoticeBodySafe(n.noticeId)
+                            } else {
+                                onLoadingNoticeIdChange(null)
+                                if (noticeLoadError?.first == n.noticeId) {
+                                    onNoticeLoadErrorChange(null)
+                                }
+                            }
+                        }
+                    },
                     role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
@@ -578,28 +600,8 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_notice_row_${n.noticeId}")
-                        .audioClickable(role = Role.Button) {
-                            if (isExpanded) {
-                                onExpandedNoticeIdChange(null)
-                                if (loadingNoticeId == n.noticeId) {
-                                    onLoadingNoticeIdChange(null)
-                                }
-                                if (noticeLoadError?.first == n.noticeId) {
-                                    onNoticeLoadErrorChange(null)
-                                }
-                            } else {
-                                onExpandedNoticeIdChange(n.noticeId)
-                                if (loadedNotice == null) {
-                                    requestNoticeBodySafe(n.noticeId)
-                                } else {
-                                    onLoadingNoticeIdChange(null)
-                                    if (noticeLoadError?.first == n.noticeId) {
-                                        onNoticeLoadErrorChange(null)
-                                    }
-                                }
-                            }
-                        },
+                        .semantics { role = Role.Button }
+                        .testTag("group_notice_row_${n.noticeId}"),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),

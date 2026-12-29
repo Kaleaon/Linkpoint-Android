@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,6 +24,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
@@ -39,15 +42,18 @@ internal fun PlacesCreateFolderDialog(
     onFolderExpanded: (UUID) -> Unit,
     onStatus: (isError: Boolean, message: String) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val destinationFolders = landmarkTree.destinationFolders
     val effectiveParentId = newFolderParentId
         ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
         ?: landmarkTree.rootFolderId
     var parentMenuExpanded by remember { mutableStateOf(false) }
+    var isCreating by remember { mutableStateOf(false) }
     val selectedParentLabel = destinationFolders.firstOrNull { it.folderId == effectiveParentId }?.path
         ?: stringResource(R.string.world_places_tab_landmarks)
     val cleanFolderName = PlacesUiLogic.sanitizeLandmarkName(newFolderNameInput)
     val folderCreatedTemplate = stringResource(R.string.world_places_folder_created, cleanFolderName)
+    val folderCreateFailedFallback = stringResource(R.string.core_notice_inv_create_folder_failed)
 
     ThemedDialog(
         title = stringResource(R.string.world_places_create_folder_title),
@@ -55,22 +61,32 @@ internal fun PlacesCreateFolderDialog(
         modifier = Modifier.testTag("places_create_folder_dialog"),
         confirmButton = {
             ThemedButton(
-                enabled = isConnected && effectiveParentId != null && cleanFolderName.isNotEmpty(),
+                enabled = !isCreating && isConnected && effectiveParentId != null && cleanFolderName.isNotEmpty(),
                 onClick = {
                     val parentId = effectiveParentId ?: return@ThemedButton
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> onStatus(true, msg) },
-                        ) {
-                            val _ = host.session.createInventoryFolder(parentId, cleanFolderName)
-                        }
+                    if (isCreating) return@ThemedButton
+                    val _ = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { msg -> onStatus(true, msg) },
                     ) {
-                        onDismiss()
-                        if (parentId != landmarkTree.rootFolderId) {
-                            onFolderExpanded(parentId)
+                        isCreating = true
+                        scope.launch {
+                            try {
+                                val _ = host.session.createInventoryFolderAsync(parentId, cleanFolderName)
+                                onDismiss()
+                                if (parentId != landmarkTree.rootFolderId) {
+                                    onFolderExpanded(parentId)
+                                }
+                                onStatus(false, folderCreatedTemplate)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: folderCreateFailedFallback)
+                            } finally {
+                                isCreating = false
+                            }
                         }
-                        onStatus(false, folderCreatedTemplate)
                     }
                 },
                 modifier = Modifier

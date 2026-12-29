@@ -206,7 +206,6 @@ class UiSemanticTokenGuardrailTest {
         val legacyFixedHeightContainerAllowlist: Map<String, Int>,
         val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
-        val legacyRawClickableSurfaceAllowlist: Map<String, Int>,
     )
 
     private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
@@ -223,7 +222,6 @@ class UiSemanticTokenGuardrailTest {
             legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
             legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
-            legacyRawClickableSurfaceAllowlist = root.requireIntMap("legacy_raw_clickable_surface_allowlist"),
         )
     }
 
@@ -2266,11 +2264,21 @@ class UiSemanticTokenGuardrailTest {
             }
             if (count == 0) continue
             observed[relPath] = count
-            if (relPath !in ratcheted.inlineSpacingOverrideAllowlist) {
+            val budget = ratcheted.inlineSpacingOverrideAllowlist[relPath]
+            if (budget == null) {
                 violations += "$relPath: $count unlisted inline spacing override marker(s)"
+            } else if (count > budget) {
+                violations += "$relPath: inline spacing override count grew from $budget to $count"
             }
         }
-        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
+        for ((relPath, budget) in ratcheted.inlineSpacingOverrideAllowlist) {
+            val actual = observed[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale inline_spacing_override_allowlist entry (actual 0, budget $budget)"
+            } else if (actual < budget) {
+                violations += "$relPath: over-sized inline_spacing_override_allowlist entry (actual $actual < budget $budget)"
+            }
+        }
         assertTrue(
             "Inline spacing override budget violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
@@ -2387,11 +2395,25 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralPaddingViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            if (relPath !in legacyLiteralPaddingAllowlist) {
+            val ceiling = legacyLiteralPaddingAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 4.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
                 violations += hits
             }
         }
-        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
+
+        for ((relPath, ceiling) in legacyLiteralPaddingAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry " +
+                    "(0 remaining literal >= 4.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralPaddingAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
 
         assertTrue(
             "Found new unexempted literal >= 4.dp .padding(...) call(s) outside the ratcheted allowlist " +
@@ -2412,11 +2434,25 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralContentPaddingViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            if (relPath !in legacyLiteralContentPaddingAllowlist) {
+            val ceiling = legacyLiteralContentPaddingAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 4.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
                 violations += hits
             }
         }
-        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
+
+        for ((relPath, ceiling) in legacyLiteralContentPaddingAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry " +
+                    "(0 remaining literal >= 4.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralContentPaddingAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
 
         assertTrue(
             "Found new unexempted literal >= 4.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
@@ -2436,11 +2472,25 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralSpacerViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            if (relPath !in legacyLiteralSpacerAllowlist) {
+            val ceiling = legacyLiteralSpacerAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 4.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
                 violations += hits
             }
         }
-        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
+
+        for ((relPath, ceiling) in legacyLiteralSpacerAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry " +
+                    "(0 remaining literal >= 4.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralSpacerAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
 
         assertTrue(
             "Found new unexempted literal >= 4.dp Spacer(...) call(s) outside the ratcheted allowlist " +
@@ -4778,7 +4828,11 @@ class UiSemanticTokenGuardrailTest {
 
     private val win95ChromeBevelGuardedFiles = listOf(
         "DesktopChrome.kt",
-        "ClassicAppShells.kt",
+        "ClassicWinampShell.kt",
+        "ClassicWin95Shell.kt",
+        "ClassicFrutigerAeroShell.kt",
+        "ClassicPspXmbShell.kt",
+        "ClassicMacAquaShell.kt",
         "components/ThemedToolChrome.kt",
         "components/ParcelAudioBar.kt",
     )
@@ -4837,7 +4891,7 @@ class UiSemanticTokenGuardrailTest {
         )
 
         val clean = findUnexemptedRawBevel3DFrameCalls(
-            relPath = "ClassicAppShells.kt",
+            relPath = "ClassicWinampShell.kt",
             lines = listOf(
                 "Modifier.retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)",
                 "Modifier.bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel",
@@ -5150,9 +5204,7 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun rawClickableThemedSurfaceAndCardSitesRespectRatchetedAllowlist() {
         val uiDir = resolveUiDir()
-        val allowlist = sharedRatchetedAllowlists.legacyRawClickableSurfaceAllowlist
-        val observed = linkedMapOf<String, List<String>>()
-        val componentViolations = mutableListOf<String>()
+        val violations = mutableListOf<String>()
 
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -5161,41 +5213,19 @@ class UiSemanticTokenGuardrailTest {
                 val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
                 val source = file.readText(Charsets.UTF_8)
                 if ("ThemedSurface" in source || "ThemedCard" in source) {
-                    val hits = findRawClickableCalls(
+                    violations += findRawClickableCalls(
                         source = source,
                         relPath = relPath,
                         callRegex = themedSurfaceOrCardCallRegex,
                         label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
                     )
-                    if (hits.isNotEmpty()) {
-                        if (relPath.startsWith("components/")) {
-                            componentViolations += hits
-                        } else {
-                            observed[relPath] = hits
-                        }
-                    }
                 }
             }
 
         assertTrue(
-            "Found raw clickable ThemedSurface/ThemedCard under components/ (zero allowed):\n" +
-                componentViolations.joinToString("\n"),
-            componentViolations.isEmpty(),
-        )
-
-        // Listed files are exempt regardless of hit count (no ceiling);
-        // stale/slack allowlist entries do not fail; unlisted files fail.
-        val failures = mutableListOf<String>()
-        for ((relPath, hits) in observed) {
-            if (relPath !in allowlist) {
-                failures += "$relPath: new raw clickable ThemedSurface/ThemedCard (${hits.size}) not in legacy_raw_clickable_surface_allowlist"
-                failures += hits
-            }
-        }
-        assertTrue(
-            "Raw clickable ThemedSurface/ThemedCard unlisted violations:\n" +
-                failures.joinToString("\n"),
-            failures.isEmpty(),
+            "Found raw clickable ThemedSurface/ThemedCard without themedInteractiveState (zero allowed):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
         )
     }
 
