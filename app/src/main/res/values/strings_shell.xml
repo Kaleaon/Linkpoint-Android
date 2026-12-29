@@ -1660,12 +1660,38 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">Capabilities loaded: %1$d</string>
     <string name="shell_help_copy_system_info">Copy System Info</string>
+    <string name="shell_help_grid_health_degraded">Degraded</string>
+    <string name="shell_help_grid_health_latency_ms" translatable="false">%1$d ms</string>
+    <string name="shell_help_grid_health_offline">Offline</string>
+    <string name="shell_help_grid_health_online">Online</string>
+    <string name="shell_help_grid_health_unknown">Checking</string>
     <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">Hypergrid URI</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">Copied %1$s to clipboard.</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">Copy hop://</string>
+    <string name="shell_help_hypergrid_passport_empty_message">Complete a Hypergrid hop to another OpenSim grid to record a stamp here.</string>
+    <string name="shell_help_hypergrid_passport_empty_title">No passport stamps yet</string>
+    <string name="shell_help_hypergrid_passport_hop_back">Hop Back</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">Pin %1$s</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">Pinned</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">Remove %1$s</string>
+    <string name="shell_help_hypergrid_passport_reset">Reset Passport</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">Reset</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">Remove all recorded Hypergrid passport stamps for this account?</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">Reset Hypergrid Passport?</string>
+    <string name="shell_help_hypergrid_passport_subtitle">Cross-grid destinations visited on this account</string>
+    <string name="shell_help_hypergrid_passport_title">Hypergrid Passport</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">Unpin %1$s</string>
+    <string name="shell_help_hypergrid_passport_visits">Visits: %1$d</string>
     <string name="shell_help_link_destinations">Destinations Guide</string>
     <string name="shell_help_link_splash">Splash Page</string>
     <string name="shell_help_link_status_page">Grid Status Page</string>
     <string name="shell_help_link_terms">Terms of Service</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
+    <string name="shell_help_multi_grid_health_empty_message">Add an online grid on the login screen to monitor its status here.</string>
+    <string name="shell_help_multi_grid_health_empty_title">No saved grids</string>
+    <string name="shell_help_multi_grid_health_refresh_all">Refresh All</string>
+    <string name="shell_help_multi_grid_health_title">Multi-Grid Health</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
     <string name="shell_help_no_support_links_title">No support links</string>
@@ -1789,6 +1815,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_qr_pay_signin_hint" tools:ignore="PluralsCandidate">Sign in to review the scanned L$ %1$d payment request.</string>
     <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
+    <string name="shell_login_refresh_grid_health_cd">Refresh grid health</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
     <string name="shell_login_remove_account_cd">Remove saved account %1$s</string>
