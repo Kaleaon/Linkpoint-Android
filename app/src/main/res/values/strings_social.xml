@@ -1410,6 +1410,11 @@
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
     <string name="social_people_follow">Follow</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez day in %1$d day</item>
+        <item quantity="other">Rez day in %1$d days</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez day today</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -1586,6 +1591,14 @@
     <string name="social_profile_edit_classified_listing">Edit Classified Listing</string>
     <string name="social_profile_edit_display_name">Edit Display Name</string>
     <string name="social_profile_edit_pick">Edit Pick</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Seen %1$d time · %2$s · %3$s</item>
+        <item quantity="other">Seen %1$d times · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Seen %1$d time · %2$s</item>
+        <item quantity="other">Seen %1$d times · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
     <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
     <string name="social_profile_error_delete_classified">Could not delete classified.</string>
@@ -1659,6 +1672,7 @@
         <item quantity="one">%1$d role</item>
         <item quantity="other">%1$d roles</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Shared</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_groups_empty">No public groups listed.</string>
@@ -1701,8 +1715,25 @@
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
     <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Next rez day in %1$d day</item>
+        <item quantity="other">Next rez day in %1$d days</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Remind on rez day</string>
+    <string name="social_profile_rez_day_remind_active">Rez day reminder set</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez day reminder off</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez day reminder scheduled</string>
+    <string name="social_profile_rez_day_reminder_canceled">Canceled rez day reminder for %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Wish %1$s a happy rez day.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Annual rez day reminder set for %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s’s Rez Day</string>
+    <string name="social_profile_rez_day_today">Rez day today!</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d shared group</item>
+        <item quantity="other">%1$d shared groups</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">Could not access clipboard.</string>
     <string name="social_profile_status_copied_uuid">Copied resident UUID to clipboard.</string>

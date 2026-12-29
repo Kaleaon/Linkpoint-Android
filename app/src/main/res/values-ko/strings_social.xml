@@ -1334,6 +1334,10 @@
     <string name="social_people_detail_section_social">소셜</string>
     <string name="social_people_detail_section_utilities">도구</string>
     <string name="social_people_follow">팔로우</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="other">%1$d일 후 레즈 기념일</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">오늘 레즈 기념일</string>
     <string name="social_people_friends_list_empty">그리드에서 친구 목록을 보내지 않았습니다.</string>
     <string name="social_people_friends_offline_empty">오프라인 친구가 없습니다.</string>
     <string name="social_people_friends_online_empty">현재 온라인인 친구가 없습니다.</string>
@@ -1508,6 +1512,12 @@
     <string name="social_profile_edit_classified_listing">분류 광고 편집</string>
     <string name="social_profile_edit_display_name">편집 표시 이름</string>
     <string name="social_profile_edit_pick">추천 장소 편집</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="other">%1$d회 만남 · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="other">%1$d회 만남 · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">올바른 현실 사진 UUID를 입력하거나 비워 두세요.</string>
     <string name="social_profile_err_sl_portrait_uuid">올바른 SL 프로필 사진 UUID를 입력하거나 비워 두세요.</string>
     <string name="social_profile_error_delete_classified">분류 광고를 삭제할 수 없습니다.</string>
@@ -1579,6 +1589,7 @@
     <plurals name="social_profile_group_roles">
         <item quantity="other">%1$d 역할</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">공통</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s에 사용할 수없는 그룹 프로필.</string>
     <string name="social_profile_groups_empty">공개 그룹이 없습니다.</string>
@@ -1621,8 +1632,23 @@
     <string name="social_profile_request_tp_sent">%1$s님에게 텔레포트를 요청했습니다.</string>
     <string name="social_profile_resident_profile">주거 단면도</string>
     <string name="social_profile_resident_uuid_clip_label">주민 UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="other">다음 레즈 기념일까지 %1$d일</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">레즈 기념일 알림</string>
+    <string name="social_profile_rez_day_remind_active">레즈 기념일 알림 설정됨</string>
+    <string name="social_profile_rez_day_remind_state_off">레즈 기념일 알림 꺼짐</string>
+    <string name="social_profile_rez_day_remind_state_on">레즈 기념일 알림 예약됨</string>
+    <string name="social_profile_rez_day_reminder_canceled">%1$s님의 레즈 기념일 알림을 취소했습니다</string>
+    <string name="social_profile_rez_day_reminder_description">%1$s님에게 레즈 기념일 축하 인사를 전해 보세요.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">%1$s님의 연간 레즈 기념일 알림을 설정했습니다</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s님의 레즈 기념일</string>
+    <string name="social_profile_rez_day_today">오늘이 레즈 기념일입니다!</string>
     <string name="social_profile_save_pick">추천 장소 저장</string>
     <string name="social_profile_share_profile">프로필 공유</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="other">공통 그룹 %1$d개</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s을(를) 차단했습니다.</string>
     <string name="social_profile_status_clipboard_unavailable">클립보드에 접근할 수 없습니다.</string>
     <string name="social_profile_status_copied_uuid">주민 UUID를 클립보드에 복사했습니다.</string>

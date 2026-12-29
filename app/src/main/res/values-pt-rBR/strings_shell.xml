@@ -260,6 +260,7 @@
     <string name="event_ready_kit_picker_done">Concluído</string>
     <string name="event_reminder_action_edit_kit">Editar kit</string>
     <string name="event_reminder_action_launch_ready_kit">Iniciar kit pronto</string>
+    <string name="event_reminder_action_send_im">Enviar MI</string>
     <string name="event_reminder_action_snooze_10_min">Adiar 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleportar agora</string>
     <string name="event_reminder_cancel_action">Cancelar lembrete</string>
@@ -284,6 +285,7 @@
     <string name="event_reminder_notification_body">Começa às %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">As notificações estão desativadas nas configurações do Android. Lembrete salvo, mas os alertas só aparecerão quando forem permitidos.</string>
     <string name="event_reminder_picker_title">Agendar lembrete de teleporte</string>
+    <string name="event_reminder_rez_day_body">Lembrete de aniversário de rez · %1$s</string>
     <string name="event_reminder_save_action">Salvar lembrete</string>
     <string name="event_reminder_scheduled_approximate_feedback">Lembrete de teletransporte salvo com horário aproximado. Permita Alarmes e lembretes nas configurações do Android para alertas exatos.</string>
     <string name="event_reminder_scheduled_feedback">Lembrete de teleporte agendado.</string>

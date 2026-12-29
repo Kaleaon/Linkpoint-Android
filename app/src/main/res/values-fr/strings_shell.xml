@@ -260,6 +260,7 @@
     <string name="event_ready_kit_picker_done">Terminé</string>
     <string name="event_reminder_action_edit_kit">Modifier le kit</string>
     <string name="event_reminder_action_launch_ready_kit">Lancer le kit prêt</string>
+    <string name="event_reminder_action_send_im">Envoyer un IM</string>
     <string name="event_reminder_action_snooze_10_min">Reporter de 10 min</string>
     <string name="event_reminder_action_teleport_now">Téléporter maintenant</string>
     <string name="event_reminder_cancel_action">Annuler le rappel</string>
@@ -284,6 +285,7 @@
     <string name="event_reminder_notification_body">Débute à %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Les notifications sont désactivées dans Android. Rappel enregistré, mais les alertes ne s’afficheront qu’après autorisation.</string>
     <string name="event_reminder_picker_title">Programmer un rappel de téléportation</string>
+    <string name="event_reminder_rez_day_body">Rappel d’anniversaire de rez · %1$s</string>
     <string name="event_reminder_save_action">Enregistrer le rappel</string>
     <string name="event_reminder_scheduled_approximate_feedback">Rappel de téléportation enregistré avec une heure approximative. Autorisez les alarmes et rappels dans les paramètres Android pour des alertes précises.</string>
     <string name="event_reminder_scheduled_feedback">Rappel de téléportation programmé.</string>

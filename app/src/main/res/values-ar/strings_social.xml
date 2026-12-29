@@ -1694,6 +1694,15 @@
     <string name="social_people_detail_section_social">اجتماعي</string>
     <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_follow">متابعة</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="zero">يوم الميلاد بعد %1$d يوم</item>
+        <item quantity="one">يوم الميلاد بعد يوم واحد (%1$d)</item>
+        <item quantity="two">يوم الميلاد بعد يومين (%1$d)</item>
+        <item quantity="few">يوم الميلاد بعد %1$d أيام</item>
+        <item quantity="many">يوم الميلاد بعد %1$d يوماً</item>
+        <item quantity="other">يوم الميلاد بعد %1$d يوم</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">يوم الميلاد اليوم</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1878,6 +1887,22 @@
     <string name="social_profile_edit_classified_listing">تعديل الإعلان المبوب</string>
     <string name="social_profile_edit_display_name">\"إيديت\" \"اسمها\"</string>
     <string name="social_profile_edit_pick">تعديل المكان المميز</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="zero">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+        <item quantity="one">تمت مقابلته مرة واحدة (%1$d) · %2$s · %3$s</item>
+        <item quantity="two">تمت مقابلته مرتين (%1$d) · %2$s · %3$s</item>
+        <item quantity="few">تمت مقابلته %1$d مرات · %2$s · %3$s</item>
+        <item quantity="many">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+        <item quantity="other">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="zero">تمت مقابلته %1$d مرة · %2$s</item>
+        <item quantity="one">تمت مقابلته مرة واحدة (%1$d) · %2$s</item>
+        <item quantity="two">تمت مقابلته مرتين (%1$d) · %2$s</item>
+        <item quantity="few">تمت مقابلته %1$d مرات · %2$s</item>
+        <item quantity="many">تمت مقابلته %1$d مرة · %2$s</item>
+        <item quantity="other">تمت مقابلته %1$d مرة · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">أدخل معرّف UUID صالحاً لصورة الحياة الواقعية أو اتركه فارغاً.</string>
     <string name="social_profile_err_sl_portrait_uuid">أدخل معرّف UUID صالحاً لصورة SL أو اتركه فارغاً.</string>
     <string name="social_profile_error_delete_classified">تعذر حذف الإعلان المبوب.</string>
@@ -1959,6 +1984,7 @@
         <item quantity="many">%1$d دورًا</item>
         <item quantity="other">%1$d دور</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">مشتركة</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">ملف المجموعة غير متاح لـ %1$s.</string>
     <string name="social_profile_groups_empty">لا توجد مجموعات عامة مدرجة.</string>
@@ -2001,8 +2027,33 @@
     <string name="social_profile_request_tp_sent">تم إرسال طلب الانتقال إلى %1$s.</string>
     <string name="social_profile_resident_profile">الملامح المقيمة</string>
     <string name="social_profile_resident_uuid_clip_label">معرّف UUID للمقيم</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="zero">يوم الميلاد القادم بعد %1$d يوم</item>
+        <item quantity="one">يوم الميلاد القادم بعد يوم واحد (%1$d)</item>
+        <item quantity="two">يوم الميلاد القادم بعد يومين (%1$d)</item>
+        <item quantity="few">يوم الميلاد القادم بعد %1$d أيام</item>
+        <item quantity="many">يوم الميلاد القادم بعد %1$d يوماً</item>
+        <item quantity="other">يوم الميلاد القادم بعد %1$d يوم</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">تذكير بيوم الميلاد</string>
+    <string name="social_profile_rez_day_remind_active">تم ضبط تذكير يوم الميلاد</string>
+    <string name="social_profile_rez_day_remind_state_off">تذكير يوم الميلاد متوقف</string>
+    <string name="social_profile_rez_day_remind_state_on">تم جدولة تذكير يوم الميلاد</string>
+    <string name="social_profile_rez_day_reminder_canceled">تم إلغاء تذكير يوم الميلاد لـ %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">هنّئ %1$s بيوم ميلاده الافتراضي.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">تم ضبط تذكير سنوي بيوم الميلاد لـ %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">يوم ميلاد %1$s الافتراضي</string>
+    <string name="social_profile_rez_day_today">اليوم يوم الميلاد الافتراضي!</string>
     <string name="social_profile_save_pick">حفظ المكان المميز</string>
     <string name="social_profile_share_profile">مشاركة الملف الشخصي</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="zero">%1$d مجموعة مشتركة</item>
+        <item quantity="one">مجموعة مشتركة واحدة (%1$d)</item>
+        <item quantity="two">مجموعتان مشتركتان (%1$d)</item>
+        <item quantity="few">%1$d مجموعات مشتركة</item>
+        <item quantity="many">%1$d مجموعة مشتركة</item>
+        <item quantity="other">%1$d مجموعة مشتركة</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">تعذر الوصول إلى الحافظة.</string>
     <string name="social_profile_status_copied_uuid">تم نسخ معرّف UUID للمقيم إلى الحافظة.</string>

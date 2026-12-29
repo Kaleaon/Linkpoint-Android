@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest",
-  "classCount": 1174,
-  "totalSeconds": 2838.155,
+  "classCount": 1176,
+  "totalSeconds": 2841.455,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActiveDisplayRotationRobolectricTest": 1.11,
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
@@ -796,7 +796,9 @@
     "app/linkpoint/viewer/ui/ProfileAsyncLoadStateComposeRobolectricTest": 6.2,
     "app/linkpoint/viewer/ui/ProfileDeleteConfirmationComposeRobolectricTest": 2.3,
     "app/linkpoint/viewer/ui/ProfileIntegrationTest": 0.1,
+    "app/linkpoint/viewer/ui/ProfileRezDayAndOverlapComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/ProfileSocialActionsComposeRobolectricTest": 3.2,
+    "app/linkpoint/viewer/ui/ProfileSocialHelpersTest": 0.1,
     "app/linkpoint/viewer/ui/ProfileTabTest": 0.07,
     "app/linkpoint/viewer/ui/ProfileTestPacketsTest": 0.07,
     "app/linkpoint/viewer/ui/ProfileTextureToUiBitmapTest": 1.11,

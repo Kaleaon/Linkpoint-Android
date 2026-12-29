@@ -1334,6 +1334,10 @@
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
     <string name="social_people_follow">フォロー</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="other">レズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">今日がレズ記念日</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -1508,6 +1512,12 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_error_delete_classified">クラシファイドを削除できませんでした。</string>
@@ -1579,6 +1589,7 @@
     <plurals name="social_profile_group_roles">
         <item quantity="other">%1$d の役割</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">共通</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
@@ -1621,8 +1632,23 @@
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
     <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="other">次のレズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">レズ記念日を通知</string>
+    <string name="social_profile_rez_day_remind_active">レズ記念日の通知設定済み</string>
+    <string name="social_profile_rez_day_remind_state_off">レズ記念日の通知はオフです</string>
+    <string name="social_profile_rez_day_remind_state_on">レズ記念日の通知を設定しました</string>
+    <string name="social_profile_rez_day_reminder_canceled">%1$s のレズ記念日リマインダーを解除しました</string>
+    <string name="social_profile_rez_day_reminder_description">%1$s にレズ記念日のお祝いを送りましょう。</string>
+    <string name="social_profile_rez_day_reminder_scheduled">%1$s の毎年のレズ記念日リマインダーを設定しました</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s のレズ記念日</string>
+    <string name="social_profile_rez_day_today">今日がレズ記念日です！</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="other">共通グループ %1$d 件</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
     <string name="social_profile_status_clipboard_unavailable">クリップボードにアクセスできませんでした。</string>
     <string name="social_profile_status_copied_uuid">住人UUIDをクリップボードにコピーしました。</string>
