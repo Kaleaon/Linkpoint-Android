@@ -53,8 +53,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -121,8 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -130,7 +126,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -160,123 +155,6 @@ internal fun PresenceStatus.icon(): ImageVector = when (this) {
     PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> LinkpointIcons.Status.DoNotDisturb
-}
-
-/**
- * Anchored quick status popover triggered by [PresenceStatusChip] for one-tap Online/Away/Busy
- * switching, live Standalone Auto-Response toggling, and navigating to [PresenceSettingsDialog].
- */
-@Composable
-fun PresenceQuickStatusMenu(
-    host: ViewerHost,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
-        PresenceStatusChip(
-            host = host,
-            onClick = { menuExpanded = true },
-        )
-        ThemedDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.testTag("presence_quick_status_menu"),
-        ) {
-            Column(modifier = Modifier.selectableGroup()) {
-                PresenceStatus.entries.forEach { st ->
-                    val isSelected = presence.status == st
-                    ThemedDropdownMenuItem(
-                        text = {
-                            Text(
-                                text = st.localizedLabel(),
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = st.icon(),
-                                contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Confirm,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            host.setPresenceStatus(st)
-                            menuExpanded = false
-                        },
-                        modifier = Modifier
-                            .semantics {
-                                role = Role.RadioButton
-                                selected = isSelected
-                            }
-                            .testTag("presence_popover_status_${st.name.lowercase()}"),
-                    )
-                }
-            }
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.social_presence_standalone_auto_response_title)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Comms.Reply,
-                        contentDescription = null,
-                        tint = if (presence.autoResponseEnabled) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon = {
-                    ThemedSwitch(
-                        checked = presence.autoResponseEnabled,
-                        onCheckedChange = null,
-                    )
-                },
-                onClick = {
-                    host.setAutoResponseEnabled(!presence.autoResponseEnabled)
-                },
-                modifier = Modifier
-                    .semantics {
-                        role = Role.Switch
-                        toggleableState = ToggleableState(presence.autoResponseEnabled)
-                    }
-                    .testTag("presence_popover_auto_response_toggle"),
-            )
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.Settings,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onOpenSettings()
-                },
-                modifier = Modifier
-                    .semantics { role = Role.Button }
-                    .testTag("presence_popover_open_settings"),
-            )
-        }
-    }
 }
 
 /**

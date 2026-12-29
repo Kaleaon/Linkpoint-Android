@@ -72,12 +72,12 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Add muted spam keyword and watched keyword.
-        val _ = composeRule.onNodeWithTag("group_notif_spam_keyword_input").performScrollTo().performTextInput("giveaway")
+        composeRule.onNodeWithTag("group_notif_spam_keyword_input").performScrollTo().performTextInput("giveaway")
         val _ = composeRule.onNodeWithTag("group_notif_spam_keyword_add").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_spam_chip_giveaway").performScrollTo().assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithTag("group_notif_watched_keyword_input").performScrollTo().performTextInput("deploy")
+        composeRule.onNodeWithTag("group_notif_watched_keyword_input").performScrollTo().performTextInput("deploy")
         val _ = composeRule.onNodeWithTag("group_notif_watched_keyword_add").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_watched_chip_deploy").performScrollTo().assertIsDisplayed()
