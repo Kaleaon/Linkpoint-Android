@@ -366,6 +366,9 @@ data class LinkpointWindowClass(
     val isLandscape: Boolean
         get() = orientation == WindowOrientation.LANDSCAPE
 
+    val isCompactHeight: Boolean
+        get() = heightDp < COMPACT_HEIGHT_MIN_DP
+
     val isPortraitTablet: Boolean
         get() = isPortrait &&
             widthDp >= PORTRAIT_TABLET_SPLIT_MIN_WIDTH_DP &&

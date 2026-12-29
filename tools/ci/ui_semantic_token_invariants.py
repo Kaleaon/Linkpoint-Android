@@ -108,12 +108,15 @@ class UiTokenExemptionManifest:
     non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
+    brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
             object.__setattr__(self, "tracked_live_regression_budgets", {})
         if self.non_spacing_inline_exemption_allowlists is None:
             object.__setattr__(self, "non_spacing_inline_exemption_allowlists", {})
+        if self.brutalist_ui_wash_exempt_canvas_overlays is None:
+            object.__setattr__(self, "brutalist_ui_wash_exempt_canvas_overlays", {})
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
@@ -279,7 +282,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         verified_container_alpha_exemption_files=frozenset(
             {
-                "LslScriptEditorDialog.kt",
                 "WorldMovementPadOverlay.kt",
             }
         ),
@@ -307,7 +309,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldChatBarSupport.kt",
                 "WorldRadialPieMenu.kt",
                 "WorldViewportLabelsAndReticle.kt",
-                "components/FrutigerAeroNativeControls.kt",
                 "components/LiquidGlassShaders.kt",
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",
@@ -362,6 +363,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt",
             }
         ),
+        brutalist_ui_wash_exempt_canvas_overlays={
+            "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
+            "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
+            "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
+        },
     )
 
 
@@ -450,6 +456,19 @@ def load_ui_token_exemption_manifest(
             else:
                 non_spacing_allowlists[marker] = frozenset(files)
 
+    brutalist_wash_exempt_raw = raw.get("brutalist_ui_wash_exempt_canvas_overlays", {})
+    brutalist_wash_exempt: dict[str, str] = {}
+    if not isinstance(brutalist_wash_exempt_raw, dict):
+        errors.append(f"{rel}:1: 'brutalist_ui_wash_exempt_canvas_overlays' must be an object")
+    else:
+        for k, v in brutalist_wash_exempt_raw.items():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip():
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: {v!r}"
+                )
+            else:
+                brutalist_wash_exempt[k] = v
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -491,6 +510,7 @@ def load_ui_token_exemption_manifest(
         non_ui_module_lcars_contract_files=frozenset(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
+        brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
     )
     return manifest, errors
 
@@ -4115,6 +4135,16 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_low_alpha_outline_variant_border_violations(source, display))
         violations.extend(find_low_alpha_semantic_border_violations(source, display))
 
+        # Unguarded sub-opaque Brutalist UI washes on containerColor, borderColor, borderStroke,
+        # .themedBorder, .background, and bubbleBorder under app/src/main/kotlin/app/linkpoint/viewer/ui/
+        if (
+            display.startswith(_UI_PREFIX)
+            and rel_ui not in manifest.core_chrome_wrapper_files
+            and rel_ui not in _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES
+            and rel_ui not in manifest.brutalist_ui_wash_exempt_canvas_overlays
+        ):
+            violations.extend(find_unguarded_brutalist_ui_wash_violations(source, display))
+
         # Pip-Boy unclamped low-alpha primary strokes
         is_dedicated_pipboy = rel_ui.rsplit("/", 1)[-1].startswith("PipBoy")
         if is_dedicated_pipboy or rel_ui in manifest.pip_boy_audited_shared_files:
@@ -4519,6 +4549,17 @@ def check_ui_semantic_token_invariants(
                 violations.append(
                     f"{_UI_PREFIX}{rel}:1: stale core_divider_wrapper_files entry (file not found)"
                 )
+        for rel in sorted(manifest.brutalist_ui_wash_exempt_canvas_overlays):
+            exempt_source = ui_sources.get(rel)
+            if exempt_source is None:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale brutalist_ui_wash_exempt_canvas_overlays entry (file not found)"
+                )
+            elif not _has_sub_opaque_copy_alpha(exempt_source):
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale brutalist_ui_wash_exempt_canvas_overlays entry "
+                    f"(0 remaining sub-opaque .copy(alpha = ...) calls; remove exemption)"
+                )
         for rel in manifest.desktop_chrome_adaptive_height_files:
             if rel not in ui_sources:
                 violations.append(
@@ -4751,3 +4792,97 @@ def find_shared_component_missing_themed_interactive_state_violations(
             f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
         ]
     return []
+
+
+_BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES = frozenset(
+    {
+        "ClassicFrutigerAeroShell.kt",
+        "ClassicMacAquaShell.kt",
+        "ClassicPspXmbShell.kt",
+        "ClassicWin95Shell.kt",
+        "ClassicWinampShell.kt",
+    }
+)
+_BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
+    r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(0?\.\d+)[fF]?"
+)
+_BRUTALIST_UI_WASH_PROPERTY_RE = re.compile(
+    r"(?:\bcontainerColor\s*=|\bborderColor\s*=|\bbubbleBorder\s*=|"
+    r"\bborderStroke\s*\(|\.\s*themedBorder\s*\(|\.\s*background\s*\()"
+)
+_BRUTALIST_UI_WASH_GUARD_RE = re.compile(
+    r"(?:nonBrutalistBorderColor|ChromeProfile\.BRUTALIST|NavChrome\.PIP_BOY|"
+    r"isPipBoyInverted|clampOpaque\s*=\s*true|\bscrim\b|overlayScrim|recordIndicatorColor)"
+)
+_BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
+    r"(?:\.width\s*\(\s*[14]\.dp\s*\)|\.height\s*\(\s*[24]\.dp\s*\)|"
+    r"pillDividerWidth|dragHandleShape|width\s*=\s*6\.dp)"
+)
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"\bdraw[A-Z]\w*\s*\(")
+
+
+def _has_sub_opaque_copy_alpha(source: str) -> bool:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    for match in _BRUTALIST_UI_WASH_COPY_ALPHA_RE.finditer(masked):
+        try:
+            alpha = float(match.group(1))
+        except ValueError:
+            continue
+        if 0.0 < alpha < 1.0:
+            return True
+    return False
+
+
+def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) -> list[str]:
+    """Flag unguarded sub-opaque `.copy(alpha = ...)` washes on UI surfaces and borders.
+
+    Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` must route translucent
+    fills and borders through Brutalist-aware helpers (`themedSurfaceTint`, `themedBorderTint`,
+    `themedSubtleContainerTint`, `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`) so
+    `ChromeProfile.BRUTALIST` renders opaque fills and solid 1.0f borders.
+    """
+    if ".copy" not in source or "alpha" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    n_lines = len(masked_lines)
+    for idx, mline in enumerate(masked_lines):
+        if ".copy" not in mline:
+            continue
+        for match in _BRUTALIST_UI_WASH_COPY_ALPHA_RE.finditer(mline):
+            try:
+                alpha = float(match.group(1))
+            except ValueError:
+                continue
+            if not (0.0 < alpha < 1.0):
+                continue
+            prop_start = max(0, idx - 4)
+            prop_window_masked = "\n".join(masked_lines[prop_start : idx + 1])
+            win_start = max(0, idx - 4)
+            win_end = min(n_lines, idx + 4)
+            window_masked = "\n".join(masked_lines[win_start:win_end])
+            window_raw = "\n".join(raw_lines[win_start:win_end])
+            if _BRUTALIST_UI_WASH_PROPERTY_RE.search(prop_window_masked) is None:
+                continue
+            if re.search(r"\bcontentColor\s*=", "\n".join(masked_lines[max(0, idx - 3) : idx + 1])) is not None and _BRUTALIST_UI_WASH_PROPERTY_RE.search(mline) is None:
+                continue
+            if (
+                _BRUTALIST_UI_WASH_GUARD_RE.search(window_masked) is not None
+                or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
+            ):
+                continue
+            if _BRUTALIST_UI_WASH_HAIRLINE_RE.search(window_masked) is not None:
+                continue
+            canvas_start = max(0, idx - 12)
+            if _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None:
+                continue
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {match.group(1)}f) UI wash "
+                f"(use themedSurfaceTint, themedBorderTint, themedSubtleContainerTint, or "
+                f"brutalistAwareBorderColor): {raw_line}"
+            )
+            break
+    return violations

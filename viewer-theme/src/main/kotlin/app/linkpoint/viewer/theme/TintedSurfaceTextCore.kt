@@ -187,6 +187,11 @@ fun ColorScheme.resolveTintedSurfaceText(
  * [ColorScheme.surfaceContainerHigh], [ResolvedLook.cardContrastBackdrops] (including
  * [ResolvedLook.glossCardSurface] for [SurfaceTreatment.GLOSS] and
  * [ResolvedLook.frostedCardEnvelope] for [SurfaceTreatment.FROSTED]), and any [extraBackdrops].
+ *
+ * In [ChromeProfile.BRUTALIST], enforces the Brutalist box contract by returning an opaque
+ * [ColorScheme.surfaceContainerLowest] container fill, WCAG-clamped foregrounds against that
+ * container, and an opaque non-null [TintedSurfaceContentColors.borderColor] clamped against
+ * the container and backdrop surfaces.
  */
 fun ColorScheme.resolveTintedSurfaceText(
     look: ResolvedLook,
@@ -197,15 +202,70 @@ fun ColorScheme.resolveTintedSurfaceText(
     preferredBorderColor: Color? = null,
     extraBackdrops: List<Color> = emptyList(),
     highContrast: Boolean = look.highContrast,
-): TintedSurfaceContentColors = resolveTintedSurfaceText(
-    tintColor = tintColor,
-    tintAlpha = tintAlpha,
-    preferredContentColor = preferredContentColor,
-    preferredSecondaryContentColor = preferredSecondaryContentColor,
-    preferredBorderColor = preferredBorderColor,
-    extraBackdrops = buildList(look.cardContrastBackdrops.size + extraBackdrops.size) {
-        addAll(look.cardContrastBackdrops)
-        addAll(extraBackdrops)
-    },
-    highContrast = highContrast || look.highContrast,
-)
+): TintedSurfaceContentColors {
+    val effectiveHighContrast = highContrast || look.highContrast
+    if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+        val textFloor = ColorContrast.textFloor(effectiveHighContrast)
+        val chromeFloor = ColorContrast.chromeFloor(effectiveHighContrast)
+        val containerColor = surfaceContainerLowest.copy(alpha = 1f)
+        val contentColor = if (preferredContentColor == Color.Transparent || preferredContentColor == Color.Unspecified) {
+            preferredContentColor
+        } else {
+            ColorContrast.ensureMinContrast(
+                fg = preferredContentColor.copy(alpha = 1f),
+                bg = containerColor,
+                minRatio = textFloor,
+            )
+        }
+        val secondaryContentColor = when {
+            preferredSecondaryContentColor == preferredContentColor -> contentColor
+
+            preferredSecondaryContentColor == Color.Transparent ||
+                preferredSecondaryContentColor == Color.Unspecified -> preferredSecondaryContentColor
+
+            else -> ColorContrast.ensureMinContrast(
+                fg = preferredSecondaryContentColor.copy(alpha = 1f),
+                bg = containerColor,
+                minRatio = textFloor,
+            )
+        }
+        val rawBorder = preferredBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+            ?: tintColor.takeIf { it != Color.Transparent && it != Color.Unspecified }
+            ?: outlineVariant
+        val borderBackdrops = buildList(4 + look.cardContrastBackdrops.size + extraBackdrops.size) {
+            add(containerColor)
+            add(surface)
+            add(surfaceContainerLow)
+            add(surfaceContainerHigh)
+            addAll(look.cardContrastBackdrops)
+            addAll(extraBackdrops)
+        }
+            .filter { it != Color.Unspecified && it != Color.Transparent }
+            .map { it.copy(alpha = 1f) }
+            .distinct()
+        val borderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBorder.copy(alpha = 1f),
+            backgrounds = borderBackdrops,
+            minRatio = chromeFloor,
+        )
+        return TintedSurfaceContentColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            secondaryContentColor = secondaryContentColor,
+            borderColor = borderColor,
+        )
+    }
+
+    return resolveTintedSurfaceText(
+        tintColor = tintColor,
+        tintAlpha = tintAlpha,
+        preferredContentColor = preferredContentColor,
+        preferredSecondaryContentColor = preferredSecondaryContentColor,
+        preferredBorderColor = preferredBorderColor,
+        extraBackdrops = buildList(look.cardContrastBackdrops.size + extraBackdrops.size) {
+            addAll(look.cardContrastBackdrops)
+            addAll(extraBackdrops)
+        },
+        highContrast = effectiveHighContrast,
+    )
+}

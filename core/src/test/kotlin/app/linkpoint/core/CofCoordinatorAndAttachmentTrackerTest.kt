@@ -5087,6 +5087,121 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertTrue("Delete failure must report via onSyncFailure", failures.isNotEmpty())
     }
 
+    @Test
+    fun syncAddItemsRecoversFromAisHttp404ViaUdpAndStillReportsPermanentUdpFailure() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothesId = UUID.randomUUID()
+        val shirtId = UUID.randomUUID()
+        val udpCreatedLinkId = UUID.randomUUID()
+        val shirt = InventoryItem(shirtId, clothesId, "Blue Shirt", 5, 18, "", UUID.randomUUID())
+
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 5),
+                    clothesId to InventoryFolder(clothesId, rootId, "Clothing", 5, 1),
+                ),
+                items = mapOf(
+                    cofId to emptyList(),
+                    clothesId to listOf(shirt),
+                ),
+                loaded = setOf(rootId, cofId, clothesId),
+            ),
+        )
+
+        // 1. AIS POST /category/{cofId} returns HTTP 404 (expired capability), UDP LinkInventoryItem succeeds -> COF sync succeeds with no COF_SYNC_FAILED.
+        val ais404Client = app.linkpoint.core.inventory.AisClient(
+            transport = app.linkpoint.core.inventory.FakeAisTransport { _, _, _, _ ->
+                app.linkpoint.core.inventory.AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://sim.agni.secondlife.io:12043/cap/expired-ais",
+        )
+        val udpApprovingSender = object : app.linkpoint.core.inventory.UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = if (folderId == cofId && targetId == shirtId) udpCreatedLinkId.toString() else null
+        }
+        val recoveringRepo = InventoryRepository(
+            aisClient = ais404Client,
+            udpDataSource = UdpInventoryDataSource(packetSender = udpApprovingSender),
+        )
+        val failures = mutableListOf<Pair<String, Throwable?>>()
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { recoveringRepo },
+            onSyncFailure = { msg, cause -> failures += msg to cause },
+        )
+
+        assertTrue(
+            "COF sync should recover via UDP when AIS POST returns HTTP 404",
+            coordinator.syncAddItems(listOf(shirt)),
+        )
+        assertTrue("No COF_SYNC_FAILED should be reported on UDP recovery", failures.isEmpty())
+        assertEquals(listOf(udpCreatedLinkId), invFlow.value.items[cofId].orEmpty().map { it.id })
+        assertTrue("AIS breaker should be opened after confirmed UDP fallback", recoveringRepo.isAisDisabled)
+
+        // 2. When AIS returns HTTP 404 AND UDP also rejects the link, COF_SYNC_FAILED must still be reported.
+        val missingItem = InventoryItem(UUID.randomUUID(), clothesId, "Deleted Hat", 5, 18, "", UUID.randomUUID())
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (clothesId to listOf(shirt, missingItem)),
+        )
+        val udpRejectingSender = object : app.linkpoint.core.inventory.UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = throw java.io.IOException("Simulator rejected inventory link for $targetId")
+        }
+        val failingRepo = InventoryRepository(
+            aisClient = ais404Client,
+            udpDataSource = UdpInventoryDataSource(packetSender = udpRejectingSender),
+        )
+        val failingCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { failingRepo },
+            onSyncFailure = { msg, cause -> failures += msg to cause },
+        )
+
+        assertFalse(
+            "COF sync must fail when both AIS 404 and UDP rejection occur",
+            failingCoordinator.syncAddItems(listOf(missingItem)),
+        )
+        assertEquals(1, failures.size)
+        assertEquals("Failed to save Current Outfit Folder link on server", failures[0].first)
+        assertTrue(failures[0].second is java.io.IOException)
+    }
+
     private companion object {
         fun simAgentWearablesUpdate(
             agentId: UUID,

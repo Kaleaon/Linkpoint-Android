@@ -38,6 +38,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -58,18 +59,26 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxForegroundColor
 import app.linkpoint.viewer.ui.components.resolveTerminalSliderThumbBorderColor
 import app.linkpoint.viewer.ui.components.resolveTerminalSwitchForegroundColor
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -269,6 +278,61 @@ class TerminalShellAndControlsComposeRobolectricTest {
         assertEquals(1.dp, tokens.borderWidth)
         assertNotNull(tokens.border)
 
+        val footerChrome = resolveThemedDialogFooterChrome(
+            headStyle = LayoutPacks.TERMINAL.look.head,
+            chromeProfile = look.chromeProfile,
+            colorScheme = cs,
+        )
+        assertTrue("Terminal footer chrome must enable divider", footerChrome.showDivider)
+        assertEquals(THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG, footerChrome.dividerTestTag)
+        assertEquals(Color.Transparent, footerChrome.backgroundColor)
+
+        val hcLook = LookResolver.resolve(
+            layout = LayoutPacks.TERMINAL,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+        val hcFooterChrome = resolveThemedDialogFooterChrome(
+            headStyle = LayoutPacks.TERMINAL.look.head,
+            chromeProfile = hcLook.chromeProfile,
+            colorScheme = cs,
+        )
+        assertTrue("High-contrast Terminal footer chrome must enable divider", hcFooterChrome.showDivider)
+        assertEquals(THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG, hcFooterChrome.dividerTestTag)
+        assertEquals(Color.Transparent, hcFooterChrome.backgroundColor)
+
+        val hcTokens = modalChromeTokens(
+            pack = LayoutPacks.TERMINAL,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = Typography(),
+            extra = extra,
+            resolvedLook = hcLook,
+        )
+        val hcDivider = resolveThemedDividerStyle(
+            look = hcLook,
+            style = ThemedDividerStyle.SINGLE,
+            surfaceColor = hcTokens.opaqueSurfaceRef,
+            highContrast = hcLook.highContrast,
+        )
+        assertEquals(1.0f, hcDivider.color.alpha, 0.001f)
+        assertTrue("High-contrast Terminal divider thickness must be >= 1.dp", hcDivider.thickness >= 1.dp)
+        val hcContrast = ColorContrast.contrastRatio(hcDivider.color, hcTokens.opaqueSurfaceRef)
+        assertTrue(
+            "High-contrast Terminal dialog footer divider must meet 4.5:1 contrast floor, got $hcContrast",
+            hcContrast >= 4.5,
+        )
+
+        val standardFooterChrome = resolveThemedDialogFooterChrome(
+            headStyle = HeadStyle.STACK,
+            chromeProfile = ChromeProfile.STANDARD,
+            colorScheme = cs,
+        )
+        assertFalse("Standard footer chrome must not enable divider", standardFooterChrome.showDivider)
+        assertNull(standardFooterChrome.dividerTestTag)
+        assertEquals(cs.surfaceDim.copy(alpha = 0.22f), standardFooterChrome.backgroundColor)
+
         var confirmed = false
         var dismissed = false
         composeRule.setContent {
@@ -300,10 +364,42 @@ class TerminalShellAndControlsComposeRobolectricTest {
 
         composeRule.onNodeWithText("[ TERMINAL COMMAND ]").assertIsDisplayed()
         composeRule.onNodeWithText("Execute diagnostic probe").assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("Confirm").assertIsDisplayed().performClick()
         assertTrue(confirmed)
         composeRule.onNodeWithTag("terminal_dialog_close").assertIsDisplayed().performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun terminalThemedDialogOmitsFooterDividerWhenNoFooterButtonsExist() {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    ThemedDialog(
+                        title = "Terminal Notice",
+                        subtitle = "TTY1",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                    ) {
+                        Text("Status check complete")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("[ TERMINAL NOTICE ]").assertIsDisplayed()
+        composeRule.onNodeWithText("Status check complete").assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertDoesNotExist()
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

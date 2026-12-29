@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,6 +95,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -202,10 +204,11 @@ internal fun WorldCommandPaletteSheet(
             onDismiss()
         },
         title = commandPaletteTitle,
+        compactBodyHeaderReserve = 220.dp,
         paneTitleText = commandPaletteTitle,
         sheetState = sheetState,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -769,9 +772,12 @@ internal fun CommandPaletteSheetContent(
                 LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
                     listState.scrollToItem(0)
                 }
+                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 LazyColumn(
                     state = listState,
-                    modifier = listModifier.testTag("command_palette_results_list"),
+                    modifier = listModifier
+                        .then(if (unifiedScroll) Modifier.heightIn(max = 620.dp) else Modifier)
+                        .testTag("command_palette_results_list"),
                     contentPadding = PaddingValues(bottom = density.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                 ) {
