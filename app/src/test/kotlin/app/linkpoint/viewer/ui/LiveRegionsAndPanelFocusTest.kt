@@ -403,9 +403,15 @@ class LiveRegionsAndPanelFocusTest {
                 "SkeletonCardList(",
                 "ThemedInlineStatusText(",
                 "group_bans_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupRoleAndBanDialogs.kt" to listOf(
+                "ThemedInlineStatusText(",
                 "group_role_editor_error",
                 "group_role_delete_error",
                 "group_assign_roles_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupSettingsDialogs.kt" to listOf(
+                "ThemedInlineStatusText(",
                 "group_edit_info_error",
                 "group_create_error",
             ),
