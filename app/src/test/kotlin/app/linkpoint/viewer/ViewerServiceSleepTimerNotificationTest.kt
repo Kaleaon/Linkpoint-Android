@@ -4,6 +4,8 @@ import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.audio.ParcelAudioAutoCommandRouter
@@ -53,29 +55,25 @@ class ViewerServiceSleepTimerNotificationTest {
         ViewerService.activeInstance = null
     }
 
+    @OptIn(UnstableApi::class)
     @Test
     fun createMediaNotificationShowsSleepTimerSubtextAndExtend15mActionWhenActive() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val bridgePlayer = ParcelAudioBridgePlayer(
-            looper = Looper.getMainLooper(),
-            router = ParcelAudioAutoCommandRouter(
-                isMasterMuted = { false },
-                isMeteredBlocked = { false },
-                onPlayDefault = {},
-                onPlayParcelMusic = { true },
-                onPlayParcelMedia = { true },
-                onPlayCustomStream = { true },
-                onPause = {},
-                onStop = {},
-            ),
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
         )
-        val mediaSession = MediaSession.Builder(context, bridgePlayer)
-            .setId("sleep-timer-notification-test")
-            .build()
-        val metadata = ParcelMediaDisplayMetadata(
-            title = "Ambient Stream",
-            station = "Ambient Radio",
-        )
+        val mediaSession = MediaSession.Builder(
+            context,
+            ParcelAudioBridgePlayer(Looper.getMainLooper(), router),
+        ).setId("test_viewer_service_sleep_timer").build()
+        val metadata = ParcelMediaDisplayMetadata(title = "Ambient")
         try {
             val activeNotification = ViewerService.createMediaNotification(
                 context = context,
@@ -101,13 +99,15 @@ class ViewerServiceSleepTimerNotificationTest {
                 sleepTimerRemainingText = null,
             )
             val inactiveSubText = inactiveNotification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
-            assertFalse("Inactive notification should not include countdown subText '$inactiveSubText'", inactiveSubText.contains("28:14"))
+            assertFalse(
+                "Inactive notification should not include countdown subText '$inactiveSubText'",
+                inactiveSubText.contains("28:14"),
+            )
             val inactiveActions = inactiveNotification.actions.orEmpty()
             assertEquals(2, inactiveActions.size)
             assertTrue(inactiveActions.none { it.title?.toString()?.contains("+15m") == true })
         } finally {
             mediaSession.release()
-            bridgePlayer.release()
         }
     }
 
