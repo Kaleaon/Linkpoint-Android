@@ -42,6 +42,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4206,5 +4208,143 @@ class PipBoyInventoryTerminalUiTest {
             host.setFolderProtected(outfitsFolderId, false)
             setSessionGridCapabilityProfile(host.session, originalProfile)
         }
+    }
+
+    @Test
+    fun pipBoyOverflowMenuOpensHygieneAndBrokenLinksSheetsWithMinTouchTarget() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Creatable folder exposes all three maintenance items at >= 48.dp touch height.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+        composeRule.onNodeWithTag("inventory_menu_broken_links")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+        composeRule.onNodeWithTag("inventory_menu_hygiene")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertDoesNotExist()
+
+        // Tapping broken links opens Link Manager directly on the Broken Links tab.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_broken_links").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_link_manager_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_tab_broken").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("link_manager_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_link_manager_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyOverflowMenuShowsHygieneAndBrokenLinksOnNonCreatableTabsAndHidesOnLibrary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-00000000019a")
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + mapOf(
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            ),
+            loaded = base.loaded + setOf(trashId, libraryRootId),
+        )
+        setSessionInventory(host.session, state)
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "recent")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertMaintenanceItemsVisibleWithoutCreateActions() {
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
+            composeRule.onNodeWithTag("inventory_menu_protected_folders")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+            composeRule.onNodeWithTag("inventory_menu_hygiene")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+            composeRule.onNodeWithTag("inventory_menu_broken_links")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
+            // Dismiss menu by activating layout mode toggle so the menu closes cleanly.
+            composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
+            composeRule.waitForIdle()
+        }
+
+        // Recent tab (canCreateInFolder == false).
+        assertMaintenanceItemsVisibleWithoutCreateActions()
+
+        // Worn tab (canCreateInFolder == false).
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "worn")
+        composeRule.waitForIdle()
+        assertMaintenanceItemsVisibleWithoutCreateActions()
+
+        // Trash folder view (canCreateInFolder == false).
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.waitForIdle()
+        assertMaintenanceItemsVisibleWithoutCreateActions()
+
+        // Global search view (canCreateInFolder == false).
+        composeRule.onNodeWithTag("inventory_pipboy_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("Vault")
+        composeRule.waitForIdle()
+        assertMaintenanceItemsVisibleWithoutCreateActions()
+
+        // Library tab (isLibraryTab == true) keeps maintenance items hidden.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_menu_hygiene").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_menu_broken_links").assertDoesNotExist()
     }
 }

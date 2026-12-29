@@ -106,12 +106,17 @@ class StudioProjectStore(
      * Atomically writes [project] to [projectFile] via a sibling `.pfs.tmp` file, rotating
      * existing backups by rename up to [maxBackups]. Optionally clears `journal.jsonl` once the
      * snapshot is safely committed on disk. A sequence watermark removes only entries already
-     * covered by that snapshot, preserving edits captured while it was being encoded.
+     * covered by that snapshot, preserving edits captured while it was being encoded. When
+     * [clearJournalSessionId] is provided alongside [clearJournalThroughSequence], all entries
+     * from other sessions (including legacy `null`-session entries) are pruned as superseded while
+     * retaining only [clearJournalSessionId] entries with sequence greater than
+     * [clearJournalThroughSequence].
      */
     fun saveAtomic(
         project: PrimforgeProject,
         clearJournal: Boolean = true,
         clearJournalThroughSequence: Long? = null,
+        clearJournalSessionId: String? = null,
     ): PfsExportResult = synchronized(dirLock) {
         ensureDirectoryExists()
         val exportResult = FileOutputStream(tempFile).use { fos ->
@@ -135,8 +140,17 @@ class StudioProjectStore(
                 dirLock.knownJournalEntryCount = 0
             } else {
                 val bounded = readBoundedJournalLocked()
+                if (bounded.maxValidSequence > dirLock.lastJournalSequence) {
+                    dirLock.lastJournalSequence = bounded.maxValidSequence
+                }
                 val retained = bounded.retainedEntries.zip(bounded.retainedLines)
-                    .filter { (entry, _) -> entry.sequence > clearJournalThroughSequence }
+                    .filter { (entry, _) ->
+                        if (clearJournalSessionId != null) {
+                            entry.sessionId == clearJournalSessionId && entry.sequence > clearJournalThroughSequence
+                        } else {
+                            entry.sequence > clearJournalThroughSequence
+                        }
+                    }
                 // Atomic replacement (even for an empty tail) avoids losing later entries
                 // if the process is interrupted during journal pruning.
                 writeCompactedJournalLocked(retained.map { it.second })
@@ -147,33 +161,67 @@ class StudioProjectStore(
     }
 
     /**
+     * Allocates and returns the next monotonically increasing journal sequence number for
+     * [projectDir]. On first use for a directory, initializes the counter from the highest valid
+     * sequence already present in `journal.jsonl`.
+     */
+    fun nextJournalSequence(): Long = synchronized(dirLock) {
+        ensureJournalSequenceInitializedLocked()
+        dirLock.lastJournalSequence += 1L
+        dirLock.lastJournalSequence
+    }
+
+    /**
+     * Assigns the next monotonically increasing sequence number for [projectDir] under [dirLock],
+     * appends the resulting [StudioJournalEntry] to `journal.jsonl`, and returns the persisted
+     * entry with its assigned [StudioJournalEntry.sequence].
+     */
+    fun appendJournalEntryAssigningSequence(entry: StudioJournalEntry): StudioJournalEntry = synchronized(dirLock) {
+        ensureDirectoryExists()
+        ensureJournalSequenceInitializedLocked()
+        val assignedSequence = dirLock.lastJournalSequence + 1L
+        val assignedEntry = entry.copy(sequence = assignedSequence)
+        appendJournalEntryLocked(assignedEntry)
+        dirLock.lastJournalSequence = assignedSequence
+        assignedEntry
+    }
+
+    /**
      * Appends a single JSON Line entry to `journal.jsonl`, flushes it to disk, and atomically
      * compacts oldest entries whenever [maxJournalEntries] or [maxJournalBytes] is exceeded.
      */
     fun appendJournalEntry(entry: StudioJournalEntry) {
         synchronized(dirLock) {
             ensureDirectoryExists()
-            val lineBytes = (PrimforgeProjectCodec.json.encodeToString(entry) + "\n").toByteArray(Charsets.UTF_8)
-            if (lineBytes.size.toLong() > maxJournalBytes) {
-                // A single oversized entry cannot fit within maxJournalBytes; compact any existing
-                // over-cap journal without exceeding the configured byte budget.
-                if (journalFile.isFile && journalFile.length() > maxJournalBytes) {
-                    compactJournalLocked()
-                }
-                return
+            ensureJournalSequenceInitializedLocked()
+            if (entry.sequence > dirLock.lastJournalSequence) {
+                dirLock.lastJournalSequence = entry.sequence
             }
-            if (dirLock.knownJournalEntryCount == UNKNOWN_JOURNAL_COUNT) {
-                dirLock.knownJournalEntryCount = if (journalFile.isFile) countNonEmptyLinesLocked() else 0
-            }
-            FileOutputStream(journalFile, true).use { fos ->
-                fos.write(lineBytes)
-                fos.flush()
-                fos.fd.sync()
-            }
-            dirLock.knownJournalEntryCount += 1
-            if (dirLock.knownJournalEntryCount > maxJournalEntries || journalFile.length() > maxJournalBytes) {
+            appendJournalEntryLocked(entry)
+        }
+    }
+
+    private fun appendJournalEntryLocked(entry: StudioJournalEntry) {
+        val lineBytes = (PrimforgeProjectCodec.json.encodeToString(entry) + "\n").toByteArray(Charsets.UTF_8)
+        if (lineBytes.size.toLong() > maxJournalBytes) {
+            // A single oversized entry cannot fit within maxJournalBytes; compact any existing
+            // over-cap journal without exceeding the configured byte budget.
+            if (journalFile.isFile && journalFile.length() > maxJournalBytes) {
                 compactJournalLocked()
             }
+            return
+        }
+        if (dirLock.knownJournalEntryCount == UNKNOWN_JOURNAL_COUNT) {
+            dirLock.knownJournalEntryCount = if (journalFile.isFile) countNonEmptyLinesLocked() else 0
+        }
+        FileOutputStream(journalFile, true).use { fos ->
+            fos.write(lineBytes)
+            fos.flush()
+            fos.fd.sync()
+        }
+        dirLock.knownJournalEntryCount += 1
+        if (dirLock.knownJournalEntryCount > maxJournalEntries || journalFile.length() > maxJournalBytes) {
+            compactJournalLocked()
         }
     }
 
@@ -187,6 +235,10 @@ class StudioProjectStore(
             return@synchronized StudioJournalReadResult(entries = emptyList(), discardedCorruptLines = 0)
         }
         val bounded = readBoundedJournalLocked()
+        if (bounded.maxValidSequence > dirLock.lastJournalSequence) {
+            dirLock.lastJournalSequence = bounded.maxValidSequence
+        }
+        dirLock.journalSequenceInitialized = true
         if (bounded.exceededCaps) {
             val _ = runCatching {
                 writeCompactedJournalLocked(bounded.retainedLines)
@@ -388,7 +440,29 @@ class StudioProjectStore(
         val retainedLines: List<ByteArray>,
         val corruptCount: Int,
         val exceededCaps: Boolean,
+        val maxValidSequence: Long,
     )
+
+    private fun ensureJournalSequenceInitializedLocked() {
+        if (dirLock.journalSequenceInitialized) return
+        var maxSeq = dirLock.lastJournalSequence
+        if (journalFile.isFile) {
+            journalFile.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (rawLine in lines) {
+                    val trimmed = rawLine.trim()
+                    if (trimmed.isEmpty()) continue
+                    val parsed = runCatching {
+                        PrimforgeProjectCodec.json.decodeFromString<StudioJournalEntry>(trimmed)
+                    }.getOrNull() ?: continue
+                    if (parsed.sequence > maxSeq) {
+                        maxSeq = parsed.sequence
+                    }
+                }
+            }
+        }
+        dirLock.lastJournalSequence = maxSeq
+        dirLock.journalSequenceInitialized = true
+    }
 
     private fun compactJournalLocked() {
         if (!journalFile.isFile) {
@@ -408,6 +482,7 @@ class StudioProjectStore(
         var retainedBytes = 0L
         var corruptCount = 0
         var exceededCaps = journalFile.length() > byteLimit
+        var maxValidSequence = 0L
 
         journalFile.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (rawLine in lines) {
@@ -419,6 +494,9 @@ class StudioProjectStore(
                 if (parsed == null) {
                     corruptCount += 1
                     continue
+                }
+                if (parsed.sequence > maxValidSequence) {
+                    maxValidSequence = parsed.sequence
                 }
                 val lineBytes = (trimmed + "\n").toByteArray(Charsets.UTF_8)
                 retained.addLast(parsed to lineBytes)
@@ -435,6 +513,7 @@ class StudioProjectStore(
             retainedLines = retained.map { it.second },
             corruptCount = corruptCount,
             exceededCaps = exceededCaps,
+            maxValidSequence = maxValidSequence,
         )
     }
 
@@ -546,6 +625,8 @@ class StudioProjectStore(
 
     private class DirectoryLock {
         var knownJournalEntryCount: Int = UNKNOWN_JOURNAL_COUNT
+        var journalSequenceInitialized: Boolean = false
+        var lastJournalSequence: Long = 0L
     }
 
     companion object {
@@ -591,9 +672,13 @@ class StudioProjectStore(
         )
 
         /**
-         * Replays [entries] in ascending [StudioJournalEntry.sequence] order onto [project],
-         * applying prim creations/updates and deletions encoded via
-         * [PrimforgeProjectCodec.encodePrimJson].
+         * Replays [entries] onto [project], applying prim creations/updates and deletions encoded
+         * via [PrimforgeProjectCodec.encodePrimJson].
+         *
+         * File append order is preserved across distinct contiguous [StudioJournalEntry.sessionId]
+         * runs so newer sessions always win over older sessions even on legacy journals with
+         * colliding sequences. Within a single contiguous session run, entries are sorted by
+         * ascending [StudioJournalEntry.sequence].
          */
         fun replayJournalEntries(
             project: PrimforgeProject?,
@@ -608,7 +693,7 @@ class StudioProjectStore(
                 primsById[prim.localId] = prim
             }
             val applied = ArrayList<StudioJournalEntry>(entries.size)
-            for (entry in entries.sortedBy { it.sequence }) {
+            for (entry in orderJournalEntriesForReplay(entries)) {
                 val afterTrimmed = entry.afterJson.trim()
                 if (afterTrimmed.isNotEmpty()) {
                     val decoded = PrimforgeProjectCodec.decodePrimJson(afterTrimmed) ?: continue
@@ -633,6 +718,29 @@ class StudioProjectStore(
                 project = base.copy(prims = primsById.values.toList()),
                 appliedEntries = applied,
             )
+        }
+
+        private fun orderJournalEntriesForReplay(
+            entries: List<StudioJournalEntry>,
+        ): List<StudioJournalEntry> {
+            if (entries.size <= 1) return entries
+            val ordered = ArrayList<StudioJournalEntry>(entries.size)
+            var runStart = 0
+            while (runStart < entries.size) {
+                val runSessionId = entries[runStart].sessionId
+                var runEnd = runStart + 1
+                while (runEnd < entries.size && entries[runEnd].sessionId == runSessionId) {
+                    runEnd += 1
+                }
+                val run = entries.subList(runStart, runEnd)
+                if (run.size == 1) {
+                    val _ = ordered.add(run[0])
+                } else {
+                    val _ = ordered.addAll(run.sortedBy { it.sequence })
+                }
+                runStart = runEnd
+            }
+            return ordered
         }
 
         const val JOURNAL_EDIT_KIND_CREATE = "CREATE"

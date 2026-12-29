@@ -118,6 +118,11 @@ android {
     )
     _write(
         root,
+        "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+        "package app.linkpoint.viewer\nclass TestLinkpointApp\n",
+    )
+    _write(
+        root,
         "app/src/test/kotlin/AppSampleTest.kt",
         '@Config(qualifiers = "w1024dp-h768dp-land")\nclass AppSampleTest\n',
     )
@@ -139,7 +144,12 @@ android {
     _write(
         root,
         "wear/src/test/resources/robolectric.properties",
-        "sdk=35\nqualifiers=w227dp-h227dp-round\n",
+        "sdk=35\napplication=app.linkpoint.wear.TestWearApp\nqualifiers=w227dp-h227dp-round\n",
+    )
+    _write(
+        root,
+        "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
+        "package app.linkpoint.wear\nclass TestWearApp\n",
     )
     _write(
         root,
@@ -154,7 +164,12 @@ android {
     _write(
         root,
         "viewer-data/src/test/resources/robolectric.properties",
-        "sdk=35\nqualifiers=w411dp-h891dp\n",
+        "sdk=35\napplication=app.linkpoint.viewer.data.TestViewerDataApp\nqualifiers=w411dp-h891dp\n",
+    )
+    _write(
+        root,
+        "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
+        "package app.linkpoint.viewer.data\nclass TestViewerDataApp\n",
     )
     _write(
         root,
@@ -259,6 +274,40 @@ android {
             self.assertTrue(
                 any("expected qualifiers=w227dp-h227dp-round" in e for e in errors),
                 msg=errors,
+            )
+
+    def test_fails_when_android_library_omits_application_property(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "viewer-data/src/test/resources/robolectric.properties",
+                "sdk=35\nqualifiers=w411dp-h891dp\n",
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    "viewer-data/src/test/resources/robolectric.properties" in e
+                    and "application=" in e
+                    for e in errors
+                ),
+                msg=f"Expected missing application= error for viewer-data, got: {errors}",
+            )
+
+    def test_fails_when_android_library_application_source_file_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            (root / "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt").unlink()
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    "viewer-data/src/test/resources/robolectric.properties" in e
+                    and "TestViewerDataApp.kt" in e
+                    for e in errors
+                ),
+                msg=f"Expected missing TestViewerDataApp.kt error for viewer-data, got: {errors}",
             )
 
     def test_fails_when_module_adds_unapproved_config_qualifier(self) -> None:
