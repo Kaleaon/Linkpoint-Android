@@ -714,6 +714,9 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
@@ -742,6 +745,7 @@ class WorldRenderer(
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
