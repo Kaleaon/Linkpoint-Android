@@ -13,8 +13,10 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -1344,5 +1346,513 @@ class InventoryHygieneSheetRobolectricTest {
             "Expected O(G + M) retarget batch build on 50k inventory to finish well under 250ms, took ${elapsedMs}ms",
             elapsedMs < 250.0,
         )
+    }
+
+    @Test
+    fun duplicatesTabBlocksSelectingLastUnselectedCopyAndAllowsSwappingKeepCopy() {
+        val folders = baseFolders()
+        val jacketsId = UUID.randomUUID()
+        folders[jacketsId] = InventoryFolder(jacketsId, clothingId, "Jackets", typeDefault = -1, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepJacket = item(parentId = jacketsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val surplusJacket = item(parentId = receivedId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                jacketsId to listOf(keepJacket),
+                receivedId to listOf(surplusJacket),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val trashedItems = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, itemIds -> trashedItems += itemIds },
+                    onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val keepTag = "inventory_hygiene_dup_copy_${keepJacket.id}"
+        val surplusTag = "inventory_hygiene_dup_copy_${surplusJacket.id}"
+
+        // Surplus is auto-selected; keep is the last unselected copy and cannot be selected.
+        composeRule.onNodeWithTag(surplusTag)
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        composeRule.onNodeWithTag(keepTag)
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+
+        // Attempting to click the disabled last unselected copy keeps it unchecked.
+        composeRule.onNodeWithTag(keepTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(keepTag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+
+        // Unselecting surplus unlocks keep so the user can swap which copy survives.
+        composeRule.onNodeWithTag(surplusTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(surplusTag)
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        composeRule.onNodeWithTag(keepTag)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(keepTag)
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        composeRule.onNodeWithTag(surplusTag)
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+
+        // Confirming trash only trashes the selected copy, keeping surplusJacket alive.
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(keepJacket.id), trashedItems)
+    }
+
+    @Test
+    fun sanitizeDuplicateSelectionAndSurvivingCopyFilterAlwaysKeepOneCopy() {
+        val sharedAssetA = UUID.randomUUID()
+        val copyA1 = item(parentId = clothingId, name = "Jacket A1", assetId = sharedAssetA)
+        val copyA2 = item(parentId = receivedId, name = "Jacket A2", assetId = sharedAssetA)
+        val groupA = DuplicateAssetGroup(
+            assetId = sharedAssetA,
+            displayName = "Jacket A",
+            assetType = copyA1.assetType,
+            copies = listOf(
+                DuplicateAssetCopy(
+                    item = copyA1,
+                    folderBreadcrumb = "Clothing",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = true,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = false,
+                ),
+                DuplicateAssetCopy(
+                    item = copyA2,
+                    folderBreadcrumb = "Received Items",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                ),
+            ),
+            recommendedKeepItemId = copyA1.id,
+            defaultSurplusItemIds = listOf(copyA2.id),
+        )
+
+        val sharedAssetB = UUID.randomUUID()
+        val copyB1 = item(parentId = clothingId, name = "Boots B1", assetId = sharedAssetB)
+        val copyB2 = item(parentId = receivedId, name = "Boots B2", assetId = sharedAssetB)
+        val groupB = DuplicateAssetGroup(
+            assetId = sharedAssetB,
+            displayName = "Boots B",
+            assetType = copyB1.assetType,
+            copies = listOf(
+                DuplicateAssetCopy(
+                    item = copyB1,
+                    folderBreadcrumb = "Clothing",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = true,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = false,
+                ),
+                DuplicateAssetCopy(
+                    item = copyB2,
+                    folderBreadcrumb = "Received Items",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                ),
+            ),
+            recommendedKeepItemId = copyB1.id,
+            defaultSurplusItemIds = listOf(copyB2.id),
+        )
+
+        // When every copy in groupA is selected, sanitizeDuplicateSelection unselects recommendedKeepItemId.
+        val sanitized = sanitizeDuplicateSelection(
+            groups = listOf(groupA, groupB),
+            selectedIds = setOf(copyA1.id, copyA2.id, copyB1.id),
+        )
+        assertEquals(setOf(copyA2.id, copyB1.id), sanitized)
+
+        // filterDuplicateSelectionWithSurvivingCopies drops groupA (no surviving copy) and retains groupB.
+        val filtered = filterDuplicateSelectionWithSurvivingCopies(
+            groups = listOf(groupA, groupB),
+            selectedIds = setOf(copyA1.id, copyA2.id, copyB2.id),
+        )
+        assertEquals(setOf(copyB2.id), filtered)
+    }
+
+    @Test
+    fun buildDuplicateRetargetBatchesSkipsGroupWhenAllCopiesSelectedAndPrefersRecommendedKeep() {
+        val folders = baseFolders()
+        val outfitId = UUID.randomUUID()
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Cyber", typeDefault = 47, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val copyA = item(parentId = receivedId, name = "Visor A", assetId = sharedAsset)
+        val keepCopy = item(parentId = clothingId, name = "Visor Keep", assetId = sharedAsset)
+        val copyB = item(parentId = objectsId, name = "Visor B", assetId = sharedAsset)
+
+        val linkToA = item(
+            parentId = outfitId,
+            name = "Visor Link A",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = copyA.id,
+        )
+        val linkToB = item(
+            parentId = outfitId,
+            name = "Visor Link B",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = copyB.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                receivedId to listOf(copyA),
+                clothingId to listOf(keepCopy),
+                objectsId to listOf(copyB),
+                outfitId to listOf(linkToA, linkToB),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        // Put copyA before keepCopy to verify recommendedKeepItemId preference when both are unselected.
+        val group = DuplicateAssetGroup(
+            assetId = sharedAsset,
+            displayName = "Visor",
+            assetType = keepCopy.assetType,
+            copies = listOf(
+                DuplicateAssetCopy(
+                    item = copyA,
+                    folderBreadcrumb = "Received Items",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 1,
+                    outfitLinkCount = 1,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                    retargetableLinks = listOf(linkToA),
+                ),
+                DuplicateAssetCopy(
+                    item = keepCopy,
+                    folderBreadcrumb = "Clothing",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = true,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = false,
+                ),
+                DuplicateAssetCopy(
+                    item = copyB,
+                    folderBreadcrumb = "Objects",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 1,
+                    outfitLinkCount = 1,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                    retargetableLinks = listOf(linkToB),
+                ),
+            ),
+            recommendedKeepItemId = keepCopy.id,
+            defaultSurplusItemIds = listOf(copyA.id, copyB.id),
+        )
+
+        // When all copies are selected, no surviving copy exists so no retarget batch is created.
+        val allSelectedBatches = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = listOf(group),
+            selectedIds = setOf(copyA.id, keepCopy.id, copyB.id),
+        )
+        assertTrue("Expected empty retarget batches when all copies are selected", allSelectedBatches.isEmpty())
+
+        // When both copyA and keepCopy are unselected and copyB is selected, prefer recommendedKeepItemId.
+        val preferredKeepBatches = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = listOf(group),
+            selectedIds = setOf(copyB.id),
+        )
+        assertEquals(1, preferredKeepBatches.size)
+        assertEquals(keepCopy.id, preferredKeepBatches.single().replacementTarget.id)
+        assertEquals(listOf(linkToB.id), preferredKeepBatches.single().links.map { it.id })
+
+        // When recommendedKeepItemId is selected and copyA is unselected, retarget onto unselected copyA.
+        val fallbackUnselectedBatches = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = listOf(group),
+            selectedIds = setOf(keepCopy.id, copyB.id),
+        )
+        assertEquals(1, fallbackUnselectedBatches.size)
+        assertEquals(copyA.id, fallbackUnselectedBatches.single().replacementTarget.id)
+        assertEquals(listOf(linkToB.id), fallbackUnselectedBatches.single().links.map { it.id })
+    }
+
+    @Test
+    fun retargetFailureAndCancellationAbortTrashAndShowErrorBanner() {
+        val folders = baseFolders()
+        val jacketsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        folders[jacketsId] = InventoryFolder(jacketsId, clothingId, "Jackets", typeDefault = -1, version = 1)
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Streetwear", typeDefault = 47, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepJacket = item(parentId = jacketsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val surplusJacket = item(parentId = receivedId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val keepLink1 = item(
+            parentId = outfitId,
+            name = "Cyber Jacket Keep 1",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val keepLink2 = item(
+            parentId = outfitId,
+            name = "Cyber Jacket Keep 2",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val surplusLink = item(
+            parentId = outfitId,
+            name = "Cyber Jacket Surplus",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusJacket.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                jacketsId to listOf(keepJacket),
+                receivedId to listOf(surplusJacket),
+                outfitId to listOf(keepLink1, keepLink2, surplusLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val trashedItems = mutableListOf<UUID>()
+        var replaceCalls = 0
+        var replaceOutcome = LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = 0,
+            failedCount = 1,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, itemIds -> trashedItems += itemIds },
+                    onReplaceLinkBatches = {
+                        replaceCalls += 1
+                        replaceOutcome
+                    },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Failure (failedCount > 0) aborts trashing and surfaces an assertive error banner.
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, replaceCalls)
+        assertTrue("Expected trashing to be aborted on retarget failure", trashedItems.isEmpty())
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assertTextEquals("Some hygiene actions failed. Try again after inventory syncs.")
+
+        // Cancellation (cancelled = true) also aborts trashing and shows the error banner.
+        replaceOutcome = LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = true,
+            affectedFolderIds = emptySet(),
+        )
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, replaceCalls)
+        assertTrue("Expected trashing to be aborted on retarget cancellation", trashedItems.isEmpty())
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        // Unchecking retargetLinksOnTrash skips retargeting and trashes only the selected surplus copy.
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, replaceCalls)
+        assertEquals(listOf(surplusJacket.id), trashedItems)
+    }
+
+    @Test
+    fun deleteBrokenLinksSubsetReportsActualDeletedCountAndHandlesCancellation() {
+        val folders = baseFolders()
+        val brokenLinkA = item(
+            parentId = objectsId,
+            name = "Broken Hat Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+        val brokenLinkB = item(
+            parentId = objectsId,
+            name = "Broken Coat Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+        val brokenLinkC = item(
+            parentId = objectsId,
+            name = "Broken Ring Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(objectsId to listOf(brokenLinkA, brokenLinkB, brokenLinkC)),
+            loaded = folders.keys.toSet(),
+        )
+
+        var deleteOutcome = LinkBulkOperationResult(
+            succeededCount = 1,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { deleteOutcome },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_broken").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Select, Broken Hat Link").performClick()
+        composeRule.waitForIdle()
+
+        // Deleting 1 of 3 broken links reports "Removed 1 broken link." (not 3).
+        composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertTextEquals("Removed 1 broken link.")
+
+        // Cancelled delete reports failure with LiveRegionMode.Assertive.
+        deleteOutcome = LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = true,
+            affectedFolderIds = emptySet(),
+        )
+        composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assertTextEquals("Some hygiene actions failed. Try again after inventory syncs.")
     }
 }

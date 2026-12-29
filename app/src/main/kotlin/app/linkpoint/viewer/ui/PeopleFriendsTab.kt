@@ -17,9 +17,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -67,7 +65,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
@@ -941,12 +938,12 @@ private fun FriendListCard(
     }
 
     ThemedCard(
+        onClick = onRowClick,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.cardShape)
             .semantics { selected = isSelected }
-            .audioClickable(role = Role.Button, onClick = onRowClick)
             .testTagForPersonId("friend_row", friend.id),
         containerColor = when {
             isConferenceSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)

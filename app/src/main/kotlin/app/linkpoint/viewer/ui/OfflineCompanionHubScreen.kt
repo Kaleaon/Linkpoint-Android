@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -88,6 +86,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.ResponsiveLazyTileGrid
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -99,11 +98,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.CancellationException
@@ -1150,14 +1149,11 @@ private fun OfflineLandmarksTab(
             ) {
                 if (favorites.isNotEmpty()) {
                     item(key = "favorites_header") {
-                        Text(
-                            text = stringResource(R.string.offline_hub_landmarks_favorites_header),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.primary,
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.offline_hub_landmarks_favorites_header),
+                            fillMaxWidth = true,
                             modifier = Modifier
                                 .padding(top = 4.dp, bottom = headerExtraBottomSpace)
-                                .linkpointHeading()
                                 .testTag("offline_hub_favorites_header"),
                         )
                     }
@@ -1182,17 +1178,15 @@ private fun OfflineLandmarksTab(
                 }
                 if (recents.isNotEmpty()) {
                     item(key = "recents_header") {
-                        Text(
-                            text = stringResource(R.string.offline_hub_landmarks_recents_header),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.secondary,
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.offline_hub_landmarks_recents_header),
+                            fillMaxWidth = true,
+                            colorOverride = cs.secondary,
                             modifier = Modifier
                                 .padding(
                                     top = LocalLinkpointDensity.current.menuItemVerticalPadding,
                                     bottom = headerExtraBottomSpace,
                                 )
-                                .linkpointHeading()
                                 .testTag("offline_hub_recents_header"),
                         )
                     }
@@ -1492,12 +1486,13 @@ private fun OfflineOutfitsTab(
             }
 
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
+                ResponsiveLazyTileGrid(
+                    minColumnWidth = 156.dp,
+                    maxColumns = 4,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("offline_hub_outfits_grid"),
+                        .weight(1f),
+                    gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),

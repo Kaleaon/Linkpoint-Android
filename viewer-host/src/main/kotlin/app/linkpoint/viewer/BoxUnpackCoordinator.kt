@@ -49,6 +49,7 @@ sealed class UnpackProgressState {
         val sourceBoxItemId: UUID? = null,
         val movedItemCount: Int = 0,
         val skippedItemCount: Int = 0,
+        val wearWarning: UiText? = null,
     ) : UnpackProgressState()
     data class Unconfirmed(
         val itemName: String,
@@ -701,37 +702,22 @@ class BoxUnpackCoordinator(
                     boxReturnedToInventory = cleanupRezzedBox(targetObj)
                     resolvedSourceBoxItemId = item.id
                 }
+                var wornCount = 0
+                var wearWarning: UiText? = null
                 if (alsoTryOn) {
                     val tryOnResult = try {
                         gateway.tryOnFolderOutfitItemsResult(destFolderId, boxName)
                     } catch (err: CancellationException) {
                         throw err
                     } catch (_: Exception) {
-                        _unpackProgress.value = UnpackProgressState.Error(
-                            boxName,
-                            messages.wearFailed(boxName),
-                        )
-                        return
+                        wearWarning = messages.wearFailed(boxName)
+                        null
                     }
                     when (tryOnResult) {
+                        null -> Unit
+
                         is OutfitActionResult.Success -> {
-                            val worn = tryOnResult.itemCount
-                            _unpackProgress.value = UnpackProgressState.Done(
-                                itemName = boxName,
-                                summary = formatUnpackDoneSummary(
-                                    verifiedCount = verification.verifiedCount,
-                                    movedCount = movedItemCount,
-                                    skippedCount = skippedItemCount,
-                                    boxName = boxName,
-                                    boxReturned = boxReturnedToInventory,
-                                    wornCount = worn,
-                                ),
-                                destFolderId = destFolderId,
-                                unpackedItemCount = verification.verifiedCount,
-                                sourceBoxItemId = resolvedSourceBoxItemId,
-                                movedItemCount = movedItemCount,
-                                skippedItemCount = skippedItemCount,
-                            )
+                            wornCount = tryOnResult.itemCount
                         }
 
                         is OutfitActionResult.Failed,
@@ -742,31 +728,27 @@ class BoxUnpackCoordinator(
                         is OutfitActionResult.NotWorn,
                         is OutfitActionResult.AttachmentLimitReached,
                         -> {
-                            _unpackProgress.value = UnpackProgressState.Error(
-                                boxName,
-                                UiText.DynamicString(tryOnResult.toUserMessage()),
-                            )
-                            return
+                            wearWarning = UiText.DynamicString(tryOnResult.toUserMessage())
                         }
                     }
-                } else {
-                    _unpackProgress.value = UnpackProgressState.Done(
-                        itemName = boxName,
-                        summary = formatUnpackDoneSummary(
-                            verifiedCount = verification.verifiedCount,
-                            movedCount = movedItemCount,
-                            skippedCount = skippedItemCount,
-                            boxName = boxName,
-                            boxReturned = boxReturnedToInventory,
-                            wornCount = 0,
-                        ),
-                        destFolderId = destFolderId,
-                        unpackedItemCount = verification.verifiedCount,
-                        sourceBoxItemId = resolvedSourceBoxItemId,
-                        movedItemCount = movedItemCount,
-                        skippedItemCount = skippedItemCount,
-                    )
                 }
+                _unpackProgress.value = UnpackProgressState.Done(
+                    itemName = boxName,
+                    summary = formatUnpackDoneSummary(
+                        verifiedCount = verification.verifiedCount,
+                        movedCount = movedItemCount,
+                        skippedCount = skippedItemCount,
+                        boxName = boxName,
+                        boxReturned = boxReturnedToInventory,
+                        wornCount = wornCount,
+                    ),
+                    destFolderId = destFolderId,
+                    unpackedItemCount = verification.verifiedCount,
+                    sourceBoxItemId = resolvedSourceBoxItemId,
+                    movedItemCount = movedItemCount,
+                    skippedItemCount = skippedItemCount,
+                    wearWarning = wearWarning,
+                )
                 onUnpackSucceeded()
             } else {
                 // A timed-out no-copy move can arrive after verification stops. Never remove its destination.
@@ -1068,6 +1050,8 @@ class BoxUnpackCoordinator(
             return
         }
 
+        var wornCount = 0
+        var wearWarning: UiText? = null
         if (alsoWear) {
             val wearResult = try {
                 if (tryOn) {
@@ -1078,31 +1062,14 @@ class BoxUnpackCoordinator(
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
-                _unpackProgress.value = UnpackProgressState.Error(
-                    boxName,
-                    messages.wearFailed(boxName),
-                )
-                return
+                wearWarning = messages.wearFailed(boxName)
+                null
             }
             when (wearResult) {
+                null -> Unit
+
                 is OutfitActionResult.Success -> {
-                    val worn = wearResult.itemCount
-                    _unpackProgress.value = UnpackProgressState.Done(
-                        itemName = boxName,
-                        summary = formatUnpackDoneSummary(
-                            verifiedCount = verification.verifiedCount,
-                            movedCount = movedItemCount,
-                            skippedCount = skippedItemCount,
-                            boxName = boxName,
-                            boxReturned = false,
-                            wornCount = worn,
-                        ),
-                        destFolderId = destFolderId,
-                        unpackedItemCount = verification.verifiedCount,
-                        sourceBoxItemId = null,
-                        movedItemCount = movedItemCount,
-                        skippedItemCount = skippedItemCount,
-                    )
+                    wornCount = wearResult.itemCount
                 }
 
                 is OutfitActionResult.Failed,
@@ -1113,31 +1080,27 @@ class BoxUnpackCoordinator(
                 is OutfitActionResult.NotWorn,
                 is OutfitActionResult.AttachmentLimitReached,
                 -> {
-                    _unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        UiText.DynamicString(wearResult.toUserMessage()),
-                    )
-                    return
+                    wearWarning = UiText.DynamicString(wearResult.toUserMessage())
                 }
             }
-        } else {
-            _unpackProgress.value = UnpackProgressState.Done(
-                itemName = boxName,
-                summary = formatUnpackDoneSummary(
-                    verifiedCount = verification.verifiedCount,
-                    movedCount = movedItemCount,
-                    skippedCount = skippedItemCount,
-                    boxName = boxName,
-                    boxReturned = false,
-                    wornCount = 0,
-                ),
-                destFolderId = destFolderId,
-                unpackedItemCount = verification.verifiedCount,
-                sourceBoxItemId = null,
-                movedItemCount = movedItemCount,
-                skippedItemCount = skippedItemCount,
-            )
         }
+        _unpackProgress.value = UnpackProgressState.Done(
+            itemName = boxName,
+            summary = formatUnpackDoneSummary(
+                verifiedCount = verification.verifiedCount,
+                movedCount = movedItemCount,
+                skippedCount = skippedItemCount,
+                boxName = boxName,
+                boxReturned = false,
+                wornCount = wornCount,
+            ),
+            destFolderId = destFolderId,
+            unpackedItemCount = verification.verifiedCount,
+            sourceBoxItemId = null,
+            movedItemCount = movedItemCount,
+            skippedItemCount = skippedItemCount,
+            wearWarning = wearWarning,
+        )
         onUnpackSucceeded()
     }
 
@@ -1296,8 +1259,7 @@ class BoxUnpackCoordinator(
         }
     }
 
-    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean =
-        fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
+    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean = fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
 
     private suspend fun approveBulkMove(
         boxName: String,

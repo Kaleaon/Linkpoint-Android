@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -60,7 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -474,19 +475,19 @@ fun EepEditorDialog(
             )
         }
         errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusText(
-                text = it,
-                color = cs.error,
-                style = MaterialTheme.typography.bodySmall,
+            ThemedInlineStatusBanner(
+                message = it,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("eep_editor_error"),
             )
         }
         statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusText(
-                text = it,
-                color = cs.primary,
-                style = MaterialTheme.typography.bodySmall,
+            ThemedInlineStatusBanner(
+                message = it,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("eep_editor_status"),
             )

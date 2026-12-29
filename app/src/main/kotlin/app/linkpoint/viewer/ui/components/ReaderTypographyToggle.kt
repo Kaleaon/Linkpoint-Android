@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -37,6 +38,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
+const val READER_DYSLEXIA_TOGGLE_TEST_TAG: String = "reader_dyslexia_toggle"
 
 internal fun resolveReaderTypographyToggleBorder(
     look: ResolvedLook,
@@ -151,14 +153,109 @@ fun ReaderTypographyToggle(
 }
 
 /**
- * Wraps a reader sheet or panel body in a locally scoped [MaterialTheme] typography and
- * [LocalLargeTypeEnabled] provider when [enabled] is `true`, leaving outer sheet chrome and global
- * Large Type state unchanged.
+ * Compact header toggle switching reader body typography into Dyslexia Reading Mode
+ * (Atkinson Hyperlegible Next with expanded letter spacing and >= 1.5x line height) without
+ * mutating the global setting.
+ */
+@Composable
+fun ReaderDyslexiaToggle(
+    dyslexiaEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    playInteractionSound: Boolean = true,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val shape = look.chipShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed = if (look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel()) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val labelText = stringResource(R.string.shell_reader_dyslexia_label)
+    val toggleContentDescription = stringResource(R.string.shell_reader_dyslexia_toggle_cd)
+    val toggleStateDescription = stringResource(
+        if (dyslexiaEnabled) {
+            R.string.shell_reader_dyslexia_state_on
+        } else {
+            R.string.shell_reader_dyslexia_state_off
+        },
+    )
+    val containerColor = if (dyslexiaEnabled) look.chipActiveContainer else look.chipInactiveContainer
+    val contentColor = if (dyslexiaEnabled) look.chipActiveContent else look.chipInactiveContent
+    val borderColor = if (dyslexiaEnabled) cs.primary else look.chipBorderColor
+    val horizontalPadding = look.densityTokens.menuItemHorizontalPadding.coerceAtLeast(12.dp)
+
+    ThemedSurface(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(shape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .semantics {
+                contentDescription = toggleContentDescription
+                stateDescription = toggleStateDescription
+            }
+            .audioToggleable(
+                value = dyslexiaEnabled,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                sound = if (playInteractionSound) {
+                    { nextValue ->
+                        if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    }
+                } else {
+                    { null }
+                },
+                onValueChange = onToggle,
+            )
+            .testTag(READER_DYSLEXIA_TOGGLE_TEST_TAG),
+        role = ThemedSurfaceRole.BADGE,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = resolveReaderTypographyToggleBorder(look = look, borderColor = borderColor),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        bevelRaised = !dyslexiaEnabled && !isPressed,
+        enabled = enabled,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Wraps a reader sheet or panel body in a locally scoped [MaterialTheme] typography,
+ * [LocalLargeTypeEnabled], and [LocalDyslexiaReadingModeEnabled] provider when [enabled] is `true`,
+ * leaving outer sheet chrome and global settings unchanged.
  */
 @Composable
 internal fun ReaderTypographyScopedBody(
     enabled: Boolean,
     largeText: Boolean,
+    dyslexiaReadingModeEnabled: Boolean = LocalDyslexiaReadingModeEnabled.current,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -166,10 +263,17 @@ internal fun ReaderTypographyScopedBody(
         return
     }
     val pack = LocalLinkpointLayout.current
-    val scopedTypography = remember(pack.key, largeText) {
-        LayoutPacks.typographyFor(pack, largeText)
+    val scopedTypography = remember(pack.key, largeText, dyslexiaReadingModeEnabled) {
+        LayoutPacks.typographyFor(
+            pack = pack,
+            largeTypeEnabled = largeText,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+        )
     }
-    CompositionLocalProvider(LocalLargeTypeEnabled provides largeText) {
+    CompositionLocalProvider(
+        LocalLargeTypeEnabled provides largeText,
+        LocalDyslexiaReadingModeEnabled provides dyslexiaReadingModeEnabled,
+    ) {
         MaterialTheme(
             colorScheme = MaterialTheme.colorScheme,
             shapes = MaterialTheme.shapes,

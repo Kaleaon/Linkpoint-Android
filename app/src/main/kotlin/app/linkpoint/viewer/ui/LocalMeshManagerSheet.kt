@@ -1059,9 +1059,7 @@ internal fun LocalMeshManagerSheet(
                                 .testTag("local_mesh_empty_state"),
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(density.screenPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -1161,9 +1159,7 @@ private fun LocalMeshEntryCard(
             .testTag("local_mesh_card_${entry.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             // Card header: icon badge + filename + stats

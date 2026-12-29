@@ -1056,6 +1056,7 @@ internal fun OfflineBuildStudioScreen(
                     },
                     paused = arInspectorSubject != null,
                     forceFallback = force2DFallback,
+                    onFallbackActivated = { force2DFallback = true },
                     requestedBackend = requestedBackend,
                     filamentApiPreference = filamentApiPreference,
                     renderSettings = renderSettings,

@@ -887,6 +887,7 @@
     <string name="social_chat_group_roster_block_personally">Bloquear personalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear personalmente a %1$s</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Descartar error</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Descartar estado</string>
     <string name="social_chat_group_roster_empty">Todavía no hay oradores activos en este período de sesiones de grupo.</string>
     <string name="social_chat_group_roster_empty_moderators">No hay moderadores en esta sesión de grupo.</string>
     <string name="social_chat_group_roster_empty_muted">No hay participantes silenciados en esta sesión de grupo.</string>
@@ -1103,6 +1104,8 @@
     <string name="social_group_tab_overview">Resumen</string>
     <string name="social_group_tab_roles">Cargos</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
+    <string name="social_identity_private_note_cleared_notice">Nota privada borrada</string>
+    <string name="social_identity_unlinked_alt_notice">Se desvinculó a %1$s del grupo de cuentas alternativas</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
     <string name="social_info_active_group_title_none">Sin título de grupo activo</string>
     <string name="social_info_active_group_title_tag">Etiqueta de título de grupo activa</string>
@@ -1846,6 +1849,10 @@
     <string name="social_rlva_desc_setgroup">Bloquear grupo activo</string>
     <string name="social_rlva_desc_setsphere">Esfera de visión activa</string>
     <string name="social_rlva_desc_share">Bloquear compartición</string>
+    <string name="social_rlva_desc_showhovertext">Ocultar texto flotante</string>
+    <string name="social_rlva_desc_showhovertextall">Ocultar todo el texto flotante</string>
+    <string name="social_rlva_desc_showhovertexthud">Ocultar texto flotante del HUD</string>
+    <string name="social_rlva_desc_showhovertextworld">Ocultar texto flotante del mundo</string>
     <string name="social_rlva_desc_showhud">Ocultar HUDs</string>
     <string name="social_rlva_desc_showinv">Bloquear inventario</string>
     <string name="social_rlva_desc_showloc">Ocultar ubicación</string>
@@ -1874,6 +1881,8 @@
     <string name="social_rlva_flag_env_locked">Entorno bloqueado</string>
     <string name="social_rlva_flag_fly_locked">Vuelo bloqueado</string>
     <string name="social_rlva_flag_ground_sit_locked">Sentarse en el suelo bloqueado</string>
+    <string name="social_rlva_flag_hovertext_hidden">Texto flotante oculto</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">Texto flotante del HUD oculto</string>
     <string name="social_rlva_flag_hud_touch_locked">Toque de HUD bloqueado</string>
     <string name="social_rlva_flag_huds_hidden">HUD ocultos</string>
     <string name="social_rlva_flag_inventory_locked">Inventario bloqueado</string>
@@ -1889,6 +1898,7 @@
     <string name="social_rlva_flag_viewnote_locked">Notas bloqueadas</string>
     <string name="social_rlva_flag_viewscript_locked">Scripts bloqueados</string>
     <string name="social_rlva_flag_vision_sphere">Esfera de visión</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">Texto flotante del mundo oculto</string>
     <string name="social_rlva_flag_world_map_locked">Mapa mundial bloqueado</string>
     <string name="social_rlva_group_locked_notice">El grupo activo y el título están bloqueados por RLVa</string>
     <string name="social_rlva_guard_cam_max">Cámara ≤ %1$s</string>

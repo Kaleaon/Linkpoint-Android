@@ -1,10 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +24,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -28,10 +36,15 @@ import app.linkpoint.core.net.WebProfileSnapshotClient
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.ChromaKeyConfig
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -406,35 +419,52 @@ fun SnapshotPreviewSheet(
 
     ThemedBottomSheet(
         onDismissRequest = dismissSheet,
-        paneTitleText = sheetTitle,
-        modifier = modifier,
-        canDismiss = canDismiss,
-        delegateHeaderFocus = true,
-        compactHeightScrollAdaptive = false,
-        headerFocusRequester = headerFocusRequester,
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
-        scrimTestTag = "snapshot_preview_backdrop",
-    ) {
-        val headerContent: @Composable () -> Unit = {
-            // Header: title + Retake + Close
-            SnapshotPreviewHeader(
-                sheetTitle = sheetTitle,
-                headerFocusRequester = headerFocusRequester,
-                retakeEnabled = !retaking && !isBusySubmitting && !savingToDevice,
-                canDismiss = canDismiss,
-                onRetake = {
+        title = sheetTitle,
+        onClose = {
+            if (canDismiss) {
+                dismissSheet()
+            }
+        },
+        closeTestTag = "snapshot_preview_close",
+        closeContentDescription = stringResource(R.string.snapshot_preview_close_cd),
+        headerActions = {
+            ThemedButton(
+                onClick = {
                     invalidateQuote()
                     inlineStatus = null
                     inlineStatusIsError = false
                     onRetake()
                 },
-                onDismiss = {
-                    if (canDismiss) {
-                        dismissSheet()
-                    }
-                },
-            )
-        }
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("snapshot_preview_retake"),
+                variant = ThemedButtonVariant.TONAL,
+                enabled = !retaking && !isBusySubmitting && !savingToDevice,
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+                ),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = cs.primary,
+                )
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                Text(stringResource(R.string.snapshot_preview_retake))
+            }
+        },
+        scrollableBody = false,
+        playHeaderCloseSound = false,
+        modifier = modifier,
+        canDismiss = canDismiss,
+        compactHeightScrollAdaptive = false,
+        headerFocusRequester = headerFocusRequester,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        scrimTestTag = "snapshot_preview_backdrop",
+    ) {
+        val headerContent: @Composable () -> Unit = {}
 
         val previewImageContent: @Composable () -> Unit = {
             // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption

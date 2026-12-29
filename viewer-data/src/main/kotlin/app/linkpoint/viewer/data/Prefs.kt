@@ -228,6 +228,16 @@ class Prefs(
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = editPrefs { putBoolean("large_type_enabled", v) }
 
+    /** Active color-vision deficiency palette remapping mode key (`off`, `protanopia`, `deuteranopia`, `tritanopia`). */
+    var colorVisionModeKey: String
+        get() = sp.getString("color_vision_mode", "off") ?: "off"
+        set(v) = editPrefs { putString("color_vision_mode", v) }
+
+    /** Dyslexia Reading Mode toggle switching long-form text to Atkinson Hyperlegible Next with expanded spacing. */
+    var dyslexiaReadingModeEnabled: Boolean
+        get() = sp.getBoolean("dyslexia_reading_mode_enabled", false)
+        set(v) = editPrefs { putBoolean("dyslexia_reading_mode_enabled", v) }
+
     /** Compact Density Mode override applying tighter margins and list spacing across all layout packs while keeping 48dp touch targets. */
     var compactDensityEnabled: Boolean
         get() = sp.getBoolean(KEY_COMPACT_DENSITY_ENABLED, false)
@@ -608,6 +618,7 @@ class Prefs(
         const val KEY_HUD_TAP_MACROS_PREFIX = "hud_tap_macros_"
         const val KEY_ROLEPLAY_PERSONAS_PREFIX = "roleplay_personas_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
+        const val KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX = "group_notification_rules_v2_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val BLOB_STORE_DIR_NAME = "prefs_blobs"
@@ -739,6 +750,7 @@ class Prefs(
         fun sanitizeChatBubbleFadeSeconds(seconds: Int): Int = if (seconds in CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) seconds else DEFAULT_CHAT_BUBBLE_FADE_SECONDS
         internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
         internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
+        internal const val KEY_KEYWORD_ALERTS_NEGATIVE_LIST = "keyword_alerts_negative_list"
         internal const val KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME = "keyword_alerts_include_avatar_name"
         internal const val KEY_KEYWORD_ALERTS_WHOLE_WORDS = "keyword_alerts_whole_words"
         internal const val KEY_KEYWORD_ALERTS_WATCH_LOCAL = "keyword_alerts_watch_local"

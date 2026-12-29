@@ -702,25 +702,20 @@ fun ChatScreen(host: ViewerHost) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControlsSheet = false },
-            paneTitleText = stringResource(R.string.social_voice_title),
+            title = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
-            delegateHeaderFocus = true,
+            onClose = { showVoiceControlsSheet = false },
+            scrollableBody = true,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
-                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-            ) {
-                VoiceControlsSheet(
-                    host = host,
-                    onClose = { showVoiceControlsSheet = false },
-                    embeddedInSheet = true,
-                )
-            }
+            VoiceControlsSheet(
+                host = host,
+                onClose = { showVoiceControlsSheet = false },
+                embeddedInSheet = true,
+                includePanelChrome = false,
+            )
         }
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()

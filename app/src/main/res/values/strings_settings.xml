@@ -1003,6 +1003,8 @@
     <string name="settings_chat_display_preview_system_message">You have entered Linden Village.</string>
     <string name="settings_chat_display_preview_system_sender">System</string>
     <string name="settings_chat_display_section_title">Chat Display</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">Applies Atkinson Hyperlegible with expanded spacing to chat, notecards, and group notices.</string>
+    <string name="settings_chat_dyslexia_shortcut_title">Dyslexia Reading Mode</string>
     <string name="settings_chat_font_size_huge">Huge</string>
     <string name="settings_chat_font_size_label">Chat font size</string>
     <string name="settings_chat_font_size_large">Large</string>
@@ -1096,6 +1098,21 @@
     <string name="settings_clear_history_summary">Selectively wipe teleports, search index, chat logs, cookies, or saved passwords without clearing 3D caches.</string>
     <string name="settings_clear_history_summary_done">Cleared %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Clear History</string>
+    <string name="settings_color_vision_mode_deuteranopia">Deuteranopia</string>
+    <string name="settings_color_vision_mode_off">Off</string>
+    <string name="settings_color_vision_mode_protanopia">Protanopia</string>
+    <string name="settings_color_vision_mode_tritanopia">Tritanopia</string>
+    <string name="settings_color_vision_preview_blocked">Blocked (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">Blocked Area</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam, blocked</string>
+    <string name="settings_color_vision_preview_clearance_ok">Clearance OK</string>
+    <string name="settings_color_vision_preview_label">Live preview</string>
+    <string name="settings_color_vision_preview_offline">Offline (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam, offline</string>
+    <string name="settings_color_vision_preview_online">Online (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex, online</string>
+    <string name="settings_color_vision_section_summary">Remaps status alerts, minimap radar pips, and 3D build gizmos to colorblind-safe palettes with shape and dash cues.</string>
+    <string name="settings_color_vision_section_title">Color-Vision Mode</string>
     <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
     <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
     <string name="settings_compact_density_title">Compact density mode</string>
@@ -1321,6 +1338,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">Display &amp; Accessibility</string>
     <string name="settings_display_accessibility_subtitle_default">Standard density · Default text</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">Reading preview</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">Welcome to Bellisseria Harbor. Please keep build clearance above 2.5m near the pier.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">Use Atkinson Hyperlegible font with wider letter spacing and 1.55x line height on reading surfaces.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">Atkinson Hyperlegible font with wider letter spacing and 1.55x line height across chat, notecards, and group notices.</string>
+    <string name="settings_dyslexia_reading_mode_title">Dyslexia Reading Mode</string>
     <string name="settings_enable_rlva_title">Enable RLVa (RestrainedLove API)</string>
     <string name="settings_estate_admin_add_btn">+ Add</string>
     <string name="settings_estate_admin_confirm_ban_action">Estate Ban</string>
@@ -1961,6 +1983,9 @@
     <string name="settings_keyword_alerts_input_hint">Separate keywords with commas or new lines</string>
     <string name="settings_keyword_alerts_input_label">Keywords</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_negative_hint">Suppresses group chimes, spoken readout, and push alerts when matched</string>
+    <string name="settings_keyword_alerts_negative_label">Muted spam keywords (global)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">giveaway, raffle, subscribe</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
@@ -3207,6 +3232,11 @@
     <string name="settings_theme_palette_winamp_classic_note">winamp-classic, brushed gunmetal bevels with iconic neon green LED readout and EQ peaks</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB Midnight Wave</string>
     <string name="settings_theme_palette_xmb_wave_note">xmb-wave, serene PlayStation obsidian-indigo silk waves with ice-cyan and violet luminance</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Wayfinding Intensity</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Scales the strength of bearing-lock detents, proximity pulses, and arrival cues</string>
+    <string name="settings_wayfinding_haptics_summary_off">Off — beacons, tracked friends, and tour stops will not trigger compass haptics</string>
+    <string name="settings_wayfinding_haptics_summary_on">Bearing-lock detent, proximity pulses, and arrival cue for beacons, friends, and tour stops</string>
+    <string name="settings_wayfinding_haptics_title">Haptic Spatial Compass</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>

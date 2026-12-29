@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -305,7 +306,13 @@ fun LandExperiencesPanel(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 72.dp)
                             .testTag("${scopeTag}_experience_card_$expId"),
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -582,7 +589,13 @@ private fun AddLandExperienceDialog(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 56.dp)
                                     .testTag("${scopeTag}_experiences_search_result_${item.experienceId}"),
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                                contentPadding = PaddingValues(
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
