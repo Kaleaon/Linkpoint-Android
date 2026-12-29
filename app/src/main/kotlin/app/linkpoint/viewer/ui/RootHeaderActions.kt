@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,8 +56,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -108,7 +104,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.retroBevelChrome
@@ -469,10 +464,59 @@ internal fun HeaderActionIcons(
 
     if (showAccountHub) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+        val gridLabel =
+            if (host != null) {
+                val customGrids by host.customGrids.collectAsStateWithLifecycle()
+                Grid.byKey(host.prefs.gridKey, customGrids).label
+            } else {
+                "—"
+            }
         ThemedBottomSheet(
             onDismissRequest = { showAccountHub = false },
+            title = residentName,
+            subtitle = "$gridLabel · $presenceStatusLabel · $balance",
+            leadingHeaderContent = {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AccountCircle,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(38.dp),
+                    )
+                    val sheetDotShape = LocalLinkpointLook.current.badgeShape
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(11.dp)
+                            .clip(sheetDotShape)
+                            .background(presenceDotColor)
+                            .themedBorder(
+                                color = cs.surfaceContainerLow,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                shape = sheetDotShape,
+                            ),
+                    )
+                }
+            },
+            headerActions = {
+                ThemedButton(
+                    onClick = {
+                        showAccountHub = false
+                        onOpenMyProfile()
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("topbar_my_profile_button"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Text(stringResource(R.string.shell_root_my_profile))
+                }
+            },
             sheetState = sheetState,
-            paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
+            paneTitleText = residentName,
+            scrollableBody = true,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("account_hub_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -481,78 +525,9 @@ internal fun HeaderActionIcons(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                     .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                // Resident Header
-                val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
-                val gridLabel =
-                    if (host != null) {
-                        val customGrids by host.customGrids.collectAsStateWithLifecycle()
-                        Grid.byKey(host.prefs.gridKey, customGrids).label
-                    } else {
-                        "—"
-                    }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Icon(
-                            imageVector = LinkpointIcons.Avatar.AccountCircle,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(38.dp),
-                        )
-                        val sheetDotShape = LocalLinkpointLook.current.badgeShape
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(11.dp)
-                                .clip(sheetDotShape)
-                                .background(presenceDotColor)
-                                .themedBorder(
-                                    color = cs.surfaceContainerLow,
-                                    width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
-                                    shape = sheetDotShape,
-                                ),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = residentName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        Text(
-                            text = "$gridLabel · $presenceStatusLabel · $balance",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            showAccountHub = false
-                            onOpenMyProfile()
-                        },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("topbar_my_profile_button"),
-                        variant = ThemedButtonVariant.TONAL,
-                    ) {
-                        Text(stringResource(R.string.shell_root_my_profile))
-                    }
-                }
-
                 // Consolidated Global Actions: L$ Balance & Appearance
                 if (showBalance || showAppearance) {
                     ThemedSurface(

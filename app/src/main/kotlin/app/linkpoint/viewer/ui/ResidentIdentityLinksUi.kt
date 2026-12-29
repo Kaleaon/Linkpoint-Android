@@ -29,6 +29,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,7 +45,10 @@ import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.restoreContactAltGroup
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
@@ -234,7 +239,13 @@ internal fun ImHeaderTitleWithContactContext(
 ) {
     val resolved = ContactSets.resolve(contactSetState, peerId, isBlocked = blocked)
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val titleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+        LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
+    } else {
+        MaterialTheme.typography.titleMedium
+    }
     Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +253,7 @@ internal fun ImHeaderTitleWithContactContext(
         ) {
             Text(
                 text = displayName,
-                style = MaterialTheme.typography.titleMedium,
+                style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).linkpointHeading(),
@@ -679,10 +690,11 @@ private fun LinkAltPickerDialog(
                 ) {
                     items(filtered, key = { it.id }) { candidate ->
                         ThemedSurface(
+                            onClick = { onSelectAlt(candidate.id) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onSelectAlt(candidate.id) }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("link_alt_candidate", candidate.id),
                         ) {
                             Row(

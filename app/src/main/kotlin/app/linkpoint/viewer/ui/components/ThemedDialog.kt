@@ -69,12 +69,15 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -353,6 +356,16 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
     }
+    val effectiveHeaderBgRef = if (
+        pack.navChrome == NavChrome.ORBITAL_HUD &&
+        !isFrostedGlass &&
+        headerBackground != Color.Transparent &&
+        headerBackground.alpha < 1f
+    ) {
+        ColorContrast.compositeOver(headerBackground, opaqueSurfaceRef)
+    } else {
+        headerBgRef
+    }
     val headerForeground = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
@@ -370,14 +383,14 @@ internal fun modalChromeTokens(
 
         else -> ColorContrast.ensureMinContrast(
             fg = headerFg,
-            bg = headerBgRef,
+            bg = effectiveHeaderBgRef,
             minRatio = textFloor,
         )
     }
 
     val subtitleBgRef = when {
         style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER -> opaqueSurfaceRef
-        style.headerBackground != Color.Transparent -> headerBgRef
+        style.headerBackground != Color.Transparent -> effectiveHeaderBgRef
         else -> opaqueSurfaceRef
     }
     val subtitleColor = when {
@@ -447,7 +460,7 @@ internal fun modalChromeTokens(
 
         headerBackground != Color.Transparent && headerBackground.alpha < 1f -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
-            backgrounds = listOf(headerSubtitleBgRef, headerBgRef).distinct(),
+            backgrounds = listOf(headerSubtitleBgRef, effectiveHeaderBgRef).distinct(),
             minRatio = textFloor,
         )
 
@@ -609,7 +622,7 @@ internal fun modalChromeTokens(
         opaqueSurfaceRef = opaqueSurfaceRef,
         contentColor = contentColor,
         headerForeground = headerForeground,
-        headerBackgroundRef = headerBgRef,
+        headerBackgroundRef = effectiveHeaderBgRef,
         subtitleColor = subtitleColor,
         subtitleBackgroundRef = subtitleBgRef,
         borderColor = borderColor,
@@ -1483,6 +1496,11 @@ internal fun ThemedDialog(
                     } else {
                         elevation.tonal
                     }
+                    val dialogTonalTier = resolveTonalSurfaceTier(
+                        containerColor = frameContainerColor,
+                        colorScheme = cs,
+                        fallback = LocalTonalContainerTier.current,
+                    )
                     Surface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
@@ -1492,22 +1510,24 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        FrostedBackdropScope(
-                            active = resolveChromeSurfaceDecorationKind(
-                                pack = pack,
-                                glassEnabled = glassEnabled,
-                                highContrast = resolvedLook.highContrast,
-                            ) == ChromeSurfaceDecorationKind.FROSTED,
-                            containerTint = cs.surfaceContainerHigh,
-                            rawContentColor = resolvedContentColor,
-                            glassAlpha = 0.88f,
-                            refractionStrength = 0.95f,
-                        ) {
-                            PanelSpineContainer(
-                                spine = style.spine,
-                                accentColor = accentColor,
-                                content = dialogColumn,
-                            )
+                        CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                            FrostedBackdropScope(
+                                active = resolveChromeSurfaceDecorationKind(
+                                    pack = pack,
+                                    glassEnabled = glassEnabled,
+                                    highContrast = resolvedLook.highContrast,
+                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                containerTint = cs.surfaceContainerHigh,
+                                rawContentColor = resolvedContentColor,
+                                glassAlpha = 0.88f,
+                                refractionStrength = 0.95f,
+                            ) {
+                                PanelSpineContainer(
+                                    spine = style.spine,
+                                    accentColor = accentColor,
+                                    content = dialogColumn,
+                                )
+                            }
                         }
                     }
                 }

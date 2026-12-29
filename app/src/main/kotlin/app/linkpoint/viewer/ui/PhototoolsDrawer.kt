@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,9 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,23 +43,16 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -76,7 +64,6 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
-import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import kotlinx.coroutines.CancellationException
@@ -831,125 +818,6 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_hide_hud"),
         )
-    }
-}
-
-@Composable
-private fun PhototoolsVideoCaptureBarRow(
-    videoRecordingSupported: Boolean,
-    videoRecordingState: VideoRecordingSnapshot,
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
-    onStartVideoRecording: () -> Unit,
-    onStopVideoRecording: () -> Unit,
-    onArmReplayBuffer: () -> Unit,
-    onDisarmReplayBuffer: () -> Unit,
-    onSaveReplayClip: () -> Unit,
-    onHideHud: () -> Unit,
-) {
-    val activeVideoState = videoRecordingStateFlow?.collectAsStateWithLifecycle()?.value ?: videoRecordingState
-    val cs = MaterialTheme.colorScheme
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        if (activeVideoState.isReplayArmed) {
-            ThemedChip(
-                label = stringResource(R.string.phototools_video_replay_armed),
-                icon = LinkpointIcons.Nav.History,
-                checked = true,
-                enabled = videoRecordingSupported && !activeVideoState.isBusy,
-                accent = cs.tertiary,
-                onClick = onDisarmReplayBuffer,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_video_replay_toggle"),
-            )
-            ThemedChip(
-                label = stringResource(
-                    if (activeVideoState.isSavingReplay) {
-                        R.string.phototools_video_replay_saving
-                    } else {
-                        R.string.phototools_video_replay_save
-                    },
-                ),
-                icon = LinkpointIcons.Action.Save,
-                enabled = videoRecordingSupported && !activeVideoState.isSavingReplay,
-                accent = cs.primary,
-                onClick = onSaveReplayClip,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_video_replay_save"),
-            )
-        } else {
-            val recordLabel = when {
-                activeVideoState.isBusy -> stringResource(R.string.phototools_video_stopping)
-                activeVideoState.isRecording -> stringResource(R.string.phototools_video_stop)
-                else -> stringResource(R.string.phototools_video_record)
-            }
-            ThemedChip(
-                label = recordLabel,
-                icon = if (activeVideoState.isRecording) LinkpointIcons.Media.Stop else LinkpointIcons.Media.RecordDot,
-                checked = activeVideoState.isRecording,
-                enabled = videoRecordingSupported && !activeVideoState.isBusy,
-                accent = if (activeVideoState.isRecording) cs.error else cs.primary,
-                onClick = {
-                    if (activeVideoState.isRecording) {
-                        onStopVideoRecording()
-                    } else if (!activeVideoState.isBusy) {
-                        onStartVideoRecording()
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_video_record_toggle"),
-            )
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = if (activeVideoState.isRecording) {
-                    cs.themedSubtleContainerTint(ContainerTone.ERROR)
-                } else {
-                    cs.surfaceVariant.copy(alpha = 0.65f)
-                },
-                border = resolvePhototoolsVideoTimerBorder(
-                    look = LocalLinkpointLook.current,
-                    borderColor = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
-                ),
-                modifier = Modifier.align(Alignment.CenterVertically),
-            ) {
-                Text(
-                    text = ViewportVideoMediaStore.formatDurationLabel(activeVideoState.elapsedMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
-                        .linkpointPoliteStatus()
-                        .testTag("phototools_video_timer"),
-                )
-            }
-            ThemedChip(
-                label = stringResource(R.string.phototools_video_replay_arm),
-                icon = LinkpointIcons.Nav.History,
-                checked = false,
-                enabled = videoRecordingSupported && !activeVideoState.isBusy && !activeVideoState.isRecording,
-                accent = cs.tertiary,
-                onClick = onArmReplayBuffer,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_video_replay_toggle"),
-            )
-        }
-        ThemedIconButton(
-            onClick = onHideHud,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("phototools_hide_hud"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.VisibilityOff,
-                contentDescription = stringResource(R.string.phototools_action_hide_hud),
-            )
-        }
     }
 }
 

@@ -32,6 +32,7 @@ from check_kotlin_source_invariants import (
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
@@ -2693,7 +2694,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
         mid_bad = (
             "val c1 = cs.primaryContainer.copy(alpha = 0.45f)\n"
-            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified\n"
+            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified HUD overlay\n"
             "val borderColor = cs.primaryContainer.copy(alpha = 0.5f)\n"
         )
         self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=False)), 2)
@@ -2787,14 +2788,14 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             find_literal_spaced_by_violations(
-                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical\n", "S.kt"
+                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical alignment\n", "S.kt"
             ),
             [],
         )
         self.assertEqual(len(find_zero_content_padding_violations("contentPadding = PaddingValues(0.dp)\n", "S.kt")), 1)
         self.assertEqual(
             find_zero_content_padding_violations(
-                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush\n", "S.kt"
+                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush edge layout\n", "S.kt"
             ),
             [],
         )
@@ -3560,7 +3561,23 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
-            self.assertTrue((repo_root / UI_KOTLIN_REL_PATH / rel_ui).is_file(), f"Missing UI file: {rel_ui}")
+            self.assertTrue(
+                any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                f"Missing UI file: {rel_ui}",
+            )
+        self.assertIn("raw_bevel3d", manifest.inline_exemption_markers)
+        self.assertIn("disabled_alpha", manifest.inline_exemption_markers)
+        for marker, files in manifest.non_spacing_inline_exemption_allowlists.items():
+            for rel_ui in files:
+                self.assertTrue(
+                    any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                    f"Missing non_spacing_inline_exemption_allowlists[{marker!r}] UI file: {rel_ui}",
+                )
+        for rel_ui in manifest.win95_chrome_bevel_guarded_files:
+            self.assertTrue(
+                any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                f"Missing win95_chrome_bevel_guarded_files UI file: {rel_ui}",
+            )
 
     def test_trailing_inline_action_row_in_non_scrollable_modal_guardrail(self) -> None:
         from ui_semantic_token_invariants import (
@@ -3783,7 +3800,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
-        container_size_safe_src = "\n".join(
+        container_size_helper_src = "\n".join(
             [
                 "val containerSize = LocalWindowInfo.current.containerSize",
                 "val windowWidthDp = with(density) { containerSize.width.toDp() }",
@@ -3792,16 +3809,28 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ]
         )
         self.assertEqual(
+            len(
+                find_raw_window_container_size_breakpoint_violations(
+                    container_size_helper_src,
+                    "DialogHost.kt",
+                    rel_ui="DialogHost.kt",
+                    exempt_files=exempt_cs_files,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
             find_raw_window_container_size_breakpoint_violations(
-                container_size_safe_src,
-                "DialogHost.kt",
-                rel_ui="DialogHost.kt",
+                container_size_helper_src,
+                "components/ThemedDialog.kt",
+                rel_ui="components/ThemedDialog.kt",
                 exempt_files=exempt_cs_files,
             ),
             [],
         )
 
-        # Listed files exempt regardless of count; slack/stale informational (no ceiling).
+        # Spacing allowlists enforce exact-count zero-slack ratcheting (exact match passes,
+        # growth fails, slack/stale fail when strict), while non-spacing allowlists remain uncapped.
         minimal_manifest = UiTokenExemptionManifest(
             schema_version=1,
             inline_exemption_markers={},
@@ -3829,6 +3858,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         one_pad = "fun A() { Box(Modifier.padding(8.dp)) {} }\n"
         two_pad = "fun A() { Box(Modifier.padding(8.dp)) {}; Box(Modifier.padding(12.dp)) {} }\n"
+        clean_src = "fun A() { Box(Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {} }\n"
         budget_one = UiRatchetedTokenAllowlists(
             schema_version=1,
             legacy_literal_padding_allowlist={"ScreenA.kt": 1},
@@ -3870,7 +3900,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=False,
                 ratcheted_allowlists=budget_one,
             )
-            self.assertEqual(growth, [])
+            self.assertTrue(
+                any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth),
+                f"Expected growth violation, got: {growth}",
+            )
             slack = check_ui_semantic_token_invariants(
                 root,
                 {"ScreenA.kt": one_pad},
@@ -3878,7 +3911,139 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
-            self.assertFalse(any("over-sized legacy_literal_padding_allowlist budget" in v for v in slack))
+            self.assertTrue(
+                any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack),
+                f"Expected slack violation, got: {slack}",
+            )
+            stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=budget_one,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_padding_allowlist entry" in v for v in stale),
+                f"Expected stale violation, got: {stale}",
+            )
+
+            # Verify contentPadding, spacer, and inline override allowlists also enforce ceilings & stale pruning.
+            two_content_pad = (
+                "fun A() {\n"
+                "    LazyColumn(contentPadding = PaddingValues(12.dp)) {}\n"
+                "    LazyColumn(contentPadding = PaddingValues(16.dp)) {}\n"
+                "}\n"
+            )
+            cp_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={"ScreenA.kt": 1},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            cp_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_content_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=cp_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_content_padding_allowlist budget (1 -> 2" in v for v in cp_growth),
+                f"Expected contentPadding growth violation, got: {cp_growth}",
+            )
+
+            two_spacers = "fun A() { Spacer(Modifier.height(6.dp)); Spacer(Modifier.width(8.dp)) }\n"
+            spacer_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={"ScreenA.kt": 1},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            spacer_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_spacers},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=spacer_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_spacer_allowlist budget (1 -> 2" in v for v in spacer_growth),
+                f"Expected spacer growth violation, got: {spacer_growth}",
+            )
+
+            two_overrides = (
+                "fun A() {\n"
+                "    val a = 1 // guardrail-allow-literal-spacing: reason 1\n"
+                "    val b = 2 // guardrail-allow-literal-spacing: reason 2\n"
+                "}\n"
+            )
+            override_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={"ScreenA.kt": 1},
+            )
+            override_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_overrides},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=override_budget,
+            )
+            self.assertTrue(
+                any("exceeded inline_spacing_override_allowlist budget (1 -> 2" in v for v in override_growth),
+                f"Expected inline override growth violation, got: {override_growth}",
+            )
+
+            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            two_round_rects = (
+                "fun A() {\n"
+                "    drawRoundRect(color = c)\n"
+                "    drawRoundRect(color = c)\n"
+                "}\n"
+            )
+            non_spacing_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={"ScreenA.kt": 1, "StaleScreen.kt": 1},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            non_spacing_violations = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_round_rects},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=non_spacing_budget,
+            )
+            self.assertFalse(
+                any(
+                    "draw_round_rect_non_chamfer_allowlist" in v
+                    or "ScreenA.kt" in v
+                    or "StaleScreen.kt" in v
+                    for v in non_spacing_violations
+                ),
+                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+            )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
         from ui_semantic_token_invariants import find_ungated_multi_button_row_violations
@@ -3972,7 +4137,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
             allowlists.legacy_fixed_height_container_allowlist,
             allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlists.legacy_raw_clickable_surface_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -4440,6 +4604,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(missing_shared), 1)
 
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_raw_clickable_surface_allowlist"))
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             allowlists = UiRatchetedTokenAllowlists(
@@ -4452,7 +4618,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_fixed_height_container_allowlist={},
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
-                legacy_raw_clickable_surface_allowlist={"LegacyScreen.kt": 1},
             )
             violations = check_ui_semantic_token_invariants(
                 tmp_root,
@@ -4465,12 +4630,16 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=allowlists,
             )
             legacy_hits = [v for v in violations if "LegacyScreen.kt" in v]
-            self.assertEqual(legacy_hits, [], f"Listed file should be exempt regardless of count: {legacy_hits}")
+            self.assertEqual(
+                len(legacy_hits),
+                2,
+                f"Expected raw clickable surfaces to fail unconditionally without allowlist exemptions: {violations}",
+            )
             unlisted_hits = [v for v in violations if "UnlistedScreen.kt" in v]
             self.assertEqual(
                 len(unlisted_hits),
                 2,
-                f"Expected unlisted raw clickable surface violations, got: {violations}",
+                f"Expected raw clickable surface violations, got: {violations}",
             )
 
     def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
@@ -4877,6 +5046,324 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 any("BadTest.kt:3:" in v and "ExperimentalMaterial3Api::class" in v for v in violations),
                 msg=f"Expected BadTest.kt violation in check_repo, got: {violations}",
             )
+
+    def test_non_spacing_inline_waiver_allowlists_rationale_and_stale_entries(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            find_non_spacing_inline_exemption_marker_violations,
+        )
+
+        allowlists = {
+            "guardrail-allow-hardcoded-color": frozenset({"AllowedScreen.kt"}),
+            "guardrail-allow-raw-bevel3d": frozenset({"AllowedScreen.kt"}),
+            "guardrail-allow-disabled-alpha": frozenset(),
+        }
+
+        unlisted_src = (
+            "val c = Color.Black // guardrail-allow-hardcoded-color: camera viewfinder backdrop\n"
+            "val a = ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: x\n"
+        )
+        unlisted_violations, seen = find_non_spacing_inline_exemption_marker_violations(
+            unlisted_src,
+            "UnlistedScreen.kt",
+            rel_ui="UnlistedScreen.kt",
+            allowlists_by_marker=allowlists,
+        )
+        self.assertEqual(seen, {"guardrail-allow-hardcoded-color", "guardrail-allow-disabled-alpha"})
+        self.assertEqual(len(unlisted_violations), 3, msg=f"Got: {unlisted_violations}")
+
+        # Listed files have no numeric count ceiling, but still reject trivial/single-word rationales.
+        listed_src = (
+            "val c1 = Color.Black // guardrail-allow-hardcoded-color: camera viewfinder backdrop\n"
+            "val c2 = Color.White // guardrail-allow-hardcoded-color: framing grid overlay\n"
+            "val c3 = Color.Gray // guardrail-allow-hardcoded-color: x\n"
+            "val c4 = Color.Gray // guardrail-allow-hardcoded-color: ok\n"
+            "val c5 = Color.Gray // guardrail-allow-hardcoded-color: a b\n"
+            "val c6 = Color.Gray // guardrail-allow-hardcoded-color:\n"
+        )
+        listed_violations, _ = find_non_spacing_inline_exemption_marker_violations(
+            listed_src,
+            "AllowedScreen.kt",
+            rel_ui="AllowedScreen.kt",
+            allowlists_by_marker=allowlists,
+        )
+        self.assertEqual(len(listed_violations), 4, msg=f"Got: {listed_violations}")
+
+        # Stale entry detection when strict_manifest_checks=True and an allowlisted file has 0 remaining hits.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = UiTokenExemptionManifest(
+                schema_version=1,
+                inline_exemption_markers={},
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                non_spacing_inline_exemption_allowlists={
+                    "guardrail-allow-hardcoded-color": frozenset({"CleanedScreen.kt"}),
+                },
+            )
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {"CleanedScreen.kt": "package app.linkpoint.viewer.ui\nfun Clean() {}\n"},
+                manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=default_ui_ratcheted_token_allowlists(),
+            )
+            self.assertTrue(
+                any("stale non_spacing_inline_exemption_allowlists['guardrail-allow-hardcoded-color']" in v for v in violations),
+                msg=f"Expected stale allowlist entry violation, got: {violations}",
+            )
+
+    def test_direct_disabled_alpha_and_raw_bevel3d_python_preflight_parity(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_direct_disabled_alpha_violations,
+            find_unexempted_raw_bevel3d_frame_violations,
+        )
+
+        disabled_alpha_src = "\n".join(
+            [
+                "fun sample(enabled: Boolean, highContrast: Boolean) {",
+                "    val bad = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA",
+                "    val badTrivial = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: x",
+                "    val allowed = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: intentional fallback",
+                "    val spacer1 = 1",
+                "    val spacer2 = 2",
+                "    val spacer3 = 3",
+                "    val spacer4 = 4",
+                "    val spacer5 = 5",
+                "    val good = if (highContrast) ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA else ThemedControlStateTokens.DISABLED_ALPHA",
+                "}",
+            ]
+        )
+        da_violations = find_direct_disabled_alpha_violations(
+            disabled_alpha_src,
+            "SampleControl.kt",
+            rel_ui="SampleControl.kt",
+        )
+        self.assertEqual(len(da_violations), 2, msg=f"Got: {da_violations}")
+        self.assertTrue(da_violations[0].startswith("SampleControl.kt:2:"))
+        self.assertTrue(da_violations[1].startswith("SampleControl.kt:3:"))
+        self.assertEqual(
+            find_direct_disabled_alpha_violations(
+                disabled_alpha_src,
+                "components/ThemedControlStateTokens.kt",
+                rel_ui="components/ThemedControlStateTokens.kt",
+            ),
+            [],
+        )
+
+        bevel_src = "\n".join(
+            [
+                "import app.linkpoint.viewer.ui.components.bevel3DFrame",
+                "// Modifier.bevel3DFrame(sunken = false)",
+                "Modifier.retroBevelChrome(look = state.look)",
+                "Modifier.bevel3DFrame(sunken = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel",
+                "Modifier.bevel3DFrame(sunken = false) // guardrail-allow-raw-bevel3d: x",
+                "Modifier.bevel3DFrame(sunken = true)",
+            ]
+        )
+        guarded = frozenset({"DesktopChrome.kt", "ClassicWinampShell.kt"})
+        bevel_violations = find_unexempted_raw_bevel3d_frame_violations(
+            bevel_src,
+            "DesktopChrome.kt",
+            rel_ui="DesktopChrome.kt",
+            guarded_files=guarded,
+        )
+        self.assertEqual(len(bevel_violations), 2, msg=f"Got: {bevel_violations}")
+        self.assertTrue(bevel_violations[0].startswith("DesktopChrome.kt:5:"))
+        self.assertTrue(bevel_violations[1].startswith("DesktopChrome.kt:6:"))
+        self.assertEqual(
+            find_unexempted_raw_bevel3d_frame_violations(
+                bevel_src,
+                "OtherScreen.kt",
+                rel_ui="OtherScreen.kt",
+                guarded_files=guarded,
+            ),
+            [],
+        )
+
+    def test_helper_indirected_window_container_size_detection_and_benign_callers(self) -> None:
+        from ui_semantic_token_invariants import find_raw_window_container_size_breakpoint_violations
+
+        exempt = frozenset({"components/ThemedDialog.kt"})
+
+        # Helper-indirected via containerSize -> dp vars -> computeWorldActionSheetMaxHeight
+        sheet_src = "\n".join(
+            [
+                "val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }",
+                "val maxSheetHeight = computeWorldActionSheetMaxHeight(windowHeightDp)",
+            ]
+        )
+        sheet_violations = find_raw_window_container_size_breakpoint_violations(
+            sheet_src,
+            "WorldActionSheet.kt",
+            rel_ui="WorldActionSheet.kt",
+            exempt_files=exempt,
+        )
+        self.assertEqual(len(sheet_violations), 1, msg=f"Got: {sheet_violations}")
+        self.assertIn("computeWorldActionSheetMaxHeight", sheet_violations[0])
+
+        # Helper-indirected via scalar px var -> dp var -> resolveStableLoginWindowHeightDp
+        login_src = "\n".join(
+            [
+                "val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height",
+                "val windowHeightDp = if (windowContainerHeightPx > 0) {",
+                "    with(density) { windowContainerHeightPx.toDp().value }",
+                "} else {",
+                "    windowLayoutClass.heightDp",
+                "}",
+                "val stableHeight = resolveStableLoginWindowHeightDp(liveWindowHeightDp = windowHeightDp, preImeWindowHeightDp = 700f, imeVisible = false)",
+            ]
+        )
+        login_violations = find_raw_window_container_size_breakpoint_violations(
+            login_src,
+            "LoginAuthAndLayoutHelpers.kt",
+            rel_ui="LoginAuthAndLayoutHelpers.kt",
+            exempt_files=exempt,
+        )
+        self.assertEqual(len(login_violations), 1, msg=f"Got: {login_violations}")
+        self.assertIn("resolveStableLoginWindowHeightDp", login_violations[0])
+
+        # Benign callers: WindowLayoutClass.DEFAULT fallback and Root.kt classifyWindowLayout / resolveSplitCockpitMode
+        benign_src = "\n".join(
+            [
+                "val windowContainerSize = LocalWindowInfo.current.containerSize",
+                "val structuralHeightDp = if (windowLayoutClass != WindowLayoutClass.DEFAULT) {",
+                "    windowLayoutClass.heightDp",
+                "} else if (windowContainerSize.height > 0) {",
+                "    with(composeDensity) { windowContainerSize.height.toDp().value }",
+                "} else {",
+                "    windowLayoutClass.heightDp",
+                "}",
+                "val layoutClass = classifyWindowLayout(widthDp = windowContainerSize.width.toDp().value, heightDp = windowContainerSize.height.toDp().value)",
+                "val splitMode = resolveSplitCockpitMode(availWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value })",
+            ]
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                benign_src,
+                "Root.kt",
+                rel_ui="Root.kt",
+                exempt_files=exempt,
+            ),
+            [],
+        )
+
+    def test_bounded_max_lines_text_without_ellipsis_flags_text_and_basic_text(self) -> None:
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            '    Text("Single", maxLines = 1)\n'
+            '    Text("Double", maxLines = 2)\n'
+            '    Text("Clipped", maxLines = 1, overflow = TextOverflow.Clip)\n'
+            '    BasicText("BasicOne", maxLines = 1)\n'
+            '    BasicText("BasicTwo", maxLines = 2)\n'
+            '    androidx.compose.material3.Text("QualifiedM3", maxLines = 2)\n'
+            '    androidx.compose.material.Text("QualifiedM2", maxLines = 1)\n'
+            "    androidx.compose.foundation.text\n"
+            '        .BasicText("QualifiedBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        violations = find_bounded_max_lines_text_without_ellipsis_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 8, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:3:", violations[0])
+        self.assertIn("maxLines = 1", violations[0])
+        self.assertIn("Sample.kt:4:", violations[1])
+        self.assertIn("maxLines = 2", violations[1])
+        self.assertIn("Sample.kt:5:", violations[2])
+        self.assertIn("Sample.kt:6:", violations[3])
+        self.assertIn("BasicText", violations[3])
+        self.assertIn("Sample.kt:7:", violations[4])
+        self.assertIn("Sample.kt:8:", violations[5])
+        self.assertIn("Sample.kt:9:", violations[6])
+        self.assertIn("Sample.kt:11:", violations[7])
+
+    def test_bounded_max_lines_text_allows_ellipsis_variants_wrappers_textfields_and_comments(self) -> None:
+        safe = (
+            "package app.linkpoint.viewer.ui\n"
+            "// Text(\"Commented\", maxLines = 1)\n"
+            "/* BasicText(\"BlockComment\", maxLines = 2) */\n"
+            'val literal = "Text(\\"Quoted\\", maxLines = 1)"\n'
+            "fun Safe(overflow: TextOverflow = TextOverflow.Ellipsis) {\n"
+            '    Text("Unbounded")\n'
+            '    Text("MaxInt", maxLines = Int.MAX_VALUE)\n'
+            '    Text("Ellipsis", maxLines = 1, overflow = TextOverflow.Ellipsis)\n'
+            '    Text("Start", maxLines = 2, overflow = TextOverflow.StartEllipsis)\n'
+            '    BasicText("Middle", maxLines = 3, overflow = TextOverflow.MiddleEllipsis)\n'
+            '    Text(\n'
+            '        text = ">",\n'
+            '        maxLines = 1,\n'
+            '        overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,\n'
+            '    )\n'
+            '    TextField(value = "", onValueChange = {}, maxLines = 1)\n'
+            '    OutlinedTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    BasicTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    builder.Text("Receiver", maxLines = 1)\n'
+            '    custom.androidx.compose.material3.Text("CustomReceiver", maxLines = 1)\n'
+            '    custom.androidx.compose.foundation.text.BasicText("CustomBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        self.assertEqual(
+            find_bounded_max_lines_text_without_ellipsis_violations(
+                safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+    def test_bounded_max_lines_text_invariant_covers_all_five_ui_source_roots(self) -> None:
+        roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx, ui_root in enumerate(roots):
+                target_dir = root / ui_root
+                target_dir.mkdir(parents=True, exist_ok=True)
+                call = (
+                    'BasicText("Hover", maxLines = 2)'
+                    if idx % 2 == 1
+                    else 'Text("Label", maxLines = 1)'
+                )
+                (target_dir / f"SampleRoot{idx}.kt").write_text(
+                    f"package app.linkpoint.viewer.ui\n"
+                    f"fun Sample{idx}() {{\n"
+                    f"    {call}\n"
+                    f"}}\n",
+                    encoding="utf-8",
+                )
+
+            violations, _, _ = check_repo(root)
+            for idx, ui_root in enumerate(roots):
+                expected = f"{ui_root}/SampleRoot{idx}.kt:3:"
+                self.assertTrue(
+                    any(expected in v and "omits explicit ellipsis overflow" in v for v in violations),
+                    msg=f"Expected {expected} violation in check_repo, got: {violations}",
+                )
 
 
 if __name__ == "__main__":

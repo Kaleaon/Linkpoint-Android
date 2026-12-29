@@ -40,9 +40,6 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
-import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -52,8 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -396,27 +391,31 @@ fun AppearanceBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
+        title = sheetTitleRaw,
+        subtitle = "${activeLayout.name} · $subtitlePaletteName",
+        onClose = requestDismiss,
+        closeTestTag = "appearance_sheet_close",
+        closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+        playHeaderCloseSound = false,
+        leadingHeaderContent = {
+            LinkpointCrystal(
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("appearance_sheet_crystal"),
+                animated = true,
+                contentDescription = null,
+            )
+        },
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
-        delegateHeaderFocus = true,
     ) {
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-        val headerFocusRequester = LocalPanelHeaderFocusRequester.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
-        val chromeStyle = panelChromeStyle(
-            pack = activeLayout,
-            accentColor = MaterialTheme.colorScheme.primary,
-            colorScheme = MaterialTheme.colorScheme,
-            typography = MaterialTheme.typography,
-            extra = LocalLinkpoint.current,
-            resolvedLook = LocalLinkpointLook.current,
-            glassEnabled = LocalGlassEffectsEnabled.current,
-        )
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
@@ -427,36 +426,6 @@ fun AppearanceBottomSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
-                PanelChromeHeader(
-                    title = sheetTitleRaw,
-                    style = chromeStyle,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    titleModifier = if (headerFocusRequester != null) {
-                        Modifier.linkpointFocusableHeader(headerFocusRequester)
-                    } else {
-                        Modifier
-                    },
-                    hasFocusableHeaderPadding = headerFocusRequester != null,
-                    subtitle = "${activeLayout.name} · $subtitlePaletteName",
-                    onClose = {
-                        if (!latestIsDirty) {
-                            emitModalCloseAudio?.invoke()
-                        }
-                        requestDismiss()
-                    },
-                    closeTestTag = "appearance_sheet_close",
-                    closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                    playCloseSound = false,
-                    leadingHeaderContent = {
-                        LinkpointCrystal(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("appearance_sheet_crystal"),
-                            animated = true,
-                            contentDescription = null,
-                        )
-                    },
-                )
                 val isCompactStudioViewport = rememberIsCompactViewport()
                 val windowClass = currentLinkpointWindowClass()
                 val compactTabLayout = shouldUseCompactThemeStudioTabs(

@@ -970,8 +970,30 @@ class OxpImportCoordinator(
                         inventoryIndex.find(contentItem)
                     }
                     if (invItem != null) {
-                        session.copyInventoryToTask(assignedLocalId, invItem)
-                        restoredItemsCount++
+                        try {
+                            session.copyInventoryToTask(assignedLocalId, invItem)
+                            restoredItemsCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (session.state.value != ConnectionState.CONNECTED) {
+                                return OxpImportOutcome.Interrupted(
+                                    rezzedPrimsCount = rezzedLocalIds.size,
+                                    uploadedAssetsCount = uploadedAssetsCount,
+                                    restoredItemsCount = restoredItemsCount,
+                                    localIds = rezzedLocalIds.toList(),
+                                    reason = e.message ?: "Disconnected while restoring ${contentItem.name}",
+                                    skippedItemsCount = skippedItemsCount,
+                                )
+                            }
+                            skippedItemsCount++
+                            val detail = e.message?.takeIf { it.isNotBlank() }
+                            warnings += if (detail != null) {
+                                "Skipped content item '${contentItem.name}' for prim '${prim.name}': $detail"
+                            } else {
+                                "Skipped content item '${contentItem.name}' for prim '${prim.name}'."
+                            }
+                        }
                     } else {
                         skippedItemsCount++
                     }
@@ -1357,10 +1379,25 @@ class OxpImportCoordinator(
         val exactByAssetAndType = HashMap<Pair<UUID, Int>, InventoryItem>()
         val fallbackByAssetId = HashMap<UUID, InventoryItem>()
         for ((folderId, folderItems) in inventory.items) {
-            if (folderId == Llsd.NIL_UUID || inventory.isLibraryFolder(folderId)) continue
+            if (
+                folderId == Llsd.NIL_UUID ||
+                inventory.isLibraryFolder(folderId) ||
+                inventory.isCurrentOutfitFolder(folderId)
+            ) {
+                continue
+            }
             for (item in folderItems) {
                 if (item.id == Llsd.NIL_UUID || item.parentId == Llsd.NIL_UUID) continue
-                if (item.isLink || inventory.isLibraryItem(item) || inventory.isItemInTrash(item)) continue
+                if (
+                    item.isLink ||
+                    !InventoryItem.isTaskDroppableAssetType(item.assetType) ||
+                    !item.canOwnerCopy ||
+                    inventory.isLibraryItem(item) ||
+                    inventory.isItemInTrash(item) ||
+                    inventory.isItemInCurrentOutfit(item)
+                ) {
+                    continue
+                }
                 val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: continue
                 val _ = exactByAssetAndType.putIfAbsent(assetId to item.assetType, item)
                 val _ = fallbackByAssetId.putIfAbsent(assetId, item)

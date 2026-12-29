@@ -75,8 +75,18 @@ internal suspend fun ViewerSession.createInventoryLinksBatched(
             firstError = null,
         )
     }
+    val inv = _inventory.value
+    requireRlvaDestinationAllowed(folderId)
+    for (link in links) {
+        val targetUuid = runCatching { UUID.fromString(link.targetId) }.getOrNull() ?: continue
+        requireRlvaCreateLinkAllowed(
+            targetId = targetUuid,
+            source = inv.findItem(targetUuid),
+            targetFolderId = folderId,
+        )
+    }
     val repo = inventoryRepository()
-    val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+    val beforeIds = inv.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
     val confirmedIds = HashSet<UUID>()
     val unconfirmedLinks = ArrayList<AisLinkRequest>()
     var confirmedCount = 0
@@ -89,6 +99,8 @@ internal suspend fun ViewerSession.createInventoryLinksBatched(
         val batchResult = try {
             repo.createLinksWithVersions(folderId.toString(), chunk)
         } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: InventoryGuardException) {
             throw e
         } catch (e: PartialBatchCreateLinksException) {
             partialException = e
@@ -1117,9 +1129,18 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
             onSkippedCofSync()
             return false
         }
+        var syncDecisionReached = false
         val runSync: suspend () -> Boolean = {
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = triggerSync) {
+            var cofMutationSucceeded = false
+            appearanceBakeCoordinator.runCofMutationAndSync(
+                triggerSync = triggerSync,
+                shouldSync = {
+                    syncDecisionReached = true
+                    cofMutationSucceeded || !appearanceBakeCoordinator.isSsaEnabled
+                },
+            ) {
                 val shouldSyncOrder = cofMutation()
+                cofMutationSucceeded = shouldSyncOrder
                 val effectiveOrder = resolveStackableOrderAfterMutation?.invoke() ?: stackableOrderBySlot
                 if (!shouldSyncOrder) {
                     false
@@ -1130,7 +1151,7 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
                 }
             }
         }
-        return if (swallowCofErrors) {
+        val result = if (swallowCofErrors) {
             try {
                 if (timeoutMs != null) {
                     withTimeoutOrNull(timeoutMs) { runSync() } ?: false
@@ -1147,6 +1168,10 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
         } else {
             runSync()
         }
+        if (!syncDecisionReached && triggerSync && !appearanceBakeCoordinator.isSsaEnabled) {
+            syncAppearanceToGrid()
+        }
+        return result
     } finally {
         if (mutationToken != null) {
             releaseWearableLayerOrderMutation(mutationToken)

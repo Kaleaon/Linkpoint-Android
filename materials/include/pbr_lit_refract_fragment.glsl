@@ -37,6 +37,9 @@
         material.transmission = clamp(transmission, 0.0, 1.0);
         material.thickness = max(thickness, 0.0);
         material.absorption = max(materialParams.uAbsorption, vec3(0.0));
+//!ifndef PBR_LIT_REFRACT_THIN
+        material.dispersion = max(materialParams.uDispersion, 0.0);
+//!endif
         emissive += c.rgb * materialParams.uGlow;
         if (materialParams.uEmissiveMask > 0.5) {
             emissive += c.rgb * tex.a;

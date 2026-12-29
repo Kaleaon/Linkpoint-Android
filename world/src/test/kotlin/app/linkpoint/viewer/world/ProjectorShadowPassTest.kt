@@ -638,7 +638,9 @@ class ProjectorShadowPassTest {
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
         val src = loadPackage("world", "app.linkpoint.viewer.world")
-        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("fun syncMonoOffscreenTargetSize(")
+        val doFrameBody = src
+            .substringAfter("internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(")
+            .substringBefore("internal fun WorldRendererFrameLoopDelegate.syncMonoOffscreenTargetSizeImpl(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
             doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),

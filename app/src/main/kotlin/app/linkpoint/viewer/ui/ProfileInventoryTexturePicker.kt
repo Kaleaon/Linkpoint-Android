@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
@@ -447,15 +448,14 @@ internal fun InventoryTexturePickerDialog(
                 ) {
                     items(currentFilteredTextures, key = { it.item.id }) { entry ->
                         ThemedSurface(
+                            onClick = { onSelectTexture(entry.assetId) },
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainerLow,
                             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
-                                .audioClickable(role = Role.Button) {
-                                    onSelectTexture(entry.assetId)
-                                }
+                                .semantics { role = Role.Button }
                                 .testTag("profile_texture_picker_item_${entry.item.id}"),
                         ) {
                             Row(

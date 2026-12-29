@@ -960,7 +960,7 @@ class OneHandedHudComposeRobolectricTest {
                 )
                 state.mcpKillSwitchEngaged = true
                 state.zenMode = zenModeActive
-                state.hudVisibility = HudClusterVisibilitySettings.DEFAULT.copy(
+                state.hudVisibility = HudClusterVisibilitySettings(
                     showTopEssentialsBar = showTopEssentials,
                 )
                 Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +50,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 /**
@@ -364,6 +364,7 @@ private fun MaterialSwatchTile(
     )
 
     ThemedSurface(
+        onClick = onClick,
         role = ThemedSurfaceRole.TILE,
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
@@ -374,10 +375,10 @@ private fun MaterialSwatchTile(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.tileShape)
             .semantics {
+                role = Role.Button
                 selected = isSelected
                 contentDescription = tileCd
-            }
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            },
     ) {
         Column(
             modifier = Modifier.padding(densityTokens.compactSpacing),

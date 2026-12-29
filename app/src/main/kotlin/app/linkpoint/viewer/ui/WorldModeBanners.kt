@@ -57,7 +57,7 @@ internal fun HudAdjustModeBanner(
     val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
     val densityTokens = look.densityTokens
     ThemedViewportOverlay(
-        shape = look.buttonShape,
+        shape = MaterialTheme.shapes.medium,
         containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(

@@ -105,15 +105,20 @@ class UiTokenExemptionManifest:
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
     circle_shape_exempt_files: frozenset[str] = frozenset()
+    non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
+    win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
             object.__setattr__(self, "tracked_live_regression_budgets", {})
+        if self.non_spacing_inline_exemption_allowlists is None:
+            object.__setattr__(self, "non_spacing_inline_exemption_allowlists", {})
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "ui_kotlin_source_roots",
+    "win95_chrome_bevel_guarded_files",
     "raw_black_white_exempt_files",
     "raw_dialog_exempt_files",
     "raw_dropdown_menu_exempt_files",
@@ -153,6 +158,8 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "modifier_alpha": "guardrail-allow-modifier-alpha",
             "disabled_border": "guardrail-allow-disabled-border",
             "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
+            "raw_bevel3d": "guardrail-allow-raw-bevel3d",
+            "disabled_alpha": "guardrail-allow-disabled-alpha",
         },
         raw_black_white_exempt_files=frozenset(
             {
@@ -308,6 +315,46 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedSurfacesAndCards.kt",
             }
         ),
+        non_spacing_inline_exemption_allowlists={
+            "guardrail-allow-hardcoded-color": frozenset(
+                {
+                    "CameraTextureCaptureDialog.kt",
+                    "EepCameraLightingCaptureDialog.kt",
+                    "LocalTextureSketchpadDialog.kt",
+                    "QuickPrefsDrawer.kt",
+                    "components/AccessibleControlDefaults.kt",
+                    "qr/QrPairingSheet.kt",
+                }
+            ),
+            "guardrail-allow-self-tinted-fill": frozenset(),
+            "guardrail-allow-hardcoded-font-size": frozenset(),
+            "guardrail-allow-pipboy-low-alpha-stroke": frozenset(),
+            "guardrail-allow-modifier-alpha": frozenset(),
+            "guardrail-allow-disabled-border": frozenset(),
+            "guardrail-allow-contrast-clamped-border": frozenset({"components/DesktopChromeControls.kt"}),
+            "guardrail-allow-raw-bevel3d": frozenset(
+                {
+                    "ClassicWinampShell.kt",
+                    "components/DesktopChromeControls.kt",
+                    "components/ParcelAudioBar.kt",
+                    "components/ThemedToolChrome.kt",
+                }
+            ),
+            "guardrail-allow-disabled-alpha": frozenset(),
+        },
+        win95_chrome_bevel_guarded_files=frozenset(
+            {
+                "ClassicFrutigerAeroShell.kt",
+                "ClassicMacAquaShell.kt",
+                "ClassicPspXmbShell.kt",
+                "ClassicWin95Shell.kt",
+                "ClassicWinampShell.kt",
+                "DesktopChrome.kt",
+                "components/DesktopChromeControls.kt",
+                "components/ParcelAudioBar.kt",
+                "components/ThemedToolChrome.kt",
+            }
+        ),
         non_ui_module_lcars_contract_files=frozenset(
             {
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
@@ -385,6 +432,24 @@ def load_ui_token_exemption_manifest(
             else:
                 budgets[k] = v
 
+    non_spacing_raw = raw.get("non_spacing_inline_exemption_allowlists")
+    non_spacing_allowlists: dict[str, frozenset[str]] = {}
+    if not isinstance(non_spacing_raw, dict):
+        errors.append(f"{rel}:1: 'non_spacing_inline_exemption_allowlists' must be an object")
+    else:
+        for marker, files in non_spacing_raw.items():
+            if (
+                not isinstance(marker, str)
+                or not marker.strip()
+                or not isinstance(files, list)
+                or not all(isinstance(item, str) and item.strip() for item in files)
+            ):
+                errors.append(
+                    f"{rel}:1: invalid non_spacing_inline_exemption_allowlists entry {marker!r}: {files!r}"
+                )
+            else:
+                non_spacing_allowlists[marker] = frozenset(files)
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -421,6 +486,8 @@ def load_ui_token_exemption_manifest(
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
+        non_spacing_inline_exemption_allowlists=non_spacing_allowlists,
+        win95_chrome_bevel_guarded_files=frozenset(parsed_lists["win95_chrome_bevel_guarded_files"]),
         non_ui_module_lcars_contract_files=frozenset(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
@@ -439,11 +506,6 @@ class UiRatchetedTokenAllowlists:
     legacy_fixed_height_container_allowlist: Mapping[str, int]
     legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
-    legacy_raw_clickable_surface_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.legacy_raw_clickable_surface_allowlist is None:
-            object.__setattr__(self, "legacy_raw_clickable_surface_allowlist", {})
 
 
 _RATCHETED_ALLOWLIST_MAP_KEYS = (
@@ -455,7 +517,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_fixed_height_container_allowlist",
     "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
-    "legacy_raw_clickable_surface_allowlist",
 )
 
 
@@ -471,7 +532,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_fixed_height_container_allowlist={},
         legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
-        legacy_raw_clickable_surface_allowlist={},
     )
 
 
@@ -535,7 +595,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
             legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
-            legacy_raw_clickable_surface_allowlist=parsed_maps["legacy_raw_clickable_surface_allowlist"],
         ),
         errors,
     )
@@ -665,11 +724,33 @@ def _extract_function_lines(raw_lines: Sequence[str], masked_lines: Sequence[str
 _DECLARATION_LINE_RE = re.compile(
     r"^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
 )
+# Shared descriptive multi-word rationale pattern (at least 2 words of >= 2 chars starting with alphanumeric).
+_WAIVER_RATIONALE_RE_FRAGMENT = r"[A-Za-z0-9][A-Za-z0-9_./():-]+\s+[A-Za-z0-9][A-Za-z0-9_./():-]+"
+_WAIVER_COLON_RATIONALE_RE = re.compile(rf"^\s*:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}")
+
+_NON_SPACING_INLINE_WAIVER_MARKERS: tuple[str, ...] = (
+    "guardrail-allow-hardcoded-color",
+    "guardrail-allow-container-alpha",
+    "guardrail-allow-self-tinted-fill",
+    "guardrail-allow-hardcoded-font-size",
+    "guardrail-allow-pipboy-low-alpha-stroke",
+    "guardrail-allow-modifier-alpha",
+    "guardrail-allow-disabled-border",
+    "guardrail-allow-contrast-clamped-border",
+    "guardrail-allow-raw-bevel3d",
+    "guardrail-allow-disabled-alpha",
+)
+_NON_SPACING_INLINE_WAIVER_RE = re.compile(
+    r"//\s*(" + "|".join(re.escape(m) for m in _NON_SPACING_INLINE_WAIVER_MARKERS) + r")\b([^\n]*)"
+)
+
 _RAW_BLACK_WHITE_RE = re.compile(
     r"\bColor\.(White|Black|DarkGray|Gray|LightGray|Red|Green|Blue|Yellow|Cyan|Magenta)\b"
 )
 _RAW_HEX_COLOR_RE = re.compile(r"\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)")
-_INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\s*\S+")
+_INLINE_COLOR_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-hardcoded-color:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 
 _ROUNDED_CORNER_SHAPE_CALL_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b")
@@ -767,7 +848,9 @@ _BORDER_ASSIGNMENT_LINE_RE = re.compile(
 _SEMANTIC_CONTAINER_COPY_ALPHA_RE = re.compile(
     r"\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)"
 )
-_INLINE_CONTAINER_ALPHA_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-container-alpha:\s*\S+")
+_INLINE_CONTAINER_ALPHA_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-container-alpha:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 _HUD_OVERLAY_SURFACE_COPY_ALPHA_RE = re.compile(
     r"\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)"
     r"\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)"
@@ -807,19 +890,25 @@ _LITERAL_SPACED_BY_RE = re.compile(
     r"|if\s*\((?:[^()]|\([^()]*\))*\)\s*(?:\{\s*)?"
     r"(?:\d+(?:\.\d+)?\.dp\b|(?:[^,()]|\([^()]*\))+?\belse\s+(?:\{\s*)?\d+(?:\.\d+)?\.dp\b))"
 )
-_INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-spacing:\s*\S+")
+_INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-literal-spacing:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 _DENSITY_TOKEN_REF_RE = re.compile(
     r"\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap"
 )
 _ZERO_CONTENT_PADDING_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)")
-_INLINE_ZERO_PADDING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-zero-padding:\s*\S+")
+_INLINE_ZERO_PADDING_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-zero-padding:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 
 _HARDCODED_MONOSPACE_RE = re.compile(r"\bFontFamily\.Monospace\b")
 _HARDCODED_FONT_SIZE_RE = re.compile(
     r"\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:[Ff]ont[Ss]ize|[Ll]ine[Hh]eight|[Tt]ext[Ss]ize|[Ss]ize)(?:\s*:\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:[^\n;]*?\b)?\d+(?:\.\d+)?\.sp\b"
     r"|\b(?:fontSize|lineHeight)\s*=\s*(?:(?:[^,\n;()]|\([^)\n]*\))*?\b)?\d+(?:\.\d+)?\.sp\b"
 )
-_INLINE_FONT_SIZE_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-font-size:\s*\S+")
+_INLINE_FONT_SIZE_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-hardcoded-font-size:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
     r"\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b"
 )
@@ -892,7 +981,7 @@ _LOW_ALPHA_OUTLINE_VARIANT_RE = re.compile(
     r"\boutlineVariant\.copy\s*\([^)]*?\balpha\s*=\s*(?:[^)]*?\b)?(0(?:\.[0-9]+)?)f?\b"
 )
 _NON_BORDER_OUTLINE_VARIANT_CONTEXT_RE = re.compile(
-    r"\.background\s*\(|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor)\s*=|\bdisabledStroke\s*=|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible|inScene)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+"
+    rf"\.background\s*\(|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor)\s*=|\bdisabledStroke\s*=|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible|inScene)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
 )
 _WINAMP_UNLIT_DOT_GUARD_RE = re.compile(
     r"\boutlineVariant\.copy\s*\(\s*alpha\s*=\s*if\s*\(\s*enabled\s*\)"
@@ -909,7 +998,7 @@ _DECORATIVE_DIVIDER_CONTEXT_RE = re.compile(
     r"\b(?:ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\s*\("
 )
 _NON_BORDER_SEMANTIC_LINE_RE = re.compile(
-    r"\.background\s*\(|\b(?:containerColor|backgroundColor|contentColor|badgeBackground|trackColor|indicatorColor|disabledStroke|buttonOutlinedDisabledBorderColor|ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\b|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor|selectionFill|fingerRingFillColor|fingerRingStrokeColor|crosshairColor|reticleFillColor)\s*=|\b(?:drawLine|drawCircle|drawRect|drawArc|drawPath|RadarCrosshairStyle)\b|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+"
+    rf"\.background\s*\(|\b(?:containerColor|backgroundColor|contentColor|badgeBackground|trackColor|indicatorColor|disabledStroke|buttonOutlinedDisabledBorderColor|ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\b|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor|selectionFill|fingerRingFillColor|fingerRingStrokeColor|crosshairColor|reticleFillColor)\s*=|\b(?:drawLine|drawCircle|drawRect|drawArc|drawPath|RadarCrosshairStyle)\b|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
 )
 _BORDER_BLOCK_START_RE = re.compile(
     r"\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor)\s*=|\bborderStroke\s*\(|\bthemedBorder\s*\(|\.border\s*\("
@@ -925,9 +1014,19 @@ _PIP_BOY_CHROME_STROKE_CONTEXT_RE = re.compile(
 )
 _PIP_BOY_CONTEXT_MARKER_RE = re.compile(r"\b(?:isPipBoy|PipBoy\w*|PIP_BOY|pipBoy\w*)\b")
 _PIP_BOY_LOW_ALPHA_STROKE_EXEMPTION_RE = re.compile(
-    r"//\s*guardrail-allow-pipboy-low-alpha-stroke:\s*\S+"
+    rf"//\s*guardrail-allow-pipboy-low-alpha-stroke:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
 )
 _PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA = 1.0
+
+_DIRECT_DISABLED_ALPHA_REF_RE = re.compile(r"\bThemedControlStateTokens\.DISABLED_ALPHA\b")
+_HIGH_CONTRAST_DISABLED_ALPHA_REF_RE = re.compile(r"\bHIGH_CONTRAST_DISABLED_ALPHA\b")
+_INLINE_DISABLED_ALPHA_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-disabled-alpha:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
+_RAW_BEVEL3D_FRAME_CALL_RE = re.compile(r"\bbevel3DFrame\s*\(")
+_INLINE_RAW_BEVEL3D_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-raw-bevel3d:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 
 _THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
 _PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
@@ -2792,12 +2891,25 @@ _PADDING_CALL_START_RE = re.compile(r"\.padding\s*\(")
 _CONTENT_PADDING_CALL_START_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(")
 _SPACER_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Spacer\s*\(")
 _DP_LITERAL_VALUE_RE = re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\.dp\b")
-_INLINE_LITERAL_PADDING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-padding:\s*\S+")
+_INLINE_LITERAL_PADDING_EXEMPTION_RE = re.compile(
+    rf"//\s*guardrail-allow-literal-padding:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
 _INLINE_LITERAL_CONTENT_PADDING_EXEMPTION_RE = re.compile(
-    r"//\s*guardrail-allow-literal-(?:content-)?padding:\s*\S+"
+    rf"//\s*guardrail-allow-literal-(?:content-)?padding:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
 )
 _INLINE_LITERAL_SPACER_EXEMPTION_RE = re.compile(
-    r"//\s*guardrail-allow-literal-(?:spacer|padding):\s*\S+"
+    rf"//\s*guardrail-allow-literal-(?:spacer|padding):\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
+)
+_WINDOW_SIZE_SIZING_HELPER_CALL_RE = re.compile(
+    r"\b("
+    r"resolveTabletModalBounds"
+    r"|computeWorldActionSheetMaxHeight"
+    r"|classifyLinkpointWindowClass"
+    r"|centeredModalMaxHeightFor"
+    r"|resolveStableLoginWindowHeightDp"
+    r"|resolve(?:Tablet|Desktop|Sheet|Dialog|Modal)[A-Za-z0-9_]*(?:Bounds|Height|Width|Size)"
+    r"|compute[A-Za-z0-9_]*(?:Sheet|Dialog|Modal|Window)[A-Za-z0-9_]*(?:MaxHeight|MaxWidth|Height|Width|Bounds)"
+    r")\s*\("
 )
 _INLINE_SPACING_OVERRIDE_MARKER_RE = re.compile(
     r"//\s*(guardrail-allow-(?:zero-padding|literal-spacing|literal-content-padding|literal-padding|literal-spacer))\b"
@@ -3076,16 +3188,18 @@ def find_raw_window_container_size_breakpoint_violations(
     violations: list[str] = []
     seen_lines: set[int] = set()
 
-    def _record(line_idx: int) -> None:
+    def _record(line_idx: int, message: str | None = None) -> None:
         if line_idx in seen_lines:
             return
         trimmed = raw_lines[line_idx].strip()
         if not trimmed.startswith("//") and not trimmed.startswith("*"):
             seen_lines.add(line_idx)
-            violations.append(
-                f"{display_path}:{line_idx + 1}: raw LocalWindowInfo.current.containerSize dp breakpoint "
-                f"(use WindowLayoutClass / WindowPosture.kt helpers): {trimmed}"
+            detail = (
+                message
+                if message is not None
+                else "raw LocalWindowInfo.current.containerSize dp breakpoint (use WindowLayoutClass / WindowPosture.kt helpers)"
             )
+            violations.append(f"{display_path}:{line_idx + 1}: {detail}: {trimmed}")
 
     for match in _WINDOW_CONTAINER_SIZE_DIRECT_DP_CMP_RE.finditer(code):
         try:
@@ -3115,14 +3229,27 @@ def find_raw_window_container_size_breakpoint_violations(
         if size_var_group
         else r"LocalWindowInfo\.current\.containerSize"
     )
-    to_dp_re = re.compile(rf"\b{container_ref}\.(?:width|height)\.toDp\(\)")
+    px_var_re = re.compile(
+        rf"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*{container_ref}\.(?:width|height)\b"
+    )
+    px_vars = {m.group(1) for m in px_var_re.finditer(code)}
+    px_var_group = "|".join(re.escape(v) for v in sorted(px_vars)) if px_vars else ""
+    if px_var_group:
+        to_dp_re = re.compile(
+            rf"\b(?:{container_ref}\.(?:width|height)|{px_var_group})\.toDp\(\)"
+        )
+    else:
+        to_dp_re = re.compile(rf"\b{container_ref}\.(?:width|height)\.toDp\(\)")
 
     dp_vars: set[str] = set()
     for idx, line in enumerate(code_lines):
         decl = _VAL_DECL_RE.search(line)
         if not decl:
             continue
-        window = "\n".join(code_lines[idx : min(len(code_lines), idx + 4)])
+        window = "\n".join(code_lines[idx : min(len(code_lines), idx + 5)])
+        # Skip explicit fallback reads guarded by WindowLayoutClass.DEFAULT.
+        if "WindowLayoutClass.DEFAULT" in window:
+            continue
         if to_dp_re.search(window):
             dp_vars.add(decl.group(1))
 
@@ -3142,6 +3269,39 @@ def find_raw_window_container_size_breakpoint_violations(
                     continue
                 if threshold != 0.0:
                     _record(_line_index_for_offset(line_starts, match.start()))
+
+    # Detect helper-indirected sizing calls receiving containerSize-derived dp values.
+    dp_var_ref_re = (
+        re.compile(rf"\b(?:{'|'.join(re.escape(v) for v in sorted(dp_vars))})\b")
+        if dp_vars
+        else None
+    )
+    code_len = len(code)
+    for match in _WINDOW_SIZE_SIZING_HELPER_CALL_RE.finditer(code):
+        helper_name = match.group(1)
+        open_paren_idx = match.end() - 1
+        depth = 0
+        pos = open_paren_idx
+        while pos < code_len:
+            ch = code[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            pos += 1
+        args_text = code[open_paren_idx : pos + 1]
+        if to_dp_re.search(args_text) is not None or (
+            dp_var_ref_re is not None and dp_var_ref_re.search(args_text) is not None
+        ):
+            _record(
+                _line_index_for_offset(line_starts, match.start()),
+                message=(
+                    f"raw LocalWindowInfo.current.containerSize passed to sizing helper '{helper_name}' "
+                    "(use LocalWindowLayoutClass.current instead)"
+                ),
+            )
 
     return violations
 
@@ -3344,6 +3504,108 @@ def find_inline_spacing_override_markers(source: str, display_path: str) -> list
     return hits
 
 
+def find_direct_disabled_alpha_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Flag direct ThemedControlStateTokens.DISABLED_ALPHA reads without paired HIGH_CONTRAST_DISABLED_ALPHA."""
+    if rel_ui == "components/ThemedControlStateTokens.kt" or "DISABLED_ALPHA" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    code_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+    if len(code_lines) < len(raw_lines):
+        code_lines.extend("" for _ in range(len(raw_lines) - len(code_lines)))
+    violations: list[str] = []
+    num_lines = len(raw_lines)
+    for idx, raw_line in enumerate(raw_lines):
+        trimmed = raw_line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*") or trimmed.startswith("/*"):
+            continue
+        if _DIRECT_DISABLED_ALPHA_REF_RE.search(code_lines[idx]) is None:
+            continue
+        if _INLINE_DISABLED_ALPHA_EXEMPTION_RE.search(raw_line) is not None:
+            continue
+        window_start = max(0, idx - 5)
+        window_end = min(num_lines - 1, idx + 5)
+        has_high_contrast = any(
+            _HIGH_CONTRAST_DISABLED_ALPHA_REF_RE.search(code_lines[n]) is not None
+            for n in range(window_start, window_end + 1)
+        )
+        if not has_high_contrast:
+            violations.append(
+                f"{display_path}:{idx + 1}: direct ThemedControlStateTokens.DISABLED_ALPHA without "
+                f"HIGH_CONTRAST_DISABLED_ALPHA pairing (use stateTokens.disabledAlpha, "
+                f"Modifier.themedEnabledState(enabled), or pair with HIGH_CONTRAST_DISABLED_ALPHA): {trimmed}"
+            )
+    return violations
+
+
+def find_unexempted_raw_bevel3d_frame_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+    guarded_files: frozenset[str],
+) -> list[str]:
+    """Flag unexempted raw bevel3DFrame(...) calls in guarded Win95/classic chrome files."""
+    if rel_ui not in guarded_files or "bevel3DFrame" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    code_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+    if len(code_lines) < len(raw_lines):
+        code_lines.extend("" for _ in range(len(raw_lines) - len(code_lines)))
+    violations: list[str] = []
+    for idx, raw_line in enumerate(raw_lines):
+        trimmed = raw_line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*") or trimmed.startswith("/*"):
+            continue
+        if (
+            _RAW_BEVEL3D_FRAME_CALL_RE.search(code_lines[idx]) is not None
+            and _INLINE_RAW_BEVEL3D_EXEMPTION_RE.search(raw_line) is None
+        ):
+            violations.append(
+                f"{display_path}:{idx + 1}: unexempted raw bevel3DFrame(...) call "
+                f"(use retroBevelChrome(look) or document an allowlisted "
+                f"'// guardrail-allow-raw-bevel3d: <multi-word reason>'): {trimmed}"
+            )
+    return violations
+
+
+def find_non_spacing_inline_exemption_marker_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+    allowlists_by_marker: Mapping[str, frozenset[str]],
+) -> tuple[list[str], set[str]]:
+    """Enforce file-level allowlists (no count ceiling) and descriptive rationales for non-spacing waivers."""
+    if "guardrail-allow-" not in source:
+        return [], set()
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    observed_markers: set[str] = set()
+    for idx, raw_line in enumerate(raw_lines):
+        for match in _NON_SPACING_INLINE_WAIVER_RE.finditer(raw_line):
+            marker = match.group(1)
+            tail = match.group(2)
+            observed_markers.add(marker)
+            allowed_files = allowlists_by_marker.get(marker, frozenset())
+            if rel_ui not in allowed_files:
+                violations.append(
+                    f"{display_path}:{idx + 1}: unallowlisted inline waiver '{marker}' "
+                    f"(use semantic tokens or add '{rel_ui}' to "
+                    f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()} after review): {raw_line.strip()}"
+                )
+            if _WAIVER_COLON_RATIONALE_RE.search(tail) is None:
+                violations.append(
+                    f"{display_path}:{idx + 1}: inline waiver '{marker}' requires a descriptive "
+                    f"multi-word rationale after ':' (at least 2 words of >=2 chars): {raw_line.strip()}"
+                )
+    return violations, observed_markers
+
+
 def _evaluate_ratcheted_count_map(
     observed_by_key: Mapping[str, list[str]],
     allowlist: Mapping[str, int],
@@ -3352,13 +3614,150 @@ def _evaluate_ratcheted_count_map(
     label: str,
     display_prefix_for_key,
     strict_manifest_checks: bool,
+    enforce_count_ceiling: bool = False,
 ) -> list[str]:
-    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
-    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+    """Evaluate a per-file allowlist map.
+
+    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
+    enforces exact-count zero-slack ratcheting: unlisted files, growth above
+    budget, stale zero-hit entries, and over-sized budgets all fail.
+    Otherwise, rejects hits in unlisted files while exempting listed files
+    without a count ceiling (preserving commit a8f7389877 policy).
+    """
     violations: list[str] = []
+    if not enforce_count_ceiling:
+        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+        for key, hits in sorted(observed_by_key.items()):
+            if hits and key not in allowlist:
+                violations.extend(hits)
+        return violations
+
     for key, hits in sorted(observed_by_key.items()):
-        if hits and key not in allowlist:
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
             violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+    return violations
+
+
+_COMPOSE_TEXT_CALL_RE = re.compile(r"\b(BasicText|Text)\s*\(")
+_COMPOSE_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*(?:material3|material)\s*\.\s*$"
+)
+_COMPOSE_BASIC_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*foundation\s*\.\s*text\s*\.\s*$"
+)
+_DECL_KEYWORD_BEFORE_CALL_RE = re.compile(r"\b(?:fun|class|interface|object)\s+$")
+_BOUNDED_MAX_LINES_ARG_RE = re.compile(r"\bmaxLines\s*=\s*([1-9]\d*)(?!\d)")
+_ELLIPSIS_OVERFLOW_ARG_RE = re.compile(
+    r"\bTextOverflow\s*\.\s*(?:Ellipsis|StartEllipsis|MiddleEllipsis)\b"
+)
+
+
+def _extract_call_args_excluding_braces(masked: str, open_paren_idx: int, close_paren_idx: int) -> str:
+    """Return text inside (...) excluding brace-delimited lambda bodies."""
+    brace_depth = 0
+    out: list[str] = []
+    for ch in masked[open_paren_idx + 1 : close_paren_idx]:
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+        elif brace_depth == 0:
+            out.append(" " if ch == "\n" else ch)
+    return "".join(out)
+
+
+def find_bounded_max_lines_text_without_ellipsis_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag Compose Text/BasicText calls with bounded maxLines >= 1 omitting ellipsis overflow.
+
+    Excludes TextField, OutlinedTextField, BasicTextField, non-Compose receiver calls,
+    and function declarations. Preserves wrapper composables that remap TextOverflow.Clip
+    to TextOverflow.Ellipsis (such as PipBoyDecorativeGlyph).
+    """
+    if "maxLines" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    for match in _COMPOSE_TEXT_CALL_RE.finditer(masked):
+        call_name = match.group(1)
+        start = match.start()
+
+        # Skip declarations like `fun Text(...)` or `fun BasicText(...)`.
+        prefix = masked[:start]
+        if _DECL_KEYWORD_BEFORE_CALL_RE.search(prefix) is not None:
+            continue
+
+        # If preceded by '.', allow only Compose text package qualifiers.
+        prev = start - 1
+        while prev >= 0 and masked[prev].isspace():
+            prev -= 1
+        if prev >= 0 and masked[prev] == ".":
+            qual_re = (
+                _COMPOSE_BASIC_TEXT_QUALIFIER_RE
+                if call_name == "BasicText"
+                else _COMPOSE_TEXT_QUALIFIER_RE
+            )
+            if qual_re.search(prefix) is None:
+                continue
+
+        open_paren_idx = match.end() - 1
+        close_paren_idx = _find_matching_delimiter(masked, open_paren_idx, "(", ")")
+        if close_paren_idx < 0:
+            continue
+
+        top_level_args = _extract_top_level_call_args_from_masked(masked, open_paren_idx)
+        max_lines_match = _BOUNDED_MAX_LINES_ARG_RE.search(top_level_args)
+        if max_lines_match is None:
+            continue
+
+        args_without_braces = _extract_call_args_excluding_braces(
+            masked, open_paren_idx, close_paren_idx
+        )
+        if _ELLIPSIS_OVERFLOW_ARG_RE.search(args_without_braces) is not None:
+            continue
+
+        line_idx = _line_index_for_offset(line_starts, start)
+        snippet = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{line_idx + 1}: {call_name}(..., maxLines = {max_lines_match.group(1)}) "
+            f"omits explicit ellipsis overflow (set overflow = TextOverflow.Ellipsis, "
+            f"TextOverflow.StartEllipsis, or TextOverflow.MiddleEllipsis): {snippet}"
+        )
+
     return violations
 
 
@@ -3421,6 +3820,11 @@ def check_ui_semantic_token_invariants(
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
+    observed_non_spacing_waivers: dict[str, set[str]] = {}
+    non_spacing_allowlists_by_marker: dict[str, frozenset[str]] = {
+        **manifest.non_spacing_inline_exemption_allowlists,
+        "guardrail-allow-container-alpha": manifest.verified_container_alpha_exemption_files,
+    }
 
     observed_literal_padding: dict[str, list[str]] = {}
     observed_literal_content_padding: dict[str, list[str]] = {}
@@ -3430,7 +3834,6 @@ def check_ui_semantic_token_invariants(
     observed_fixed_height: dict[str, list[str]] = {}
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
-    observed_raw_clickable_surfaces: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
         display = _resolve_ui_display_path(
@@ -3594,6 +3997,9 @@ def check_ui_semantic_token_invariants(
             find_non_zero_literal_elevation_assignment_violations(source, display, rel_ui=rel_ui)
         )
 
+        # 27b. Bounded maxLines Text/BasicText calls omitting explicit ellipsis overflow (zero allowlist)
+        violations.extend(find_bounded_max_lines_text_without_ellipsis_violations(source, display))
+
         # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
         if rel_ui != "components/LcarsPrimitives.kt":
             dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
@@ -3736,6 +4142,28 @@ def check_ui_semantic_token_invariants(
         # Fixed .chunked(2) grid
         violations.extend(find_fixed_chunked_two_grid_violations(source, display))
 
+        # Promoted zero-allowlist checks: direct DISABLED_ALPHA, raw bevel3DFrame, and non-spacing waiver allowlists
+        violations.extend(
+            find_direct_disabled_alpha_violations(source, display, rel_ui=rel_ui)
+        )
+        violations.extend(
+            find_unexempted_raw_bevel3d_frame_violations(
+                source,
+                display,
+                rel_ui=rel_ui,
+                guarded_files=manifest.win95_chrome_bevel_guarded_files,
+            )
+        )
+        waiver_violations, seen_markers = find_non_spacing_inline_exemption_marker_violations(
+            source,
+            display,
+            rel_ui=rel_ui,
+            allowlists_by_marker=non_spacing_allowlists_by_marker,
+        )
+        violations.extend(waiver_violations)
+        for marker in seen_markers:
+            observed_non_spacing_waivers.setdefault(marker, set()).add(rel_ui)
+
         # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
         # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
@@ -3788,12 +4216,9 @@ def check_ui_semantic_token_invariants(
                 source, display, rel_ui=rel_ui
             )
         )
-        raw_surface_hits = find_raw_clickable_themed_surface_or_card_violations(source, display)
-        if raw_surface_hits:
-            if rel_ui.startswith("components/"):
-                violations.extend(raw_surface_hits)
-            else:
-                observed_raw_clickable_surfaces[rel_ui] = raw_surface_hits
+        violations.extend(
+            find_raw_clickable_themed_surface_or_card_violations(source, display)
+        )
 
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
@@ -3846,6 +4271,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3856,6 +4282,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3866,6 +4293,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3916,16 +4344,7 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_raw_clickable_surfaces,
-            ratcheted_allowlists.legacy_raw_clickable_surface_allowlist,
-            allowlist_name="legacy_raw_clickable_surface_allowlist",
-            label="raw clickable ThemedSurface/ThemedCard without themedInteractiveState",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
 
@@ -4064,9 +4483,28 @@ def check_ui_semantic_token_invariants(
                 f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
             )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
-            violations.append(
-                f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
             )
+            violations.append(
+                f"{stale_display}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            )
+        for marker, allowlisted_files in sorted(manifest.non_spacing_inline_exemption_allowlists.items()):
+            observed_files = observed_non_spacing_waivers.get(marker, set())
+            for rel in sorted(allowlisted_files - observed_files):
+                stale_display = _resolve_ui_display_path(
+                    repo_root,
+                    rel,
+                    ui_display_paths,
+                    ui_roots=manifest.ui_kotlin_source_roots,
+                )
+                violations.append(
+                    f"{stale_display}:1: stale non_spacing_inline_exemption_allowlists['{marker}'] entry "
+                    f"(0 remaining '{marker}' occurrences; remove to lock in progress)"
+                )
         for rel in sorted(manifest.non_ui_module_lcars_contract_files - matched_non_ui_lcars_contracts):
             violations.append(
                 f"{rel}:1: stale non_ui_module_lcars_contract_files entry (0 remaining LCARS references; remove exemption)"
