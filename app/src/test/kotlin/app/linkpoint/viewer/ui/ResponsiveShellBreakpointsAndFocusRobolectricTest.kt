@@ -259,10 +259,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Compact (360dp): bottom app bar present, vertical wide rail absent, 5 canonical compactPivotSections
+        // Compact (360dp): bottom app bar present, vertical wide rail absent, default pivot items rendered
         val _ = composeRule.onNodeWithTag("shell_metro_appbar").assertExists()
         composeRule.onNodeWithTag("shell_metro_rail").assertDoesNotExist()
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
 
@@ -528,8 +528,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                 } else if (chrome == NavChrome.TOP_PIVOT) {
-                    // Metro compact pivot exposes the 5 canonical compactPivotSections + app bar overflow menu
-                    for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                    // Metro compact pivot exposes default pivot items + app bar overflow menu
+                    for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                     val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertExists()
@@ -649,11 +649,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Exactly the 5 canonical compactPivotSections are rendered in the top pivot strip
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        // Exactly the default projected pivot items are rendered in the top pivot strip
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
-        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavigationLayoutProjection.DEFAULT.pivotItems }
         for (dest in secondaryDestinations) {
             composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertDoesNotExist()
         }
@@ -670,9 +670,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val _ = composeRule.onNodeWithTag("metro_appbar_dest_${dest.testTagKey}").assertExists()
         }
 
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").performClick()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.MAP, selected)
+        assertEquals(NavDestination.OUTFITS, selected)
     }
 
     @Test
