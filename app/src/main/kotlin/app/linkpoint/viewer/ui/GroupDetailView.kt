@@ -726,7 +726,10 @@ internal fun GroupDetailView(
                                         notice = notice,
                                         session = ViewerHostScheduledNoticeAdapter(host, accountScope),
                                     )
-                                    val err = result.exceptionOrNull()?.message
+                                    val err = result.exceptionOrNull()?.toUserFacingError(
+                                        ctx,
+                                        fallbackResId = R.string.group_scheduled_notice_status_failed,
+                                    )
                                     if (result.isFailure) {
                                         showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
                                     } else {

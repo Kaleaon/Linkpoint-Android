@@ -153,11 +153,16 @@ internal fun ClassicInventoryBody(
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
-    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID
+    val isMarketplaceTab = filterState.tab == InventoryTab.MARKETPLACE
+    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID && !isMarketplaceTab
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         widthPolicy = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
-        maxWidth = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
+        maxWidth = when {
+            isGridLayout -> PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth
+            isMarketplaceTab -> PanelContentWidthPolicy.READING.defaultMaxWidth
+            else -> 840.dp
+        },
         respectLookMeasure = !isGridLayout,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
