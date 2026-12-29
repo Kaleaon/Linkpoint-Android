@@ -380,6 +380,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
                 nowNanos = now,
+                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
             )
         }
         val enclosingProbe = enclosingLocalProbeObj

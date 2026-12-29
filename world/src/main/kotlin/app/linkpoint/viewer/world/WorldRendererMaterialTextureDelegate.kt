@@ -117,7 +117,8 @@ internal class WorldRendererMaterialTextureDelegate(
                 val pbr = resolvePbr(o, f)
                 val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
                 val faceTexId = if (app?.hasTexture == true) app.textureId else null
-                val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val mediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
                 val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
                 val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
@@ -169,7 +170,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] != null
                 val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
                     budgetSnapshot.allowSecondaryMaterialMaps &&
-                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
+                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound) &&
+                    !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, hud)
                 val normalId = if (!allowSecondaryMaps) {
                     null
                 } else {
@@ -1531,7 +1533,13 @@ internal class WorldRendererMaterialTextureDelegate(
                 val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) || mouselookHeadHidden
                 val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures, selfBomOverride)
                 val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures, selfBomOverride)
-                val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
+                val effectiveId = resolveRlvaClassicAvatarTextureId(
+                    resolvedTextureId = resolved.textureId,
+                    isJelly = false,
+                    isHiddenByBomOrMouselook = bomHidden,
+                    isInvisible = resolved.isInvisible,
+                    override = rlvaCameraTextureOverride,
+                )
                 val tex = effectiveId?.let { id ->
                     val res = gpuTextures.get(
                         id = id,
