@@ -19,6 +19,9 @@ wear/src/main/res/values*/strings*.xml:
      values-ko, values-ru, values-zh-rCN), respecting allowlist and 12h->24h time exemptions.
   5. Multi-sentence truncation detection (sentence-count parity and script-aware
      length-ratio thresholds) so dropped warning or recovery clauses fail CI.
+  6. Missing-key parity across Tier-1 locales: every translatable base <string>
+     and <plurals> entry must be present in every Tier-1 locale catalog
+     (respecting translatable="false" exemptions).
 """
 
 from __future__ import annotations
@@ -167,6 +170,7 @@ class BaseStringEntry:
 
 @dataclass(frozen=True)
 class BasePluralEntry:
+    translatable: bool
     item_texts: frozenset[str]
     normalized_item_texts: frozenset[str]
     other_text: str
@@ -951,6 +955,7 @@ def check_xml_localization(
                     placeholders=extract_placeholders(text) if formatted else {},
                 )
             elif child.tag == "plurals":
+                translatable = child.attrib.get("translatable") != "false"
                 quantities: dict[str, str] = {}
                 for item in child.findall("item"):
                     quantity = item.attrib.get("quantity", "")
@@ -984,6 +989,7 @@ def check_xml_localization(
                 item_texts = frozenset(t.strip() for t in quantities.values())
                 other_without_ph = FORMAT_PLACEHOLDER_STRIP_RE.sub("", other_text)
                 plurals[name] = BasePluralEntry(
+                    translatable=translatable,
                     item_texts=item_texts,
                     normalized_item_texts=frozenset(
                         normalize_for_passthrough_comparison(t) for t in item_texts
@@ -1082,10 +1088,14 @@ def check_xml_localization(
 
             base_strings = base_strings_by_file[file_name]
             base_plurals = base_plurals_by_file[file_name]
+            seen_strings: set[str] = set()
+            seen_plurals: set[str] = set()
 
             for child in root:
                 name = child.attrib.get("name", "")
                 if child.tag == "string":
+                    if name:
+                        seen_strings.add(name)
                     base_entry = base_strings.get(name)
                     if base_entry is None or not base_entry.translatable:
                         continue
@@ -1191,8 +1201,10 @@ def check_xml_localization(
                     )
 
                 elif child.tag == "plurals":
+                    if name:
+                        seen_plurals.add(name)
                     base_plural = base_plurals.get(name)
-                    if base_plural is None:
+                    if base_plural is None or not base_plural.translatable:
                         continue
                     items: dict[str, str] = {}
                     for item in child.findall("item"):
@@ -1309,6 +1321,32 @@ def check_xml_localization(
                                 localized_text=item_text,
                             )
                         )
+
+            for missing_name in sorted(
+                key
+                for key, entry in base_strings.items()
+                if entry.translatable and key not in seen_strings
+            ):
+                violations.append(
+                    LocalizationViolation(
+                        category="missing_string",
+                        location=f"{locale_dir_name}/{file_name}:string:{missing_name}",
+                        detail="missing translated <string> entry",
+                    )
+                )
+
+            for missing_name in sorted(
+                key
+                for key, entry in base_plurals.items()
+                if entry.translatable and key not in seen_plurals
+            ):
+                violations.append(
+                    LocalizationViolation(
+                        category="missing_plural",
+                        location=f"{locale_dir_name}/{file_name}:plurals:{missing_name}",
+                        detail="missing translated <plurals> entry",
+                    )
+                )
 
     return [
         LocalizationViolation(

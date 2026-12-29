@@ -618,6 +618,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Nenhum instantâneo 3D de aparência está em cache para este visual. Vista-o ou salve-o conectado para ativar a visualização 3D offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Abrir visualização 3D de %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Orbitar câmera para baixo</string>
+    <string name="offline_dressing_room_orbit_left_cd">Orbitar câmera para a esquerda</string>
+    <string name="offline_dressing_room_orbit_right_cd">Orbitar câmera para a direita</string>
+    <string name="offline_dressing_room_orbit_up_cd">Orbitar câmera para cima</string>
     <string name="offline_dressing_room_partial_assets_banner">Faltam alguns recursos em cache (%1$s, %2$s). Exibindo as partes disponíveis.</string>
     <string name="offline_dressing_room_portrait_failed">Não foi possível capturar uma nova miniatura de retrato.</string>
     <string name="offline_dressing_room_portrait_saved">Nova miniatura de retrato salva no catálogo.</string>
@@ -630,6 +634,8 @@
     <string name="offline_dressing_room_queue_next_login">Agendar para o próximo login</string>
     <string name="offline_dressing_room_reset_camera_cd">Redefinir visão da câmera</string>
     <string name="offline_dressing_room_save_portrait">Salvar retrato</string>
+    <string name="offline_dressing_room_zoom_in_cd">Aproximar câmera</string>
+    <string name="offline_dressing_room_zoom_out_cd">Afastar câmera</string>
     <string name="offline_grid_iar_creator">Criador: %1$s</string>
     <string name="offline_grid_iar_empty">Nenhuma pasta ou item encontrado neste arquivo .iar.</string>
     <string name="offline_grid_iar_import_btn">Importar selecionados</string>

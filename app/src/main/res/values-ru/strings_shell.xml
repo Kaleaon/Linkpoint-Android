@@ -641,6 +641,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Для этого образа ещё нет кэшированного 3D-снимка. Наденьте или сохраните его в сети, чтобы включить офлайн 3D-просмотр.</string>
     <string name="offline_dressing_room_open_preview_cd">Открыть 3D-просмотр для %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Повернуть камеру вниз</string>
+    <string name="offline_dressing_room_orbit_left_cd">Повернуть камеру влево</string>
+    <string name="offline_dressing_room_orbit_right_cd">Повернуть камеру вправо</string>
+    <string name="offline_dressing_room_orbit_up_cd">Повернуть камеру вверх</string>
     <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$s, %2$s). Показаны доступные части.</string>
     <string name="offline_dressing_room_portrait_failed">Не удалось сохранить новую портретную миниатюру.</string>
     <string name="offline_dressing_room_portrait_saved">Новая портретная миниатюра сохранена.</string>
@@ -653,6 +657,8 @@
     <string name="offline_dressing_room_queue_next_login">В очередь на следующий вход</string>
     <string name="offline_dressing_room_reset_camera_cd">Сбросить камеру</string>
     <string name="offline_dressing_room_save_portrait">Сохранить портрет</string>
+    <string name="offline_dressing_room_zoom_in_cd">Приблизить камеру</string>
+    <string name="offline_dressing_room_zoom_out_cd">Отдалить камеру</string>
     <string name="offline_grid_iar_creator">Создатель: %1$s</string>
     <string name="offline_grid_iar_empty">В этом архиве .iar не найдено папок или предметов.</string>
     <string name="offline_grid_iar_import_btn">Импортировать выбранное</string>

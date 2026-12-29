@@ -687,6 +687,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">تدوير الكاميرا للأسفل</string>
+    <string name="offline_dressing_room_orbit_left_cd">تدوير الكاميرا لليسار</string>
+    <string name="offline_dressing_room_orbit_right_cd">تدوير الكاميرا لليمين</string>
+    <string name="offline_dressing_room_orbit_up_cd">تدوير الكاميرا للأعلى</string>
     <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
@@ -699,6 +703,8 @@
     <string name="offline_dressing_room_queue_next_login">إضافة لقائمة تسجيل الدخول القادم</string>
     <string name="offline_dressing_room_reset_camera_cd">إعادة ضبط الكاميرا</string>
     <string name="offline_dressing_room_save_portrait">حفظ البورتريه</string>
+    <string name="offline_dressing_room_zoom_in_cd">تكبير الكاميرا</string>
+    <string name="offline_dressing_room_zoom_out_cd">تصغير الكاميرا</string>
     <string name="offline_grid_iar_creator">المنشئ: %1$s</string>
     <string name="offline_grid_iar_empty">لم يتم العثور على مجلدات أو عناصر في أرشيف .iar هذا.</string>
     <string name="offline_grid_iar_import_btn">استيراد المحدد</string>
