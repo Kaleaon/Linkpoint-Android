@@ -193,13 +193,16 @@ internal fun WorldCommandPaletteSheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val commandPaletteTitle = stringResource(R.string.world_command_palette_title)
     ThemedBottomSheet(
         onDismissRequest = {
             dictationController.cancel()
             onDismiss()
         },
-        paneTitleText = stringResource(R.string.world_command_palette_title),
+        title = commandPaletteTitle,
+        paneTitleText = commandPaletteTitle,
         sheetState = sheetState,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,

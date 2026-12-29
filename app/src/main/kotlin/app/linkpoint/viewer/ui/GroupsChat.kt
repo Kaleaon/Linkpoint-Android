@@ -37,8 +37,11 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -574,10 +577,16 @@ internal fun GroupsChat(
                                 }
                             },
                             title = {
+                                val groupHeaderLayout = LocalLinkpointLayout.current
+                                val groupHeaderTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+                                    LayoutPacks.editorialMastheadTitleStyle(groupHeaderLayout, MaterialTheme.typography)
+                                } else {
+                                    MaterialTheme.typography.titleMedium
+                                }
                                 Column {
                                     Text(
                                         text = resolvedGroupName,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = groupHeaderTitleStyle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.linkpointHeading(),
