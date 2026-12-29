@@ -49,6 +49,7 @@ import app.linkpoint.core.setInventoryRepositoryForTest
 import app.linkpoint.core.udpFolderFetchTimeoutMs
 import app.linkpoint.core.udpInventoryCreateTimeoutMs
 import app.linkpoint.core.udpLinkReplyTimeoutMs
+import app.linkpoint.core.updateInventoryState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1465,14 +1466,64 @@ class InventoryMutationsSessionTest {
                 session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
-                // Must not throw IllegalStateException when InventoryAPIv3 is advertised.
-                val pendingId = session.createInventoryFolder(userFolderId, "Sync Created")
-                assertNotNull(pendingId)
-                val _ = session.inventory.awaitState(what = "serverFolderId created") { it.folders.containsKey(serverFolderId) }
+                val createdId = session.createInventoryFolderAsync(userFolderId, "Sync Created")
+                assertEquals(serverFolderId, createdId)
+                assertTrue(session.inventory.value.folders.containsKey(serverFolderId))
                 assertEquals("Sync Created", session.inventory.value.folders[serverFolderId]?.name)
                 assertEquals(userFolderId, session.inventory.value.folders[serverFolderId]?.parentId)
             } finally {
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryFolderAsyncRejectsTrashDescendantsNullUuidAndUnknownParentWithoutNetworkRequests(): Unit = runBlocking {
+        val trashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-0000000000e1")
+        val unknownParentId = UUID.fromString("00000000-0000-4000-8000-00000000ffff")
+
+        for (includeAis in listOf(true, false)) {
+            FakeSim().use { sim ->
+                val scope = liveIoTestScope()
+                try {
+                    val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                    val http = buildTestHttp(includeAis = includeAis, calls = calls)
+                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    if (includeAis) {
+                        val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
+                    }
+
+                    session.updateInventoryState { st, _ ->
+                        st.copy(
+                            folders = st.folders + (
+                                trashedSubfolderId to InventoryFolder(trashedSubfolderId, trashId, "Trashed Subfolder", -1, 1)
+                                ),
+                        )
+                    }
+
+                    val beforeSnapshot = session.inventory.value
+                    calls.clear()
+                    sim.received.clear()
+
+                    for (invalidParent in listOf(trashId, trashedSubfolderId, Messages.NULL_UUID, unknownParentId)) {
+                        assertThrows(IllegalArgumentException::class.java) {
+                            runBlocking { session.createInventoryFolderAsync(invalidParent, "Blocked Folder") }
+                        }
+                    }
+
+                    assertTrue(
+                        "Expected no AISv3 HTTP requests (includeAis=$includeAis), got: $calls",
+                        calls.none { it.url.contains("/ais") },
+                    )
+                    assertTrue(
+                        "Expected no UDP CreateInventoryFolder packets (includeAis=$includeAis)",
+                        sim.received.none { it == Msg.CreateInventoryFolder },
+                    )
+                    assertEquals(beforeSnapshot, session.inventory.value)
+                } finally {
+                    scope.cancel()
+                }
             }
         }
     }
@@ -4834,9 +4885,6 @@ class InventoryMutationsSessionTest {
                 }
                 assertThrows(IllegalArgumentException::class.java) {
                     runBlocking { session.createInventoryFolderAsync(cofSubfolderId, "Bad Nested Subfolder") }
-                }
-                assertThrows(IllegalArgumentException::class.java) {
-                    session.createInventoryFolder(currentOutfitId, "Bad Async Subfolder")
                 }
                 assertThrows(IllegalArgumentException::class.java) {
                     runBlocking { session.moveInventoryFolderAsync(userFolderId, currentOutfitId) }
