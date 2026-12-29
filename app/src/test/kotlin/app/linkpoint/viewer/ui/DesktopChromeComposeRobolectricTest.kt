@@ -899,6 +899,7 @@ class DesktopChromeComposeRobolectricTest {
         // 1. Hovering a header while closed does not open its dropdown.
         val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
             enter(center)
+            exit()
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
@@ -918,7 +919,7 @@ class DesktopChromeComposeRobolectricTest {
             pressKey(Key.Enter)
         }
         composeRule.waitForIdle()
-        assertEquals(listOf(DesktopMenuAction.Snapshot), invokedActions)
+        assertEquals(listOf(DesktopMenuAction.TakeSnapshot), invokedActions)
         composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
 
         // 3. Re-open File menu and hover Edit header to switch open dropdowns.

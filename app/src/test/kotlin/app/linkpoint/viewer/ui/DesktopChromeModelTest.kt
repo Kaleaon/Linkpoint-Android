@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -456,6 +458,17 @@ class DesktopChromeModelTest {
 
         val hoveredWhileClosed = DesktopMenuNavigationReducer.onItemHover(closedState, 0, fileItems)
         assertEquals(closedState, hoveredWhileClosed)
+
+        // findHoveredMenuHeaderIndex resolves matching header screen bounds and ignores misses.
+        val headerBounds = listOf(
+            Rect(left = 0f, top = 0f, right = 80f, bottom = 48f),
+            Rect(left = 84f, top = 0f, right = 160f, bottom = 48f),
+            null,
+        )
+        assertEquals(0, findHoveredMenuHeaderIndex(Offset(40f, 24f), headerBounds))
+        assertEquals(1, findHoveredMenuHeaderIndex(Offset(100f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(82f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(200f, 100f), headerBounds))
     }
 
     @Test
