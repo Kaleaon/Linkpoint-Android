@@ -1502,6 +1502,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Build-Tools umschalten</string>
     <string name="shell_desktop_shortcut_upload_asset">Asset hochladen</string>
     <string name="shell_desktop_shortcut_world_map">Weltkarte</string>
+    <string name="shell_desktop_strip_scroll_end">Leiste vorwärts scrollen</string>
+    <string name="shell_desktop_strip_scroll_start">Leiste rückwärts scrollen</string>
     <string name="shell_desktop_theme_studio">Design-Studio</string>
     <string name="shell_desktop_window_state_active">Aktives Fenster</string>
     <string name="shell_desktop_window_state_minimized">Minimiert</string>

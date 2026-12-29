@@ -1446,6 +1446,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">빌드 도구 전환</string>
     <string name="shell_desktop_shortcut_upload_asset">에셋 업로드</string>
     <string name="shell_desktop_shortcut_world_map">월드 맵</string>
+    <string name="shell_desktop_strip_scroll_end">스트립 앞으로 스크롤</string>
+    <string name="shell_desktop_strip_scroll_start">스트립 뒤로 스크롤</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_desktop_window_state_active">활성 창</string>
     <string name="shell_desktop_window_state_minimized">최소화됨</string>

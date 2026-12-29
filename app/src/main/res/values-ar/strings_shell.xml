@@ -1726,6 +1726,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">تبديل أدوات البناء</string>
     <string name="shell_desktop_shortcut_upload_asset">رفع أصل</string>
     <string name="shell_desktop_shortcut_world_map">خريطة العالم</string>
+    <string name="shell_desktop_strip_scroll_end">تمرير الشريط للأمام</string>
+    <string name="shell_desktop_strip_scroll_start">تمرير الشريط للخلف</string>
     <string name="shell_desktop_theme_studio">استوديو السمات</string>
     <string name="shell_desktop_window_state_active">نافذة نشطة</string>
     <string name="shell_desktop_window_state_minimized">مصغّرة</string>

@@ -1558,6 +1558,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Alternar ferramentas de construção</string>
     <string name="shell_desktop_shortcut_upload_asset">Enviar recurso</string>
     <string name="shell_desktop_shortcut_world_map">Mapa do mundo</string>
+    <string name="shell_desktop_strip_scroll_end">Rolar a barra para frente</string>
+    <string name="shell_desktop_strip_scroll_start">Rolar a barra para trás</string>
     <string name="shell_desktop_theme_studio">Estúdio de temas</string>
     <string name="shell_desktop_window_state_active">Janela ativa</string>
     <string name="shell_desktop_window_state_minimized">Minimizada</string>
