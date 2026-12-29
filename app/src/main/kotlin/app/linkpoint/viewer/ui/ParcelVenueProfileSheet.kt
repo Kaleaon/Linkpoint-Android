@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -185,9 +187,7 @@ fun ParcelVenueProfileSheet(
                 .testTag("venue_profile_summary_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 VenueProfileSummaryRow(
@@ -323,26 +323,57 @@ private fun VenueProfileSummaryRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackValue = shouldStackDebugSettingValue(
+            availableWidth = maxWidth,
+            effectiveFontScale = fontScale,
         )
-        Spacer(Modifier.width(densityTokens.listSpacing))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag(valueTag),
-        )
+        if (stackValue) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(valueTag),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(densityTokens.listSpacing))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(valueTag),
+                )
+            }
+        }
     }
 }
 
@@ -376,9 +407,7 @@ internal fun ParcelVenueQuickPrefsCard(
             .testTag("quick_prefs_venue_profile_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(

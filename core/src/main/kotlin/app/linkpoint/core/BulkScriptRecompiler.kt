@@ -15,6 +15,8 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,7 +29,14 @@ import java.util.UUID
 internal class InsufficientTransferPermissionsException(message: String) : java.io.IOException(message)
 
 /**
- * Sequential bulk script recompilation runner for in-world objects, mirroring Firestorm's
+ * Internal non-[CancellationException] signal thrown by a worker coroutine when the simulator
+ * disconnects mid-run so [mapBoundedParallel]'s structured `coroutineScope` immediately cancels
+ * all sibling workers.
+ */
+private class SimulatorDisconnectedException : Exception("Simulator disconnected during bulk script recompilation")
+
+/**
+ * Bounded-parallel bulk script recompilation runner for in-world objects, mirroring Firestorm's
  * `LLFloaterCompileQueue`.
  */
 internal object BulkScriptRecompiler {
@@ -38,8 +47,11 @@ internal object BulkScriptRecompiler {
         scripts: List<TaskInventoryItem>,
         target: ScriptTarget,
         propertiesLookup: () -> ObjectPropertiesInfo?,
+        maxConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
         onProgress: (BulkScriptRecompileProgress) -> Unit = {},
     ): BulkScriptRecompileProgress {
+        require(maxConcurrency >= 1) { "maxConcurrency must be >= 1 (was $maxConcurrency)" }
+        val progressLock = Any()
         val results = scripts.mapTo(ArrayList(scripts.size)) { script ->
             BulkScriptRecompileItemResult(
                 itemId = script.itemId,
@@ -49,8 +61,11 @@ internal object BulkScriptRecompiler {
             )
         }
         var completedCount = 0
+        var disconnected = false
 
-        fun snapshot(
+        fun isSessionDisconnected(): Boolean = session.state.value != ConnectionState.CONNECTED || session.circuit == null
+
+        fun snapshotLocked(
             currentIndex: Int? = null,
             cancelled: Boolean = false,
         ): BulkScriptRecompileProgress {
@@ -68,13 +83,55 @@ internal object BulkScriptRecompiler {
             )
         }
 
+        fun resetCompilingToPendingLocked() {
+            for (idx in results.indices) {
+                if (results[idx].state == BulkScriptRecompileItemState.COMPILING) {
+                    results[idx] = results[idx].copy(state = BulkScriptRecompileItemState.PENDING)
+                }
+            }
+        }
+
+        fun abortOnDisconnect(): Nothing {
+            synchronized(progressLock) {
+                disconnected = true
+            }
+            throw SimulatorDisconnectedException()
+        }
+
+        fun emitCompiling(index: Int, script: TaskInventoryItem) {
+            synchronized(progressLock) {
+                if (disconnected) throw SimulatorDisconnectedException()
+                results[index] = BulkScriptRecompileItemResult(
+                    itemId = script.itemId,
+                    itemName = script.name,
+                    state = BulkScriptRecompileItemState.COMPILING,
+                    target = target,
+                )
+                onProgress(snapshotLocked(currentIndex = index))
+            }
+        }
+
+        fun emitTerminal(index: Int, result: BulkScriptRecompileItemResult) {
+            synchronized(progressLock) {
+                if (disconnected) throw SimulatorDisconnectedException()
+                results[index] = result
+                completedCount++
+                onProgress(snapshotLocked())
+            }
+        }
+
         if (scripts.isEmpty()) {
-            val emptyProgress = snapshot()
-            onProgress(emptyProgress)
+            val emptyProgress = synchronized(progressLock) {
+                val progress = snapshotLocked()
+                onProgress(progress)
+                progress
+            }
             return emptyProgress
         }
 
-        onProgress(snapshot())
+        synchronized(progressLock) {
+            onProgress(snapshotLocked())
+        }
         val hasMetadataCap = !session.capabilities.value["GetMetadata"].isNullOrBlank()
         val hasCreatorExperiencesCap = !session.capabilities.value["GetCreatorExperiences"].isNullOrBlank()
         val authorizedExperienceIds: Set<UUID>? = if (hasMetadataCap && hasCreatorExperiencesCap) {
@@ -84,61 +141,52 @@ internal object BulkScriptRecompiler {
         } else {
             null
         }
+        val parentContext = currentCoroutineContext()
         try {
-            for ((index, script) in scripts.withIndex()) {
+            val _ = mapBoundedParallel(
+                items = scripts,
+                maxConcurrency = maxConcurrency,
+            ) { index, script ->
+                parentContext.ensureActive()
                 currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED || session.circuit == null) {
-                    val disconnectedProgress = snapshot(cancelled = true)
-                    onProgress(disconnectedProgress)
-                    return disconnectedProgress
+                if (isSessionDisconnected()) {
+                    abortOnDisconnect()
                 }
 
                 val properties = propertiesLookup()
                 if (!ObjectPermissionsLogic.canModifyTaskItem(properties, script, session.selfId, session.activeGroupId.value)) {
-                    results[index] = BulkScriptRecompileItemResult(
-                        itemId = script.itemId,
-                        itemName = script.name,
-                        state = BulkScriptRecompileItemState.SKIPPED,
-                        target = target,
-                        skipReason = BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
+                    emitTerminal(
+                        index,
+                        BulkScriptRecompileItemResult(
+                            itemId = script.itemId,
+                            itemName = script.name,
+                            state = BulkScriptRecompileItemState.SKIPPED,
+                            target = target,
+                            skipReason = BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
+                        ),
                     )
-                    completedCount++
-                    onProgress(snapshot())
-                    continue
+                    return@mapBoundedParallel
                 }
 
-                results[index] = BulkScriptRecompileItemResult(
-                    itemId = script.itemId,
-                    itemName = script.name,
-                    state = BulkScriptRecompileItemState.COMPILING,
-                    target = target,
-                )
-                onProgress(snapshot(currentIndex = index))
+                emitCompiling(index, script)
 
                 val boundExperienceId: UUID? = if (hasMetadataCap) {
                     val metadataResult = session.fetchTaskScriptExperience(taskId, script.itemId)
                     if (metadataResult.isFailure) {
-                        if (session.state.value != ConnectionState.CONNECTED || session.circuit == null) {
-                            results[index] = BulkScriptRecompileItemResult(
+                        if (isSessionDisconnected()) {
+                            abortOnDisconnect()
+                        }
+                        emitTerminal(
+                            index,
+                            BulkScriptRecompileItemResult(
                                 itemId = script.itemId,
                                 itemName = script.name,
-                                state = BulkScriptRecompileItemState.PENDING,
+                                state = BulkScriptRecompileItemState.FAILED,
                                 target = target,
-                            )
-                            val disconnectedProgress = snapshot(cancelled = true)
-                            onProgress(disconnectedProgress)
-                            return disconnectedProgress
-                        }
-                        results[index] = BulkScriptRecompileItemResult(
-                            itemId = script.itemId,
-                            itemName = script.name,
-                            state = BulkScriptRecompileItemState.FAILED,
-                            target = target,
-                            detailMessage = metadataResult.exceptionOrNull()?.message?.takeIf(String::isNotBlank),
+                                detailMessage = metadataResult.exceptionOrNull()?.message?.takeIf(String::isNotBlank),
+                            ),
                         )
-                        completedCount++
-                        onProgress(snapshot())
-                        continue
+                        return@mapBoundedParallel
                     }
                     metadataResult.getOrNull()
                 } else {
@@ -146,16 +194,17 @@ internal object BulkScriptRecompiler {
                 }
 
                 if (boundExperienceId != null && (authorizedExperienceIds == null || boundExperienceId !in authorizedExperienceIds)) {
-                    results[index] = BulkScriptRecompileItemResult(
-                        itemId = script.itemId,
-                        itemName = script.name,
-                        state = BulkScriptRecompileItemState.SKIPPED,
-                        target = target,
-                        skipReason = BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED,
+                    emitTerminal(
+                        index,
+                        BulkScriptRecompileItemResult(
+                            itemId = script.itemId,
+                            itemName = script.name,
+                            state = BulkScriptRecompileItemState.SKIPPED,
+                            target = target,
+                            skipReason = BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED,
+                        ),
                     )
-                    completedCount++
-                    onProgress(snapshot())
-                    continue
+                    return@mapBoundedParallel
                 }
 
                 val source = try {
@@ -184,38 +233,32 @@ internal object BulkScriptRecompiler {
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: InsufficientTransferPermissionsException) {
-                    results[index] = BulkScriptRecompileItemResult(
-                        itemId = script.itemId,
-                        itemName = script.name,
-                        state = BulkScriptRecompileItemState.SKIPPED,
-                        target = target,
-                        skipReason = BulkScriptRecompileSkipReason.INSUFFICIENT_PERMISSIONS,
-                    )
-                    completedCount++
-                    onProgress(snapshot())
-                    continue
-                } catch (err: Exception) {
-                    if (session.state.value != ConnectionState.CONNECTED || session.circuit == null) {
-                        results[index] = BulkScriptRecompileItemResult(
+                    emitTerminal(
+                        index,
+                        BulkScriptRecompileItemResult(
                             itemId = script.itemId,
                             itemName = script.name,
-                            state = BulkScriptRecompileItemState.PENDING,
+                            state = BulkScriptRecompileItemState.SKIPPED,
                             target = target,
-                        )
-                        val disconnectedProgress = snapshot(cancelled = true)
-                        onProgress(disconnectedProgress)
-                        return disconnectedProgress
-                    }
-                    results[index] = BulkScriptRecompileItemResult(
-                        itemId = script.itemId,
-                        itemName = script.name,
-                        state = BulkScriptRecompileItemState.FAILED,
-                        target = target,
-                        detailMessage = err.message?.takeIf(String::isNotBlank),
+                            skipReason = BulkScriptRecompileSkipReason.INSUFFICIENT_PERMISSIONS,
+                        ),
                     )
-                    completedCount++
-                    onProgress(snapshot())
-                    continue
+                    return@mapBoundedParallel
+                } catch (err: Exception) {
+                    if (isSessionDisconnected()) {
+                        abortOnDisconnect()
+                    }
+                    emitTerminal(
+                        index,
+                        BulkScriptRecompileItemResult(
+                            itemId = script.itemId,
+                            itemName = script.name,
+                            state = BulkScriptRecompileItemState.FAILED,
+                            target = target,
+                            detailMessage = err.message?.takeIf(String::isNotBlank),
+                        ),
+                    )
+                    return@mapBoundedParallel
                 }
 
                 currentCoroutineContext().ensureActive()
@@ -229,20 +272,21 @@ internal object BulkScriptRecompiler {
                     scriptName = script.name,
                 )
                 if (detectedLanguage != target.language) {
-                    results[index] = BulkScriptRecompileItemResult(
-                        itemId = script.itemId,
-                        itemName = script.name,
-                        state = BulkScriptRecompileItemState.SKIPPED,
-                        target = target,
-                        skipReason = BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH,
+                    emitTerminal(
+                        index,
+                        BulkScriptRecompileItemResult(
+                            itemId = script.itemId,
+                            itemName = script.name,
+                            state = BulkScriptRecompileItemState.SKIPPED,
+                            target = target,
+                            skipReason = BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH,
+                        ),
                     )
-                    completedCount++
-                    onProgress(snapshot())
-                    continue
+                    return@mapBoundedParallel
                 }
 
                 val preserveRunning = session.scriptRunningStates.value[taskId to script.itemId]?.running ?: true
-                try {
+                val itemResult = try {
                     val compileResult = session.saveTaskScript(
                         taskId = taskId,
                         itemId = script.itemId,
@@ -253,7 +297,7 @@ internal object BulkScriptRecompiler {
                         preprocess = target.language == ScriptLanguage.LSL,
                         experienceId = boundExperienceId,
                     )
-                    results[index] = if (compileResult.compiled) {
+                    if (compileResult.compiled) {
                         BulkScriptRecompileItemResult(
                             itemId = script.itemId,
                             itemName = script.name,
@@ -272,7 +316,7 @@ internal object BulkScriptRecompiler {
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: IllegalArgumentException) {
-                    results[index] = BulkScriptRecompileItemResult(
+                    BulkScriptRecompileItemResult(
                         itemId = script.itemId,
                         itemName = script.name,
                         state = BulkScriptRecompileItemState.SKIPPED,
@@ -280,18 +324,10 @@ internal object BulkScriptRecompiler {
                         skipReason = BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
                     )
                 } catch (err: Exception) {
-                    if (session.state.value != ConnectionState.CONNECTED || session.circuit == null) {
-                        results[index] = BulkScriptRecompileItemResult(
-                            itemId = script.itemId,
-                            itemName = script.name,
-                            state = BulkScriptRecompileItemState.PENDING,
-                            target = target,
-                        )
-                        val disconnectedProgress = snapshot(cancelled = true)
-                        onProgress(disconnectedProgress)
-                        return disconnectedProgress
+                    if (isSessionDisconnected()) {
+                        abortOnDisconnect()
                     }
-                    results[index] = BulkScriptRecompileItemResult(
+                    BulkScriptRecompileItemResult(
                         itemId = script.itemId,
                         itemName = script.name,
                         state = BulkScriptRecompileItemState.FAILED,
@@ -299,21 +335,27 @@ internal object BulkScriptRecompiler {
                         detailMessage = err.message?.takeIf(String::isNotBlank),
                     )
                 }
-                completedCount++
-                onProgress(snapshot())
+                emitTerminal(index, itemResult)
+            }
+        } catch (_: SimulatorDisconnectedException) {
+            return synchronized(progressLock) {
+                resetCompilingToPendingLocked()
+                val disconnectedProgress = snapshotLocked(cancelled = true)
+                onProgress(disconnectedProgress)
+                disconnectedProgress
             }
         } catch (ce: CancellationException) {
-            for (idx in results.indices) {
-                if (results[idx].state == BulkScriptRecompileItemState.COMPILING) {
-                    results[idx] = results[idx].copy(state = BulkScriptRecompileItemState.PENDING)
-                }
+            synchronized(progressLock) {
+                resetCompilingToPendingLocked()
+                onProgress(snapshotLocked(cancelled = true))
             }
-            onProgress(snapshot(cancelled = true))
             throw ce
         }
 
-        val finalProgress = snapshot()
-        onProgress(finalProgress)
-        return finalProgress
+        return synchronized(progressLock) {
+            val finalProgress = snapshotLocked()
+            onProgress(finalProgress)
+            finalProgress
+        }
     }
 }

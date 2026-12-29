@@ -51,6 +51,8 @@ fun WorldScreen(
     desktopFloaterFocused: Boolean = false,
     desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onOpenDesktopFloater: ((String) -> Unit)? = null,
+    onToggleDesktopFloater: ((String) -> Unit)? = null,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
@@ -58,6 +60,8 @@ fun WorldScreen(
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
     desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
+    desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null,
+    onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -324,6 +328,8 @@ fun WorldScreen(
         desktopFloaterFocused = desktopFloaterFocused,
         desktopModalOverlayOpen = desktopModalOverlayOpen,
         onOpenDockedPane = onOpenDockedPane,
+        onOpenDesktopFloater = onOpenDesktopFloater,
+        onToggleDesktopFloater = onToggleDesktopFloater,
         viewportFocusReturnNonce = viewportFocusReturnNonce,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
         desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
@@ -331,6 +337,8 @@ fun WorldScreen(
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
         desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
+        desktopDockedToolOverlayBridge = desktopDockedToolOverlayBridge,
+        onHud2dEditLayoutModeChanged = onHud2dEditLayoutModeChanged,
     )
 }
 

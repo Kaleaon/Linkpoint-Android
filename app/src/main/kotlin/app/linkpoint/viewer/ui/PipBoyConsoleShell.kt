@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -112,10 +114,11 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    // A compact-height wide tabletop suppresses the rail, so its old wide bottom bar was the
-    // only non-World telemetry outlet. Keep the restored navigation dock and make telemetry
-    // available on demand below the compact header rather than permanently shrinking the body.
-    val useCompactNonWorldTelemetry = state.isWide && !compactPolicy.useStartRail &&
+    // When compact height suppresses the start rail on non-World tabs (both narrow viewports
+    // below 560dp and wide tabletop/keypad postures), keep the restored navigation dock and make
+    // telemetry available on demand below the compact header rather than permanently shrinking
+    // the body.
+    val useCompactNonWorldTelemetry = !compactPolicy.useStartRail &&
         collapseHeaderToSingleLine && !isCompactWorldMode
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -335,7 +338,10 @@ internal fun PipBoyConsoleShell(
                                     } else {
                                         state
                                     }
-                                    HeaderActionIcons(headerActionState)
+                                    HeaderActionIcons(
+                                        state = headerActionState,
+                                        reservedLeadingWidthDp = if (useFloatingTelemetry || useCompactNonWorldTelemetry) 48.dp else 0.dp,
+                                    )
                                 },
                                 modifier = Modifier.padding(
                                     start = LocalLinkpointDensity.current.listSpacing,
@@ -356,7 +362,7 @@ internal fun PipBoyConsoleShell(
                                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                 modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                             )
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                         }
                     }
                 },
@@ -505,7 +511,13 @@ internal fun PipBoyConsoleShell(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        if (isScrollable) {
+                                            LocalLinkpointDensity.current.compactSpacing
+                                        } else {
+                                            LocalLinkpointDensity.current.microSpacing
+                                        },
+                                    ),
                                 ) {
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
@@ -529,6 +541,18 @@ internal fun PipBoyConsoleShell(
                         val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
+                        var contentLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        val fallbackRailWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
+                            rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
+                        } else {
+                            0.dp
+                        }
+                        val floatingTelemetryMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                            useStartRail = compactPolicy.useStartRail,
+                            startRailWidthDp = contentLeadingOffsetDp ?: fallbackRailWidthDp,
+                            horizontalPadding = if (!compactPolicy.useStartRail) contentLeadingOffsetDp ?: 0.dp else 0.dp,
+                        )
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
@@ -537,7 +561,21 @@ internal fun PipBoyConsoleShell(
                         val overlayInsets = remember(floatingTelemetryInsetDp) {
                             PaddingValues(top = floatingTelemetryInsetDp)
                         }
-                        Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (bookLeadingPaneWidthDp != null) {
+                                        Modifier.trackLeadingWindowOffset {
+                                            if (contentLeadingOffsetDp != it) {
+                                                contentLeadingOffsetDp = it
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
                             // ShellScaffoldFrame's keyboardSafeScaffoldBody already applied and
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
@@ -551,10 +589,10 @@ internal fun PipBoyConsoleShell(
                             if (worldTelemetryExpanded) {
                                 Column(
                                     modifier = Modifier
-                                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                                        .align(if (floatingTelemetryMaxWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
                                         .then(
-                                            if (bookLeadingPaneWidthDp != null) {
-                                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                            if (floatingTelemetryMaxWidthDp != null) {
+                                                Modifier.widthIn(max = floatingTelemetryMaxWidthDp)
                                             } else {
                                                 Modifier
                                             },

@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -18,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -37,6 +42,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
  * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
@@ -79,10 +85,13 @@ fun AccessibleModalOverlayHost(
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRight: SoftKeyAction? = null,
+    onBackOverride: (() -> Boolean)? = null,
+    applySafeAreaPadding: Boolean = false,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnBackOverride by rememberUpdatedState(onBackOverride)
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -111,7 +120,9 @@ fun AccessibleModalOverlayHost(
     // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
-            if (currentCanDismiss) {
+            if (currentOnBackOverride?.invoke() == true) {
+                // Consumed by caller back override before fallback dismissal.
+            } else if (currentCanDismiss) {
                 handleDismiss()
             }
         },
@@ -128,10 +139,14 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(
+        val dialogBackOwner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner()
+        val dialogBackDispatcher = dialogBackOwner?.onBackPressedDispatcher
+        val providedLocals = listOfNotNull(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
-        ) {
+            dialogBackOwner?.let { LocalOnBackPressedDispatcherOwner provides it },
+        ).toTypedArray()
+        CompositionLocalProvider(*providedLocals) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -161,6 +176,18 @@ fun AccessibleModalOverlayHost(
                                 dpadCaptureCoordinator.tryExitActiveCapture()
                             ) {
                                 true
+                            } else if (keyEvent.key == Key.Back && keyEvent.type == KeyEventType.KeyDown) {
+                                if (currentOnBackOverride?.invoke() == true) {
+                                    true
+                                } else if (dialogBackDispatcher?.hasEnabledCallbacks() == true) {
+                                    dialogBackDispatcher.onBackPressed()
+                                    true
+                                } else if (currentCanDismiss) {
+                                    handleDismiss()
+                                    true
+                                } else {
+                                    false
+                                }
                             } else if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
                                 handleDismiss()
                                 true
@@ -200,6 +227,15 @@ fun AccessibleModalOverlayHost(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
+                                            .then(
+                                                if (applySafeAreaPadding) {
+                                                    Modifier.safeAreaChromePadding(
+                                                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .imePadding(),
                                         contentAlignment = contentAlignment,
                                     ) {
@@ -217,6 +253,13 @@ fun AccessibleModalOverlayHost(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(
+                                        if (applySafeAreaPadding) {
+                                            Modifier.safeAreaChromePadding()
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .imePadding(),
                                 contentAlignment = contentAlignment,
                             ) {

@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.data.ShoppingWishlistItem
-import app.linkpoint.viewer.data.ShoppingWishlistStore
 import java.util.WeakHashMap
 
 private val shoppingWishlistControllersLock = Any()
@@ -14,11 +13,17 @@ val ViewerHost.shoppingWishlistController: ShoppingWishlistController
     get() = synchronized(shoppingWishlistControllersLock) {
         shoppingWishlistControllers.getOrPut(this) {
             ShoppingWishlistController(
-                store = ShoppingWishlistStore(app),
+                store = shoppingWishlistStore,
                 hopItineraryController = hopItineraryController,
+                scope = scope,
+                ioDispatcher = persistenceIoDispatcher,
             )
         }
     }
+
+internal fun ViewerHost.shoppingWishlistControllerIfCreated(): ShoppingWishlistController? = synchronized(shoppingWishlistControllersLock) {
+    shoppingWishlistControllers[this]
+}
 
 /** Opens the dedicated Shopping Wishlist bottom-sheet drawer. */
 fun ViewerHost.openShoppingWishlist() {

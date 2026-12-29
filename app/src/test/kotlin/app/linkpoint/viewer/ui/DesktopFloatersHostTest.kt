@@ -1698,6 +1698,108 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun desktopFloatersModeRoutesVoiceEntryPointsAndPendingNavigationToVoiceFloater() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val dockedPaneCalls = mutableListOf<SplitCockpitPane>()
+        val openedFloaters = mutableListOf<String>()
+        val toggledFloaters = mutableListOf<String>()
+        val isDesktopFloatersActiveState = mutableStateOf(true)
+        val isSplitCockpitDockedState = mutableStateOf(false)
+        lateinit var worldState: WorldScreenState
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                worldState = rememberDesktopTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                    isSplitCockpitDocked = isSplitCockpitDockedState.value,
+                    onOpenDockedPane = { pane -> dockedPaneCalls += pane },
+                    onOpenMoreDestination = {},
+                    isDesktopFloatersActive = isDesktopFloatersActiveState.value,
+                    onOpenDesktopFloater = { id -> openedFloaters += id },
+                    onToggleDesktopFloater = { id -> toggledFloaters += id },
+                )
+                val metrics = remember { createDesktopTestWorldHudLayoutMetrics() }
+                Box(Modifier.fillMaxSize()) {
+                    with(worldState) {
+                        WorldToolAndSessionEffects()
+                        WorldInputHandlerEffects()
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                        WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. VoiceCockpitPill toggles the "voice" floater without opening a VOICE_MIXER modal sheet.
+        val _ = composeRule.onNodeWithTag("voice_mixer_open").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("voice"), toggledFloaters)
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+        assertTrue(dockedPaneCalls.isEmpty())
+        composeRule.onNodeWithTag("voice_controls_sheet").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_active_tool_sheet").assertDoesNotExist()
+
+        // 2. host.openVoiceCallUi() (pendingWorldToolNavigation = "VOICE_MIXER") opens the "voice" floater and consumes navigation.
+        composeRule.runOnIdle {
+            host.openVoiceCallUi()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("voice"), openedFloaters)
+        assertNull(host.pendingWorldToolNavigation.value)
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+        composeRule.onNodeWithTag("voice_controls_sheet").assertDoesNotExist()
+
+        // 3. Unified voice open helper (used by listen-only TOGGLE_VOICE_MUTE) opens the "voice" floater in desktop floaters mode.
+        composeRule.runOnIdle {
+            worldState.openOrToggleVoiceControls(toggle = false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("voice", "voice"), openedFloaters)
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+
+        // 4. Switching into desktop floaters mode clears any open VOICE_MIXER modal tool state.
+        composeRule.runOnIdle {
+            isDesktopFloatersActiveState.value = false
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            worldState.openOrToggleVoiceControls(toggle = false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+        val _ = composeRule.onNodeWithTag("voice_controls_sheet").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            isDesktopFloatersActiveState.value = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+        composeRule.onNodeWithTag("voice_controls_sheet").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_active_tool_sheet").assertDoesNotExist()
+
+        // 5. Split-cockpit docked mode continues routing voice entry points to SplitCockpitPane.VOICE.
+        composeRule.runOnIdle {
+            isDesktopFloatersActiveState.value = false
+            isSplitCockpitDockedState.value = true
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            worldState.openOrToggleVoiceControls(toggle = true)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(SplitCockpitPane.VOICE), dockedPaneCalls)
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+    }
+
+    @Test
     fun safeAreaCutoutAndCaptionInsetsClampFloatersAndMinimisedTrayWhileWorldStaysFullBleed() {
         host.floatLayoutPanel("friends", LpRect(0, 0, 340, 260))
         host.floatLayoutPanel("radar", LpRect(1200, 0, 340, 260))
@@ -2100,6 +2202,9 @@ class DesktopFloatersHostTest {
         isSplitCockpitDocked: Boolean,
         onOpenDockedPane: (SplitCockpitPane) -> Unit,
         onOpenMoreDestination: (String) -> Unit,
+        isDesktopFloatersActive: Boolean = false,
+        onOpenDesktopFloater: ((String) -> Unit)? = null,
+        onToggleDesktopFloater: ((String) -> Unit)? = null,
     ): WorldScreenState {
         val owner = LocalLifecycleOwner.current
         val density = LocalDensity.current
@@ -2151,8 +2256,11 @@ class DesktopFloatersHostTest {
         state.inputModeManager = inputModeManager
         state.windowInfo = windowInfo
         state.isSplitCockpitDocked = isSplitCockpitDocked
+        state.isDesktopFloatersActive = isDesktopFloatersActive
         state.onOpenDockedPane = onOpenDockedPane
         state.onOpenMoreDestination = onOpenMoreDestination
+        state.onOpenDesktopFloater = onOpenDesktopFloater
+        state.onToggleDesktopFloater = onToggleDesktopFloater
         return state
     }
 
@@ -4086,6 +4194,283 @@ class DesktopFloatersHostTest {
         assertTrue(
             "Secondary inventory floater should render to the left of primary inventory",
             secondaryInvBounds.left.value < inventoryBounds.left.value,
+        )
+    }
+
+    @Test
+    fun geometryPopoverResetWindowUnshadesAndExpandsControllerBackedFloater() {
+        host.floatLayoutPanel("inventory", LpRect(120, 760, 420, 360))
+        val _ = host.setLayoutPanelShaded("inventory", true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(host.layoutState.value.panels["inventory"]?.shaded == true)
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("floater_geometry_inventory").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_inventory").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(host.layoutState.value.panels["inventory"]?.shaded == true)
+        assertFalse("inventory" in host.shadedLayoutPanels.value)
+        assertNull(host.layoutState.value.panels["inventory"]?.floatRectDp)
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+    }
+
+    @Test
+    fun shouldHoistDesktopDockedToolAndBridgeLifecycleRespectModeZenAndClear() {
+        assertTrue(
+            shouldHoistDesktopDockedTool(
+                hasOverlayBridge = true,
+                isDesktopFloatersActive = true,
+                dockedTrailingDrawerActive = true,
+                zenMode = false,
+            ),
+        )
+        assertFalse(
+            shouldHoistDesktopDockedTool(
+                hasOverlayBridge = false,
+                isDesktopFloatersActive = true,
+                dockedTrailingDrawerActive = true,
+                zenMode = false,
+            ),
+        )
+        assertFalse(
+            shouldHoistDesktopDockedTool(
+                hasOverlayBridge = true,
+                isDesktopFloatersActive = false,
+                dockedTrailingDrawerActive = true,
+                zenMode = false,
+            ),
+        )
+        assertFalse(
+            shouldHoistDesktopDockedTool(
+                hasOverlayBridge = true,
+                isDesktopFloatersActive = true,
+                dockedTrailingDrawerActive = false,
+                zenMode = false,
+            ),
+        )
+        assertFalse(
+            shouldHoistDesktopDockedTool(
+                hasOverlayBridge = true,
+                isDesktopFloatersActive = true,
+                dockedTrailingDrawerActive = true,
+                zenMode = true,
+            ),
+        )
+
+        val bridge = DesktopDockedToolOverlayBridge()
+        assertFalse(bridge.visible)
+        assertNull(bridge.drawerBounds)
+        assertNull(bridge.content)
+
+        val bounds = DesktopDockedToolDrawerBounds(
+            topPaddingDp = 66.dp,
+            endPaddingDp = 12.dp,
+            bottomPaddingDp = 12.dp,
+            startPaddingDp = 0.dp,
+            widthDp = 340.dp,
+            maxHeightDp = 760.dp,
+        )
+        bridge.drawerBounds = bounds
+        bridge.content = { Text("tool") }
+        bridge.visible = true
+        assertTrue(bridge.visible)
+        assertEquals(bounds, bridge.drawerBounds)
+        assertNotNull(bridge.content)
+
+        bridge.clear()
+        assertFalse(bridge.visible)
+        assertNull(bridge.drawerBounds)
+        assertNull(bridge.content)
+
+        host.floatLayoutPanel("inventory", LpRect(900, 40, 420, 440))
+        assertTrue(
+            hasVisibleDesktopFloaters(
+                layoutState = host.layoutState.value,
+                desktopFloatersActive = true,
+                hud2dEditLayoutMode = false,
+            ),
+        )
+        assertFalse(
+            hasVisibleDesktopFloaters(
+                layoutState = host.layoutState.value,
+                desktopFloatersActive = true,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hud2dEditLayoutModeSuspendsFloatersWithoutMutatingLayoutStateAndRestoresExactGeometry() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+        host.floatLayoutPanel("chat", LpRect(16, 520, 440, 300))
+        host.floatLayoutPanel("inventory", LpRect(960, 40, 420, 440))
+        host.floatLayoutPanel("settings", LpRect(320, 60, 520, 460))
+        host.minimiseLayoutPanel("chat")
+        host.focusLayoutPanel("settings")
+
+        val snapshotBefore = host.layoutState.value.panels
+        var hud2dEditMode by mutableStateOf(false)
+        var latestFloaterFocused = false
+        var returnFocusCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    hud2dEditLayoutMode = hud2dEditMode,
+                    onDesktopFloaterFocusChanged = { latestFloaterFocused = it },
+                    onReturnFocusToViewport = { returnFocusCount++ },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floaters_safe_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_restore_chat").assertIsDisplayed()
+
+        // Focus settings floater, then enter 2D HUD edit mode.
+        composeRule.onNodeWithTag("floater_titlebar_settings").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Settings floater should hold focus before entering 2D HUD edit", latestFloaterFocused)
+        val snapshotAfterFocus = host.layoutState.value.panels
+
+        composeRule.runOnIdle { hud2dEditMode = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_floaters_safe_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_restore_chat").assertDoesNotExist()
+        assertFalse("Floater focus must be released in 2D HUD edit mode", latestFloaterFocused)
+        assertTrue("Entering 2D HUD edit mode should return focus to viewport", returnFocusCount >= 1)
+        assertEquals(
+            "Entering 2D HUD edit mode must not mutate LpLayoutState.panels",
+            snapshotAfterFocus,
+            host.layoutState.value.panels,
+        )
+
+        // Exit 2D HUD edit mode and confirm exact geometry, stack order, and minimised state are intact.
+        composeRule.runOnIdle { hud2dEditMode = false }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_floaters_safe_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_restore_chat").assertIsDisplayed()
+        assertEquals(snapshotBefore.keys, host.layoutState.value.panels.keys)
+        assertEquals(snapshotAfterFocus["inventory"]?.floatRectDp, host.layoutState.value.panels["inventory"]?.floatRectDp)
+        assertEquals(snapshotAfterFocus["settings"]?.floatRectDp, host.layoutState.value.panels["settings"]?.floatRectDp)
+        assertEquals(snapshotAfterFocus["inventory"]?.stackIndex, host.layoutState.value.panels["inventory"]?.stackIndex)
+        assertEquals(snapshotAfterFocus["settings"]?.stackIndex, host.layoutState.value.panels["settings"]?.stackIndex)
+        assertEquals(true, host.layoutState.value.panels["chat"]?.minimised)
+    }
+
+    @Test
+    fun hoistedDockedToolDismissalRestoresFocusToTopVisibleFloaterOrViewport() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+                if (host.layoutState.value.panels[panelDef.id]?.open == true) {
+                    host.minimiseLayoutPanel(panelDef.id)
+                }
+            }
+        }
+        host.floatLayoutPanel("inventory", LpRect(960, 40, 420, 440))
+
+        var hoistedToolVisible by mutableStateOf(true)
+        var returnFocusCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    desktopDockedToolOverlay = {
+                        if (hoistedToolVisible) {
+                            BasicTextField(
+                                value = "tool",
+                                onValueChange = {},
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("hoisted_tool_focus_input"),
+                            )
+                        }
+                    },
+                    hasHoistedDockedTool = hoistedToolVisible,
+                    onReturnFocusToViewport = { returnFocusCount++ },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hoisted_tool_focus_input").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hoisted_tool_focus_input").assertIsFocused()
+
+        // Closing hoisted docked tool with a visible floater returns focus to that top floater.
+        composeRule.runOnIdle { hoistedToolVisible = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsFocused()
+
+        // Reopen hoisted docked tool, close all floaters, then dismiss tool -> returns focus to viewport.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("inventory")
+            hoistedToolVisible = true
+        }
+        composeRule.waitForIdle()
+        val returnFocusBefore = returnFocusCount
+        composeRule.runOnIdle { hoistedToolVisible = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Closing hoisted docked tool with no visible floaters must return focus to viewport",
+            returnFocusCount > returnFocusBefore,
         )
     }
 }

@@ -1048,6 +1048,49 @@ class WorldHudSlotArchitectureTest {
             coverageWithTaskbar140 < coverageByScale.getValue(1.40f),
         )
     }
+
+    @Test
+    fun worldViewportOverlaySectionsUnifiesOneHandedSolverAndPassesReleaseKeysVisible() {
+        val sectionsSrc = KotlinPackageSourceLookup.readSymbolSource(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "rememberWorldHudLayoutMetrics",
+        )
+        val solveCallCount = Regex("""solveOneHandedSlots\s*\(""").findAll(sectionsSrc).count()
+        assertEquals(
+            "WorldViewportOverlaySections.kt must call solveOneHandedSlots exactly once so state.metrics.oneHandedLayout is the single source of truth",
+            1,
+            solveCallCount,
+        )
+
+        val metricsBlock = KotlinPackageSourceLookup.readDeclarationBlock(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "rememberWorldHudLayoutMetrics",
+        )
+        assertTrue(
+            "rememberWorldHudLayoutMetrics must call WorldHudSlotLayout.solveOneHandedSlots",
+            metricsBlock.contains("WorldHudSlotLayout.solveOneHandedSlots("),
+        )
+        assertTrue(
+            "rememberWorldHudLayoutMetrics must pass releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls) to solveOneHandedSlots",
+            metricsBlock.contains("releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls)"),
+        )
+
+        val radarBlock = KotlinPackageSourceLookup.readDeclarationBlock(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "resolveSoundRadarObstacleRects",
+        )
+        assertFalse(
+            "resolveSoundRadarObstacleRects must not recompute solveOneHandedSlots",
+            radarBlock.contains("solveOneHandedSlots"),
+        )
+        assertTrue(
+            "resolveSoundRadarObstacleRects must reuse state.metrics.oneHandedLayout for collectSoundRadarHudObstacles",
+            radarBlock.contains("oneHandedGeometry = state.metrics.oneHandedLayout"),
+        )
+    }
 }
 
 internal fun HudRect.verticalGapTo(below: HudRect): Float = below.top - bottom

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -350,7 +349,6 @@ internal fun ShoppingWishlistComparisonCard(
                     }
                 },
                 enabled = !isPurchased,
-                shape = CircleShape,
                 variant = if (isBuy || isPurchased) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                 colors = if (isBuy) {
                     ButtonDefaults.buttonColors(

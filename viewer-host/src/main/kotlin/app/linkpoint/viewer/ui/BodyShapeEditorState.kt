@@ -504,9 +504,9 @@ data class BodyShapeEditorState(
         normalized: Float,
         itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val next = VisualParams.writeSlider(params, spec, normalized)
         val slot = spec.wearableType
-        val key = activeKeyFor(slot, itemId)
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) activeLayerIds[slot] else itemId
+        val key = activeKeyFor(slot, resolvedItemId)
         val existingWearable = activeWearableFor(slot, key.second)
         val nextDraftWearables = existingWearable?.let { wearable ->
             draftWearables.putCanonical(slot, key, wearable.withSliderNormalized(spec, normalized))
@@ -523,16 +523,29 @@ data class BodyShapeEditorState(
         }
         val isShape = slot == WearableType.SHAPE
         val dragAnchor = if (isShape) dragStartSnapshot ?: currentHistorySnapshot() else dragStartSnapshot
+        val nextDirtySlots = dirtySlots.addCanonical(slot, key)
         val nextActiveLayerIds = if (slot.allowsMultipleLayers) activeLayerIds + (slot to key.second) else activeLayerIds
         val nextLayerOrder = if (slot.allowsMultipleLayers) {
             withLayerOrder(wornLayerOrder, slot, key.second)
         } else {
             wornLayerOrder
         }
+        val next = if (slot.allowsMultipleLayers && existingWearable != null) {
+            projectStackableParams(
+                slot = slot,
+                savedMap = migratedSaved,
+                draftMap = nextDraftWearables,
+                dirtyKeys = nextDirtySlots,
+                orderMap = nextLayerOrder,
+                preferredActiveKey = key,
+            )
+        } else {
+            VisualParams.writeSlider(params, spec, normalized)
+        }
         return copy(
             params = next,
             dirty = true,
-            dirtySlots = dirtySlots.addCanonical(slot, key),
+            dirtySlots = nextDirtySlots,
             wearableLoadStates = migratedLoadStates,
             savedWearables = migratedSaved,
             draftWearables = nextDraftWearables,
@@ -567,38 +580,52 @@ data class BodyShapeEditorState(
         normalized: Float,
         itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val isShape = spec.wearableType == WearableType.SHAPE
-        val settled = if (isShape) onSliderDragFinished() else this
-        val next = VisualParams.writeSlider(settled.params, spec, normalized)
         val slot = spec.wearableType
-        val key = settled.activeKeyFor(slot, itemId)
-        val nextDraftWearables = settled.activeWearableFor(slot, key.second)?.let { wearable ->
+        val isShape = slot == WearableType.SHAPE
+        val settled = if (isShape) onSliderDragFinished() else this
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) settled.activeLayerIds[slot] else itemId
+        val key = settled.activeKeyFor(slot, resolvedItemId)
+        val existingWearable = settled.activeWearableFor(slot, key.second)
+        val nextDraftWearables = existingWearable?.let { wearable ->
             settled.draftWearables.putCanonical(slot, key, wearable.withSliderNormalized(spec, normalized))
         } ?: settled.draftWearables
-        if (next.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
-            return settled.copy(comparingBaseline = false)
-        }
         val migratedSaved = if (!slot.allowsMultipleLayers && key.second != null && key !in settled.savedWearables) {
             settled.savedWearables[slot to null]?.let { settled.savedWearables.putCanonical(slot, key, it) } ?: settled.savedWearables
         } else {
             settled.savedWearables
+        }
+        val nextDirtySlots = settled.dirtySlots.addCanonical(slot, key)
+        val nextLayerOrder = if (slot.allowsMultipleLayers) {
+            withLayerOrder(settled.wornLayerOrder, slot, key.second)
+        } else {
+            settled.wornLayerOrder
+        }
+        val next = if (slot.allowsMultipleLayers && existingWearable != null) {
+            settled.projectStackableParams(
+                slot = slot,
+                savedMap = migratedSaved,
+                draftMap = nextDraftWearables,
+                dirtyKeys = nextDirtySlots,
+                orderMap = nextLayerOrder,
+                preferredActiveKey = key,
+            )
+        } else {
+            VisualParams.writeSlider(settled.params, spec, normalized)
+        }
+        if (next.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
+            return settled.copy(comparingBaseline = false)
         }
         val migratedLoadStates = if (!slot.allowsMultipleLayers && key.second != null && key !in settled.wearableLoadStates) {
             settled.wearableLoadStates[slot to null]?.let { settled.wearableLoadStates.putCanonical(slot, key, it) } ?: settled.wearableLoadStates
         } else {
             settled.wearableLoadStates
         }
-        val nextUndo = if (isShape) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
         val nextActiveLayerIds = if (slot.allowsMultipleLayers) settled.activeLayerIds + (slot to key.second) else settled.activeLayerIds
-        val nextLayerOrder = if (slot.allowsMultipleLayers) {
-            withLayerOrder(settled.wornLayerOrder, slot, key.second)
-        } else {
-            settled.wornLayerOrder
-        }
+        val nextUndo = if (isShape) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
         return settled.copy(
             params = next,
             dirty = true,
-            dirtySlots = settled.dirtySlots.addCanonical(slot, key),
+            dirtySlots = nextDirtySlots,
             wearableLoadStates = migratedLoadStates,
             savedWearables = migratedSaved,
             draftWearables = nextDraftWearables,
@@ -635,32 +662,30 @@ data class BodyShapeEditorState(
                 val activeNormalized = active.readSliderNormalizedOrNull(spec) ?: VisualParams.readSlider(settled.params, spec)
                 val baseByte = (baseNormalized * 255f).roundToInt().coerceIn(0, 255)
                 val activeByte = (activeNormalized * 255f).roundToInt().coerceIn(0, 255)
-                if (activeByte == baseByte) return settled.copy(comparingBaseline = false)
-
                 val savedParamFloat = saved.parameters[spec.wearableParamId]
+                if (activeByte == baseByte && active.parameters[spec.wearableParamId] == savedParamFloat) {
+                    return settled.copy(comparingBaseline = false)
+                }
                 val nextWearable = if (savedParamFloat != null) {
                     active.withParameter(spec.wearableParamId, savedParamFloat)
                 } else {
-                    active.withSliderNormalized(spec, baseNormalized)
+                    active.copy(parameters = active.parameters - spec.wearableParamId)
                 }
                 val nextDraftWearables = settled.draftWearables.putCanonical(slot, key, nextWearable)
                 val nextLayerOrder = withLayerOrder(settled.wornLayerOrder, slot, key.second)
-                val nextParams = projectStackableParams(
-                    slot = slot,
-                    currentParams = settled.params,
-                    slotBaseParams = base,
-                    savedMap = settled.savedWearables,
-                    draftMap = nextDraftWearables,
-                    dirtyKeys = if (nextWearable != saved) settled.dirtySlots.addCanonical(slot, key) else settled.dirtySlots.removeSlotKey(slot, key),
-                    orderMap = nextLayerOrder,
-                    preferredActiveKey = key,
-                )
-                val layerStillDirty = nextWearable != saved
-                val nextDirtySlots = if (layerStillDirty) {
+                val nextDirtySlots = if (nextWearable != saved) {
                     settled.dirtySlots.addCanonical(slot, key)
                 } else {
                     settled.dirtySlots.removeSlotKey(slot, key)
                 }
+                val nextParams = settled.projectStackableParams(
+                    slot = slot,
+                    slotBaseParams = base,
+                    draftMap = nextDraftWearables,
+                    dirtyKeys = nextDirtySlots,
+                    orderMap = nextLayerOrder,
+                    preferredActiveKey = key,
+                )
                 return settled.copy(
                     params = nextParams,
                     dirty = nextDirtySlots.isNotEmpty(),
@@ -1088,11 +1113,7 @@ data class BodyShapeEditorState(
         val nextParams = if (hasLoadedLayer) {
             projectStackableParams(
                 slot = slot,
-                currentParams = params,
                 slotBaseParams = nextBaseline ?: baseParams,
-                savedMap = savedWearables,
-                draftMap = draftWearables,
-                dirtyKeys = dirtySlots,
                 orderMap = nextLayerOrder,
                 preferredActiveKey = key,
             )
@@ -1153,9 +1174,6 @@ data class BodyShapeEditorState(
                     slot = slot,
                     currentParams = nextParams,
                     slotBaseParams = nextBaseline ?: baseParams,
-                    savedMap = savedWearables,
-                    draftMap = draftWearables,
-                    dirtyKeys = dirtySlots,
                     orderMap = nextLayerOrder,
                 )
             }
@@ -1310,17 +1328,38 @@ data class BodyShapeEditorState(
         ) {
             return this
         }
+        val nextDirtySlots = dirtySlots.addCanonical(slot, key)
+        val nextDraftWearables = if (nextWearable != null) {
+            draftWearables.putCanonical(slot, key, nextWearable)
+        } else {
+            draftWearables
+        }
         val nextActiveLayerIds = if (slot.allowsMultipleLayers) activeLayerIds + (slot to itemId) else activeLayerIds
         val nextLayerOrder = if (slot.allowsMultipleLayers) {
             withLayerOrder(wornLayerOrder, slot, itemId)
         } else {
             wornLayerOrder
         }
+        val projectedParams = if (slot.allowsMultipleLayers &&
+            nextWearable != null &&
+            hasParameterizedWearableForSlot(slot, savedWearables, nextDraftWearables)
+        ) {
+            projectStackableParams(
+                slot = slot,
+                currentParams = nextParams,
+                draftMap = nextDraftWearables,
+                dirtyKeys = nextDirtySlots,
+                orderMap = nextLayerOrder,
+                preferredActiveKey = key,
+            )
+        } else {
+            nextParams
+        }
         return copy(
-            params = nextParams,
+            params = projectedParams,
             dirty = true,
-            dirtySlots = dirtySlots.addCanonical(slot, key),
-            draftWearables = if (nextWearable != null) draftWearables.putCanonical(slot, key, nextWearable) else draftWearables,
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
             activeLayerIds = nextActiveLayerIds,
             wornLayerOrder = nextLayerOrder,
             redoStack = if (slot == WearableType.SHAPE) emptyList() else redoStack,
@@ -1366,9 +1405,6 @@ data class BodyShapeEditorState(
             if (slot.allowsMultipleLayers) {
                 projectStackableParams(
                     slot = slot,
-                    currentParams = params,
-                    slotBaseParams = baselineParams,
-                    savedMap = savedWearables,
                     draftMap = nextDraftWearables,
                     dirtyKeys = nextDirtySlots,
                     orderMap = nextLayerOrder,
@@ -1451,9 +1487,6 @@ data class BodyShapeEditorState(
             if (slot.allowsMultipleLayers) {
                 projectStackableParams(
                     slot = slot,
-                    currentParams = params,
-                    slotBaseParams = baselineParams,
-                    savedMap = savedWearables,
                     draftMap = nextDraftWearables,
                     dirtyKeys = nextDirtySlots,
                     orderMap = nextLayerOrder,
@@ -1566,7 +1599,6 @@ data class BodyShapeEditorState(
         val nextParams = if (slot.allowsMultipleLayers && savedWearable != null) {
             projectStackableParams(
                 slot = slot,
-                currentParams = params,
                 slotBaseParams = nextBaseline,
                 savedMap = nextSaved,
                 draftMap = nextDrafts,
@@ -1617,12 +1649,9 @@ data class BodyShapeEditorState(
         val restoredParams = if (slot.allowsMultipleLayers) {
             projectStackableParams(
                 slot = slot,
-                currentParams = params,
                 slotBaseParams = baseParams,
-                savedMap = savedWearables,
                 draftMap = nextDrafts,
                 dirtyKeys = remainingDirty,
-                orderMap = wornLayerOrder,
             )
         } else {
             if (saved != null) {
@@ -1655,21 +1684,78 @@ data class BodyShapeEditorState(
     ): BodyShapeEditorState {
         val key = activeKeyFor(slot, itemId)
         val nextDirtySlots = if (wasSlotDirty) dirtySlots.addCanonical(slot, key) else dirtySlots.removeSlotKey(slot, key)
-        val nextParams = copySlotParamBytes(
-            from = padVisualParams(previousParams),
-            into = padVisualParams(params),
-            slot = slot,
-        )
+        val nextDraftWearables = if (previousWearable != null) {
+            draftWearables.putCanonical(slot, key, previousWearable)
+        } else {
+            draftWearables.removeSlotKey(slot, key)
+        }
+        val nextParams = if (slot.allowsMultipleLayers &&
+            hasParameterizedWearableForSlot(slot, savedWearables, nextDraftWearables)
+        ) {
+            val preferredKey = activeLayerIds[slot]?.let { slot to it } ?: key
+            projectStackableParams(
+                slot = slot,
+                slotBaseParams = previousParams,
+                draftMap = nextDraftWearables,
+                dirtyKeys = nextDirtySlots,
+                preferredActiveKey = preferredKey,
+            )
+        } else {
+            copySlotParamBytes(
+                from = padVisualParams(previousParams),
+                into = padVisualParams(params),
+                slot = slot,
+            )
+        }
         return copy(
             params = nextParams,
             dirty = nextDirtySlots.isNotEmpty(),
             dirtySlots = nextDirtySlots,
-            draftWearables = if (previousWearable != null) {
-                draftWearables.putCanonical(slot, key, previousWearable)
-            } else {
-                draftWearables.removeSlotKey(slot, key)
-            },
+            draftWearables = nextDraftWearables,
             comparingBaseline = false,
+        )
+    }
+
+    private fun projectStackableParams(
+        slot: WearableType,
+        currentParams: ByteArray = params,
+        slotBaseParams: ByteArray? = baselineParams,
+        savedMap: Map<Pair<WearableType, UUID?>, LLWearable> = savedWearables,
+        draftMap: Map<Pair<WearableType, UUID?>, LLWearable> = draftWearables,
+        dirtyKeys: Set<Pair<WearableType, UUID?>> = dirtySlots,
+        orderMap: Map<WearableType, List<UUID?>> = wornLayerOrder,
+        preferredActiveKey: Pair<WearableType, UUID?>? = null,
+    ): ByteArray {
+        val keys = orderedLayerKeysFor(slot, savedMap, draftMap, orderMap)
+        val layers = buildList {
+            for (key in keys) {
+                if (key in dirtyKeys) continue
+                val wearable = draftMap[key] ?: savedMap[key] ?: continue
+                add(wearable)
+            }
+            for (key in keys) {
+                if (key !in dirtyKeys) continue
+                val wearable = draftMap[key] ?: savedMap[key] ?: continue
+                add(wearable)
+            }
+            if (preferredActiveKey != null && preferredActiveKey.first == slot) {
+                val activeWearable = draftMap[preferredActiveKey] ?: savedMap[preferredActiveKey]
+                if (activeWearable != null) {
+                    add(activeWearable)
+                }
+            }
+        }
+        if (layers.isEmpty()) {
+            var out = padVisualParams(currentParams)
+            if (slotBaseParams != null) {
+                out = copySlotParamBytes(from = padVisualParams(slotBaseParams), into = out, slot = slot)
+            }
+            return out
+        }
+        return VisualParams.projectWearableSlot(
+            base = padVisualParams(currentParams),
+            wearableType = slot,
+            layers = layers,
         )
     }
 
@@ -1823,48 +1909,12 @@ data class BodyShapeEditorState(
             )
         }
 
-        private fun projectStackableParams(
+        private fun hasParameterizedWearableForSlot(
             slot: WearableType,
-            currentParams: ByteArray,
-            slotBaseParams: ByteArray?,
             savedMap: Map<Pair<WearableType, UUID?>, LLWearable>,
             draftMap: Map<Pair<WearableType, UUID?>, LLWearable>,
-            dirtyKeys: Set<Pair<WearableType, UUID?>>,
-            orderMap: Map<WearableType, List<UUID?>>,
-            preferredActiveKey: Pair<WearableType, UUID?>? = null,
-        ): ByteArray {
-            val keys = orderedLayerKeysFor(slot, savedMap, draftMap, orderMap)
-            val layers = buildList {
-                for (key in keys) {
-                    if (key in dirtyKeys) continue
-                    val wearable = draftMap[key] ?: savedMap[key] ?: continue
-                    add(wearable)
-                }
-                for (key in keys) {
-                    if (key !in dirtyKeys) continue
-                    val wearable = draftMap[key] ?: savedMap[key] ?: continue
-                    add(wearable)
-                }
-                if (preferredActiveKey != null && preferredActiveKey.first == slot) {
-                    val activeWearable = draftMap[preferredActiveKey] ?: savedMap[preferredActiveKey]
-                    if (activeWearable != null) {
-                        add(activeWearable)
-                    }
-                }
-            }
-            if (layers.isEmpty()) {
-                var out = padVisualParams(currentParams)
-                if (slotBaseParams != null) {
-                    out = copySlotParamBytes(from = padVisualParams(slotBaseParams), into = out, slot = slot)
-                }
-                return out
-            }
-            return VisualParams.projectWearableSlot(
-                base = padVisualParams(currentParams),
-                wearableType = slot,
-                layers = layers,
-            )
-        }
+        ): Boolean = savedMap.any { (k, w) -> k.first == slot && w.parameters.isNotEmpty() } ||
+            draftMap.any { (k, w) -> k.first == slot && w.parameters.isNotEmpty() }
     }
 }
 

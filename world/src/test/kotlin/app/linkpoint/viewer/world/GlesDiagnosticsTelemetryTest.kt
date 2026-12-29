@@ -39,8 +39,11 @@ import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithPrecision
+import app.linkpoint.viewer.world.gles.buildGles1HzWorldStats
 import app.linkpoint.viewer.world.gles.computeGlesEnvironmentGeometryBytes
 import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -873,6 +876,67 @@ class GlesDiagnosticsTelemetryTest {
     }
 
     @Test
+    fun glesTraceSectionDelegatesToCoreTraceBridgeForSceneSyncHudAndProjectedLabels() {
+        val prevBridge = app.linkpoint.core.diagnostics.CoreTrace.bridge
+        val events = mutableListOf<String>()
+        var tracingEnabled = true
+        try {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = object : app.linkpoint.core.diagnostics.TraceBridge {
+                override fun isEnabled(): Boolean = tracingEnabled
+                override fun beginSection(label: String) {
+                    events += "begin:$label"
+                }
+
+                override fun endSection() {
+                    events += "end"
+                }
+            }
+
+            val result = app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.SceneSync") {
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudSync") {}
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.ProjectedLabels") {}
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudRender") { "rendered" }
+            }
+            assertEquals("rendered", result)
+            assertEquals(
+                listOf(
+                    "begin:Linkpoint.SceneSync",
+                    "begin:Linkpoint.HudSync",
+                    "end",
+                    "begin:Linkpoint.ProjectedLabels",
+                    "end",
+                    "begin:Linkpoint.HudRender",
+                    "end",
+                    "end",
+                ),
+                events,
+            )
+
+            events.clear()
+            var threw = false
+            try {
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.ProjectedLabels") {
+                    throw IllegalStateException("boom")
+                }
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue("Expected exception to propagate from glesTraceSection", threw)
+            assertEquals(listOf("begin:Linkpoint.ProjectedLabels", "end"), events)
+
+            events.clear()
+            tracingEnabled = false
+            val disabledResult = app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudRender") {
+                app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.ProjectedLabels") { "skipped" }
+            }
+            assertEquals("skipped", disabledResult)
+            assertTrue("Expected zero trace events when tracing is disabled, got $events", events.isEmpty())
+        } finally {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = prevBridge
+        }
+    }
+
+    @Test
     fun glesPostPassTelemetryForwardsBloomClampFogFlagsAndSkipFrameCounters() {
         val postPass = GlesPostPassTelemetrySnapshot()
         postPass.update(
@@ -953,5 +1017,103 @@ class GlesDiagnosticsTelemetryTest {
         )
         assertEquals(10, acc.drawCalls)
         assertEquals(500, acc.triangleCount)
+    }
+
+    @Test
+    fun gpuMemoryBreakdownIncludesPboStagingBytesAndClampsNegatives() {
+        val breakdown = GlesGpuMemoryBreakdown()
+        val withPbo = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 250_000L,
+            sharedGeometryCacheBytes = 100_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            pboStagingBytes = 524_288L,
+        )
+        assertEquals(1_774_288L, withPbo.textureBytes)
+        assertEquals(1_874_288L, withPbo.totalBytes)
+
+        val withNegativePbo = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 1_000_000L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            pboStagingBytes = -4096L,
+        )
+        assertEquals(1_000_000L, withNegativePbo.textureBytes)
+        assertEquals(1_000_000L, withNegativePbo.totalBytes)
+    }
+
+    @Test
+    fun buildGles1HzWorldStatsPublishesPboStagingBytesAndUploadFallbackCounters() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp, scope)
+            val texFetcher = TextureFetcher(stubHttp, scope, { null })
+            val frameTelemetry = FramePacingTelemetry()
+            val framePacing = SharedFramePacingCoordinator()
+
+            val stats = buildGles1HzWorldStats(
+                currentStats = WorldStats(),
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 1_000_000_000L,
+                engineLabel = "GLES 3.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+                pboStagingBytes = 786_432L,
+                pboUploadCount = 42L,
+                pboCpuFallbackCount = 3L,
+            )
+
+            assertEquals(786_432L, stats.pboStagingBytes)
+            assertEquals(42L, stats.pboUploadCount)
+            assertEquals(3L, stats.pboCpuFallbackCount)
+
+            // Negative inputs clamp to 0L and omitted args default to 0L.
+            val defaultStats = buildGles1HzWorldStats(
+                currentStats = stats,
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 2_000_000_000L,
+                engineLabel = "GLES 2.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+            )
+            assertEquals(0L, defaultStats.pboStagingBytes)
+            assertEquals(0L, defaultStats.pboUploadCount)
+            assertEquals(0L, defaultStats.pboCpuFallbackCount)
+        } finally {
+            scope.cancel()
+        }
     }
 }

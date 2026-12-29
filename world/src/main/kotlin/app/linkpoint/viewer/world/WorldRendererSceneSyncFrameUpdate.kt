@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import androidx.tracing.Trace
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
@@ -11,6 +10,8 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_ATTACHMENT_MIN_RADIUS
+import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
@@ -18,7 +19,9 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
@@ -97,6 +100,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
+        lastAvatarHeadWorld = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
         val avatarHeadingRad = if (seatTransform != null) {
             CameraRig.yawFromRotation(ownTransform?.second ?: seatTransform.second, session.bodyYawRadians)
         } else {
@@ -127,6 +131,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
+        val stereoPreviewActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
         frustumCuller = if (activeCubemapPose != null) {
             occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
@@ -134,7 +139,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 near = CAMERA_NEAR,
                 far = effectiveDrawDist + 32f,
             )
-        } else if (isEffectiveStereoPreviewActive()) {
+        } else if (stereoPreviewActive) {
             occlusionViewProjValid = false
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
@@ -167,6 +172,30 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 far = effectiveDrawDist + 32f,
             )
         }
+        ReflectionProbeEvaluator.selectActiveProbesInto(
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            out = activeProbeSelectionScratch,
+            maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+            includeMirrors = false,
+            previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+            maxDistanceMeters = effectiveDrawDist,
+            culler = frustumCuller,
+        )
+        enclosingLocalProbeObj = activeProbeSelectionScratch.enclosingProbe
+        activeLocalProbes = activeProbeSelectionScratch.activeProbes
+        if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
+            forceSync = true
+        }
+        collectSecondaryPassVisibilityVolumes(
+            pose = pose,
+            cullFovDegrees = cullFovDegrees,
+            effectiveDrawDist = effectiveDrawDist,
+            includeMonoPasses = activeCubemapPose == null && !stereoPreviewActive,
+        )
         drainPendingDeviceTier()
         syncDynamicResolution()
 
@@ -178,7 +207,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val uploadedInUpdate = gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         if (uploadedInUpdate.isNotEmpty()) {
             val invalidatedStatic = preparedStaticCandidateCache.markDirtyForTextures(uploadedInUpdate)
-            if (invalidatedStatic > 0) {
+            if (TextureUploadPropagationPolicy.shouldForceSyncAfterFrameUpdateUpload(
+                    invalidatedStaticCandidates = invalidatedStatic,
+                    hasStaticBatchTexture = { staticInstancePool.hasAnyTexture(uploadedInUpdate) },
+                )
+            ) {
                 forceSync = true
             }
         }
@@ -257,7 +290,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastLegacyMaterialCompletionVersion = legacyMaterialVer
                 lastSync = now
                 forceSync = false
-                syncObjects(now, simDt)
+                syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
                     patchActiveMovingTransforms(now)
@@ -269,6 +302,9 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                         patchMovedDrawnTransforms(motionBatch.localIds, now)
                     }
                     patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
+                }
+                if (uploadedInUpdate.isNotEmpty()) {
+                    refreshDrawnTexturesForUploads(uploadedInUpdate)
                 }
                 scheduleBackgroundCullingIfStale()
                 if (!currentBudget.predictivePreloadsAllowed) {
@@ -346,25 +382,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 nowNanos = now,
             )
         }
-        ReflectionProbeEvaluator.selectActiveProbesInto(
-            scene = session.scene,
-            camX = camPos[0],
-            camY = camPos[1],
-            camZ = camPos[2],
-            out = activeProbeSelectionScratch,
-            maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
-            includeMirrors = false,
-            previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
-            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
-            maxDistanceMeters = effectiveDrawDistanceMeters(),
-            culler = frustumCuller,
-        )
-        val enclosingProbe = activeProbeSelectionScratch.enclosingProbe
-        enclosingLocalProbeObj = enclosingProbe
-        activeLocalProbes = activeProbeSelectionScratch.activeProbes
-        if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
-            forceSync = true
-        }
+        val enclosingProbe = enclosingLocalProbeObj
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
@@ -565,8 +583,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
-        Trace.beginSection("Linkpoint.ProjectedLabels")
-        try {
+        CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
                 pose = pose,
@@ -594,7 +611,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
-                maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+                maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             )
@@ -611,10 +628,179 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 stereoPreviewEnabled = stereoPreviewEnabled,
                 lastStereoEyes = lastStereoEyes,
             )
-        } finally {
-            Trace.endSection()
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+    }
+}
+
+internal fun shouldForceSyncForMovedMeshLod(
+    obj: SimObject,
+    worldPos: Vec3,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    currentMeshLod: String?,
+    effectiveLodFactor: Float,
+    isAvatarAttachment: Boolean,
+): Boolean {
+    if (obj.isAvatar || currentMeshLod == null) return false
+    if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
+    val dx = worldPos.x - camX
+    val dy = worldPos.y - camY
+    val dz = worldPos.z - camZ
+    val dist = sqrt(dx * dx + dy * dy + dz * dz)
+    val baseRadius = SharedWorldPickingSupport.meshRadius(obj)
+    val effectiveRadius = if (isAvatarAttachment) {
+        maxOf(baseRadius, AVATAR_ATTACHMENT_MIN_RADIUS)
+    } else {
+        baseRadius
+    }
+    val desiredLod = MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+    return desiredLod != currentMeshLod
+}
+
+/**
+ * Collect active visibility volumes for secondary render passes (sun shadows, projector shadows,
+ * planar mirrors, water planar reflections, and local reflection probes) before avatar pose
+ * stepping and rigged skinning run.
+ */
+private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes(
+    pose: CameraPose,
+    cullFovDegrees: Float,
+    effectiveDrawDist: Float,
+    includeMonoPasses: Boolean,
+) {
+    with(host) {
+        val volumes = secondaryPassVisibility
+        volumes.clear()
+
+        if (projectorShadowEnabledThisFrame && activeProjectorFrustums.isNotEmpty()) {
+            volumes.setProjectorFrustums(activeProjectorFrustums)
+        }
+
+        val sunCascades = FilamentRenderPolicy.resolveSunCascadeCount(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            cascadeReduction = currentBudget.sunCascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val sunShadowsActive = shadowsSupported && resolveSunShadowCastingEnabled(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            cascadeReduction = currentBudget.sunCascadeReduction,
+            deviceTier = deviceTier,
+            cascades = sunCascades,
+        )
+        if (sunShadowsActive) {
+            val sunShadowRange = resolveSunShadowFar(
+                drawDistanceMeters = effectiveDrawDist,
+                casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+                cameraFar = CAMERA_FAR,
+            )
+            volumes.setSunShadow(
+                originX = pose.eye.x,
+                originY = pose.eye.y,
+                originZ = pose.eye.z,
+                rangeMeters = sunShadowRange,
+            )
+        }
+
+        if (!includeMonoPasses) return
+
+        val powerPolicy = currentPowerLoadPolicy()
+        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+        val cullFar = effectiveDrawDist + 32f
+
+        val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+            isolatedObject = renderDebugFilter.isolatedLocalId != null,
+            shadowDetail = effectiveShadowDetail,
+            deviceTier = deviceTier,
+            powerPolicy = powerPolicy,
+            allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+        ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+        if (allowPlanarMirror) {
+            val visibleMirror = PlanarMirrorMath.findNearestVisibleMirror(
+                scene = session.scene,
+                cameraEye = pose.eye,
+                drawDistanceMeters = effectiveDrawDist,
+                culler = frustumCuller,
+            )
+            if (visibleMirror != null) {
+                volumes.planarMirrorFrustum = SecondaryPassVisibilityVolumes.buildPlanarMirrorFrustum(
+                    cameraPose = pose,
+                    mirror = visibleMirror,
+                    cullFovDegrees = cullFovDegrees,
+                    aspect = safeAspect,
+                    cameraNear = CAMERA_NEAR,
+                    far = cullFar,
+                )
+            }
+        }
+
+        val regionWaterHeight = session.region.value?.waterHeight ?: environmentRenderer.currentRegionWaterHeight
+        val allowWaterPlanarReflection = postProcessingSupported &&
+            waterPlanarReflectionPass.hasViewportSize &&
+            FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
+                showWater = renderDebugFilter.showWater,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                pictureInPictureMode = pictureInPictureMode,
+                cameraZ = pose.eye.z,
+                waterHeight = regionWaterHeight,
+                shadowDetail = effectiveShadowDetail,
+                batterySaver = effectiveBatterySaver,
+                gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+            ) &&
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = pose,
+                aspect = safeAspect,
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = effectiveDrawDist,
+                waterHeight = regionWaterHeight,
+                near = CAMERA_NEAR,
+            )
+        if (allowWaterPlanarReflection) {
+            volumes.waterReflectionFrustum = SecondaryPassVisibilityVolumes.buildWaterReflectionFrustum(
+                cameraPose = pose,
+                waterHeight = regionWaterHeight,
+                cullFovDegrees = cullFovDegrees,
+                aspect = safeAspect,
+                cameraNear = CAMERA_NEAR,
+                far = cullFar,
+            )
+        }
+
+        val allowLocalProbe = gpuMipmapGenerationSupported &&
+            postProcessingSupported &&
+            FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+            )
+        if (allowLocalProbe) {
+            val activeProbeObj = enclosingLocalProbeObj
+                ?: activeLocalProbes.firstOrNull { it.reflectionProbe?.isMirror == false }
+            if (activeProbeObj != null && session.scene.worldTransformInto(activeProbeObj, localProbeTransformScratch)) {
+                val captureRadius = SecondaryPassVisibilityVolumes.resolveLocalProbeCaptureRadius(
+                    scaleX = activeProbeObj.scale.x,
+                    scaleY = activeProbeObj.scale.y,
+                    scaleZ = activeProbeObj.scale.z,
+                    drawDistanceMeters = effectiveDrawDist,
+                )
+                volumes.setLocalProbe(
+                    centerX = localProbeTransformScratch[0],
+                    centerY = localProbeTransformScratch[1],
+                    centerZ = localProbeTransformScratch[2],
+                    captureRadiusMeters = captureRadius,
+                )
+            }
+        }
     }
 }
 
@@ -640,16 +826,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         if (staticInstancePool.needsSpatialCellRelocation(localId, wt.first)) {
                             forceSync = true
                         }
-                        val currentMeshLod = staticInstancePool.meshLodFor(localId)
-                        if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
-                            val dx = wt.first.x - camPos[0]
-                            val dy = wt.first.y - camPos[1]
-                            val dz = wt.first.z - camPos[2]
-                            val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                            val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = currentMeshLod)
-                            if (desiredLod != currentMeshLod) {
-                                forceSync = true
-                            }
+                        if (shouldForceSyncForMovedMeshLod(
+                                obj = o,
+                                worldPos = wt.first,
+                                camX = camPos[0],
+                                camY = camPos[1],
+                                camZ = camPos[2],
+                                currentMeshLod = staticInstancePool.meshLodFor(localId),
+                                effectiveLodFactor = effectiveLodFactor,
+                                isAvatarAttachment = false,
+                            )
+                        ) {
+                            forceSync = true
                         }
                     }
                     continue
@@ -686,17 +874,31 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         isAvatar = true,
                         isAvatarOrAnimeshBounds = true,
                     )
-                } else if (d.ownerAvatarLocalId != null) {
-                    if (localId !in animatedDrawnIds) {
-                        val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
-                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                        val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
-                        val avatarWt = avatarRenderer.applySpatialOffset(
-                            avatarFullId = owner.fullId,
-                            worldPos = rawAvatarWt.first,
-                            worldRot = rawAvatarWt.second,
-                            isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
                         )
+                    ) {
+                        forceSync = true
+                    }
+                } else if (d.ownerAvatarLocalId != null) {
+                    val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
+                    val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                    val avatarWt = avatarRenderer.applySpatialOffset(
+                        avatarFullId = owner.fullId,
+                        worldPos = rawAvatarWt.first,
+                        worldRot = rawAvatarWt.second,
+                        isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    )
+                    var lodWorldPos = avatarWt.first
+                    if (localId !in animatedDrawnIds) {
+                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
                         val tr = avatarRenderer.attachmentWorldTransform(
                             owner,
                             avatarWt.first,
@@ -723,6 +925,20 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             isAvatar = true,
                             isAvatarOrAnimeshBounds = false,
                         )
+                        lodWorldPos = tr.first
+                    }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = lodWorldPos,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = true,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 } else {
                     val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
@@ -740,15 +956,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         abs(o.scale.z),
                         isAvatar = false,
                     )
-                    if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
-                        val dx = wt.first.x - camPos[0]
-                        val dy = wt.first.y - camPos[1]
-                        val dz = wt.first.z - camPos[2]
-                        val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                        val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = d.meshLod)
-                        if (desiredLod != d.meshLod) {
-                            forceSync = true
-                        }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 }
             }

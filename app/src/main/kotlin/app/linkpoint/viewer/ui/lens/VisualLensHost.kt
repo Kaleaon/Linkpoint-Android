@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
@@ -50,7 +51,9 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +78,27 @@ internal fun classifyVisualLensTranslationError(
     } else {
         VisualLensTranslationErrorReason.TRANSLATION_FAILED
     }
+}
+
+internal fun resolveVisualLensCapturePolicy(
+    deviceTier: DeviceTier,
+    batterySaverEnabled: Boolean,
+    thermalProtectionActive: Boolean,
+): PixelCopyCapturePolicy = PixelCopyCapturePolicy.TierAwareViewport(
+    deviceTier = deviceTier,
+    batterySaverEnabled = batterySaverEnabled,
+    thermalProtectionActive = thermalProtectionActive,
+)
+
+internal fun resolveVisualLensTapViewportSize(
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+): Pair<Int, Int> = if (surfaceWidth > 0 && surfaceHeight > 0) {
+    surfaceWidth to surfaceHeight
+} else {
+    bitmapWidth to bitmapHeight
 }
 
 /**
@@ -180,15 +204,27 @@ fun VisualLensHost(
                 fallbackReason = fallbackReason,
             )
             try {
+                val sv = surfaceViewProvider()
+                val sourceSurfaceWidth = sv?.width ?: 0
+                val sourceSurfaceHeight = sv?.height ?: 0
                 val captured = if (captureSnapshot != null) {
                     captureSnapshot()
+                } else if (sv != null) {
+                    val telemetry = host.displayPowerMonitor.telemetry.value
+                    val capturePolicy = resolveVisualLensCapturePolicy(
+                        deviceTier = host.deviceTierState.value,
+                        batterySaverEnabled = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                            batterySaverEnabled = host.batterySaverEnabled.value,
+                            telemetry = telemetry,
+                        ),
+                        thermalProtectionActive = telemetry.powerState.isThermalProtectionActive,
+                    )
+                    SnapshotCapture.captureSurfaceBitmap(
+                        surfaceView = sv,
+                        capturePolicy = capturePolicy,
+                    )
                 } else {
-                    val sv = surfaceViewProvider()
-                    if (sv != null) {
-                        SnapshotCapture.captureSurfaceBitmap(sv)
-                    } else {
-                        null
-                    }
+                    null
                 }
                 if (captured == null) {
                     showingCropOverlay = false
@@ -200,11 +236,17 @@ fun VisualLensHost(
                     return@launch
                 }
                 replaceSnapshotBitmap(captured)
+                val (tapViewportWidth, tapViewportHeight) = resolveVisualLensTapViewportSize(
+                    surfaceWidth = sourceSurfaceWidth,
+                    surfaceHeight = sourceSurfaceHeight,
+                    bitmapWidth = captured.width,
+                    bitmapHeight = captured.height,
+                )
                 cropRect = VisualLensBitmapResolver.initialCropAroundTap(
                     screenX = screenX,
                     screenY = screenY,
-                    viewportWidth = captured.width,
-                    viewportHeight = captured.height,
+                    viewportWidth = tapViewportWidth,
+                    viewportHeight = tapViewportHeight,
                 )
                 showingCropOverlay = true
             } catch (e: CancellationException) {

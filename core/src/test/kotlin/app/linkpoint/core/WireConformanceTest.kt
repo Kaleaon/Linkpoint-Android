@@ -58,13 +58,7 @@ class WireConformanceTest {
         return Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
     }
 
-    private fun hexToBytes(hex: String): ByteArray {
-        val clean = hex.trim()
-        if (clean.isEmpty()) return ByteArray(0)
-        return ByteArray(clean.length / 2) { idx ->
-            clean.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
-        }
-    }
+    private fun hexToBytes(hex: String): ByteArray = hex.trim().hexToByteArray()
 
     @Test
     fun allWireMsgIdsMatchCanonicalMasterMessageTemplate() {

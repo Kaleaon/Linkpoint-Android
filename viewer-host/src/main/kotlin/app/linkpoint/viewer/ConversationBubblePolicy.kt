@@ -12,6 +12,8 @@ object ConversationBubblePolicy {
     const val MIN_BUBBLE_SDK_INT = Build.VERSION_CODES.R
     const val DEFAULT_DESIRED_HEIGHT_DP = 520
     const val CATEGORY_CONVERSATION = "android.shortcut.conversation"
+    const val CONVERSATION_SHORTCUT_ID_PREFIX = "conv_"
+    const val CONVERSATION_SHORTCUT_RANK = 100
 
     private const val BUBBLE_REQUEST_CODE_OFFSET = 300_000
     private const val BUBBLE_REQUEST_CODE_SPAN = 100_000
@@ -107,5 +109,90 @@ object ConversationBubblePolicy {
             if (first != null) append(first.uppercaseChar())
             if (second != null) append(second.uppercaseChar())
         }.ifEmpty { "L" }
+    }
+
+    fun isConversationShortcutId(shortcutId: String): Boolean = shortcutId.startsWith(CONVERSATION_SHORTCUT_ID_PREFIX)
+
+    fun conversationDynamicSlotBudget(
+        maxTotalShortcuts: Int,
+        staticShortcutCount: Int,
+        managedShortcutCount: Int,
+    ): Int = (maxTotalShortcuts - staticShortcutCount - managedShortcutCount).coerceAtLeast(0)
+
+    fun selectExcessConversationShortcutIds(
+        conversationShortcutIds: List<String>,
+        preferredKeepId: String,
+        budget: Int,
+    ): List<String> {
+        val effectiveBudget = budget.coerceAtLeast(0)
+        val distinctIds = conversationShortcutIds.distinct()
+        if (distinctIds.size <= effectiveBudget) return emptyList()
+        if (effectiveBudget == 0) return distinctIds
+
+        val kept = LinkedHashSet<String>(effectiveBudget)
+        if (preferredKeepId in distinctIds) {
+            kept += preferredKeepId
+        }
+        for (id in distinctIds.asReversed()) {
+            if (kept.size >= effectiveBudget) break
+            kept += id
+        }
+        return distinctIds.filter { it !in kept }
+    }
+
+    /**
+     * Pushes a `longLived` conversation shortcut so Android caches it for Bubbles and direct-reply
+     * notifications, then enforces the remaining dynamic-slot budget by demoting excess `conv_*`
+     * IDs via [removeDynamicShortcuts] (never `removeLongLivedShortcuts`) and restoring any
+     * managed launcher shortcut displaced on tight launchers.
+     */
+    fun <T> pushConversationShortcutWithSlotLimit(
+        shortcutId: String,
+        shortcut: T,
+        maxTotalShortcuts: Int,
+        staticShortcutCount: Int,
+        managedShortcutIds: Set<String>,
+        getDynamicShortcuts: () -> List<T>,
+        shortcutIdOf: (T) -> String,
+        shortcutRankOf: (T) -> Int,
+        pushDynamicShortcut: (T) -> Unit,
+        removeDynamicShortcuts: (List<String>) -> Unit,
+        prepareManagedShortcutForRestore: (T) -> T = { it },
+    ) {
+        val effectiveCap = if (maxTotalShortcuts > 0) maxTotalShortcuts else LauncherShortcutPlanner.MAX_TOTAL_SHORTCUTS
+        val existingBeforePush = getDynamicShortcuts()
+        val managedBeforePush = existingBeforePush
+            .filter { shortcutIdOf(it) in managedShortcutIds }
+            .sortedBy(shortcutRankOf)
+
+        val conversationBudget = conversationDynamicSlotBudget(
+            maxTotalShortcuts = effectiveCap,
+            staticShortcutCount = staticShortcutCount,
+            managedShortcutCount = managedBeforePush.size,
+        )
+
+        pushDynamicShortcut(shortcut)
+
+        val dynamicAfterPush = getDynamicShortcuts()
+        val convIdsAfterPush = dynamicAfterPush
+            .map(shortcutIdOf)
+            .filter(::isConversationShortcutId)
+        val excessConvIds = selectExcessConversationShortcutIds(
+            conversationShortcutIds = convIdsAfterPush,
+            preferredKeepId = shortcutId,
+            budget = conversationBudget,
+        )
+        if (excessConvIds.isNotEmpty()) {
+            removeDynamicShortcuts(excessConvIds)
+        }
+
+        if (managedBeforePush.isNotEmpty()) {
+            val presentIdsAfterDemotion = getDynamicShortcuts().mapTo(HashSet(), shortcutIdOf)
+            for (managed in managedBeforePush) {
+                if (shortcutIdOf(managed) !in presentIdsAfterDemotion) {
+                    pushDynamicShortcut(prepareManagedShortcutForRestore(managed))
+                }
+            }
+        }
     }
 }

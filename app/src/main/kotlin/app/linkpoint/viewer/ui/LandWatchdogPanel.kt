@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -314,6 +313,10 @@ internal fun LandWatchdogPanel(
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val leases by host.landWatchdog.leases.collectAsStateWithLifecycle()
+    DisposableEffect(host.landWatchdog) {
+        host.landWatchdog.onPanelOpened()
+        onDispose { host.landWatchdog.onPanelClosed() }
+    }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var editingLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
@@ -540,7 +543,7 @@ private fun RentLeaseCard(
                 }
                 ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_calendar),
-                    icon = Icons.Filled.Event,
+                    icon = LinkpointIcons.World.Event,
                     onClick = onExportCalendar,
                     modifier = Modifier.testTag("rent_lease_calendar_${lease.id}"),
                 )
