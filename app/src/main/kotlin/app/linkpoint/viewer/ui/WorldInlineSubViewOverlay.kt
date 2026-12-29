@@ -276,14 +276,28 @@ internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_I
     ?: WORLD_INLINE_DRAW_DISTANCE_STEPS.first()
 
 /** Resolves the preset label displayed in the inline `QUALITY` tile for [snapshot]. */
-internal fun displayInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset = WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+internal fun displayInlineGraphicsPreset(
+    snapshot: GraphicsQualitySnapshot,
+    excludeAntiAliasing: Boolean = false,
+): GraphicsPreset = WorldRenderOptimization.matchingPreset(
+    snapshot,
+    scope = GraphicsPresetApplyScope.WORLD_ONLY,
+    excludeAntiAliasing = excludeAntiAliasing,
+)
     ?: GraphicsPreset.byLevel(
-        WorldRenderOptimization.nearestPresetLevel(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        WorldRenderOptimization.nearestPresetLevel(
+            snapshot,
+            scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            excludeAntiAliasing = excludeAntiAliasing,
+        ),
     )
 
 /** Cycles to the next [GraphicsPreset] in the 7-step ladder, wrapping around to [GraphicsPreset.LOW]. */
-internal fun nextInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset {
-    val current = displayInlineGraphicsPreset(snapshot)
+internal fun nextInlineGraphicsPreset(
+    snapshot: GraphicsQualitySnapshot,
+    excludeAntiAliasing: Boolean = false,
+): GraphicsPreset {
+    val current = displayInlineGraphicsPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)
     val entries = GraphicsPreset.entries
     return entries[(current.ordinal + 1) % entries.size]
 }
@@ -316,9 +330,12 @@ internal fun WorldInlineSubViewOverlayHost(
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
-    val displayPreset = remember(graphicsSnapshot) {
-        displayInlineGraphicsPreset(graphicsSnapshot)
+    val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
+
+    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
+        displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
     }
 
     WorldInlineSubViewOverlay(
@@ -340,7 +357,7 @@ internal fun WorldInlineSubViewOverlayHost(
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
-                nextInlineGraphicsPreset(graphicsSnapshot),
+                nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
                 scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
