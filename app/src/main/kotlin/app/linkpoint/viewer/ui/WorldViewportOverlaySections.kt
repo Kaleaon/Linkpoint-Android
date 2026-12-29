@@ -1216,15 +1216,24 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
         extraHudPadH = base.extraHudPadH,
         trailingDrawerClearance = base.trailingDrawerClearance,
-        centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+        centerBandWidth = resolveWorldInlineStripMaxWidthDp(hudOverlayLayout.actionClusterScale),
         isOneHandedActive = base.effectiveOneHandedMode.isActive,
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
     )
+    val inlineHudScale = hudOverlayLayout.actionClusterScale
+    val inlineFontScale = macroDesktop.minimapFontScale
+    val inlineLargeTypeEnabled = macroDesktop.minimapLargeTypeEnabled
     val effectiveInlineViewportHeight = resolveWorldInlineEffectiveViewportHeightDp(
         viewportHeightDp = base.maxHeight,
         foldableSafePanes = base.foldableSafePanes,
     )
-    val maxSafeInlineBottomPadding = (effectiveInlineViewportHeight - 120.dp).coerceAtLeast(0.dp)
+    val maxSafeInlineBottomPadding = (
+        effectiveInlineViewportHeight - resolveWorldInlineSafeBottomReserveDp(
+            hudScale = inlineHudScale,
+            fontScale = inlineFontScale,
+            largeTypeEnabled = inlineLargeTypeEnabled,
+        )
+        ).coerceAtLeast(0.dp)
     val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
         baseBottomCenterPadding = baseInlineBottomPadding,
         isSeated = isSeated,
@@ -1249,9 +1258,15 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
     )
     val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
         availableVerticalClearanceDp = availableInlineVerticalClearance,
+        hudScale = inlineHudScale,
+        fontScale = inlineFontScale,
+        largeTypeEnabled = inlineLargeTypeEnabled,
     )
     val inlineGfxStripMode = resolveWorldInlineGfxStripMode(
         availableVerticalClearanceDp = availableInlineVerticalClearance,
+        hudScale = inlineHudScale,
+        fontScale = inlineFontScale,
+        largeTypeEnabled = inlineLargeTypeEnabled,
     )
     val showInlineSubViewOverlay = !isCompactWorldOverlayViewport(base.maxWidth, base.maxHeight) &&
         shouldShowWorldInlineSubViewOverlay(
@@ -1295,6 +1310,9 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
             measuredHeightDp = if (inlineSubViewHeightPx > 0) with(density) { inlineSubViewHeightPx.toDp() } else Dp.Unspecified,
             paneLeftDp = if (panes.isConstrained) with(density) { panes.bottomSafePanePx.leftPx.toDp() } else 0.dp,
             paneTopDp = if (panes.isConstrained) panes.bottomPaneTopDp else 0.dp,
+            hudScale = inlineHudScale,
+            fontScale = inlineFontScale,
+            largeTypeEnabled = inlineLargeTypeEnabled,
         )
     } else {
         null

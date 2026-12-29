@@ -118,8 +118,10 @@ internal fun WorldHudRestoreControls(
     quickPrefsTriggerFocusRequester: FocusRequester,
     onToggleQuickPrefs: () -> Unit,
     onRestoreAllHud: () -> Unit,
+    minSize: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
+    val effectiveMinSize = minSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
     val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
     ThemedHudIconButton(
@@ -127,6 +129,7 @@ internal fun WorldHudRestoreControls(
         active = quickPrefsOpen,
         accent = cs.primary,
         modifier = Modifier
+            .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
             .focusRequester(quickPrefsTriggerFocusRequester)
             .semantics { contentDescription = quickPrefsRestoreCd }
             .testTag("world_hud_quick_prefs_restore_button"),
@@ -143,7 +146,7 @@ internal fun WorldHudRestoreControls(
         accent = cs.primary,
         onClick = onRestoreAllHud,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
             .semantics { contentDescription = restoreHudCd }
             .testTag("world_hud_restore_chip"),
     )
@@ -1238,6 +1241,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     onOpenMoreDestination("MCP_AGENT")
                                 },
                                 modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showZenControls) {
@@ -1245,6 +1249,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 muted = audioSettings.masterMuted,
                                 onToggle = host::toggleMasterMute,
                                 tonalFloating = true,
+                                minSize = railButtonSize,
                                 modifier = Modifier.testTag("world_zen_master_mute_button"),
                             )
                             NotificationBellButton(
@@ -1252,6 +1257,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 onClick = host::openNotificationDrawer,
                                 tonalFloating = true,
                                 testTagName = "world_zen_notifications_button",
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showRestoreControls) {
@@ -1268,6 +1274,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.showAllHudClusters()
                                 },
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showZenToggle) {

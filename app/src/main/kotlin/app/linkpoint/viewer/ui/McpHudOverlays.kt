@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
@@ -243,8 +244,10 @@ fun McpHudKillSwitchChip(
     onKillSwitch: () -> Unit,
     onOpenCenter: () -> Unit,
     modifier: Modifier = Modifier,
+    minSize: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
+    val effectiveMinSize = minSize.coerceAtLeast(48.dp)
     val labels = rememberMcpHudAnnouncementLabels()
     var killSwitchAlert by remember { mutableStateOf("") }
     var pendingStatus by remember { mutableStateOf("") }
@@ -305,8 +308,8 @@ fun McpHudKillSwitchChip(
             accent = cs.error,
             onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
             modifier = Modifier
-                .widthIn(min = 48.dp)
-                .defaultMinSize(minHeight = 48.dp)
+                .widthIn(min = effectiveMinSize)
+                .defaultMinSize(minHeight = effectiveMinSize)
                 .semantics { contentDescription = contentDesc }
                 .testTag("world_mcp_kill_switch_chip"),
         )

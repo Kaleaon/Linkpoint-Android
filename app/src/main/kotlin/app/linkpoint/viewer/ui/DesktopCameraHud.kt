@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -117,14 +118,22 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val clampedHudScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 16.dp,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val clampedHudScale = scaleTokens.clampedScale
     val baseGridSpacing = look.densityTokens.listSpacing
     val gridSpacing = computeScaledHudSpacingDp(
         baseSpacing = baseGridSpacing,
         scale = clampedHudScale,
         maxSpacing = maxOf(14.dp, baseGridSpacing),
     )
-    val buttonMinSize = computeScaledTouchTargetDp(scale = clampedHudScale)
+    val buttonMinSize = scaleTokens.touchTargetMinSize
+    val closeIconSize = scaleTokens.iconSize
+    val gridIconSize = scaleTokens.scaledIconSize(24.dp)
+    val labelSmallStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
     val scaledMinWidth = resolveDesktopCameraHudMinWidth(
         gridSpacing = gridSpacing,
         hudScale = clampedHudScale,
@@ -237,7 +246,7 @@ internal fun DesktopCameraHud(
                 }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = labelSmallStyle,
                     fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = layout.headerLetterSpacing.sp,
@@ -262,7 +271,7 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(16.dp * clampedHudScale),
+                            modifier = Modifier.size(closeIconSize),
                         )
                     }
                 }
@@ -300,6 +309,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_up_icon"),
                         )
                     }
 
@@ -323,7 +335,7 @@ internal fun DesktopCameraHud(
                     ) {
                         Text(
                             text = modeLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = labelSmallStyle,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -345,6 +357,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_down_icon"),
                         )
                     }
                 }
@@ -369,6 +384,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_left_icon"),
                         )
                     }
 
@@ -386,6 +404,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_reset_icon"),
                         )
                     }
 
@@ -403,6 +424,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_right_icon"),
                         )
                     }
                 }
