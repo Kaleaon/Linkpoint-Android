@@ -24,6 +24,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +50,6 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -257,37 +258,37 @@ fun AlertToastHost(
                 else -> LinkpointIcons.Comms.Notifications
             }
             ThemedSurface(
+                onClick = {
+                    when {
+                        privacyShield.isActive -> host.dismissAlertToast(item.id)
+
+                        isGroupNotice -> {
+                            host.dismissAlertToast(item.id, markRead = false)
+                            host.openNotificationDrawer()
+                        }
+
+                        isFriendPresence -> {
+                            host.dismissAlertToast(item.id, markRead = false)
+                            if (friendUuid != null) {
+                                host.openProfile(
+                                    friendUuid,
+                                    item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
+                                )
+                            }
+                        }
+
+                        else -> host.dismissAlertToast(item.id)
+                    }
+                },
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
                         .fillMaxWidth()
                         .alertToastLiveRegion(item)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClickLabel = toastClickLabel,
-                            onClick = {
-                                when {
-                                    privacyShield.isActive -> host.dismissAlertToast(item.id)
-
-                                    isGroupNotice -> {
-                                        host.dismissAlertToast(item.id, markRead = false)
-                                        host.openNotificationDrawer()
-                                    }
-
-                                    isFriendPresence -> {
-                                        host.dismissAlertToast(item.id, markRead = false)
-                                        if (friendUuid != null) {
-                                            host.openProfile(
-                                                friendUuid,
-                                                item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
-                                            )
-                                        }
-                                    }
-
-                                    else -> host.dismissAlertToast(item.id)
-                                }
-                            },
-                        )
+                        .semantics {
+                            role = Role.Button
+                            onClick(label = toastClickLabel, action = null)
+                        }
                         .testTag("alert_toast_card_${item.id}")
                 },
             ) {

@@ -639,13 +639,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
                 val dofGrade = if (grade.dofEnabled) grade else (resolvedGrade.referenceGrade ?: grade)
-                val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
-                    pose = lastCameraPose,
-                    fallbackMeters = dofGrade.dofFocusDistanceMeters,
-                )
-                val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
+                val resolvedDistance = resolveLiveDofFocusDistanceForFrame(
                     grade = dofGrade,
-                    cameraTargetDistanceMeters = cameraTargetDistance,
+                    nowNanos = animNowNanos,
                 )
                 if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
                     appliedDofFocusDistanceMeters = resolvedDistance
@@ -1576,6 +1572,26 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
             counters = frameCounters,
+        )
+        // 5d. On-demand 3D Render Metadata overlay suite (depth-tested GL_LINES)
+        val metaCamPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2])
+        val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
+            .normalized(1e-6f, Vec3(1f, 0f, 0f))
+        renderMetadataOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            filter = effectiveFilter,
+            cameraPos = metaCamPos,
+            cameraForward = metaCamForward,
+            maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            nowNanos = currentAnimNowNanos,
+            linearOutput = linearSceneOutput,
+            avatarPoseProvider = { avatarTracker.poseFor(it) },
+            meshFacesProvider = { obj ->
+                obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                    ?.let { meshes.peek(it.assetId)?.faces }
+            },
         )
     }
 

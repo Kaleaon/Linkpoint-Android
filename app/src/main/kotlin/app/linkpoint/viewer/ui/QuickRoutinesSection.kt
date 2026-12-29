@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,13 +41,14 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -133,33 +135,18 @@ fun QuickRoutinesSection(
         }
 
         if (killSwitchEngaged) {
-            val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = errorColors.container,
-                borderColor = cs.error,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
-                    .testTag("quick_routines_kill_switch_notice"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.quick_routines_kill_switch_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = errorColors.content,
-                        modifier = Modifier.weight(1f),
-                    )
+            val killSwitchNotice = stringResource(R.string.quick_routines_kill_switch_notice)
+            ThemedInlineStatusBanner(
+                message = killSwitchNotice,
+                tone = StatusBadgeTone.ERROR,
+                icon = null,
+                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionAnnouncement = killSwitchNotice,
+                modifier = Modifier.testTag("quick_routines_kill_switch_notice"),
+                trailingAction = {
                     ThemedButton(
                         onClick = { host.resetMcpKillSwitch() },
                         variant = ThemedButtonVariant.TEXT,
-                        colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -171,8 +158,8 @@ fun QuickRoutinesSection(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         val context = LocalContext.current
@@ -192,36 +179,13 @@ fun QuickRoutinesSection(
                         fallbackLabel = st.stepLabel,
                     ),
                 )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                    borderColor = cs.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(progressText)
-                        .testTag("quick_routine_progress_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Media.PlayCircle,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = progressText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                ThemedInlineStatusBanner(
+                    message = progressText,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Media.PlayCircle,
+                    liveRegionAnnouncement = progressText,
+                    modifier = Modifier.testTag("quick_routine_progress_banner"),
+                    trailingAction = {
                         ThemedButton(
                             onClick = { host.stopQuickRoutine() },
                             colors = ButtonDefaults.buttonColors(
@@ -239,47 +203,19 @@ fun QuickRoutinesSection(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                    }
-                }
+                    },
+                )
             }
 
             is QuickRoutineStatus.Completed -> {
                 val showUndo = canUndoQuickRoutine && st.stepsExecuted > 0
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
-                    borderColor = cs.secondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(st.summary)
-                        .testTag("quick_routine_status_banner"),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.CheckCircle,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = st.summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                ThemedInlineStatusBanner(
+                    message = st.summary,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.Status.CheckCircle,
+                    liveRegionAnnouncement = st.summary,
+                    modifier = Modifier.testTag("quick_routine_status_banner"),
+                    bottomAction = {
                         ThemedFlowActionRow(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                         ) {
@@ -306,8 +242,8 @@ fun QuickRoutinesSection(
                                 Text(stringResource(R.string.quick_routines_dismiss_button))
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
 
             is QuickRoutineStatus.Cancelled -> {
@@ -633,6 +569,7 @@ private fun QuickRoutineCard(
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.cardShape,
         color = containerColor,
         border = LocalLinkpointLook.current.borderStroke(borderColor),

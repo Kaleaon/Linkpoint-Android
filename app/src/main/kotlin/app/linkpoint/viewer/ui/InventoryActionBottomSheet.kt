@@ -275,9 +275,13 @@ internal fun InventoryActionBottomSheet(
     )
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = target.name,
         paneTitleText = target.name,
+        onClose = onDismiss,
+        closeTestTag = "inventory_action_sheet_close",
+        closeContentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
         sheetState = sheetState,
-        delegateHeaderFocus = true,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -296,10 +300,7 @@ internal fun InventoryActionBottomSheet(
                 isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
                 wornWearableType = wornHeaderEntry?.wearableType,
                 onDismiss = onDismiss,
-            )
-
-            ThemedHorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
+                showTitleAndClose = false,
             )
 
             Column(
@@ -782,13 +783,29 @@ internal fun InventoryActionBottomSheet(
                                     },
                                 )
                             }
+                            val detachBlockReason = remember(
+                                item.id,
+                                targetId,
+                                rlvaEnabled,
+                                rlvaRestrictions,
+                                wornAttachmentIds,
+                                sceneStructuralRevision,
+                            ) {
+                                val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                host.session.queryRlvaDetachBlockReason(
+                                    itemId = item.id,
+                                    targetId = targetId,
+                                    rawPointName = pointName,
+                                )?.formatLocalized(sheetCtx)
+                            }
                             if (caps.canUseItemActions || isAttachedItem) {
+                                val canDetachAttachment = canMutateOutfit && detachBlockReason == null
                                 SafeListItem(
-                                    enabled = canMutateOutfit,
+                                    enabled = canDetachAttachment,
                                     headlineContent = {
                                         Text(
                                             text = stringResource(R.string.social_info_detach),
-                                            color = if (!canMutateOutfit) {
+                                            color = if (!canDetachAttachment) {
                                                 LocalContentColor.current
                                             } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
@@ -798,12 +815,14 @@ internal fun InventoryActionBottomSheet(
                                             fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
                                         )
                                     },
-                                    supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
+                                    supportingContent = {
+                                        Text(detachBlockReason ?: stringResource(R.string.social_info_detach_desc))
+                                    },
                                     leadingContent = {
                                         Icon(
                                             LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
-                                            tint = if (!canMutateOutfit) {
+                                            tint = if (!canDetachAttachment) {
                                                 LocalContentColor.current
                                             } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
@@ -838,7 +857,8 @@ internal fun InventoryActionBottomSheet(
                                 }
                                 val isTempAttached = liveAttachedObj?.isTemporaryOnRez == true
                                 if (!isTempAttached) {
-                                    val canDropAttached = isConnected && !isOutfitSwapBusy && liveAttachedObj != null && rlvaAllowsRez
+                                    val canDropAttached =
+                                        isConnected && !isOutfitSwapBusy && liveAttachedObj != null && detachBlockReason == null && rlvaAllowsRez
                                     val isHudAttached = liveAttachedObj?.let {
                                         app.linkpoint.core.scene.BeaconClassifier.isHudAttachment(host.session.scene, it)
                                     } ?: (host.session.resolveAttachmentPointId(targetId)?.let(app.linkpoint.core.scene.AttachmentPoint::isHud) == true)
@@ -865,6 +885,7 @@ internal fun InventoryActionBottomSheet(
                                         supportingContent = {
                                             Text(
                                                 when {
+                                                    detachBlockReason != null -> detachBlockReason
                                                     !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
                                                     liveAttachedObj == null -> sceneUnavailableText
                                                     else -> stringResource(R.string.world_action_drop_desc)
@@ -951,7 +972,7 @@ internal fun InventoryActionBottomSheet(
                                     onClick = { onUnpackAndTryOnBox(resolved) },
                                 )
                             }
-                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                            if (caps.canUseItemActions && inv.isFavoriteWearableItem(item)) {
                                 val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
                                     targetId in favoriteWearablesSnapshot.favoriteTargetIds
                                 if (isFavorited || inv.canCreateLinkTo(resolved)) {

@@ -358,7 +358,6 @@ fun AvatarHealthSheet(
 
         // Show Friends Only crowd-control toggle
         ThemedCard(
-            containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedSwitchRow(
@@ -366,12 +365,7 @@ fun AvatarHealthSheet(
                 summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
                 checked = renderFriendsOnly,
                 onCheckedChange = host::setRenderFriendsOnly,
-                modifier = Modifier
-                    .padding(
-                        horizontal = LocalLinkpointDensity.current.cardPadding,
-                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                    )
-                    .testTag("avatar_health_show_friends_only_toggle"),
+                modifier = Modifier.testTag("avatar_health_show_friends_only_toggle"),
             )
         }
 

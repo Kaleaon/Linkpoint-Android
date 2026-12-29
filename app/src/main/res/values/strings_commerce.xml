@@ -575,7 +575,10 @@
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">Moved %1$d skipped demos to Trash</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">Moved %1$d skipped demo to Trash</item>
+        <item quantity="other">Moved %1$d skipped demos to Trash</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No non-worn skipped demos available to trash.</string>
     <string name="commerce_wishlist_trash_skipped">Trash Skipped (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Wear Demo</string>

@@ -351,7 +351,7 @@ private fun LslScriptEditorDialogContent(
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
-                onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+                onListeningStateChanged = host::onDictationStateChanged,
                 audioFocusCoordinator = host.audioFocusCoordinator,
                 systemAudioPolicyGate = host.systemAudioPolicyGate,
             )
@@ -362,10 +362,6 @@ private fun LslScriptEditorDialogContent(
     var dictationSessionActive by remember(itemId, dictationController) { mutableStateOf(false) }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
     val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
-    val dictateMicRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.DICTATION,
-    )
 
     DisposableEffect(lifecycleOwner, dictationController) {
         lifecycleOwner.lifecycle.addObserver(dictationController)
@@ -534,6 +530,16 @@ private fun LslScriptEditorDialogContent(
         performHaptic(HapticEffect.TOGGLE_ON)
         dictationController.startListening()
     }
+
+    val dictateMicRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+        onGranted = { startScriptDictation() },
+        onDenied = {
+            statusText = micPermissionDeniedMsg
+            statusIsError = true
+        },
+    )
 
     LaunchedEffect(dictationState) {
         when (val ds = dictationState) {
@@ -835,6 +841,14 @@ private fun LslScriptEditorDialogContent(
     }
 
     val activeHighlightRanges = if (showSearchToolbar) searchMatches else emptyList()
+    val warningUnderlineRanges = remember(lintDiagnostics, source.length) {
+        lintDiagnostics.mapNotNull { diag ->
+            if (diag.severity != ScriptLintSeverity.WARNING) return@mapNotNull null
+            val start = diag.startOffset ?: return@mapNotNull null
+            val end = diag.endOffset ?: return@mapNotNull null
+            if (start in 0 until end && end <= source.length) start until end else null
+        }
+    }
     val syntaxCache = remember { LslSyntaxSpanCache() }
     val lslTransformation = remember(
         scriptTarget.language,
@@ -848,6 +862,7 @@ private fun LslScriptEditorDialogContent(
         lp.mutedOnSurface,
         activeHighlightRanges,
         resolvedMatchIndex,
+        warningUnderlineRanges,
         syntaxCache,
     ) {
         LslSyntaxTransformation.fromTheme(
@@ -856,6 +871,7 @@ private fun LslScriptEditorDialogContent(
             language = scriptTarget.language,
             matchRanges = activeHighlightRanges,
             activeMatchIndex = resolvedMatchIndex,
+            warningUnderlineRanges = warningUnderlineRanges,
             syntaxCache = syntaxCache,
         )
     }
@@ -1200,6 +1216,12 @@ private fun LslScriptEditorDialogContent(
                 val availableSnippets = remember(scriptTarget.language) {
                     LslScriptEditorLogic.snippetsFor(scriptTarget.language)
                 }
+                val lintErrorCount = remember(lintDiagnostics) {
+                    lintDiagnostics.count { it.severity == ScriptLintSeverity.ERROR }
+                }
+                val lintWarningCount = remember(lintDiagnostics) {
+                    lintDiagnostics.count { it.severity == ScriptLintSeverity.WARNING }
+                }
                 ScriptEditorToolbar(
                     activeLanguageLabel = activeLanguageLabel,
                     canShowEditorTools = canShowEditorTools,
@@ -1208,7 +1230,8 @@ private fun LslScriptEditorDialogContent(
                     canRedo = canRedo,
                     availableSnippets = availableSnippets,
                     showSearchToolbar = showSearchToolbar,
-                    lintIssueCount = lintDiagnostics.size,
+                    lintErrorCount = lintErrorCount,
+                    lintWarningCount = lintWarningCount,
                     lintBannerExpanded = showLocalLintBanner && lintDiagnostics.isNotEmpty(),
                     showDictateButton = !readOnly && speechRecognitionAvailable,
                     isDictating = dictationState is DictationState.Listening,
@@ -1223,13 +1246,7 @@ private fun LslScriptEditorDialogContent(
                         if (dictationState is DictationState.Listening) {
                             dictationController.stopListening()
                         } else {
-                            dictateMicRequester.request(
-                                onGranted = { startScriptDictation() },
-                                onDenied = {
-                                    statusText = micPermissionDeniedMsg
-                                    statusIsError = true
-                                },
-                            )
+                            dictateMicRequester.request()
                         }
                     },
                     onUndo = performUndo,
@@ -1739,15 +1756,24 @@ private fun LslScriptEditorDialogContent(
                     null
                 }
                 if (displayedErrors.isNotEmpty() || !effectiveStatusText.isNullOrBlank() || showingLocalLint) {
-                    val hasErrorStatus = statusIsError || !rlvaAllowsViewScript || displayedErrors.isNotEmpty() || showingLocalLint
+                    val hasLocalLintError = showingLocalLint && lintDiagnostics.any { it.severity == ScriptLintSeverity.ERROR }
+                    val hasErrorStatus = statusIsError || !rlvaAllowsViewScript || displayedErrors.isNotEmpty() || hasLocalLintError
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // guardrail-allow-fixed-dialog-height: compact LSL compile error and lint status banner above code editor
-                            .heightIn(max = 180.dp)
+                            // guardrail-allow-fixed-dialog-height: compact scrollable LSL compile error, lag budget, and lint status banner above code editor
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
                             .background(
-                                if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
+                                when {
+                                    hasErrorStatus -> cs.errorContainer.copy(alpha = 0.4f)
+
+                                    // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
+                                    showingLocalLint -> cs.surfaceContainerHigh
+
+                                    else -> cs.surfaceContainerLow
+                                },
                             )
                             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                             .then(
@@ -1792,6 +1818,14 @@ private fun LslScriptEditorDialogContent(
                             onJumpToOffset = { offset ->
                                 activeTab = LslEditorTab.SOURCE
                                 scrollToOffset(offset, offset)
+                            },
+                            onApplyQuickFix = { diag ->
+                                val quickFix = diag.quickFix ?: return@LslScriptDiagnosticsList
+                                val patched = LslScriptEditorLogic.applyQuickFix(editorValue, quickFix)
+                                    ?: return@LslScriptDiagnosticsList
+                                activeTab = LslEditorTab.SOURCE
+                                cancelActiveDictation()
+                                applyEditorEdit(patched, false)
                             },
                         )
                     }

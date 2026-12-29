@@ -43,7 +43,7 @@ class GraphicsPromotedControlsComposeRobolectricTest {
     @Test
     fun glesBadgesAndDisablesFilamentOnlyPromotedControlsWhileFilamentEnablesThem() {
         val app = appWithSettledRenderProbe()
-        app.host.deviceTierState.value = DeviceTier.HIGH_END
+        app.host.applyRuntimeDeviceTierReclassification(DeviceTier.HIGH_END)
         app.host.setShadowDetail(2)
         app.host.renderEngineBackend.value = RenderEngineBackend.OPENGL_ES
         app.host.renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(

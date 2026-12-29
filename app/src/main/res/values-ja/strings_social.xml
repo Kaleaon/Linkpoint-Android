@@ -811,6 +811,7 @@
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$sを個人的にブロック</string>
     <string name="social_chat_group_roster_dismiss_error_cd">エラーを閉じる</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">ステータスを閉じる</string>
     <string name="social_chat_group_roster_empty">現行のグループセッションでは、アクティブなスピーカーは使用できません。</string>
     <string name="social_chat_group_roster_empty_moderators">このグループセッションにモデレーターはいません。</string>
     <string name="social_chat_group_roster_empty_muted">このグループセッションにミュート中の参加者はいません。</string>
@@ -1009,6 +1010,8 @@
     <string name="social_group_tab_overview">概要</string>
     <string name="social_group_tab_roles">役割</string>
     <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
+    <string name="social_identity_private_note_cleared_notice">プライベートメモを消去しました</string>
+    <string name="social_identity_unlinked_alt_notice">%1$s をサブアカウントグループから解除しました</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
     <string name="social_info_active_group_title_none">アクティブなグループタイトルなし</string>
     <string name="social_info_active_group_title_tag">アクティブなグループタイトルタグ</string>
@@ -1704,6 +1707,10 @@
     <string name="social_rlva_desc_setgroup">アクティブグループをロック</string>
     <string name="social_rlva_desc_setsphere">ビジョンスフィア有効</string>
     <string name="social_rlva_desc_share">共有をブロック</string>
+    <string name="social_rlva_desc_showhovertext">ホバーテキストを非表示</string>
+    <string name="social_rlva_desc_showhovertextall">すべてのホバーテキストを非表示</string>
+    <string name="social_rlva_desc_showhovertexthud">HUD ホバーテキストを非表示</string>
+    <string name="social_rlva_desc_showhovertextworld">ワールドのホバーテキストを非表示</string>
     <string name="social_rlva_desc_showhud">HUDを非表示</string>
     <string name="social_rlva_desc_showinv">インベントリをロック</string>
     <string name="social_rlva_desc_showloc">現在地を非表示</string>
@@ -1732,6 +1739,8 @@
     <string name="social_rlva_flag_env_locked">環境ロック中</string>
     <string name="social_rlva_flag_fly_locked">飛行ロック中</string>
     <string name="social_rlva_flag_ground_sit_locked">地面に座るロック中</string>
+    <string name="social_rlva_flag_hovertext_hidden">ホバーテキスト非表示</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">HUD ホバーテキスト非表示</string>
     <string name="social_rlva_flag_hud_touch_locked">HUD タッチロック中</string>
     <string name="social_rlva_flag_huds_hidden">HUD 非表示</string>
     <string name="social_rlva_flag_inventory_locked">インベントリロック中</string>
@@ -1747,6 +1756,7 @@
     <string name="social_rlva_flag_viewnote_locked">ノートカードロック中</string>
     <string name="social_rlva_flag_viewscript_locked">スクリプトロック中</string>
     <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">ワールドのホバーテキスト非表示</string>
     <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
     <string name="social_rlva_group_locked_notice">アクティブなグループとタイトルは RLVa によりロックされています</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>

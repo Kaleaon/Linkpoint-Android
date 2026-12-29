@@ -100,6 +100,11 @@ class LocalizedErrorModelsRobolectricTest {
             ScriptLintReason.SluaUnexpectedEnd,
             ScriptLintReason.SluaRepeatClosedWithEnd(5),
             ScriptLintReason.SluaUnclosedBlock("if", "end"),
+            ScriptLintReason.OpenPublicChannelListener,
+            ScriptLintReason.FastTimerInterval("llSetTimerEvent", "0.1"),
+            ScriptLintReason.FastSensorRepeatInterval("llSensorRepeat", "0.5"),
+            ScriptLintReason.UnguardedListGrowth("gLog"),
+            ScriptLintReason.TightSleepInLoop("llSleep"),
         )
 
         reasons.forEachIndexed { idx, reason ->

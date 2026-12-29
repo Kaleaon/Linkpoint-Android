@@ -95,43 +95,12 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     /**
-     * Representative screens verified on standard 412dp phone light theme
-     * (`w412dp-h915dp-port`, `material_design` light palette).
+     * All 48 registered screens in [CatalogScreenRegistry.ALL_ENTRIES] verified on standard 412dp
+     * phone light theme (`w412dp-h915dp-port`, `material_design` light palette).
      */
-    val STANDARD_PHONE_LIGHT_SCREEN_IDS: List<String> = listOf(
-        "chat",
-        "friends",
-        "inventory",
-        "settings",
-        "more",
-        "parcel",
-        "profile",
-        "search",
-        "radar",
-        "map",
-        "groups",
-        "world",
-        "asset_upload",
-        "avatar_render_settings",
-        "offline_build_studio",
-        "destinations",
-        "gestures",
-        "offline_companion_hub",
-        "asset_blacklist",
-        "sound",
-        "calendar",
-        "routines_and_rules",
-        "mcp_agent",
-        "performance_deck",
-        "outfits",
-        "auto_replace_settings",
-        "cache",
-        "experiences",
-        "group_detail",
-        "login",
-        "offline_grid",
-        "transactions",
-    )
+    val STANDARD_PHONE_LIGHT_SCREEN_IDS: List<String> by lazy {
+        CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+    }
 
     const val NAV_CHROME_PACK_SCREEN_ID = "chat"
 

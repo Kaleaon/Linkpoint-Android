@@ -348,7 +348,7 @@ internal fun FrutigerAeroShell(
                             .then(
                                 if (active) {
                                     Modifier.frutigerAeroGloss(
-                                        base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, effectiveGlassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                                        base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, effectiveGlassEnabled),
                                         accent = aeroGlossColors.accent,
                                         highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
@@ -515,7 +515,7 @@ internal fun FrutigerAeroShell(
                                     .then(
                                         if (active) {
                                             Modifier.frutigerAeroGloss(
-                                                base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, effectiveGlassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                                                base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, effectiveGlassEnabled),
                                                 accent = aeroGlossColors.accent,
                                                 highlight = aeroGlossColors.highlight,
                                                 cornerRadius = layout.navIndicatorRadius.topStart,

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,14 +38,15 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
 
@@ -203,28 +203,13 @@ internal fun InventoryBulkPermissionsSheet(
                 }
 
                 if (subtreeLoadError != null) {
-                    ThemedSurface(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.small,
-                        useDefaultBorder = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inventory_bulk_permissions_subtree_error"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = subtreeLoadError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (onRetrySubtreeLoad != null) {
+                    ThemedInlineStatusBanner(
+                        message = subtreeLoadError,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = null,
+                        modifier = Modifier.testTag("inventory_bulk_permissions_subtree_error"),
+                        trailingAction = if (onRetrySubtreeLoad != null) {
+                            {
                                 ThemedButton(
                                     onClick = onRetrySubtreeLoad,
                                     enabled = mutationGate.isConnected && !loadingSubtrees && !applying,
@@ -236,8 +221,10 @@ internal fun InventoryBulkPermissionsSheet(
                                     Text(stringResource(R.string.action_retry))
                                 }
                             }
-                        }
-                    }
+                        } else {
+                            null
+                        },
+                    )
                 }
 
                 // Asset Types Filter Chips

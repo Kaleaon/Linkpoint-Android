@@ -211,7 +211,6 @@ interface ViewerSessionInventoryApi {
     fun unpinLandmarkFromFavorites(itemId: UUID)
     fun defaultFolderForAssetType(assetType: Int): UUID
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID
-    fun createInventoryFolder(parentId: UUID, name: String): UUID
     suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String)
     suspend fun updateInventoryFolderThumbnailAsync(
         folderId: UUID,
@@ -563,4 +562,16 @@ interface ViewerSessionInventoryApi {
         position: Vec3 = Vec3.ZERO,
         rlvaEnabled: Boolean = rlva.enabled,
     ): RlvaTouchReach
+
+    /**
+     * Side-effect-free unified RLVa check for viewport click actions and first-click Shared Media.
+     */
+    fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long = 0L,
+        objectId: UUID? = null,
+        position: Vec3 = Vec3.ZERO,
+        isFirstClickMedia: Boolean = false,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaClickActionDecision
 }

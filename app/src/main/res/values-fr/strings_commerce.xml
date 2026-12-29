@@ -585,7 +585,11 @@
     <string name="commerce_wishlist_teleport_cd">Se téléporter vers %1$s</string>
     <string name="commerce_wishlist_title">Liste d\'achats</string>
     <string name="commerce_wishlist_today_spent">Aujourd\'hui : %1$s</string>
-    <string name="commerce_wishlist_trash_complete">%1$d démos ignorées déplacées vers la Corbeille</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">%1$d démo ignorée déplacée vers la Corbeille</item>
+        <item quantity="many">%1$d démos ignorées déplacées vers la Corbeille</item>
+        <item quantity="other">%1$d démos ignorées déplacées vers la Corbeille</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Aucune démo ignorée non portée à placer dans la Corbeille.</string>
     <string name="commerce_wishlist_trash_skipped">Jeter ignorées (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Porter la démo</string>

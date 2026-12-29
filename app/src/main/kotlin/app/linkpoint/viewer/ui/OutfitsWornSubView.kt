@@ -51,9 +51,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -333,6 +333,7 @@ internal fun OutfitsWornSubView(
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyVerticalGrid(
+            // guardrail-allow-unbounded-adaptive-grid: all items use full-span GridItemSpan(maxLineSpan)
             columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
@@ -789,7 +790,6 @@ internal fun OutfitsWornSubView(
         onStatus = onStatus,
     )
 }
-
 
 @Composable
 private fun CurrentlyWornHeaderSection(

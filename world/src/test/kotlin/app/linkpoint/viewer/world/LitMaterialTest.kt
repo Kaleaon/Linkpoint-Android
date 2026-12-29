@@ -1032,9 +1032,22 @@ class LitMaterialTest {
                 "$name: legacy reflectance computed from specPeak and env",
                 src.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
             )
+            assertTrue(
+                "$name: legacy specular chromaticity normalized from specTint and specPeak",
+                src.contains("vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);"),
+            )
+            assertTrue(
+                "$name: legacy specularColorFactor applies linearized specChroma",
+                src.contains("material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));"),
+            )
+            assertFalse(
+                "$name: legacy specularColorFactor must not be hardcoded to white",
+                src.contains("material.specularColorFactor = vec3(1.0);"),
+            )
         }
 
-        // Extended Filament PBR materials (pbr_lit_ext_channels.glsl) must also decouple legacy gloss from specPeak.
+        // Extended Filament PBR materials (pbr_lit_ext_channels.glsl) must also decouple legacy gloss from specPeak
+        // and preserve legacy specular chromaticity.
         for (extName in listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_ext_blend.mat")) {
             val extSrc = mat(extName)
             assertTrue(
@@ -1048,6 +1061,18 @@ class LitMaterialTest {
             assertTrue(
                 "$extName: legacy reflectance computed from specPeak and env",
                 extSrc.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "$extName: legacy specular chromaticity normalized from specTint and specPeak",
+                extSrc.contains("vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);"),
+            )
+            assertTrue(
+                "$extName: legacy specularColorFactor applies linearized specChroma",
+                extSrc.contains("material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));"),
+            )
+            assertFalse(
+                "$extName: legacy specularColorFactor must not be hardcoded to white",
+                extSrc.contains("material.specularColorFactor = vec3(1.0);"),
             )
         }
 

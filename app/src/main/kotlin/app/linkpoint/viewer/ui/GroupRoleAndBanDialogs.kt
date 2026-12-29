@@ -120,7 +120,7 @@ internal fun RoleEditorDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveDialogArchetype.STANDARD,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
