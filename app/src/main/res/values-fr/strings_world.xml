@@ -5120,6 +5120,8 @@
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>
     <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
+    <string name="world_rlva_minimap_locked_message">L’accès à la mini-carte est actuellement restreint par une session RLVa active.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-carte</string>
     <string name="world_rlva_texture_view_locked_message">L’aperçu des textures est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_message">L’accès à la carte du monde est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_title">Carte du monde</string>
