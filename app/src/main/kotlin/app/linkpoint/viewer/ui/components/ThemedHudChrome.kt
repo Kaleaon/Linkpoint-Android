@@ -139,16 +139,37 @@ internal fun resolveHudSurfaceBorderPolicy(
     }
     val toolPanelChrome = LookResolver.toolPanelChromeFor(pack)
     if (toolPanelChrome.frameOwnsOuterBorder) {
-        val surfaceBorder = if (toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-            null
-        } else {
-            borderOverride
+        return when (toolPanelChrome.surfaceCornerFrame) {
+            SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> HudSurfaceBorderPolicy(
+                surfaceBorder = null,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
+
+            SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
+                val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
+                    ?.takeIf { it != Color.Unspecified }
+                if (borderOverride != null && overrideSolidColor != null) {
+                    HudSurfaceBorderPolicy(
+                        surfaceBorder = null,
+                        rimBorderColor = overrideSolidColor,
+                        rimBorderWidth = borderOverride.width,
+                    )
+                } else {
+                    HudSurfaceBorderPolicy(
+                        surfaceBorder = null,
+                        rimBorderColor = null,
+                        rimBorderWidth = 1.dp,
+                    )
+                }
+            }
+
+            else -> HudSurfaceBorderPolicy(
+                surfaceBorder = borderOverride,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
         }
-        return HudSurfaceBorderPolicy(
-            surfaceBorder = surfaceBorder,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
-        )
     }
     val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
@@ -238,6 +259,33 @@ internal fun rememberChromeArtDecoMetallicStyle(
 }
 
 /**
+ * Resolves the [ArtDecoMetallicStyle] for [themedChromeSurfaceDecoration], calibrating any
+ * semantic [rimBorderColor] override against [surfaceBackground] at WCAG AA chrome/text contrast
+ * floors instead of painting a colliding flat surface border.
+ */
+internal fun resolveArtDecoChromeRimStyle(
+    artDecoMetallicStyle: ArtDecoMetallicStyle?,
+    accentColor: Color,
+    rimBorderColor: Color?,
+    highContrast: Boolean,
+    surfaceBackground: Color,
+): ArtDecoMetallicStyle = if (rimBorderColor != null) {
+    resolveArtDecoMetallicStyle(
+        metallic = null,
+        fallbackAccent = rimBorderColor,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+} else {
+    artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
+        metallic = null,
+        fallbackAccent = accentColor,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+}
+
+/**
  * Composable entry point for [themedChromeSurfaceDecoration] that automatically resolves
  * [ArtDecoMetallicStyle] from [LocalLinkpoint] and accessibility state whenever [pack] uses
  * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -286,6 +334,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         showChevronNotches = showChevronNotches,
         topSurfaceColor = topSurfaceColor,
         frameContainerColor = frameContainerColor,
+        artDecoSurfaceBackground = frameSurfaceBackground,
     )
 }
 
@@ -307,6 +356,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
+    artDecoSurfaceBackground: Color? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -413,14 +463,22 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         }
 
         SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
-            val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
-                metallic = null,
-                fallbackAccent = accentColor,
+            val resolvedStyle = resolveArtDecoChromeRimStyle(
+                artDecoMetallicStyle = artDecoMetallicStyle,
+                accentColor = accentColor,
+                rimBorderColor = rimBorderColor,
                 highContrast = highContrast,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                surfaceBackground = artDecoSurfaceBackground
+                    ?: frameContainerColor
+                    ?: containerColorOverride
+                    ?: colorScheme.surfaceContainerLow,
             )
+            val outerStrokeWidth = if (rimBorderColor != null) rimBorderWidth else 1.dp
+            val bracketStrokeWidth = if (rimBorderColor != null) maxOf(1.5.dp, rimBorderWidth) else 1.5.dp
             treatmentModifier.artDecoSteppedFrame(
                 style = resolvedStyle,
+                outerStrokeWidth = outerStrokeWidth,
+                bracketStrokeWidth = bracketStrokeWidth,
                 drawOuterPerimeter = drawRim,
             )
         }
@@ -1195,7 +1253,7 @@ fun ThemedHudChip(
                     text = displayLabel,
                     style = LocalTextStyle.current.copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                        fontWeight = if (isActive) {
                             FontWeight.Bold
                         } else {
                             FontWeight.Medium
@@ -1349,7 +1407,7 @@ fun ThemedHudChip(
     val effectiveSeparatorBorder = if (
         enabled &&
         recessedColors == null &&
-        !showStatefulActiveCue &&
+        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
         effectiveBorder != null &&
         separatorColor != null
     ) {
@@ -1684,7 +1742,7 @@ fun ThemedHudChip(
                         text = displayLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = resolvedLook.hudChipLabelFontFamily,
-                            fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                             letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = chipFg,

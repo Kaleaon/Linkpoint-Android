@@ -103,6 +103,14 @@ val LocalHighContrastEnabled = staticCompositionLocalOf { false }
 val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
 
 /**
+ * Whether the current composition subtree is already hosted inside an active Frutiger Aero
+ * gloss container (such as a glossed `ThemedTabRow`). Descendant controls read this to enforce
+ * single-pass Aero gloss ownership and render a non-gloss active tint/rim instead of stacking
+ * a second `themedAeroGlossControl` pass.
+ */
+val LocalAeroGlossHost = staticCompositionLocalOf { false }
+
+/**
  * Resolves the primary foreground ink color for text/icons rendered inside a frosted glass host,
  * returning [ResolvedLook.liquidGlassForeground] when [isFrosted] is `true` and [fallback]
  * otherwise.

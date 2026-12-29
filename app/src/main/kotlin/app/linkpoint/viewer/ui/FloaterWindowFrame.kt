@@ -204,6 +204,7 @@ internal fun shouldCollapseFloaterCaptionActions(
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     minTitleWidth: Dp = FLOATER_TITLE_MIN_RESERVATION_DP.dp,
     extraActionWidth: Dp = 0.dp,
+    measuredElbowBadgeWidth: Dp? = null,
 ): Boolean {
     val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
     val buttonsWidth = minTouchTarget * inlineButtonCount
@@ -217,8 +218,13 @@ internal fun shouldCollapseFloaterCaptionActions(
     } else {
         0.dp
     }
-    val elbowBadgeWidth = if (chrome.elbowBadge.visible) {
+    val staticElbowBadgeWidth = if (chrome.elbowBadge.visible) {
         chrome.elbowBadge.elbowWidth + (elbowBadgeHorizontalPadding * 2) + elbowSeparatorWidth
+    } else {
+        0.dp
+    }
+    val elbowBadgeWidth = if (chrome.elbowBadge.visible) {
+        measuredElbowBadgeWidth?.coerceAtLeast(0.dp) ?: staticElbowBadgeWidth
     } else {
         0.dp
     }
@@ -500,6 +506,18 @@ internal fun FloaterWindowFrame(
     )
     val minTouchTarget = look.densityTokens.minTouchTarget
     val elbowBadgeHorizontalPadding = look.lcars.headerHorizontalPadding
+    val elbowBadgeLayout = rememberFloaterElbowBadgeLayout(
+        chrome = chrome,
+        horizontalPadding = elbowBadgeHorizontalPadding,
+    )
+    var measuredElbowBadgeWidthDp by remember(
+        panelId,
+        chrome.elbowBadge.visible,
+        chrome.elbowBadge.label,
+        elbowBadgeHorizontalPadding,
+        elbowBadgeLayout.effectiveFontScale,
+        elbowBadgeLayout.maxBadgeWidth,
+    ) { mutableStateOf<Dp?>(null) }
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
@@ -529,6 +547,11 @@ internal fun FloaterWindowFrame(
         canClose = canClose,
         layoutDirection = layoutDirection,
         extraActionWidth = extraActionReservedWidth,
+        measuredElbowBadgeWidth = if (chrome.elbowBadge.visible) {
+            measuredElbowBadgeWidthDp ?: elbowBadgeLayout.estimatedTotalWidth
+        } else {
+            null
+        },
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
@@ -1115,18 +1138,26 @@ internal fun FloaterWindowFrame(
                             horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                         ) {
                             if (chrome.elbowBadge.visible) {
-                                val hasElbowSeparator =
-                                    chrome.elbowBadge.separatorColor != Color.Unspecified &&
-                                        chrome.elbowBadge.separatorColor.alpha > 0f &&
-                                        chrome.elbowBadge.separatorWidth > 0.dp
                                 Row(
-                                    modifier = Modifier.fillMaxHeight(),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .onSizeChanged { size ->
+                                            if (size.width > 0) {
+                                                val measured = with(density) { size.width.toDp() }
+                                                if (measuredElbowBadgeWidthDp != measured) {
+                                                    measuredElbowBadgeWidthDp = measured
+                                                }
+                                            }
+                                        },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxHeight()
-                                            .widthIn(min = chrome.elbowBadge.elbowWidth)
+                                            .widthIn(
+                                                min = chrome.elbowBadge.elbowWidth,
+                                                max = elbowBadgeLayout.maxBadgeWidth,
+                                            )
                                             .clip(chrome.elbowBadge.shape)
                                             .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
                                             .padding(horizontal = elbowBadgeHorizontalPadding)
@@ -1138,15 +1169,14 @@ internal fun FloaterWindowFrame(
                                     ) {
                                         LcarsDecorativeText(
                                             text = chrome.elbowBadge.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            style = elbowBadgeLayout.labelStyle,
                                             color = chrome.elbowBadge.foreground,
-                                            letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    if (hasElbowSeparator) {
+                                    if (elbowBadgeLayout.hasSeparator) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()

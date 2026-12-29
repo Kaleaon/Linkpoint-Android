@@ -54,6 +54,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -110,6 +112,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.rememberChromeArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
@@ -255,7 +258,19 @@ fun WorldTouchCockpit(
     } else {
         null
     }
-    val dividerColor = stargateColors?.divider ?: pipBoyAccent ?: cyberpunkColors?.divider ?: Color.Unspecified
+    val artDecoStyle = rememberChromeArtDecoMetallicStyle(
+        pack = pack,
+        accentColor = cs.primary,
+        surfaceBackground = cs.background,
+        highContrast = look.highContrast,
+    )
+    val dividerColor = stargateColors?.divider
+        ?: pipBoyAccent
+        ?: cyberpunkColors?.divider
+        ?: artDecoStyle?.subtleColor
+        ?: Color.Unspecified
+    val density = LocalDensity.current
+    var headerHeightDp by remember { mutableStateOf(0.dp) }
     var internalSelectedTab by rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
     val activeTab = selectedTab ?: internalSelectedTab
     val selectTab: (TouchCockpitTab) -> Unit = { nextTab ->
@@ -298,6 +313,8 @@ fun WorldTouchCockpit(
                     isArtDeco -> Modifier.artDecoSteppedFrame(
                         fallbackAccent = cs.primary,
                         surfaceBackground = cs.background,
+                        topSurfaceBackground = look.viewportOverlaySurface,
+                        topZoneHeight = headerHeightDp,
                     )
 
                     else -> Modifier
@@ -318,6 +335,11 @@ fun WorldTouchCockpit(
                 activeTab = activeTab,
                 onToggleShowWornHuds = onToggleShowWornHuds,
                 onExitTheaterMode = onExitTheaterMode,
+                modifier = Modifier
+                    .onSizeChanged { size ->
+                        headerHeightDp = with(density) { size.height.toDp() }
+                    }
+                    .testTag("world_touch_cockpit_header"),
             )
             ThemedHorizontalDivider(color = dividerColor)
             TouchCockpitTabStrip(
@@ -645,6 +667,7 @@ private fun TouchCockpitHeader(
     activeTab: TouchCockpitTab,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -652,7 +675,6 @@ private fun TouchCockpitHeader(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
@@ -693,7 +715,7 @@ private fun TouchCockpitHeader(
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(
                 when {
@@ -710,16 +732,6 @@ private fun TouchCockpitHeader(
                         cutSize = headerFrameStyle.chamferSize,
                         armLength = 8.dp,
                         strokeWidth = 1.5.dp,
-                    )
-
-                    isArtDeco -> Modifier.artDecoSteppedFrame(
-                        fallbackAccent = cs.primary,
-                        outerStrokeWidth = 1.dp,
-                        bracketStrokeWidth = 1.25.dp,
-                        stepOuterLength = 8.dp,
-                        stepInnerLength = 4.dp,
-                        stepInset = 2.dp,
-                        surfaceBackground = look.viewportOverlaySurface,
                     )
 
                     else -> Modifier
