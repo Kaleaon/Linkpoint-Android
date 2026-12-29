@@ -2332,8 +2332,12 @@
     <string name="world_build_studio_outliner_focus_cd">%1$s에 카메라 초점 맞추기</string>
     <string name="world_build_studio_outliner_group_collapse_cd">링크셋 %1$s 접기</string>
     <string name="world_build_studio_outliner_group_expand_cd">링크셋 %1$s 펼치기</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d 프림</string>
-    <string name="world_build_studio_outliner_search_placeholder">이름 또는 #으로 %1$d개 파트 필터링</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="other">%1$s · %2$d 프림</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="other">이름 또는 #으로 %1$d개 파트 필터링</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">면 붙여넣기</string>

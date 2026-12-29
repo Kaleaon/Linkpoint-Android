@@ -327,7 +327,11 @@ private fun ShoppingWishlistOpenDrawerHost(
                                     folderIds = plan.folderIds,
                                     itemIds = plan.itemIds,
                                 )
-                                statusBanner = context.getString(R.string.commerce_wishlist_trash_complete, count)
+                                statusBanner = context.resources.getQuantityString(
+                                    R.plurals.commerce_wishlist_trash_complete,
+                                    count,
+                                    count,
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {

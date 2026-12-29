@@ -51,7 +51,7 @@ internal fun buildLinkpointComplicationData(
 
         norm.unreadImCount > 0 -> {
             val count = norm.unreadImCount
-            shortText = context.getString(R.string.wear_complication_im_short, count)
+            shortText = context.resources.getQuantityString(R.plurals.wear_complication_im_short, count, count)
             shortTitle = context.getString(R.string.wear_complication_im_title)
             longText = context.resources.getQuantityString(R.plurals.wear_complication_im_long, count, count)
             contentDescription = context.resources.getQuantityString(R.plurals.wear_complication_im_cd, count, count)

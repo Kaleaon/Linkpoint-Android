@@ -2550,8 +2550,16 @@
     <string name="world_build_studio_outliner_focus_cd">Focar câmera em %1$s</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Recolher linkset %1$s</string>
     <string name="world_build_studio_outliner_group_expand_cd">Expandir linkset %1$s</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d partes</string>
-    <string name="world_build_studio_outliner_search_placeholder">Filtrar %1$d partes por nome ou #</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d parte</item>
+        <item quantity="many">%1$s · %2$d partes</item>
+        <item quantity="other">%1$s · %2$d partes</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">Filtrar %1$d parte por nome ou #</item>
+        <item quantity="many">Filtrar %1$d partes por nome ou #</item>
+        <item quantity="other">Filtrar %1$d partes por nome ou #</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Filho %1$d de %2$d</string>
     <string name="world_build_studio_part_root_badge">Raiz (1 de %1$d)</string>
     <string name="world_build_studio_paste_face">Colar face</string>

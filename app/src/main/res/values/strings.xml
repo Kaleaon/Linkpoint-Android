@@ -193,7 +193,10 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirm Upload (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Save All %1$d Frames</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Save %1$d Frame</item>
+        <item quantity="other">Save All %1$d Frames</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Save Sheet</string>
     <string name="contact_sheet_action_saving_frames">Saving Frames…</string>
     <string name="contact_sheet_action_saving_sheet">Saving…</string>
@@ -206,7 +209,10 @@
     <string name="contact_sheet_retake_angle">Retake Angle</string>
     <string name="contact_sheet_retaking_angle">Retaking…</string>
     <string name="contact_sheet_status_save_failed">Could not save contact sheet.</string>
-    <string name="contact_sheet_status_saved_frames">Saved %1$d frames to Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">Saved %1$d frame to Pictures/Linkpoint</item>
+        <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
@@ -1498,7 +1504,10 @@
         <item quantity="one">%1$d link · Copy</item>
         <item quantity="other">%1$d links · Copy</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">Scanned %1$d of %2$d personal folder. Scan remaining folders for complete results.</item>
+        <item quantity="other">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Delete %1$d broken link</item>
         <item quantity="other">Delete %1$d broken links</item>
@@ -2541,7 +2550,10 @@
     <string name="phototools_turnaround_status_cancelled">Turnaround capture cancelled; camera and backdrop restored.</string>
     <string name="phototools_turnaround_status_composing">Composing contact sheet…</string>
     <string name="phototools_turnaround_status_failed">Turnaround capture failed; camera and backdrop restored.</string>
-    <string name="phototools_turnaround_status_ready">Contact sheet ready (%1$d angles)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Contact sheet ready (%1$d angle)</item>
+        <item quantity="other">Contact sheet ready (%1$d angles)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Capturing %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Turnaround capture timed out; camera and backdrop restored.</string>
     <string name="phototools_turnaround_thermal_fallback">Battery saver or thermal protection active — using 4-Angle Lookbook at reduced tile resolution.</string>

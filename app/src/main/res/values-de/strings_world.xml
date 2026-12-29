@@ -2441,8 +2441,14 @@
     <string name="world_build_studio_outliner_focus_cd">Kamera auf %1$s fokussieren</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Linkset %1$s einklappen</string>
     <string name="world_build_studio_outliner_group_expand_cd">Linkset %1$s ausklappen</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d Teile</string>
-    <string name="world_build_studio_outliner_search_placeholder">%1$d Teile nach Name oder # filtern</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d Teil</item>
+        <item quantity="other">%1$s · %2$d Teile</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">%1$d Teil nach Name oder # filtern</item>
+        <item quantity="other">%1$d Teile nach Name oder # filtern</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Kind %1$d von %2$d</string>
     <string name="world_build_studio_part_root_badge">Wurzel (1 von %1$d)</string>
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
