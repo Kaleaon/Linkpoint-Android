@@ -879,7 +879,10 @@ class SystemDialogAndCsubTest {
         assertFalse("Root activeContent must not stack ScriptPermissionBanner inline", root.contains("ScriptPermissionBanner(host)"))
         assertFalse("Root activeContent must not stack ScriptDialogCard inline", root.contains("ScriptDialogCard(host)"))
 
-        val notif = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notif = listOf(
+            "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
+            "app/linkpoint/viewer/ui/NotificationCardActionRows.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("NotificationCenterUi must detect region restart alerts", notif.contains("RegionRestartAlertDetector.isRegionRestartAlert("))
         assertTrue("NotificationCenterUi must wire TELEPORT HOME", notif.contains("host.session.teleportHome()"))
 
