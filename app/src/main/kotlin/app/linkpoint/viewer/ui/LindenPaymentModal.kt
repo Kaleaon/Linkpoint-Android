@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
@@ -1304,11 +1303,11 @@ private fun BalanceGuardrailSummaryCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (isOverBudget) {
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.error,
-                        modifier = Modifier.linkpointAssertiveAlert(),
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.transactions_daily_budget_over, overBy),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
                     )
                 }
             } else {
