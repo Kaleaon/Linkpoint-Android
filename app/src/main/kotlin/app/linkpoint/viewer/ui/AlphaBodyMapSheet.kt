@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,8 +99,11 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -425,6 +428,7 @@ internal fun AlphaBodyMapSheet(
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
+                val stateTokens = rememberThemedControlStateTokens()
                 ThemedFlowActionRow(
                     horizontalSpacing = look.densityTokens.listSpacing,
                     verticalSpacing = look.densityTokens.listSpacing,
@@ -443,15 +447,29 @@ internal fun AlphaBodyMapSheet(
                         ) {
                             AlphaBodyView.entries.forEach { view ->
                                 val selected = state.activeView == view
+                                val tabBg = when {
+                                    saving && selected -> stateTokens.chipDisabledSelectedContainerColor
+                                    saving -> stateTokens.chipDisabledContainerColor
+                                    selected -> cs.surfaceContainerHigh
+                                    else -> cs.surfaceContainerLow
+                                }
+                                val tabTextColor = when {
+                                    saving && selected -> stateTokens.chipDisabledSelectedContentColor
+                                    saving -> stateTokens.chipDisabledContentColor
+                                    selected -> cs.primary
+                                    else -> cs.onSurfaceVariant
+                                }
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                                         .clip(MaterialTheme.shapes.small)
-                                        .background(if (selected) cs.surfaceContainerHigh else cs.surfaceContainerLow)
-                                        .selectable(
+                                        .background(tabBg)
+                                        .themedAudioSelectable(
                                             selected = selected,
                                             enabled = !saving,
                                             role = Role.Tab,
+                                            shape = MaterialTheme.shapes.small,
+                                            stateTokens = stateTokens,
                                             onClick = {
                                                 state = state.withView(view)
                                                 focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
@@ -464,7 +482,7 @@ internal fun AlphaBodyMapSheet(
                                     Text(
                                         text = stringResource(view.labelRes()),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) cs.primary else cs.onSurfaceVariant,
+                                        color = tabTextColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -473,14 +491,20 @@ internal fun AlphaBodyMapSheet(
                         }
                     }
 
+                    val mirrorInteractionSource = remember { MutableInteractionSource() }
+                    val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()
+                    val mirrorPressed by mirrorInteractionSource.collectIsPressedAsState()
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
-                            .toggleable(
+                            .themedAudioToggleable(
                                 value = state.mirrorLR,
                                 enabled = !saving,
                                 role = Role.Switch,
+                                shape = MaterialTheme.shapes.small,
+                                stateTokens = stateTokens,
+                                interactionSource = mirrorInteractionSource,
                                 onValueChange = { enabled -> state = state.withMirrorLR(enabled) },
                             )
                             .padding(horizontal = density.controlHorizontalPadding)
@@ -491,13 +515,15 @@ internal fun AlphaBodyMapSheet(
                         Text(
                             text = stringResource(R.string.alpha_body_map_mirror_lr),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
+                            color = if (saving) stateTokens.listRowDisabledTitleColor else cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         SkinSwitchIndicator(
                             checked = state.mirrorLR,
                             enabled = !saving,
+                            hovered = mirrorHovered,
+                            pressed = mirrorPressed,
                         )
                     }
                 }

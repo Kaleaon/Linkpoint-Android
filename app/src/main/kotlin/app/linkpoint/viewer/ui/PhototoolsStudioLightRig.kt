@@ -66,11 +66,11 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -287,10 +287,11 @@ internal fun PhototoolsStudioLightRigSection(
                                 contentDescription = swatchLabel
                                 selected = isSwatchSelected
                             }
-                            .audioClickable(
+                            .themedAudioClickable(
                                 interactionSource = interactionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
+                                shape = look.badgeShape,
                             ) {
                                 onStudioLightChange(
                                     studioLight.withSlot(

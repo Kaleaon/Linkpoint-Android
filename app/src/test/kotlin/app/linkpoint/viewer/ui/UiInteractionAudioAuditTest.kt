@@ -1190,4 +1190,51 @@ class UiInteractionAudioAuditTest {
             UiInteractionAudioScanner.scanSource("RegularScreen.kt", primitiveSample).map { it.modifierName },
         )
     }
+
+    @Test
+    fun scannerAcceptsThemedAudioModifiersAndRejectsDoubleFiringWithDetectTapGestures() {
+        val approvedSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.semantics.Role
+            fun ThemedAudioSampleScreen() {
+                val a = Modifier.themedAudioClickable(role = Role.Button) { }
+                val b = Modifier.themedAudioSelectable(selected = true, role = Role.Tab) { }
+                val c = Modifier.themedAudioToggleable(value = false, role = Role.Switch) { }
+            }
+            """.trimIndent()
+        assertTrue(
+            "themedAudioClickable, themedAudioSelectable, and themedAudioToggleable must be accepted",
+            UiInteractionAudioScanner.scanSource("ThemedAudioSampleScreen.kt", approvedSample).isEmpty(),
+        )
+
+        val doubleFireSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.foundation.gestures.detectTapGestures
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.input.pointer.pointerInput
+            fun DoubleFireThemedAudioScreen() {
+                val badForward = Modifier
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { })
+                    }
+                    .themedAudioClickable { }
+                val badBackward = Modifier
+                    .themedAudioClickable { }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { })
+                    }
+            }
+            """.trimIndent()
+        val doubleFireViolations = UiInteractionAudioScanner.scanSource("DoubleFireThemedAudioScreen.kt", doubleFireSample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.DOUBLE_FIRE_TAP_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRE_TAP_GESTURE_VIOLATION,
+            ),
+            doubleFireViolations.map { it.modifierName },
+        )
+    }
 }

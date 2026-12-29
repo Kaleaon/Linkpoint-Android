@@ -61,10 +61,10 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.UUID
 
 internal enum class ChatVoiceMode {
@@ -508,8 +508,9 @@ fun ChatVoiceBar(
             modifier = channelModifier
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(look.chipShape)
-                .audioClickable(
+                .themedAudioClickable(
                     role = Role.Button,
+                    shape = look.chipShape,
                     onClick = onOpenControls,
                 )
                 .semantics {

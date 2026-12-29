@@ -72,7 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -447,7 +447,7 @@ private fun UiSoundEventCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .audioClickable(onClick = onToggleExpand)
+                    .themedAudioClickable(onClick = onToggleExpand)
                     .testTag("sound_ui_event_header_$tagSuffix"),
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,

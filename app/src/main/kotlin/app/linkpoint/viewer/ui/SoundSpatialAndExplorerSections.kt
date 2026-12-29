@@ -65,7 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -494,8 +494,9 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
                                     role = Role.Button,
+                                    shape = MaterialTheme.shapes.small,
                                     onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
                                     sound = UiInteractionSound.SELECTION_TICK,
                                 ) {

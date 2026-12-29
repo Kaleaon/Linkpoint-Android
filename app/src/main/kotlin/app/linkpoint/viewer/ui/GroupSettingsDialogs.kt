@@ -53,8 +53,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -656,7 +656,7 @@ private fun GroupInsigniaEditCard(
                     previewSize = 64.dp,
                     modifier = Modifier
                         .size(64.dp)
-                        .audioClickable(enabled = enabled, role = Role.Button, onClick = onPick)
+                        .themedAudioClickable(enabled = enabled, role = Role.Button, onClick = onPick)
                         .testTag(previewTag),
                 )
                 Column(
