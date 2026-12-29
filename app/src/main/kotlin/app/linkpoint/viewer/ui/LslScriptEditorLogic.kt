@@ -17,8 +17,11 @@ import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.script.ScriptLintDiagnostic
+import app.linkpoint.core.script.ScriptLintQuickFix
+import app.linkpoint.core.script.ScriptLintQuickFixKind
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
+import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
@@ -387,8 +390,8 @@ internal object LslScriptEditorLogic {
         ),
         ScriptSnippet(
             id = "lsl_listen_call",
-            label = "llListen(0, \"\", NULL_KEY, \"\");",
-            body = "llListen(0, \"\", NULL_KEY, \"\");",
+            label = "llListen(0, \"\", llGetOwner(), \"\");",
+            body = "llListen(0, \"\", llGetOwner(), \"\");",
         ),
     )
 
@@ -425,8 +428,8 @@ internal object LslScriptEditorLogic {
         ),
         ScriptSnippet(
             id = "slua_listen_call",
-            label = "ll.Listen(0, \"\", NULL_KEY, \"\")",
-            body = "ll.Listen(0, \"\", NULL_KEY, \"\")",
+            label = "ll.Listen(0, \"\", ll.GetOwner(), \"\")",
+            body = "ll.Listen(0, \"\", ll.GetOwner(), \"\")",
         ),
     )
 
@@ -480,6 +483,16 @@ internal object LslScriptEditorLogic {
             append(text, end, text.length)
         }
         val newCursor = start + insertion.length
+        return TextFieldValue(text = updated, selection = TextRange(newCursor))
+    }
+
+    /**
+     * Applies a verified [ScriptLintQuickFix] span replacement to [current] and places the cursor
+     * at the end of the replacement text, or returns `null` if the span is out of bounds.
+     */
+    fun applyQuickFix(current: TextFieldValue, quickFix: ScriptLintQuickFix): TextFieldValue? {
+        val updated = ScriptOfflineLinter.applyQuickFix(current.text, quickFix) ?: return null
+        val newCursor = (quickFix.startOffset + quickFix.replacement.length).coerceIn(0, updated.length)
         return TextFieldValue(text = updated, selection = TextRange(newCursor))
     }
 
@@ -901,8 +914,111 @@ internal fun formatScriptLintDiagnostic(
                 reason.opener,
                 reason.expectedCloser,
             )
+
+        ScriptLintReason.OpenPublicChannelListener ->
+            context.getString(R.string.world_lsl_script_editor_lint_open_channel_0_listener)
+
+        is ScriptLintReason.FastTimerInterval ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_fast_timer,
+                reason.intervalSeconds,
+            )
+
+        is ScriptLintReason.FastSensorRepeatInterval ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_fast_sensor,
+                reason.intervalSeconds,
+            )
+
+        is ScriptLintReason.UnguardedListGrowth ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unguarded_list_growth,
+                reason.variableName,
+            )
+
+        is ScriptLintReason.TightSleepInLoop ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_sleep_in_loop,
+                reason.functionName,
+            )
     }
     return "(${diagnostic.line}, ${diagnostic.column}) : $severityTag : $message"
+}
+
+internal fun formatScriptLintWarningTitle(
+    context: Context,
+    diagnostic: ScriptLintDiagnostic,
+): String {
+    val label = when (val reason = diagnostic.reason) {
+        ScriptLintReason.OpenPublicChannelListener ->
+            context.getString(R.string.world_lsl_script_editor_lint_open_channel_0_listener)
+
+        is ScriptLintReason.FastTimerInterval ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_fast_timer,
+                reason.intervalSeconds,
+            )
+
+        is ScriptLintReason.FastSensorRepeatInterval ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_fast_sensor,
+                reason.intervalSeconds,
+            )
+
+        is ScriptLintReason.UnguardedListGrowth ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_unguarded_list_growth,
+                reason.variableName,
+            )
+
+        is ScriptLintReason.TightSleepInLoop ->
+            context.getString(
+                R.string.world_lsl_script_editor_lint_sleep_in_loop,
+                reason.functionName,
+            )
+
+        else -> diagnostic.message
+    }
+    return context.getString(R.string.world_lsl_script_editor_lint_line_prefix, diagnostic.line, label)
+}
+
+internal fun formatScriptLintImpactTip(
+    context: Context,
+    diagnostic: ScriptLintDiagnostic,
+): String? = when (val reason = diagnostic.reason) {
+    ScriptLintReason.OpenPublicChannelListener ->
+        context.getString(R.string.world_lsl_script_editor_lint_open_channel_0_listener_tip)
+
+    is ScriptLintReason.FastTimerInterval ->
+        context.getString(R.string.world_lsl_script_editor_lint_fast_timer_tip)
+
+    is ScriptLintReason.FastSensorRepeatInterval ->
+        context.getString(R.string.world_lsl_script_editor_lint_fast_sensor_tip)
+
+    is ScriptLintReason.UnguardedListGrowth ->
+        context.getString(R.string.world_lsl_script_editor_lint_unguarded_list_growth_tip)
+
+    is ScriptLintReason.TightSleepInLoop ->
+        context.getString(
+            R.string.world_lsl_script_editor_lint_sleep_in_loop_tip,
+            reason.functionName,
+        )
+
+    else -> null
+}
+
+internal fun formatScriptLintQuickFixLabel(
+    context: Context,
+    quickFix: ScriptLintQuickFix,
+): String = when (quickFix.kind) {
+    ScriptLintQuickFixKind.FILTER_LISTENER_TO_OWNER ->
+        context.getString(R.string.world_lsl_script_editor_lint_quick_fix_filter_owner)
+
+    ScriptLintQuickFixKind.SET_TIMER_INTERVAL_ONE_SECOND ->
+        context.getString(R.string.world_lsl_script_editor_lint_quick_fix_set_timer_1s)
+
+    ScriptLintQuickFixKind.SET_SENSOR_INTERVAL_TWO_SECONDS ->
+        context.getString(R.string.world_lsl_script_editor_lint_quick_fix_set_sensor_2s)
 }
 
 internal fun formatLslPreprocessorDiagnostic(

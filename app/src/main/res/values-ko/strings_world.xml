@@ -3614,21 +3614,40 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="other">성능 권고 %1$d건 · 컴파일 가능</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">로컬 구문 검사: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">문제 없음</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">랙 상태 · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">빠른 반복 센서 (%1$s초)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">잦은 반복 센서는 시뮬레이터 부하를 높입니다.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">빠른 타이머 (%1$s초)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">1초 미만 타이머는 시뮬레이터 프레임 시간을 늘립니다.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">문제 %1$d개</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">%1$d행 · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">닫는 기호 \'%1$s\'이(가) 일치하지 않습니다 (%4$d번 줄의 \'%3$s\'에는 \'%2$s\'이(가) 필요함)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">문장 끝에 \';\'이(가) 없습니다</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">열린 채널 0 리스너</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">지역의 모든 공개 채팅을 처리합니다.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">소유자 필터</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">2.0초로 설정</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">1.0초로 설정</string>
     <string name="world_lsl_script_editor_lint_severity_error">오류</string>
     <string name="world_lsl_script_editor_lint_severity_warning">경고</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">루프 내 대기 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">루프 안에서 %1$s 호출 시 이벤트 큐가 정체됩니다.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">%1$d번 줄의 \'repeat\' 블록은 \'end\'가 아니라 \'until\'로 닫아야 합니다</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">닫히지 않은 \'%1$s\' 블록 (\'%2$s\' 누락)</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">일치하는 블록 시작 없이 예기치 않은 \'end\'가 있습니다</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">일치하는 \'repeat\' 없이 예기치 않은 \'until\'이 있습니다</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">닫히지 않은 \'%1$s\' (\'%2$s\' 누락)</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">일치하는 \'%2$s\' 없이 예기치 않은 닫는 기호 \'%1$s\'이(가) 있습니다</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">제한 없는 리스트 증가 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">루프나 반복 이벤트에서 추가하면 Mono 스택-힙 충돌 위험이 있습니다.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">알 수 없는 LSL 함수 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">알 수 없는 SLua 함수 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">닫히지 않은 블록 주석 \'/*\'</string>

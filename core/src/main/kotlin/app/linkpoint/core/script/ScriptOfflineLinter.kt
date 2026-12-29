@@ -114,7 +114,61 @@ sealed interface ScriptLintReason {
         override val code: String = "SLUA_UNCLOSED_BLOCK"
         override val fallbackMessage: String = "Unclosed '$opener' block (missing '$expectedCloser')"
     }
+
+    data object OpenPublicChannelListener : ScriptLintReason {
+        override val code: String = "PERF_OPEN_CHANNEL_0_LISTENER"
+        override val fallbackMessage: String = "Open channel-0 listener processes all public chat in the region"
+    }
+
+    data class FastTimerInterval(
+        val functionName: String,
+        val intervalSeconds: String,
+    ) : ScriptLintReason {
+        override val code: String = "PERF_FAST_TIMER"
+        override val fallbackMessage: String =
+            "Fast timer (${intervalSeconds}s) in '$functionName' increases simulator frame time"
+    }
+
+    data class FastSensorRepeatInterval(
+        val functionName: String,
+        val intervalSeconds: String,
+    ) : ScriptLintReason {
+        override val code: String = "PERF_FAST_SENSOR"
+        override val fallbackMessage: String =
+            "Fast sensor repeat (${intervalSeconds}s) in '$functionName' increases simulator load"
+    }
+
+    data class UnguardedListGrowth(
+        val variableName: String,
+    ) : ScriptLintReason {
+        override val code: String = "PERF_UNGUARDED_LIST_GROWTH"
+        override val fallbackMessage: String =
+            "List '$variableName' grows in a repeating loop or handler without a length check or trim"
+    }
+
+    data class TightSleepInLoop(
+        val functionName: String,
+    ) : ScriptLintReason {
+        override val code: String = "PERF_SLEEP_IN_LOOP"
+        override val fallbackMessage: String = "'$functionName' inside a loop stalls script event queues"
+    }
 }
+
+/** Deterministic quick-fix action category for localized UI rendering without Android dependencies in `:core`. */
+enum class ScriptLintQuickFixKind {
+    FILTER_LISTENER_TO_OWNER,
+    SET_TIMER_INTERVAL_ONE_SECOND,
+    SET_SENSOR_INTERVAL_TWO_SECONDS,
+}
+
+/** Verified token-span replacement offered as a one-tap quick fix on a lint diagnostic. */
+data class ScriptLintQuickFix(
+    val kind: ScriptLintQuickFixKind,
+    val fallbackLabel: String,
+    val startOffset: Int,
+    val endOffset: Int,
+    val replacement: String,
+)
 
 /** Single offline lint finding with 1-based line and column coordinates. */
 data class ScriptLintDiagnostic(
@@ -124,6 +178,9 @@ data class ScriptLintDiagnostic(
     val reason: ScriptLintReason,
     val code: String = reason.code,
     val message: String = reason.fallbackMessage,
+    val quickFix: ScriptLintQuickFix? = null,
+    val startOffset: Int? = null,
+    val endOffset: Int? = null,
 ) {
     /** Formatted in simulator-compatible coordinate style so jump-to-line parsing works directly. */
     val formattedLine: String
@@ -142,18 +199,20 @@ data class ScriptLintDiagnostic(
  * catalog functions. Designed to run off the main UI thread on debounced edits.
  */
 object ScriptOfflineLinter {
-    private enum class TokenKind {
+    internal enum class TokenKind {
         IDENT,
         NUMBER,
         STRING,
         SYMBOL,
     }
 
-    private data class Token(
+    internal data class Token(
         val kind: TokenKind,
         val text: String,
         val line: Int,
         val column: Int,
+        val startOffset: Int,
+        val endOffset: Int,
     )
 
     private data class DelimFrame(
@@ -220,8 +279,24 @@ object ScriptOfflineLinter {
             ScriptLanguage.LSL -> checkMissingLslSemicolons(tokens, diagnostics)
             ScriptLanguage.SLUA -> checkSluaBlockPairing(tokens, diagnostics)
         }
+        ScriptLagBudgetAnalyzer.checkPerformanceAdvisories(source, tokens, language, diagnostics)
         diagnostics.sortWith(compareBy({ it.line }, { it.column }, { it.code }))
         return diagnostics
+    }
+
+    /**
+     * Applies a verified [ScriptLintQuickFix] replacement to [source], or returns `null` if the
+     * target span is no longer within bounds.
+     */
+    fun applyQuickFix(source: String, quickFix: ScriptLintQuickFix): String? {
+        if (quickFix.startOffset < 0 || quickFix.endOffset > source.length || quickFix.startOffset >= quickFix.endOffset) {
+            return null
+        }
+        return buildString(source.length - (quickFix.endOffset - quickFix.startOffset) + quickFix.replacement.length) {
+            append(source, 0, quickFix.startOffset)
+            append(quickFix.replacement)
+            append(source, quickFix.endOffset, source.length)
+        }
     }
 
     private fun isIdentStart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || ch == '_'
@@ -338,6 +413,7 @@ object ScriptOfflineLinter {
                 language == ScriptLanguage.SLUA && ch == '[' && countLongBracketEquals(source, i) >= 0 -> {
                     val startLine = line
                     val startCol = col
+                    val startIdx = i
                     val eqCount = countLongBracketEquals(source, i)
                     repeat(eqCount + 2) { val _ = advanceChar() }
                     val closeSeq = "]" + "=".repeat(eqCount) + "]"
@@ -359,7 +435,7 @@ object ScriptOfflineLinter {
                         while (i < target) {
                             val _ = advanceChar()
                         }
-                        tokens.add(Token(TokenKind.STRING, "\"\"", startLine, startCol))
+                        tokens.add(Token(TokenKind.STRING, "\"\"", startLine, startCol, startIdx, i))
                     }
                 }
 
@@ -367,6 +443,7 @@ object ScriptOfflineLinter {
                 ch == '"' || (language == ScriptLanguage.SLUA && (ch == '\'' || ch == '`')) -> {
                     val startLine = line
                     val startCol = col
+                    val startIdx = i
                     val quote = advanceChar()
                     val allowNewline = language == ScriptLanguage.LSL || quote == '`'
                     var closed = false
@@ -405,7 +482,7 @@ object ScriptOfflineLinter {
                             ),
                         )
                     }
-                    tokens.add(Token(TokenKind.STRING, "$quote$quote", startLine, startCol))
+                    tokens.add(Token(TokenKind.STRING, "$quote$quote", startLine, startCol, startIdx, i))
                 }
 
                 // Preprocessor directives in LSL (ignore line so Firestorm directives don't cause noise)
@@ -424,7 +501,7 @@ object ScriptOfflineLinter {
                     while (i < len && (isIdentPart(source[i]) || source[i] == '.')) {
                         val _ = advanceChar()
                     }
-                    tokens.add(Token(TokenKind.NUMBER, source.substring(startIdx, i), startLine, startCol))
+                    tokens.add(Token(TokenKind.NUMBER, source.substring(startIdx, i), startLine, startCol, startIdx, i))
                 }
 
                 // Identifiers
@@ -436,13 +513,14 @@ object ScriptOfflineLinter {
                     while (i < len && isIdentPart(source[i])) {
                         val _ = advanceChar()
                     }
-                    tokens.add(Token(TokenKind.IDENT, source.substring(startIdx, i), startLine, startCol))
+                    tokens.add(Token(TokenKind.IDENT, source.substring(startIdx, i), startLine, startCol, startIdx, i))
                 }
 
                 // Multi-character operators
                 else -> {
                     val startLine = line
                     val startCol = col
+                    val startIdx = i
                     val twoChar = if (i + 1 < len) source.substring(i, i + 2) else ""
                     val sym = when (twoChar) {
                         "==", "!=", "~=", "<=", ">=", "&&", "||", "++", "--",
@@ -455,14 +533,14 @@ object ScriptOfflineLinter {
 
                         else -> advanceChar().toString()
                     }
-                    tokens.add(Token(TokenKind.SYMBOL, sym, startLine, startCol))
+                    tokens.add(Token(TokenKind.SYMBOL, sym, startLine, startCol, startIdx, i))
                 }
             }
         }
         return tokens
     }
 
-    private fun countLongBracketEquals(source: String, openBracketIdx: Int): Int {
+    internal fun countLongBracketEquals(source: String, openBracketIdx: Int): Int {
         if (openBracketIdx >= source.length || source[openBracketIdx] != '[') return -1
         var j = openBracketIdx + 1
         while (j < source.length && source[j] == '=') j++
@@ -649,13 +727,13 @@ object ScriptOfflineLinter {
         }
     }
 
-    private enum class SluaIfExprStage {
+    internal enum class SluaIfExprStage {
         COND,
         THEN,
         ELSE,
     }
 
-    private sealed interface SluaStackFrame {
+    internal sealed interface SluaStackFrame {
         data class Block(
             val opener: String,
             val line: Int,
@@ -683,7 +761,7 @@ object ScriptOfflineLinter {
 
     private val LSL_OPERAND_END_SYMBOLS = setOf(")", "]", ">", "}", "++", "--")
 
-    private fun isLslVectorStart(tokens: List<Token>, angleIdx: Int): Boolean {
+    internal fun isLslVectorStart(tokens: List<Token>, angleIdx: Int): Boolean {
         val prev = tokens.getOrNull(angleIdx - 1) ?: return true
         return when (prev.kind) {
             TokenKind.NUMBER, TokenKind.STRING -> false
@@ -707,7 +785,7 @@ object ScriptOfflineLinter {
         }
     }
 
-    private fun isSluaIfExpressionStart(
+    internal fun isSluaIfExpressionStart(
         prev: Token?,
         stack: ArrayDeque<SluaStackFrame>,
     ): Boolean {
@@ -724,7 +802,7 @@ object ScriptOfflineLinter {
         return false
     }
 
-    private fun popCompletedIfExprs(stack: ArrayDeque<SluaStackFrame>) {
+    internal fun popCompletedIfExprs(stack: ArrayDeque<SluaStackFrame>) {
         while (stack.lastOrNull() is SluaStackFrame.IfExpr &&
             (stack.last() as SluaStackFrame.IfExpr).stage == SluaIfExprStage.ELSE
         ) {
