@@ -798,7 +798,12 @@ class RlvaEngine(
     }
 
     // ---- High-level enforcement gates ----
-    fun canSit(): Boolean = !isRestricted("sit")
+
+    /** True if manual sitting is permitted (`@sit=n` and `@interact=n` inactive). */
+    fun canSit(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("sit")
+    }
     fun canSitGround(): Boolean = !isRestricted("sitground")
     fun canUnsit(): Boolean = !isRestricted("unsit")
 
@@ -911,7 +916,12 @@ class RlvaEngine(
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock") && !isRestricted("setcam_unlock") && !isRestricted("setcam")
     fun isSetCamRestricted(): Boolean = isRestricted("setcam")
-    fun canRez(): Boolean = !isRestricted("rez")
+
+    /** True if rezzing or dropping objects is permitted (`@rez=n` and `@interact=n` inactive). */
+    fun canRez(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("rez")
+    }
     fun canShare(recipientId: UUID? = null): Boolean = canPerformExceptable("share", recipientId)
     fun canViewNote(): Boolean = !isRestricted("viewnote")
     fun canViewScript(): Boolean = !isRestricted("viewscript")
