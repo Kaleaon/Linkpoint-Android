@@ -813,14 +813,14 @@ class BodyShapeStudioTest {
 
         // 1. Edit in AppearanceEditorTab -> Live 3D Preview -> Revert restores baseline and clears dirty.
         val editedParams = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.2f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams)
         assertTrue(controller.state.value.hasAnyDirty)
         assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE))
         assertEquals(listOf(true), dirtyTransitions)
 
         // Repeated edits while already dirty must not emit duplicate dirty transitions.
         val editedAgain = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.1f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedAgain)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedAgain)
         assertEquals(listOf(true), dirtyTransitions)
 
         // Switching to Live 3D Preview binds the same selfId and sees the unsaved edit + original baseline.
@@ -837,7 +837,7 @@ class BodyShapeStudioTest {
 
         // 2. Edit in AppearanceEditorTab -> Live 3D Preview -> Sync to Grid (Failed preserves dirty, Succeeded clears dirty).
         val syncEdited = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.85f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = syncEdited)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = syncEdited)
         assertEquals(listOf(true, false, true), dirtyTransitions)
 
         controller.onSyncStarted()
@@ -855,7 +855,7 @@ class BodyShapeStudioTest {
         // 3. Edit -> navigate away & return to AppearanceEditorTab -> Discard stays enabled and restores baseline.
         val beforeDiscard = controller.state.value.baselineParams!![VisualParams.IDX_HEIGHT]
         val discardEdit = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.3f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = discardEdit)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = discardEdit)
         controller.bindSelfId(selfA, appearanceA)
         assertTrue("Returning to AppearanceEditorTab must keep Discard enabled", controller.state.value.isSlotDirty(WearableType.SHAPE))
         val discarded = controller.onWearableDiscarded(WearableType.SHAPE)
@@ -901,9 +901,9 @@ class BodyShapeStudioTest {
 
         // 1. Editing SHAPE then SKIN must push {SHAPE} then {SHAPE, SKIN} without boolean suppression.
         val shapeEdited = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.8f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEdited)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEdited)
         val skinEdited = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.7f)
-        controller.onWearableEdited(WearableType.SKIN, nextWearable = null, nextParams = skinEdited)
+        val _ = controller.onWearableEdited(WearableType.SKIN, nextWearable = null, nextParams = skinEdited)
         assertEquals(
             listOf(setOf(WearableType.SHAPE), setOf(WearableType.SHAPE, WearableType.SKIN)),
             reportedSlots,
@@ -924,7 +924,7 @@ class BodyShapeStudioTest {
         // 3. If session state diverges externally, the next commit reconciles by re-pushing the dirty slot set.
         sessionSlots = emptySet()
         val shapeEditedAgain = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.9f)
-        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEditedAgain)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = shapeEditedAgain)
         assertEquals(setOf(WearableType.SHAPE), sessionSlots)
         assertEquals(4, reportedSlots.size)
 
@@ -2191,21 +2191,21 @@ class BodyShapeStudioTest {
 
         // Edit Shape, Skin, and Hair.
         val editedShape = baseShape.withSliderNormalized(heightSpec, 0.92f)
-        controller.onWearableEdited(
+        val _ = controller.onWearableEdited(
             WearableType.SHAPE,
             editedShape,
             VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.92f),
             shapeItemId,
         )
         val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.85f)
-        controller.onWearableEdited(
+        val _ = controller.onWearableEdited(
             WearableType.SKIN,
             editedSkin,
             VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.85f),
             skinItemId,
         )
         val editedHair = baseHair.withSliderNormalized(hairSpec, 0.15f)
-        controller.onWearableEdited(
+        val _ = controller.onWearableEdited(
             WearableType.HAIR,
             editedHair,
             VisualParams.writeSlider(controller.state.value.params, hairSpec, 0.15f),
@@ -2284,7 +2284,7 @@ class BodyShapeStudioTest {
         // Before Undo is pressed, user makes a concurrent Skin edit.
         val concurrentSkin = baseSkin.withSliderNormalized(skinSpec, 0.92f)
         val concurrentParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.92f)
-        controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentParams, skinItemId)
+        val _ = controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentParams, skinItemId)
         val concurrentSkinByte = controller.state.value.params[skinSpec.paramIndex]
 
         // Undo Reset Neutral via slot-scoped restoreSlotSnapshot (without explicit itemId, resolving via activeKeyFor).
@@ -2354,7 +2354,7 @@ class BodyShapeStudioTest {
         // 1. User makes a concurrent Skin edit.
         val concurrentSkin = baseSkin.withSliderNormalized(skinSpec, 0.90f)
         val concurrentSkinParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.90f)
-        controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentSkinParams, skinItemId)
+        val _ = controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentSkinParams, skinItemId)
         val concurrentSkinByte = controller.state.value.params[skinSpec.paramIndex]
 
         // 2. Hair finishes loading, is edited, and is saved (updating load state, savedWearables, and baselineParams).
@@ -2362,7 +2362,7 @@ class BodyShapeStudioTest {
         controller.onWearableLoaded(WearableType.HAIR, loadedHair, hairItemId)
         val savedHair = loadedHair.withSliderNormalized(hairSpec, 0.25f)
         val savedHairParams = VisualParams.writeSlider(controller.state.value.params, hairSpec, 0.25f)
-        controller.onWearableEdited(WearableType.HAIR, savedHair, savedHairParams, hairItemId)
+        val _ = controller.onWearableEdited(WearableType.HAIR, savedHair, savedHairParams, hairItemId)
         controller.onWearableSaved(WearableType.HAIR, savedHair, hairItemId)
         val savedHairByte = controller.state.value.params[hairSpec.paramIndex]
         val expectedBaseline = controller.state.value.baselineParams?.copyOf()
@@ -2526,7 +2526,7 @@ class BodyShapeStudioTest {
         // User edits a slider on the read-only jacket; in-place save must be blocked.
         val editedJacket = readOnlyJacket.withSliderNormalized(jacketSlider, 0.8f)
         val editedParams = VisualParams.writeSlider(controller.state.value.params, jacketSlider, 0.8f)
-        controller.onWearableEdited(WearableType.JACKET, editedJacket, editedParams, originalItemId)
+        val _ = controller.onWearableEdited(WearableType.JACKET, editedJacket, editedParams, originalItemId)
         val beforeSave = controller.state.value
         val activeBeforeSave = beforeSave.activeWearableFor(WearableType.JACKET, originalItemId)!!
         assertFalse(activeBeforeSave.permissions.isModifiable)
@@ -2566,7 +2566,7 @@ class BodyShapeStudioTest {
         // On the next edit to the new copy, Read-Only is cleared and in-place Save is enabled.
         val nextEdited = draftAfter.withSliderNormalized(jacketSlider, 0.4f)
         val nextParams = VisualParams.writeSlider(afterSave.params, jacketSlider, 0.4f)
-        controller.onWearableEdited(WearableType.JACKET, nextEdited, nextParams, copiedItemId)
+        val _ = controller.onWearableEdited(WearableType.JACKET, nextEdited, nextParams, copiedItemId)
         val afterNextEdit = controller.state.value
         val activeAfterNextEdit = afterNextEdit.activeWearableFor(WearableType.JACKET, copiedItemId)!!
         assertTrue(activeAfterNextEdit.permissions.isModifiable)
@@ -2773,7 +2773,7 @@ class BodyShapeStudioTest {
             host.appearanceDraft.onWearableLoaded(slot, baseWearable, itemId)
             val editedWearable = baseWearable.withSliderNormalized(spec, 0.85f)
             val editedParams = VisualParams.writeSlider(host.appearanceDraft.state.value.params, spec, 0.85f)
-            host.appearanceDraft.onWearableEdited(slot, editedWearable, editedParams, itemId)
+            val _ = host.appearanceDraft.onWearableEdited(slot, editedWearable, editedParams, itemId)
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
 
@@ -2825,7 +2825,7 @@ class BodyShapeStudioTest {
 
         val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.88f)
         val skinEditedParams = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 0.88f)
-        host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, skinEditedParams, skinItemId)
+        val _ = host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, skinEditedParams, skinItemId)
         val editedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
 
         val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.90f)
@@ -2890,7 +2890,7 @@ class BodyShapeStudioTest {
 
         val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.80f)
         val editedParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.80f)
-        controller.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, skinItemId)
+        val _ = controller.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, skinItemId)
         val editedSkinByte = controller.state.value.params[skinSpec.paramIndex]
         val _ = controller.onSliderCommitted(heightSpec, 0.85f)
         assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), reportedSlots)
@@ -3051,7 +3051,7 @@ class BodyShapeStudioTest {
             val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f, itemId = shapeItemId)
             val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.90f)
             val paramsWithSkinEdit = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 0.90f)
-            host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, paramsWithSkinEdit, skinItemId)
+            val _ = host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, paramsWithSkinEdit, skinItemId)
             val expectedSavedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
             assertTrue("SHAPE must have undo history before save", host.appearanceDraft.state.value.canUndo)
 
@@ -3173,13 +3173,13 @@ class BodyShapeStudioTest {
             val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.78f, itemId = shapeItemId)
             val editedShirt0 = baseShirt0.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
             val editedShirt1 = baseShirt1.withTexture(AvatarTextureSlots.UPPER_SHIRT, UUID.fromString("eeeeeeee-1111-4111-8111-111111111106"))
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt0,
                 host.appearanceDraft.state.value.params,
                 shirtLayer0Id,
             )
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt1,
                 host.appearanceDraft.state.value.params,
@@ -3315,13 +3315,13 @@ class BodyShapeStudioTest {
                 AvatarTextureSlots.UPPER_SHIRT,
                 UUID.fromString("ffffffff-1111-4111-8111-111111111106"),
             )
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt0,
                 host.appearanceDraft.state.value.params,
                 shirtLayer0Id,
             )
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt1,
                 host.appearanceDraft.state.value.params,
@@ -3407,7 +3407,7 @@ class BodyShapeStudioTest {
             val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
             // Keep SHIRT loaded + dirty so offline Robolectric does not replace the draft via fetchWornWearable.
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId),
                 host.appearanceDraft.state.value.params,
@@ -3503,7 +3503,7 @@ class BodyShapeStudioTest {
                 .withTexture(AvatarTextureSlots.HEAD_BODYPAINT, AvatarTextureSlots.IMG_DEFAULT_AVATAR)
                 .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, FaceAppearance.NULL_ID)
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 editedSkin,
                 host.appearanceDraft.state.value.params,
@@ -3597,7 +3597,7 @@ class BodyShapeStudioTest {
             )
             val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, customTexId),
                 host.appearanceDraft.state.value.params,
@@ -4161,7 +4161,7 @@ class BodyShapeStudioTest {
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
             val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.90f)
             val editedParams = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 0.90f)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 slot = WearableType.SKIN,
                 nextWearable = editedSkin,
                 nextParams = editedParams,
@@ -4259,7 +4259,7 @@ class BodyShapeStudioTest {
             assertFalse(inPlaceCancelled)
 
             // Return to tab -> controls are unlocked; make a new SKIN edit and start a copy save, then switch tabs again.
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 slot = WearableType.SKIN,
                 nextWearable = editedSkin,
                 nextParams = editedParams,
@@ -4293,7 +4293,7 @@ class BodyShapeStudioTest {
 
             // Return to tab -> Save As Copy control is unlocked again on the newly equipped copy.
             val savedCopyWearable = host.appearanceDraft.state.value.activeWearableFor(WearableType.SKIN, copyItemId)!!
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 slot = WearableType.SKIN,
                 nextWearable = savedCopyWearable,
                 nextParams = editedParams,
@@ -4591,7 +4591,7 @@ class BodyShapeStudioTest {
                 ),
             )
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 baseSkin.withTexture(AvatarTextureSlots.HEAD_BODYPAINT, UUID.randomUUID()),
                 host.appearanceDraft.state.value.params,
@@ -4698,7 +4698,7 @@ class BodyShapeStudioTest {
             )
             host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, readOnlyShape, oldShapeId)
             val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHAPE,
                 readOnlyShape.withSliderNormalized(heightSpec, 0.8f),
                 VisualParams.writeSlider(host.appearanceDraft.state.value.params, heightSpec, 0.8f),
@@ -4936,7 +4936,7 @@ class BodyShapeStudioTest {
             val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 220f / 255f, itemId = shapeItemId)
             val editedSkin = baseSkin.withSliderNormalized(skinSpec, 195f / 255f)
             val combinedDraft = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 195f / 255f)
-            host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, combinedDraft, skinItemId)
+            val _ = host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, combinedDraft, skinItemId)
             applyShapePreviewToScene(host = host, selfId = avatarId, nextParams = combinedDraft, authoritative = false)
 
             var inPlaceRecordedParams: ByteArray? = ByteArray(1)
@@ -4994,7 +4994,7 @@ class BodyShapeStudioTest {
             // Edit SKIN again and Save As Copy while SHAPE stays dirty.
             val editedSkin2 = editedSkin.withSliderNormalized(skinSpec, 211f / 255f)
             val combinedDraft2 = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 211f / 255f)
-            host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin2, combinedDraft2, skinItemId)
+            val _ = host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin2, combinedDraft2, skinItemId)
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
@@ -5050,7 +5050,7 @@ class BodyShapeStudioTest {
                 ),
             )
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 baseSkin.withTexture(AvatarTextureSlots.HEAD_BODYPAINT, UUID.randomUUID()),
                 host.appearanceDraft.state.value.params,
@@ -5155,7 +5155,7 @@ class BodyShapeStudioTest {
                 ),
             )
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 baseSkin.withTexture(AvatarTextureSlots.HEAD_BODYPAINT, UUID.randomUUID()),
                 host.appearanceDraft.state.value.params,
@@ -5258,7 +5258,7 @@ class BodyShapeStudioTest {
             )
             host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, modifiableShape, wornShapeId)
             val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHAPE,
                 modifiableShape.withSliderNormalized(heightSpec, 0.78f),
                 VisualParams.writeSlider(host.appearanceDraft.state.value.params, heightSpec, 0.78f),
@@ -6162,13 +6162,13 @@ class BodyShapeStudioTest {
             host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt0, shirtLayer0Id, wornOrder)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt1, shirtLayer1Id, wornOrder)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt0,
                 VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.12f),
                 shirtLayer0Id,
             )
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 editedShirt1,
                 VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.88f),

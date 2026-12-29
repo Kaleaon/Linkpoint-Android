@@ -1,15 +1,26 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.scene.FilamentDepthOfFieldPlan
 import app.linkpoint.core.scene.FilamentDofFilter
 import app.linkpoint.core.scene.FilamentPostProcessPlan
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesPhysicsOverlayPlanCache
+import app.linkpoint.viewer.world.gles.GlesPhysicsOverlayRenderer
+import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
+import com.google.android.filament.Engine
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Scene
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sun.misc.Unsafe
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FilamentGpuMemoryAccountingTest {
 
@@ -313,5 +324,117 @@ class FilamentGpuMemoryAccountingTest {
         val excluded = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false)
         assertEquals(0L, excluded.passBufferBytes)
         assertEquals(0L, excluded.totalBytes)
+    }
+
+    private fun createGpuFaceFixture(
+        unsafe: Unsafe,
+        vertexCount: Int,
+        indexCount: Int,
+        useUintIndices: Boolean = false,
+        wireframeBaseVertex: Int = 0,
+        wireframeIndexCount: Int = 0,
+        vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
+    ): GpuFace {
+        val face = unsafe.allocateInstance(GpuFace::class.java) as GpuFace
+        setField(face, "vertexCount", vertexCount)
+        setField(face, "indexCount", indexCount)
+        setField(face, "isGpuSkinned", false)
+        setField(face, "useUintIndices", useUintIndices)
+        setField(face, "vertexLayout", vertexLayout)
+        setField(face, "wireframeBaseVertex", wireframeBaseVertex)
+        setField(face, "wireframeIndexCount", wireframeIndexCount)
+        // Mark released so destroy(engine) is a safe no-op in pure-JVM tests without native Filament.
+        setField(face, "released", AtomicBoolean(true))
+        return face
+    }
+
+    @Test
+    fun physicsOverlayRenderersReportCachedGeometryWireframeAndZeroOnTeardown() {
+        val unsafe = unsafeInstance()
+
+        // Uninitialized Unsafe physics overlay renderers must be null-safe and report 0 bytes.
+        val filamentOverlay = unsafe.allocateInstance(FilamentPhysicsOverlayRenderer::class.java) as FilamentPhysicsOverlayRenderer
+        assertEquals(0L, filamentOverlay.estimatedGeometryBytes)
+
+        val unitBoxFace = createGpuFaceFixture(
+            unsafe = unsafe,
+            vertexCount = 24,
+            indexCount = 36,
+            wireframeIndexCount = 24,
+        )
+        val cachedMeshFace = createGpuFaceFixture(
+            unsafe = unsafe,
+            vertexCount = 120,
+            indexCount = 180,
+            useUintIndices = false,
+            wireframeBaseVertex = 65_500,
+            wireframeIndexCount = 240,
+        )
+        val filamentCache = LinkedHashMap<Pair<UUID, Boolean>, List<GpuFace>>(4, 0.75f, true)
+        filamentCache[UUID(1L, 2L) to true] = listOf(cachedMeshFace)
+        setField(filamentOverlay, "unitBoxFace", unitBoxFace)
+        setField(filamentOverlay, "meshPhysicsGpuCache", filamentCache)
+        setField(filamentOverlay, "activeEntities", ArrayList<Int>())
+        setField(filamentOverlay, "activeMaterials", ArrayList<MaterialInstance>())
+
+        val expectedFilamentBytes = unitBoxFace.estimatedGpuBytes() + cachedMeshFace.estimatedGpuBytes()
+        assertEquals(expectedFilamentBytes, filamentOverlay.estimatedGeometryBytes)
+
+        val renderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
+        val breakdown = GpuMemoryBreakdown()
+        // Null physicsOverlayRenderer on Unsafe WorldRenderer returns 0 geometry bytes.
+        assertEquals(0L, renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false).geometryBytes)
+
+        setField(renderer, "physicsOverlayRenderer", filamentOverlay)
+        val populated = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false)
+        assertEquals(expectedFilamentBytes, populated.geometryBytes)
+        assertEquals(expectedFilamentBytes, populated.totalBytes)
+
+        // Clearing GPU resources zeroes reported bytes on both the overlay renderer and WorldRenderer breakdown.
+        val engine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val scene = unsafe.allocateInstance(Scene::class.java) as Scene
+        filamentOverlay.clearGpuResources(engine, scene)
+        assertEquals(0L, filamentOverlay.estimatedGeometryBytes)
+        assertEquals(0L, renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false).geometryBytes)
+
+        // GLES physics overlay renderer: Unsafe fixture is null-safe, sums unitBoxBuffer + cache, and zeroes on context loss.
+        val glesOverlay = unsafe.allocateInstance(GlesPhysicsOverlayRenderer::class.java) as GlesPhysicsOverlayRenderer
+        assertEquals(0L, glesOverlay.estimatedGeometryBytes)
+
+        val unitBoxBuffer = GlesMeshBuffer(
+            vbo = 1,
+            ibo = 2,
+            indexCount = 36,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = 24,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3(0f, 0f, 0f),
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        setField(unitBoxBuffer, "wireframeIndexCount", 24)
+        val cachedGlesBuffer = GlesMeshBuffer(
+            vbo = 3,
+            ibo = 4,
+            indexCount = 180,
+            indexType = GLES20.GL_UNSIGNED_INT,
+            vertexCount = 120,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3(0f, 0f, 0f),
+            boundsHalfExtents = Vec3(1f, 1f, 1f),
+        )
+        setField(cachedGlesBuffer, "wireframeIndexCount", 240)
+        val glesCache = LinkedHashMap<Pair<UUID, Boolean>, List<GlesMeshBuffer>>(4, 0.75f, true)
+        glesCache[UUID(3L, 4L) to false] = listOf(cachedGlesBuffer)
+        setField(glesOverlay, "unitBoxBuffer", unitBoxBuffer)
+        setField(glesOverlay, "meshPhysicsGpuCache", glesCache)
+        setField(glesOverlay, "planCache", GlesPhysicsOverlayPlanCache())
+
+        val expectedGlesBytes = unitBoxBuffer.estimatedGpuBytes() + cachedGlesBuffer.estimatedGpuBytes()
+        assertEquals(expectedGlesBytes, glesOverlay.estimatedGeometryBytes)
+
+        glesOverlay.resetAfterContextLoss()
+        assertEquals(0L, glesOverlay.estimatedGeometryBytes)
     }
 }

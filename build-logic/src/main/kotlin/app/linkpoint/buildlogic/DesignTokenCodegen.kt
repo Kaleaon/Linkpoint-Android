@@ -51,6 +51,18 @@ object DesignTokenCodegen {
             "gnd2",
         )
 
+    private val colorSchemeOverrideOrder =
+        listOf(
+            "secondaryContainer",
+            "onSecondaryContainer",
+            "tertiaryContainer",
+            "onTertiaryContainer",
+            "errorContainer",
+            "onErrorContainer",
+            "surfaceVariant",
+            "outline",
+        )
+
     private val navChromeAliases =
         mapOf(
             "POLISHED" to "BOTTOM_DOCK",
@@ -743,6 +755,7 @@ object DesignTokenCodegen {
             val note = escapeKotlinString(palette["note"] as String)
             val colors = palette["colors"] as Map<String, String>
             val surfaceTokens = palette["surfaceTokens"] as Map<String, String>
+            val colorScheme = palette["colorScheme"] as? Map<String, Any?>
             val effects = palette["effects"] as? Map<String, Any?>
             val paletteDesktopAdaptation =
                 requireNotNull(palette["desktopAdaptation"] as? Map<String, Any?>) {
@@ -776,6 +789,25 @@ object DesignTokenCodegen {
             appendLine("            desktopAdaptation = DesktopAdaptation(")
             appendDesktopAdaptation("                ", paletteDesktopAdaptation, "palettes.$androidKey.desktopAdaptation")
             appendLine("            ),")
+            if (colorScheme != null && colorScheme.isNotEmpty()) {
+                val overrideEntries =
+                    colorSchemeOverrideOrder.mapNotNull { roleKey ->
+                        val rawValue = colorScheme[roleKey] ?: return@mapNotNull null
+                        val hex =
+                            rawValue as? String
+                                ?: throw IllegalArgumentException(
+                                    "Invalid non-string colorScheme.$roleKey in palette '$androidKey'",
+                                )
+                        roleKey to hexToKotlinLong(hex)
+                    }
+                if (overrideEntries.isNotEmpty()) {
+                    appendLine("            colorScheme = PaletteColorSchemeOverrides(")
+                    for ((roleKey, argbExpr) in overrideEntries) {
+                        appendLine("                $roleKey = $argbExpr,")
+                    }
+                    appendLine("            ),")
+                }
+            }
             appendLine("        )")
         }
     }
