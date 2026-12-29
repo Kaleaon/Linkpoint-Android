@@ -1,7 +1,6 @@
 package app.linkpoint.viewer
 
 import android.content.Intent
-import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
@@ -9,10 +8,8 @@ import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.net.FlickrRequestToken
 import app.linkpoint.viewer.data.FlickrAccountStore
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +36,7 @@ class FlickrOAuthCallbackTest {
         FlickrOAuthCallbackBus.clear()
         FlickrOAuthColdStartCompleter.exchangeOverrideForTesting = null
         FlickrOAuthColdStartCompleter.buildCredentialsOverrideForTesting = null
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = null
     }
 
     @After
@@ -46,6 +44,7 @@ class FlickrOAuthCallbackTest {
         FlickrOAuthCallbackBus.clear()
         FlickrOAuthColdStartCompleter.exchangeOverrideForTesting = null
         FlickrOAuthColdStartCompleter.buildCredentialsOverrideForTesting = null
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = null
     }
 
     @Test
@@ -227,43 +226,26 @@ class FlickrOAuthCallbackTest {
             )
         }
 
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = Dispatchers.Unconfined
+
         val callbackIntent = Intent(app, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse("linkpoint://oauth/flickr?oauth_token=recreate-tok&oauth_verifier=444-555-666")
         }
 
-        val completed = CompletableDeferred<Unit>()
-        val isCallbackPersisted = {
-            FlickrAccountStore.loadAccount(prefs) != null &&
-                FlickrAccountStore.loadPendingRequestToken(prefs) == null
-        }
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            if (isCallbackPersisted()) {
-                val _ = completed.complete(Unit)
-            }
-        }
-        prefs.sp.registerOnSharedPreferenceChangeListener(listener)
-        try {
-            Robolectric.buildActivity(MainActivity::class.java, callbackIntent).use { controller ->
-                val savedState = Bundle().apply { putBoolean("recreated", true) }
-                val _ = controller.create(savedState).start().resume()
+        Robolectric.buildActivity(MainActivity::class.java, callbackIntent).use { controller ->
+            val savedState = Bundle().apply { putBoolean("recreated", true) }
+            val _ = controller.create(savedState).start().resume()
 
-                // Wait for background IO coroutine + main looper toast dispatch
-                if (isCallbackPersisted()) {
-                    val _ = completed.complete(Unit)
-                }
-                runBlocking { withTimeout(5_000L) { completed.await() } }
-                ShadowLooper.idleMainLooper()
+            // Pump the main looper so the cold-start coroutine completes and dispatches its toast
+            ShadowLooper.idleMainLooper()
 
-                // Intent data must be cleared to prevent replays on rotation
-                assertNull(controller.get().intent.data)
-                assertNull(controller.get().intent.action)
-                assertEquals(1, exchangeCalls.get())
-                assertEquals("@RecreatedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
-                assertNull(FlickrAccountStore.loadPendingRequestToken(prefs))
-            }
-        } finally {
-            prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
+            // Intent data must be cleared to prevent replays on rotation
+            assertNull(controller.get().intent.data)
+            assertNull(controller.get().intent.action)
+            assertEquals(1, exchangeCalls.get())
+            assertEquals("@RecreatedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
+            assertNull(FlickrAccountStore.loadPendingRequestToken(prefs))
         }
     }
 }

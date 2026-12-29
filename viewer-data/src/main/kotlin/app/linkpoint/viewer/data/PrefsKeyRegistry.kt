@@ -510,6 +510,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_mic_gain", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("media_auto_play_enable", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_tentative_auto_play", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("sleep_timer_default_minutes", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("sleep_timer_fade_seconds", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("sleep_timer_post_fade_action", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
 
         // ---- Grids & Navigation ----
         add(ExactPrefKeySpec("grid", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
