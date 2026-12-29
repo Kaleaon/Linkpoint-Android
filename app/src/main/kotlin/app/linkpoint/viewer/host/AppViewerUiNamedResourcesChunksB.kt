@@ -799,6 +799,7 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_cache_shared_gesture_soundboard_label" -> R.string.settings_cache_shared_gesture_soundboard_label
     "settings_cache_shared_group_notice_digest_label" -> R.string.settings_cache_shared_group_notice_digest_label
     "settings_cache_shared_hop_itineraries_label" -> R.string.settings_cache_shared_hop_itineraries_label
+    "settings_cache_shared_hypergrid_passport_label" -> R.string.settings_cache_shared_hypergrid_passport_label
     "settings_cache_shared_inbound_shares_label" -> R.string.settings_cache_shared_inbound_shares_label
     "settings_cache_shared_inventory_snapshots_label" -> R.string.settings_cache_shared_inventory_snapshots_label
     "settings_cache_shared_linden_ledger_label" -> R.string.settings_cache_shared_linden_ledger_label

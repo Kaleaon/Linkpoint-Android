@@ -121,6 +121,7 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
     val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
 
     customGrids.value = updatedList
+    invalidateGridHealthState(existingGrid.key, updatedGrid.key, persistedGrid.key)
     val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
         activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
 

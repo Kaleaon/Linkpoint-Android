@@ -454,6 +454,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
 
+    @Volatile
+    internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile

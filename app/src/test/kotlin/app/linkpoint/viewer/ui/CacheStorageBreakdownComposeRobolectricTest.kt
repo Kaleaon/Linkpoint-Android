@@ -850,7 +850,8 @@ class CacheStorageBreakdownComposeRobolectricTest {
         val soundboardBytes = 512L * 1024L
         val shortcutsBytes = 256L * 1024L
         val wishlistsBytes = 128L * 1024L
-        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes
+        val passportBytes = 64L * 1024L
+        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes + passportBytes
 
         val testOverview = CacheOverview(
             totalBytesUsed = 4L * mib,
@@ -885,6 +886,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS to wishlistsBytes,
                 AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE to pinsBytes,
                 AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS to deckBytes,
+                AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT to passportBytes,
             ),
             sharedReclaimableExternalBytes = pinsBytes,
             sharedPreservedExternalBytes = totalShared + deckBytes,
@@ -942,6 +944,11 @@ class CacheStorageBreakdownComposeRobolectricTest {
                     AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS,
                     app.getString(R.string.settings_cache_shared_prefs_user_blobs_label),
                     deckBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+                    app.getString(R.string.settings_cache_shared_hypergrid_passport_label),
+                    passportBytes,
                 ),
             )
             for ((contributorId, expectedLabel, bytes) in expectedEntries) {

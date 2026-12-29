@@ -972,6 +972,7 @@
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_gesture_soundboard_label">لوحة الإيماءات</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">جواز Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
     <string name="settings_cache_shared_mute_list_cache_label">ذاكرة قائمة الكتم المؤقتة</string>
