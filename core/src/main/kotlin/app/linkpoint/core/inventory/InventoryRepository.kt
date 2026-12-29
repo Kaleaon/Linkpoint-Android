@@ -52,6 +52,7 @@ class InventoryRepository(
     private val failureThreshold: Int = DEFAULT_FAILURE_THRESHOLD,
     private val cooldownMs: Long = DEFAULT_COOLDOWN_MS,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val mutationGate: InventoryMutationGate = InventoryMutationGate.AllowAll,
 ) {
     init {
         require(failureThreshold >= 1) { "failureThreshold must be >= 1, got $failureThreshold" }
@@ -138,46 +139,58 @@ class InventoryRepository(
     suspend fun copyCategory(
         folderId: String,
         targetFolderId: String,
-    ): String = udpDataSource.copyFolder(folderId, targetFolderId)
+    ): String {
+        mutationGate.requireDestinationAllowed(targetFolderId)
+        return udpDataSource.copyFolder(folderId, targetFolderId)
+    }
 
     suspend fun moveCategory(
         folderId: String,
         targetFolderId: String,
         sourceParentFolderId: String? = null,
-    ): String = withFallback(
-        operation = AisOperation.MOVE_CATEGORY,
-        aisCall = { it.moveCategory(folderId, targetFolderId) },
-        udpCall = {
-            udpDataSource.moveFolder(folderId, targetFolderId).also {
-                if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
-                    onUdpFolderMutated?.invoke(sourceParentFolderId)
+    ): String {
+        mutationGate.requireMoveFolderAllowed(folderId, targetFolderId)
+        return withFallback(
+            operation = AisOperation.MOVE_CATEGORY,
+            aisCall = { it.moveCategory(folderId, targetFolderId) },
+            udpCall = {
+                udpDataSource.moveFolder(folderId, targetFolderId).also {
+                    if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
+                        onUdpFolderMutated?.invoke(sourceParentFolderId)
+                    }
+                    onUdpFolderMutated?.invoke(targetFolderId)
                 }
-                onUdpFolderMutated?.invoke(targetFolderId)
-            }
-        },
-    )
+            },
+        )
+    }
 
     suspend fun createFolder(
         parentId: String,
         name: String,
         folderType: Int = -1,
         preferredFolderId: UUID? = null,
-    ): String = withFallback(
-        operation = AisOperation.CREATE_FOLDER,
-        aisCall = { it.createFolder(parentId, name, folderType) },
-        udpCall = { udpDataSource.createFolder(parentId, name, folderType, preferredFolderId).also { onUdpFolderMutated?.invoke(parentId) } },
-    )
+    ): String {
+        mutationGate.requireCreateFolderAllowed(parentId)
+        return withFallback(
+            operation = AisOperation.CREATE_FOLDER,
+            aisCall = { it.createFolder(parentId, name, folderType) },
+            udpCall = { udpDataSource.createFolder(parentId, name, folderType, preferredFolderId).also { onUdpFolderMutated?.invoke(parentId) } },
+        )
+    }
 
     suspend fun renameFolder(
         folderId: String,
         parentId: String,
         newName: String,
         folderType: Int = -1,
-    ): String = withFallback(
-        operation = AisOperation.RENAME_FOLDER,
-        aisCall = { it.renameFolder(folderId, newName) },
-        udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
-    )
+    ): String {
+        mutationGate.requireRenameFolderAllowed(folderId)
+        return withFallback(
+            operation = AisOperation.RENAME_FOLDER,
+            aisCall = { it.renameFolder(folderId, newName) },
+            udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
+        )
+    }
 
     /**
      * Persists a server-synced category thumbnail (`thumbnail.asset_id`) via AISv3 `PATCH /category/{folderId}`.
@@ -198,41 +211,50 @@ class InventoryRepository(
     suspend fun deleteFolder(
         folderId: String,
         parentFolderId: String? = null,
-    ): Boolean = withFallback(
-        operation = AisOperation.DELETE_FOLDER,
-        aisCall = { it.deleteFolder(folderId) },
-        udpCall = {
-            udpDataSource.deleteFolder(folderId).also { deleted ->
-                if (deleted && parentFolderId != null) {
-                    onUdpFolderMutated?.invoke(parentFolderId)
+    ): Boolean {
+        mutationGate.requireDeleteFolderAllowed(folderId)
+        return withFallback(
+            operation = AisOperation.DELETE_FOLDER,
+            aisCall = { it.deleteFolder(folderId) },
+            udpCall = {
+                udpDataSource.deleteFolder(folderId).also { deleted ->
+                    if (deleted && parentFolderId != null) {
+                        onUdpFolderMutated?.invoke(parentFolderId)
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 
-    suspend fun purgeFolder(folderId: String): Boolean = withFallback(
-        operation = AisOperation.PURGE_FOLDER,
-        aisCall = { it.purgeFolder(folderId) },
-        udpCall = { udpDataSource.purgeFolder(folderId).also { if (it) onUdpFolderMutated?.invoke(folderId) } },
-    )
+    suspend fun purgeFolder(folderId: String): Boolean {
+        mutationGate.requirePurgeFolderAllowed(folderId)
+        return withFallback(
+            operation = AisOperation.PURGE_FOLDER,
+            aisCall = { it.purgeFolder(folderId) },
+            udpCall = { udpDataSource.purgeFolder(folderId).also { if (it) onUdpFolderMutated?.invoke(folderId) } },
+        )
+    }
 
     suspend fun moveItem(
         itemId: String,
         targetFolderId: String,
         newName: String = "",
         sourceParentFolderId: String? = null,
-    ): String = withFallback(
-        operation = AisOperation.MOVE_ITEM,
-        aisCall = { it.moveItem(itemId, targetFolderId, newName) },
-        udpCall = {
-            udpDataSource.moveItem(itemId, targetFolderId, newName).also {
-                if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
-                    onUdpFolderMutated?.invoke(sourceParentFolderId)
+    ): String {
+        mutationGate.requireMoveItemAllowed(itemId, sourceParentFolderId, targetFolderId)
+        return withFallback(
+            operation = AisOperation.MOVE_ITEM,
+            aisCall = { it.moveItem(itemId, targetFolderId, newName) },
+            udpCall = {
+                udpDataSource.moveItem(itemId, targetFolderId, newName).also {
+                    if (sourceParentFolderId != null && sourceParentFolderId != targetFolderId) {
+                        onUdpFolderMutated?.invoke(sourceParentFolderId)
+                    }
+                    onUdpFolderMutated?.invoke(targetFolderId)
                 }
-                onUdpFolderMutated?.invoke(targetFolderId)
-            }
-        },
-    )
+            },
+        )
+    }
 
     suspend fun copyItem(
         itemId: String,
@@ -240,9 +262,12 @@ class InventoryRepository(
         newName: String = "",
         oldAgentId: UUID? = null,
         notifyFolderMutated: Boolean = true,
-    ): String? = udpDataSource.copyItem(itemId, targetFolderId, newName, oldAgentId).also {
-        if (notifyFolderMutated) {
-            onUdpFolderMutated?.invoke(targetFolderId)
+    ): String? {
+        mutationGate.requireCopyItemAllowed(itemId, targetFolderId)
+        return udpDataSource.copyItem(itemId, targetFolderId, newName, oldAgentId).also {
+            if (notifyFolderMutated) {
+                onUdpFolderMutated?.invoke(targetFolderId)
+            }
         }
     }
 
@@ -250,11 +275,14 @@ class InventoryRepository(
         itemId: String,
         currentFolderId: String,
         newName: String,
-    ): String = withFallback(
-        operation = AisOperation.RENAME_ITEM,
-        aisCall = { it.renameItem(itemId, newName) },
-        udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName).also { onUdpFolderMutated?.invoke(currentFolderId) } },
-    )
+    ): String {
+        mutationGate.requireRenameItemAllowed(itemId, currentFolderId)
+        return withFallback(
+            operation = AisOperation.RENAME_ITEM,
+            aisCall = { it.renameItem(itemId, newName) },
+            udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName).also { onUdpFolderMutated?.invoke(currentFolderId) } },
+        )
+    }
 
     suspend fun updateItemProperties(
         updatedItem: InventoryItem,
@@ -264,21 +292,25 @@ class InventoryRepository(
     suspend fun updateItemPropertiesWithVersions(
         updatedItem: InventoryItem,
         update: InventoryItemPropertiesUpdate,
-    ): AisMutationResult<String> = withFallback(
-        operation = AisOperation.UPDATE_ITEM_PROPERTIES,
-        aisCall = { it.updateItemPropertiesWithVersions(updatedItem.id.toString(), update) },
-        udpCall = {
-            val id = udpDataSource.updateItemProperties(updatedItem)
-            onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
-            AisMutationResult(value = id, categoryVersions = emptyMap(), usedAis = false)
-        },
-    )
+    ): AisMutationResult<String> {
+        mutationGate.requireUpdateItemPropertiesAllowed(updatedItem, update)
+        return withFallback(
+            operation = AisOperation.UPDATE_ITEM_PROPERTIES,
+            aisCall = { it.updateItemPropertiesWithVersions(updatedItem.id.toString(), update) },
+            udpCall = {
+                val id = udpDataSource.updateItemProperties(updatedItem)
+                onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+                AisMutationResult(value = id, categoryVersions = emptyMap(), usedAis = false)
+            },
+        )
+    }
 
     suspend fun updateItemsPropertiesWithVersions(
         updates: List<Pair<InventoryItem, InventoryItemPropertiesUpdate>>,
         maxConcurrency: Int = 6,
     ): AisMutationResult<List<String>> {
         if (updates.isEmpty()) return AisMutationResult(emptyList())
+        mutationGate.requireUpdateItemsPropertiesAllowed(updates)
         val concurrency = maxConcurrency.coerceAtLeast(1)
 
         // If AIS is unavailable, unsupported for UPDATE_ITEM_PROPERTIES, or circuit breaker is open, run directly over UDP.
@@ -442,6 +474,7 @@ class InventoryRepository(
         aisDelete: suspend (AisOperations, String) -> AisMutationResult<Boolean>,
     ): AisMutationResult<List<Boolean>> {
         if (itemIds.isEmpty()) return AisMutationResult(emptyList())
+        mutationGate.requireDeleteItemsAllowed(itemIds, parentFolderId)
         val concurrency = maxConcurrency.coerceAtLeast(1)
 
         // If AIS is unavailable, unsupported for DELETE_ITEM, or circuit breaker is open, run directly over UDP.
@@ -549,22 +582,25 @@ class InventoryRepository(
         )
     }
 
-    suspend fun deleteItemWithVersions(itemId: String, parentFolderId: String? = null): AisMutationResult<Boolean> = withFallback(
-        operation = AisOperation.DELETE_ITEM,
-        onResourceError = { e ->
-            if (e.statusCode == 404) {
-                AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
-            } else {
-                throw e
-            }
-        },
-        aisCall = { it.deleteItemWithVersions(itemId) },
-        udpCall = {
-            val deleted = udpDataSource.deleteItem(itemId)
-            if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
-            AisMutationResult(value = deleted, categoryVersions = emptyMap(), usedAis = false)
-        },
-    )
+    suspend fun deleteItemWithVersions(itemId: String, parentFolderId: String? = null): AisMutationResult<Boolean> {
+        mutationGate.requireDeleteItemAllowed(itemId, parentFolderId)
+        return withFallback(
+            operation = AisOperation.DELETE_ITEM,
+            onResourceError = { e ->
+                if (e.statusCode == 404) {
+                    AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+                } else {
+                    throw e
+                }
+            },
+            aisCall = { it.deleteItemWithVersions(itemId) },
+            udpCall = {
+                val deleted = udpDataSource.deleteItem(itemId)
+                if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                AisMutationResult(value = deleted, categoryVersions = emptyMap(), usedAis = false)
+            },
+        )
+    }
 
     suspend fun createLink(
         folderId: String,
@@ -602,6 +638,7 @@ class InventoryRepository(
         aisCreateChunk: suspend (AisOperations, List<AisLinkRequest>) -> AisMutationResult<List<String?>>,
     ): AisMutationResult<List<String?>> {
         if (links.isEmpty()) return AisMutationResult(emptyList())
+        mutationGate.requireCreateLinksAllowed(folderId, links)
 
         val batchSize = (aisClient as? AisClient)?.maxLinksPerBatch ?: AisClient.MAX_LINKS_PER_BATCH
         val chunks = links.chunked(batchSize)
@@ -713,22 +750,25 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): AisMutationResult<String?> = withFallback(
-        operation = AisOperation.CREATE_LINK,
-        aisCall = {
-            val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
-            AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
-        },
-        udpCall = {
-            val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
-            onUdpFolderMutated?.invoke(folderId)
-            AisMutationResult(
-                value = created,
-                categoryVersions = emptyMap(),
-                usedAis = false,
-            )
-        },
-    )
+    ): AisMutationResult<String?> {
+        mutationGate.requireCreateLinkAllowed(folderId, targetId)
+        return withFallback(
+            operation = AisOperation.CREATE_LINK,
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
+            },
+            udpCall = {
+                val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
+                onUdpFolderMutated?.invoke(folderId)
+                AisMutationResult(
+                    value = created,
+                    categoryVersions = emptyMap(),
+                    usedAis = false,
+                )
+            },
+        )
+    }
 
     private suspend fun executeSingleAisUpdateItemProperties(
         ais: AisOperations,

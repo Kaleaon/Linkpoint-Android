@@ -175,22 +175,6 @@ fun resolveThemedButtonGlossStyle(
     )
 }
 
-fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.background.copy(alpha = 1f)
-
-internal fun isSemanticContainerRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.errorContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.primaryContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.secondaryContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.tertiaryContainer.copy(alpha = 1f)
-
 internal fun resolveSteppedTonalCardContainerColor(
     look: ResolvedLook,
     colorScheme: ColorScheme,

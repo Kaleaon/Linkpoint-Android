@@ -790,6 +790,7 @@ class SceneDepthPassAndMonoScopingTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             "avatar_silhouette",
         )
         for (path in skippedAlphaMaskedAndNonOpaque) {

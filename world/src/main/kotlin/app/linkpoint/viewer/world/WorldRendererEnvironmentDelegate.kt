@@ -1303,9 +1303,8 @@ internal class WorldRendererEnvironmentDelegate(
     private fun syncAnisotropy() {
         with(host) {
             val powerPolicy = currentPowerLoadPolicy()
-            val preset = currentGraphicsPreset()
             val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-                preset = preset,
+                requestedAnisotropyLevel = anisotropyLevel,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalTier = appliedThermalTier,
                 thermalThrottling = powerPolicy.thermalThrottling,
@@ -1368,6 +1367,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fsrUpscalingActive = appliedDynamicResolutionFsrActive,
                 motionVectorsSupported = motionVectorsSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                softShadowPcssRequested = softShadowPcssEnabled,
             )
             val cubemapCaptureActive = cubemapPoseOverride != null
             val profile = WorldRenderOptimization.resolveQualityPostOptions(
@@ -1391,6 +1391,8 @@ internal class WorldRendererEnvironmentDelegate(
                 directionalContactShadowsActive = directionalContactShadowsActive,
                 conserveMode = powerPolicy.conserveMode,
                 cubemapCaptureActive = cubemapCaptureActive,
+                terrainTriplanarRequested = terrainTriplanarEnabled,
+                volumetricCloudsRequested = volumetricCloudsEnabled,
             )
             val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
                 deviceTier = deviceTier,

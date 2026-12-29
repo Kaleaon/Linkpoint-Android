@@ -94,6 +94,63 @@ internal fun ViewerSession.configureConnectedForServerDmTest(
     }
 }
 
+private fun ViewerSession.resolveKnownResidentName(residentId: UUID): String? = names[residentId]?.takeIf { it.isNotBlank() }
+    ?: _friends.value.firstOrNull { it.id == residentId }?.name?.takeIf { it.isNotBlank() }
+
+private fun ViewerSession.canReceiveServerDmFrom(
+    residentId: UUID,
+    residentName: String? = null,
+): Boolean {
+    if (!residentName.isNullOrBlank() && RlvaImGate.canReceiveIm(rlva, residentId, residentName)) {
+        return true
+    }
+    val knownName = resolveKnownResidentName(residentId)
+    return RlvaImGate.canReceiveIm(rlva, residentId, knownName ?: residentName)
+}
+
+internal fun ViewerSession.onRlvaRestrictionsChangedForServerDm() {
+    if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED) return
+    val caps = gridCapabilityProfile.value.capabilities
+    val hasHistoryCap = !caps[Caps.CAP_PERSISTENT_CHAT_HISTORY].isNullOrBlank()
+    val hasConversationsCap = !caps[Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS].isNullOrBlank()
+
+    var shouldRelaunchInitialHydration = false
+    val peersToResync = ArrayList<UUID>()
+
+    synchronized(serverDmCacheLock) {
+        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED) return
+        if (serverDmRlvaSkippedPeers.isEmpty() && !serverDmInitialPrefetchHadRlvaSkips.get()) {
+            return
+        }
+
+        val newlyAllowedPeers = serverDmRlvaSkippedPeers.filter { peerId ->
+            !isMuted(peerId, "", MuteFlags.TEXT_CHAT) && canReceiveServerDmFrom(peerId)
+        }
+        for (peerId in newlyAllowedPeers) {
+            val _ = serverDmRlvaSkippedPeers.remove(peerId)
+            val _ = serverDmTerminalPeers.remove(peerId)
+            val _ = serverDmCursors.remove(peerId)
+            val _ = peersToResync.add(peerId)
+        }
+
+        if (serverDmInitialPrefetchHadRlvaSkips.get() && (newlyAllowedPeers.isNotEmpty() || rlva.canReceiveIm(null))) {
+            if (hasConversationsCap && hasHistoryCap) {
+                serverDmInitialPrefetchHadRlvaSkips.set(false)
+                serverDmFetched.set(false)
+                shouldRelaunchInitialHydration = true
+            }
+        }
+    }
+
+    if (shouldRelaunchInitialHydration) {
+        launchServerDmHistoryHydration(caps)
+    } else if (hasHistoryCap && peersToResync.isNotEmpty()) {
+        for (peerId in peersToResync) {
+            requestServerDmPage(residentId = peerId, beforeMsgId = null)
+        }
+    }
+}
+
 internal fun ViewerSession.launchServerDmHistoryHydration(caps: Map<String, String>) {
     if (!_serverDmSyncEnabled.value) return
     val conversationsUrl = caps[Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS]?.takeIf { it.isNotBlank() } ?: return
@@ -133,12 +190,29 @@ internal suspend fun ViewerSession.fetchInitialServerDmHistory(
     val maxInitialThreads = defaults.serverDmInitialPrefetchThreads.coerceAtLeast(1)
     val pageLimit = defaults.serverDmPageLimit.coerceIn(1, ServerDmHistoryClient.DEFAULT_PAGE_LIMIT)
 
+    val rlvaSkippedInPrefetch = ArrayList<UUID>()
     val ordered = summaries
         .asSequence()
         .filterNot { isMuted(it.residentId, "", MuteFlags.TEXT_CHAT) }
+        .filter { summary ->
+            val allowed = canReceiveServerDmFrom(summary.residentId)
+            if (!allowed) {
+                val _ = rlvaSkippedInPrefetch.add(summary.residentId)
+            }
+            allowed
+        }
         .sortedByDescending { it.lastMsgKey }
         .take(maxInitialThreads)
         .toList()
+    if (rlvaSkippedInPrefetch.isNotEmpty()) {
+        synchronized(serverDmCacheLock) {
+            for (peerId in rlvaSkippedInPrefetch) {
+                val _ = serverDmRlvaSkippedPeers.add(peerId)
+                val _ = serverDmTerminalPeers.remove(peerId)
+            }
+            serverDmInitialPrefetchHadRlvaSkips.set(true)
+        }
+    }
     if (ordered.isEmpty()) return
 
     val semaphore = Semaphore(SERVER_DM_FETCH_CONCURRENCY)
@@ -218,6 +292,13 @@ private fun ViewerSession.requestServerDmPage(residentId: UUID, beforeMsgId: Str
     val me = agentId
     if (me == Messages.NULL_UUID || residentId == Messages.NULL_UUID || residentId == me) return
     if (isMuted(residentId, "", MuteFlags.TEXT_CHAT)) return
+    if (!canReceiveServerDmFrom(residentId)) {
+        synchronized(serverDmCacheLock) {
+            val _ = serverDmRlvaSkippedPeers.add(residentId)
+            val _ = serverDmTerminalPeers.remove(residentId)
+        }
+        return
+    }
     val historyUrl = gridCapabilityProfile.value.capability(Caps.CAP_PERSISTENT_CHAT_HISTORY) ?: return
     if (serverDmPageJobs[residentId]?.isActive == true) return
 
@@ -402,12 +483,23 @@ internal fun ViewerSession.applyServerDmHistoryPages(me: UUID, pages: List<Serve
     if (pages.isEmpty() || !_serverDmSyncEnabled.value) return
 
     val filteredPages = ArrayList<Pair<ServerDmHistoryPage, List<ServerDmMessage>>>(pages.size)
+    val rlvaFilteredPeers = HashSet<UUID>()
     for (page in pages) {
         val peerRows = ArrayList<ServerDmMessage>(page.messages.size)
+        var droppedIncomingByRlva = false
         for (row in page.messages) {
-            if (row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
+            if (row.fromId == me) {
                 val _ = peerRows.add(row)
+            } else if (!isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
+                if (canReceiveServerDmFrom(row.fromId, row.fromName)) {
+                    val _ = peerRows.add(row)
+                } else {
+                    droppedIncomingByRlva = true
+                }
             }
+        }
+        if (droppedIncomingByRlva) {
+            val _ = rlvaFilteredPeers.add(page.residentId)
         }
         val _ = filteredPages.add(page to peerRows)
     }
@@ -424,7 +516,21 @@ internal fun ViewerSession.applyServerDmHistoryPages(me: UUID, pages: List<Serve
         val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredPages.size)
         for ((page, filteredRows) in filteredPages) {
             val peerId = page.residentId
-            if (page.terminal || page.nextCursor == null) {
+            val rlvaFiltered = peerId in rlvaFilteredPeers
+            if (rlvaFiltered) {
+                val _ = serverDmRlvaSkippedPeers.add(peerId)
+                val _ = serverDmTerminalPeers.remove(peerId)
+                if (page.terminal || page.nextCursor == null) {
+                    val _ = serverDmCursors.remove(peerId)
+                    hasMoreUpdates[peerId] = false
+                } else {
+                    serverDmCursors[peerId] = page.nextCursor
+                    hasMoreUpdates[peerId] = true
+                }
+                if (filteredRows.isEmpty() && peerId !in serverDmHistoryBacking) {
+                    continue
+                }
+            } else if (page.terminal || page.nextCursor == null) {
                 val _ = serverDmCursors.remove(peerId)
                 val _ = serverDmTerminalPeers.add(peerId)
                 hasMoreUpdates[peerId] = false
@@ -575,6 +681,8 @@ internal fun ViewerSession.cancelAndClearServerDmHistoryLocked() {
     serverDmHistoryBacking.clear()
     serverDmCursors.clear()
     serverDmTerminalPeers.clear()
+    serverDmRlvaSkippedPeers.clear()
+    serverDmInitialPrefetchHadRlvaSkips.set(false)
     _serverDmHistory.value = emptyMap()
     _serverDmHasMore.value = emptyMap()
     _serverDmLoadingPeers.value = emptySet()

@@ -709,6 +709,7 @@ fun ThemedSurface(
                 useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                 frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
                 frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                glossRimBorderColor = surfacePolicy.glossRimBorderColor,
                 overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
                 overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                 overlayBlendMode = look.paletteOverlayBlendMode,
@@ -719,6 +720,7 @@ fun ThemedSurface(
                 doubleBevel = look.retroControlBevel.doubleBevel,
                 bevelRaised = bevelRaised,
                 enabled = enabled,
+                minChromeContrast = look.chromeFloor,
             )
         } else {
             Modifier
@@ -1276,6 +1278,7 @@ fun ThemedCard(
             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
             frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+            glossRimBorderColor = surfacePolicy.glossRimBorderColor,
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
@@ -1285,6 +1288,7 @@ fun ThemedCard(
             doubleBevel = look.retroControlBevel.doubleBevel,
             bevelRaised = !isPressed,
             cornerRadii = asymmetricCornerRadii,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         Modifier
@@ -1559,6 +1563,7 @@ fun ThemedClickableSurface(
                         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
                         frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                        glossRimBorderColor = surfacePolicy.glossRimBorderColor,
                         overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
                         overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                         overlayBlendMode = look.paletteOverlayBlendMode,
@@ -1569,6 +1574,7 @@ fun ThemedClickableSurface(
                         doubleBevel = look.retroControlBevel.doubleBevel,
                         bevelRaised = !isPressed,
                         enabled = enabled,
+                        minChromeContrast = look.chromeFloor,
                     )
                 } else {
                     Modifier

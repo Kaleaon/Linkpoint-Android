@@ -69,7 +69,7 @@ class SharedHudPassCoordinator(
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     private val canShowHudProvider: () -> Boolean = { true },
-    private val canTouchHudProvider: (UUID?) -> Boolean = { true },
+    private val canTouchHudProvider: (childId: UUID?, rootId: UUID?) -> Boolean = { _, _ -> true },
     private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
     private val mediaActorRelationProvider: (SimObject) -> Pair<Boolean, Boolean> = { true to false },
     private val canShowHudHoverTextProvider: () -> Boolean = { true },
@@ -122,10 +122,20 @@ class SharedHudPassCoordinator(
         canShowHudHoverTextProvider = session.rlva::canShowHoverTextHud,
     )
 
-    private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
+    private fun canTouchHudPrim(
+        childLocalId: Long,
+        hudRootLocalId: Long,
+        fallbackChild: SimObject? = null,
+        fallbackRoot: SimObject? = null,
+    ): Boolean {
         if (!canShowHudProvider()) return false
         val rootUuid = scene.get(hudRootLocalId)?.fullId ?: fallbackRoot?.fullId
-        return canTouchHudProvider(rootUuid)
+        val childUuid = if (childLocalId == hudRootLocalId) {
+            rootUuid
+        } else {
+            scene.get(childLocalId)?.fullId ?: fallbackChild?.fullId
+        }
+        return canTouchHudProvider(childUuid, rootUuid)
     }
 
     @Volatile
@@ -303,7 +313,7 @@ class SharedHudPassCoordinator(
     ): HudTapOutcome {
         if (!canShowHudProvider()) return HudTapOutcome.MISS
         val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return HudTapOutcome.MISS
-        if (!canTouchHudRoot(hit.hudRootId)) return HudTapOutcome.CONSUMED_NO_OP
+        if (!canTouchHudPrim(hit.pick.localId, hit.hudRootId)) return HudTapOutcome.CONSUMED_NO_OP
         val liveObj = scene.get(hit.pick.localId)
         if (liveObj != null) {
             if (tryDispatchHudMediaPick(
@@ -387,7 +397,6 @@ class SharedHudPassCoordinator(
 
         for ((orderIndex, hudId) in visibleIds.withIndex()) {
             val snap = snapshotFor(hudId) ?: continue
-            if (!canTouchHudRoot(hudId, snap.rootObj)) continue
             val point = AttachmentPoint.of(snap.rootObj.attachmentPoint)
             val transform = transformFor(hudId)
             val fit = HudLayout.fitMatrix(
@@ -411,6 +420,9 @@ class SharedHudPassCoordinator(
             val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
             for ((idx, p) in snap.placements.withIndex()) {
                 val liveObj = scene.get(p.obj.localId) ?: p.obj
+                if (!canTouchHudPrim(liveObj.localId, liveRoot.localId, fallbackChild = liveObj, fallbackRoot = liveRoot)) {
+                    continue
+                }
                 val effectiveAction = resolveEffectiveHudClickAction(liveObj, scene, fallbackRoot = liveRoot)
                 if (effectiveAction == ClickAction.DISABLED || effectiveAction == ClickAction.IGNORE) {
                     continue
@@ -627,7 +639,7 @@ class SharedHudPassCoordinator(
         val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return false
         val liveObj = scene.get(localId) ?: placement.obj
         val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
-        if (!canTouchHudRoot(snap.rootObj.localId, liveRoot)) return false
+        if (!canTouchHudPrim(liveObj.localId, liveRoot.localId, fallbackChild = liveObj, fallbackRoot = liveRoot)) return false
         val effectiveAction = resolveEffectiveHudClickAction(
             obj = liveObj,
             scene = scene,

@@ -28,7 +28,6 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
-import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
  * Contrast-verified error, disabled, and selected state tokens derived from [ResolvedLook]
@@ -1197,153 +1196,21 @@ fun resolveRetroChipBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
-data class ThemedSurfaceBackdropPolicy(
-    val useShaderBackdrop: Boolean,
-    val surfaceColor: Color,
-    val surfaceBorder: BorderStroke?,
-    val tonalElevation: Dp,
-    val shadowElevation: Dp,
-    val frostedRimBorderColor: Color,
-    val frostedRimBorderWidth: Dp = 1.dp,
-)
+fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.background.copy(alpha = 1f)
 
-typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
-
-/**
- * Pure, Android-framework-free shader-backdrop policy shared by [ThemedCard], [ThemedSurface],
- * [ThemedDropdownMenu], and [ThemedExposedDropdownMenu].
- *
- * When a `FROSTED` or `GLOSS` shader owns the container fill:
- * - sets [ThemedSurfaceBackdropPolicy.surfaceColor] to [Color.Transparent]
- * - zeroes [ThemedSurfaceBackdropPolicy.tonalElevation] and [ThemedSurfaceBackdropPolicy.shadowElevation]
- * - on `FROSTED`, makes the Liquid Glass shader rim the sole border owner (`surfaceBorder = null`)
- *   and routes any solid [callerBorder] color and stroke width into [ThemedSurfaceBackdropPolicy.frostedRimBorderColor]
- *   and [ThemedSurfaceBackdropPolicy.frostedRimBorderWidth]
- * - on `GLOSS`, omits the default container border while preserving any explicit [callerBorder]
- *
- * When glass effects are disabled on a `FROSTED` or `GLOSS` surface, forces an opaque fallback surface color.
- * Computes a chrome-floor default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor] (WCAG 2.2 AA `>= 3.0:1`, raised under high contrast via [ColorContrast.chromeFloor]).
- */
-fun resolveThemedSurfaceBackdropPolicy(
-    surfaceTreatment: SurfaceTreatment,
-    colorScheme: ColorScheme,
-    glassEnabled: Boolean,
-    resolvedContainerColor: Color,
-    defaultBorder: BorderStroke?,
-    callerBorder: BorderStroke? = null,
-    useDefaultBorder: Boolean = true,
-    tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 0.dp,
-    minBackdropAlpha: Float = 0f,
-    inFrostedHost: Boolean = false,
-    isSharpBevel: Boolean = false,
-    allowRuleBorderRouting: Boolean = true,
-    highContrast: Boolean = false,
-    minTextContrast: Double = ColorContrast.textFloor(highContrast),
-    minChromeContrast: Double = ColorContrast.chromeFloor(highContrast),
-): ThemedSurfaceBackdropPolicy {
-    val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
-        resolvedContainerColor.alpha >= minBackdropAlpha
-    val resolvedBorder = callerBorder ?: if (useDefaultBorder) defaultBorder else null
-    val nestedInFrostedHost = inFrostedHost &&
-        glassEnabled &&
-        surfaceTreatment == SurfaceTreatment.FROSTED
-    val useShaderBackdrop = !nestedInFrostedHost &&
-        eligibleForBackdrop &&
-        glassEnabled &&
-        surfaceTreatment.usesShaderBackdrop()
-    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
-        colorScheme.surface
-    } else {
-        resolvedContainerColor.copy(alpha = 1f)
-    }
-    val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
-    val isNeutralSurfaceContainer = resolvedContainerColor != Color.Transparent &&
-        isNeutralSurfaceRoleColor(resolvedContainerColor.copy(alpha = 1f), colorScheme)
-    val surfaceColor = when {
-        useShaderBackdrop -> Color.Transparent
-
-        nestedInFrostedHost && isNeutralSurfaceContainer ->
-            resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
-
-        (
-            surfaceTreatment == SurfaceTreatment.FROSTED ||
-                surfaceTreatment == SurfaceTreatment.GLOSS ||
-                surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-            ) &&
-            !glassEnabled &&
-            eligibleForBackdrop ->
-            resolvedContainerColor.copy(alpha = 1f)
-
-        else -> resolvedContainerColor
-    }
-    val defaultFrostedRimBorderColor = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
-        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-        val frostedTint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = contrastRef,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = highlight,
-            isLight = isLightBackdrop,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            minTextContrast = minTextContrast,
-        )
-        ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.outlineVariant,
-            backgrounds = listOf(contrastRef) + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedTint,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            ),
-            minRatio = minChromeContrast,
-        )
-    } else {
-        ColorContrast.ensureMinContrast(
-            fg = colorScheme.outlineVariant,
-            bg = contrastRef,
-            minRatio = minChromeContrast,
-        )
-    }
-    val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
-    val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
-    val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
-    val suppressSharpBevelBorder = isSharpBevel &&
-        useDefaultBorder &&
-        allowRuleBorderRouting &&
-        surfaceTreatment == SurfaceTreatment.BEVEL &&
-        resolvedContainerColor != Color.Transparent &&
-        (callerBorder == null || callerSolidColor != null)
-    val surfaceBorder = when {
-        suppressSharpBevelBorder -> null
-        isFrostedShader && callerBorder == null -> null
-        routeCallerBorderToFrostedRim -> null
-        nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
-        nestedInFrostedHost -> null
-        useShaderBackdrop -> callerBorder
-        else -> resolvedBorder
-    }
-    val frostedRimBorderColor = if (routeCallerBorderToFrostedRim) {
-        callerSolidColor
-    } else {
-        defaultFrostedRimBorderColor
-    }
-    val frostedRimBorderWidth = if (routeCallerBorderToFrostedRim) {
-        callerBorder.width
-    } else {
-        1.dp
-    }
-    val suppressElevation = useShaderBackdrop || nestedInFrostedHost || resolvedContainerColor == Color.Transparent
-    return ThemedSurfaceBackdropPolicy(
-        useShaderBackdrop = useShaderBackdrop,
-        surfaceColor = surfaceColor,
-        surfaceBorder = surfaceBorder,
-        tonalElevation = if (suppressElevation) 0.dp else tonalElevation,
-        shadowElevation = if (suppressElevation) 0.dp else shadowElevation,
-        frostedRimBorderColor = frostedRimBorderColor,
-        frostedRimBorderWidth = frostedRimBorderWidth,
-    )
-}
+private fun isSemanticContainerRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.errorContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.primaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.secondaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.tertiaryContainer.copy(alpha = 1f)
 
 fun resolveThemedSurfaceContainerColor(
     look: ResolvedLook,

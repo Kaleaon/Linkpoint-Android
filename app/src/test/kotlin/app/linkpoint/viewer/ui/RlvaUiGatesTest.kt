@@ -682,7 +682,7 @@ class RlvaUiGatesTest {
             id = UUID.randomUUID(),
             fromName = "Alice Resident",
             text = "Be friends",
-            fromId = residentId,
+            fromAgentId = residentId,
         )
 
         // Unrestricted by default.

@@ -10,6 +10,9 @@ enum class UiSoundCategory {
 
 enum class UiSoundEffect(val category: UiSoundCategory) {
     IM_RECEIVED(UiSoundCategory.IM_AND_GROUPS),
+    VIP_FRIEND_IM(UiSoundCategory.IM_AND_GROUPS),
+    GROUP_CHAT_MESSAGE(UiSoundCategory.IM_AND_GROUPS),
+    CONFERENCE_CHAT_MESSAGE(UiSoundCategory.IM_AND_GROUPS),
     CHAT_MESSAGE(UiSoundCategory.CHAT),
     GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
     OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
