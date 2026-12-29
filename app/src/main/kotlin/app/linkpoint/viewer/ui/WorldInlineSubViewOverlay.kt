@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.roundToInt
@@ -280,11 +281,13 @@ internal fun displayInlineGraphicsPreset(
     excludeAntiAliasing: Boolean = false,
 ): GraphicsPreset = WorldRenderOptimization.matchingPreset(
     snapshot,
+    scope = GraphicsPresetApplyScope.WORLD_ONLY,
     excludeAntiAliasing = excludeAntiAliasing,
 )
     ?: GraphicsPreset.byLevel(
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
+            scope = GraphicsPresetApplyScope.WORLD_ONLY,
             excludeAntiAliasing = excludeAntiAliasing,
         ),
     )
@@ -323,14 +326,12 @@ internal fun WorldInlineSubViewOverlayHost(
     modifier: Modifier = Modifier,
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
 ) {
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
-    val graphicsSnapshot = rememberLiveGraphicsQualitySnapshot(host)
     val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
 
     val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
@@ -340,10 +341,10 @@ internal fun WorldInlineSubViewOverlayHost(
     WorldInlineSubViewOverlay(
         worldSubView = worldSubView,
         camMode = camMode,
-        drawDistanceMeters = drawDistanceMeters,
+        drawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
         qualityPreset = displayPreset,
         frameRateCap = frameRateCap,
-        shadowDetail = shadowDetail,
+        shadowDetail = graphicsSnapshot.shadowDetail,
         batterySaverEnabled = batterySaverEnabled,
         onSelectSubView = { subViewId ->
             host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, subViewId)
@@ -352,18 +353,19 @@ internal fun WorldInlineSubViewOverlayHost(
         onSelectOrbit = onSelectOrbit,
         onSelectMouselook = onSelectMouselook,
         onCycleDrawDistance = {
-            host.setDrawDistanceMeters(nextInlineDrawDistanceMeters(drawDistanceMeters))
+            host.setDrawDistanceMeters(nextInlineDrawDistanceMeters(graphicsSnapshot.drawDistanceMeters))
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
                 nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
+                scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
         onCycleFrameRateCap = {
             host.setFrameRateCap(nextInlineFrameRateCap(frameRateCap))
         },
         onCycleShadowDetail = {
-            host.setShadowDetail(nextInlineShadowDetail(shadowDetail))
+            host.setShadowDetail(nextInlineShadowDetail(graphicsSnapshot.shadowDetail))
         },
         onToggleBatterySaver = {
             host.setBatterySaverEnabled(!batterySaverEnabled)

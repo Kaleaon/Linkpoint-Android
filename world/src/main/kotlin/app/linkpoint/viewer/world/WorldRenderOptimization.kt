@@ -1245,14 +1245,19 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
-     * When [excludeAntiAliasing] is `true` (active OpenGL ES backend where anti-aliasing is a
-     * no-op), `antiAliasingMode` is ignored for preset matching.
+     * Detect which SL [GraphicsPreset] matches the current settings for [scope], or `null` if
+     * customized. When [excludeAntiAliasing] is `true` (active OpenGL ES backend where
+     * anti-aliasing is a no-op), `antiAliasingMode` is ignored for preset matching.
      */
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
-    ): GraphicsPreset? = matchingPresetImpl(snapshot, excludeAntiAliasing)
+    ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
@@ -1264,8 +1269,13 @@ object WorldRenderOptimization {
      */
     fun nearestPresetLevel(
         snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
-    ): Int = nearestPresetLevelImpl(snapshot, excludeAntiAliasing)
+    ): Int = GraphicsPresetMatching.nearestPresetLevel(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
      * Streaming priority tier for 3D scene candidate ordering:

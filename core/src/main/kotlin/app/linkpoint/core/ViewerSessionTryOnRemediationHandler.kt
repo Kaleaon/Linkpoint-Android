@@ -401,6 +401,14 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
 internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
     snapshot: TryOnOutfitSnapshot,
     onlyRestoreAttachmentIds: Set<UUID>? = null,
+    detachItem: (itemId: UUID, attachmentPointName: String, syncCof: Boolean, recordOptimisticCofRemoval: Boolean) -> OutfitActionResult = { itemId, attachmentPointName, syncCof, recordOptimisticCofRemoval ->
+        detachInventoryItemInternal(
+            itemId = itemId,
+            attachmentPointName = attachmentPointName,
+            syncCof = syncCof,
+            recordOptimisticCofRemoval = recordOptimisticCofRemoval,
+        )
+    },
 ): TryOnRevertResult {
     if (!isConnectedForOutfitAction()) {
         val msg = "Not connected to Second Life"
@@ -486,6 +494,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
         val detachedTargetIds = LinkedHashSet<UUID>()
         val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
         val forceRezTargetIds = LinkedHashSet<UUID>()
+        var firstDetachFailureMessage: String? = null
         if (!attachmentsOnlyMode) {
             for ((itemId, curRec) in currentAttachments) {
                 val baseRec = snapshot.attachmentsByItemId[itemId]
@@ -539,11 +548,11 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                 } else {
                     null
                 }
-                val detachResult = detachInventoryItemInternal(
-                    itemId = itemId,
-                    attachmentPointName = pointName,
-                    syncCof = false,
-                    recordOptimisticCofRemoval = !isMovedBaseline && cofId != null,
+                val detachResult = detachItem(
+                    itemId,
+                    pointName,
+                    false,
+                    !isMovedBaseline && cofId != null,
                 )
                 when (detachResult) {
                     is OutfitActionResult.Success -> {
@@ -567,7 +576,26 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         )
                     }
 
-                    else -> Unit
+                    OutfitActionResult.NotConnected -> {
+                        return@withOutfitMutationLock TryOnRevertResult(
+                            detachedAttachmentCount = detachedTargetIds.size,
+                            blockedSlots = blockedSlots,
+                            unresolvedItems = unresolvedItems,
+                            failureMessage = detachResult.toUserMessage(),
+                            failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                        )
+                    }
+
+                    is OutfitActionResult.UnsupportedItem,
+                    is OutfitActionResult.MandatoryBodyPart,
+                    is OutfitActionResult.NotWorn,
+                    is OutfitActionResult.AttachmentLimitReached,
+                    is OutfitActionResult.Failed,
+                    -> {
+                        if (firstDetachFailureMessage == null) {
+                            firstDetachFailureMessage = detachResult.toUserMessage()
+                        }
+                    }
                 }
             }
         }
@@ -802,7 +830,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             failureMessage = if (!cofSyncOk) {
                 "Failed to update Current Outfit folder while reverting try-on changes."
             } else {
-                null
+                firstDetachFailureMessage
             },
             failureReason = if (!cofSyncOk) {
                 TryOnRevertFailureReason.COF_SYNC_FAILED

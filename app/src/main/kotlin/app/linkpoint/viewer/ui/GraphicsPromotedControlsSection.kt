@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,111 +22,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.world.EffectsBudgetTier
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderSettingBounds
-
-/**
- * Collects the live [GraphicsQualitySnapshot] from [host], including the pinned [GraphicsQualitySnapshot.basePresetLevel]
- * and promoted rendering feature fields.
- */
-@Composable
-internal fun rememberLiveGraphicsQualitySnapshot(host: ViewerHost): GraphicsQualitySnapshot {
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
-    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
-    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
-    val glowOn by host.glowOn.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
-    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
-    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
-    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
-    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
-    val basePresetLevel by host.basePresetLevel.collectAsStateWithLifecycle()
-    val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
-    val terrainTriplanarEnabled by host.terrainTriplanarEnabled.collectAsStateWithLifecycle()
-    val volumetricCloudsEnabled by host.volumetricCloudsEnabled.collectAsStateWithLifecycle()
-    val softShadowPcssEnabled by host.softShadowPcssEnabled.collectAsStateWithLifecycle()
-    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
-
-    return remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        bounceLightLevel,
-        adaptiveExposure,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxTextureDimension,
-        maxArc,
-        maxNonImpostorAvatars,
-        avatarPhysicsDetail,
-        antiAliasingMode,
-        ssaoQuality,
-        ssrEnabled,
-        keepWorldInBackground,
-        predictivePreloading,
-        auroraSettings.godRaysEnabled,
-        auroraSettings.skyAuroraEnabled,
-        pbrMaterialsEnabled,
-        basePresetLevel,
-        anisotropyLevel,
-        terrainTriplanarEnabled,
-        volumetricCloudsEnabled,
-        softShadowPcssEnabled,
-        effectsBudgetTier,
-    ) {
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposure,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxArc,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            avatarPhysicsDetail = avatarPhysicsDetail,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = maxTextureDimension,
-            keepWorldSceneInBackground = keepWorldInBackground,
-            predictiveTexturePreloading = predictivePreloading,
-            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
-            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
-            basePresetLevel = basePresetLevel,
-            anisotropyLevel = anisotropyLevel,
-            terrainTriplanarEnabled = terrainTriplanarEnabled,
-            volumetricCloudsEnabled = volumetricCloudsEnabled,
-            softShadowPcssEnabled = softShadowPcssEnabled,
-            effectsBudgetTier = effectsBudgetTier,
-        )
-    }
-}
 
 @Composable
 internal fun GraphicsGeneralPromotedControls(

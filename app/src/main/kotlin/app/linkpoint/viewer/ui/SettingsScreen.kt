@@ -416,6 +416,7 @@ internal fun SettingsScreen(
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -458,7 +459,6 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
-    val graphicsSnapshot = rememberLiveGraphicsQualitySnapshot(host)
     val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
     val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
         WorldRenderOptimization.matchingPreset(
