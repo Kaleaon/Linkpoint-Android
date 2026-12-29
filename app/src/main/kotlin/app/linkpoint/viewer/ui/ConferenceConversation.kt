@@ -587,7 +587,10 @@ internal fun ConferenceConversationView(
                                     messageId = line.id,
                                     rawText = line.text,
                                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
-                                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatDisplayPrefs.chatFontSize),
+                                    style = MaterialTheme.typography.bodyMedium.scaledBy(
+                                        chatDisplayPrefs.chatFontSize,
+                                        dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                                    ),
                                     color = rowVisuals.effectiveBodyColor,
                                     resolveAgentName = { host.session.knownName(it) },
                                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },

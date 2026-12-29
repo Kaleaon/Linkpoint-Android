@@ -99,6 +99,7 @@ internal fun SettingsChatDisplaySection(
     host: ViewerHost,
 ) {
     val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
@@ -146,6 +147,13 @@ internal fun SettingsChatDisplaySection(
             )
         }
     }
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_dyslexia_shortcut_title),
+        summary = stringResource(R.string.settings_chat_dyslexia_shortcut_summary),
+        checked = dyslexiaReadingModeEnabled,
+        onCheckedChange = { enabled -> host.setDyslexiaReadingModeEnabled(enabled) },
+        modifier = Modifier.testTag("settings_chat_dyslexia_reading_mode_toggle"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.settings_show_chat_timestamps_title),
         summary = stringResource(R.string.settings_show_chat_timestamps_summary),
@@ -428,7 +436,10 @@ internal fun SettingsChatDisplaySection(
                     }
                     Text(
                         text = line.message,
-                        style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
+                        style = MaterialTheme.typography.bodyMedium.scaledBy(
+                            chatFontSize,
+                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                        ),
                         color = resolvedBodyColor,
                         modifier = Modifier.testTag(
                             if (line.isPrimarySample) {

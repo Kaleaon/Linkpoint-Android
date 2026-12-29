@@ -1049,6 +1049,8 @@
     <string name="settings_chat_display_preview_system_message">Вы вошли в Линден-Виллидж.</string>
     <string name="settings_chat_display_preview_system_sender">Система</string>
     <string name="settings_chat_display_section_title">Отображение чата</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">Применяет Atkinson Hyperlegible с расширенным интервалом к чату, заметкам и уведомлениям групп.</string>
+    <string name="settings_chat_dyslexia_shortcut_title">Режим чтения при дислексии</string>
     <string name="settings_chat_font_size_huge">Огромный</string>
     <string name="settings_chat_font_size_label">Размер шрифта чата</string>
     <string name="settings_chat_font_size_large">Крупный</string>
@@ -1156,6 +1158,21 @@
     <string name="settings_clear_history_summary">Выборочно удаляйте телепорты, поисковый индекс, журналы чата, cookie или сохранённые пароли без очистки 3D-кэшей.</string>
     <string name="settings_clear_history_summary_done">Очищено: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Очистить историю</string>
+    <string name="settings_color_vision_mode_deuteranopia">Дейтеранопия</string>
+    <string name="settings_color_vision_mode_off">Выкл.</string>
+    <string name="settings_color_vision_mode_protanopia">Протанопия</string>
+    <string name="settings_color_vision_mode_tritanopia">Тританопия</string>
+    <string name="settings_color_vision_preview_blocked">Заблокирован (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">Заблокированная зона</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam, заблокирован</string>
+    <string name="settings_color_vision_preview_clearance_ok">Зазор в норме</string>
+    <string name="settings_color_vision_preview_label">Предпросмотр</string>
+    <string name="settings_color_vision_preview_offline">Не в сети (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam, не в сети</string>
+    <string name="settings_color_vision_preview_online">В сети (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex, в сети</string>
+    <string name="settings_color_vision_section_summary">Переназначает статусы, точки радара мини-карты и 3D-манипуляторы на палитры для дальтонизма с подсказками формы и пунктира.</string>
+    <string name="settings_color_vision_section_title">Режим цветовосприятия</string>
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
@@ -1385,6 +1402,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">Экран и спецвозможности</string>
     <string name="settings_display_accessibility_subtitle_default">Обычная плотность · Обычный шрифт</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">Пример чтения</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">Добро пожаловать в гавань Беллиссерия. Сохраняйте строительный зазор не менее 2,5 м у причала.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">Использовать шрифт Atkinson Hyperlegible с увеличенным интервалом и высотой строки 1.55x на экранах чтения.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">Шрифт Atkinson Hyperlegible с увеличенным межбуквенным интервалом и высотой строки 1.55x в чате, заметках и уведомлениях групп.</string>
+    <string name="settings_dyslexia_reading_mode_title">Режим чтения при дислексии</string>
     <string name="settings_enable_rlva_title">Включить RLVa (API RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ Добавить</string>
     <string name="settings_estate_admin_confirm_ban_action">Заблокировать в имении</string>

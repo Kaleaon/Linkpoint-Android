@@ -146,11 +146,17 @@ internal fun GroupNoticeCard(
 
             if (notice.body.isNotBlank()) {
                 val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { fallbackNoticeTitle }
+                val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
+                val bodyStyle = if (dyslexiaReadingModeEnabled) {
+                    app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                }
                 LinkifiedMessageText(
                     messageId = notice.id,
                     rawText = notice.body,
                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = bodyStyle,
                     resolveAgentName = { host.session.knownName(it) },
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                 )

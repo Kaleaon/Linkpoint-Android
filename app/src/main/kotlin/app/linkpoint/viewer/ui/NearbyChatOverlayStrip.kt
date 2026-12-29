@@ -502,7 +502,10 @@ internal fun NearbyChatOverlayStrip(
                     ) {
                         Text(
                             text = formattedLine,
-                            style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
+                            style = MaterialTheme.typography.bodySmall.scaledBy(
+                                chatFontSize,
+                                dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                            ),
                             color = toastColors.body,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
