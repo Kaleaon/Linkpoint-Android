@@ -914,6 +914,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
+                lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
+            }
             uiSounds.onSettingsChanged(n)
             if (prev.customUiSoundUuids != n.customUiSoundUuids) {
                 uiSounds.preloadConfiguredSounds(n)

@@ -47,6 +47,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
@@ -117,6 +118,9 @@ internal fun SoundScreenTabStrip(
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.CHAT_MESSAGE -> R.string.sound_ui_event_chat_message
     UiSoundEffect.IM_RECEIVED -> R.string.sound_ui_event_im_received
+    UiSoundEffect.VIP_FRIEND_IM -> R.string.sound_ui_event_vip_friend_im
+    UiSoundEffect.GROUP_CHAT_MESSAGE -> R.string.sound_ui_event_group_chat_message
+    UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> R.string.sound_ui_event_conference_chat_message
     UiSoundEffect.GROUP_NOTICE -> R.string.sound_ui_event_group_notice
     UiSoundEffect.OFFER_RECEIVED -> R.string.sound_ui_event_offer_received
     UiSoundEffect.FRIEND_ONLINE -> R.string.sound_ui_event_friend_online

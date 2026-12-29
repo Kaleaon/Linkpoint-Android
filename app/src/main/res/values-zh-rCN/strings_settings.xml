@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">紧凑栏槽位</string>
     <string name="settings_nav_layout_description">重新排序、互换或隐藏导航目标。3D 世界和更多（设置）始终保持可访问以便恢复。</string>
+    <string name="settings_nav_layout_desktop_notice_body">桌面浮动窗口模式使用桌面菜单栏和任务栏。此处的更改会保存以供移动版和侧边栏布局使用。</string>
+    <string name="settings_nav_layout_desktop_notice_title">桌面工作区已启用</string>
     <string name="settings_nav_layout_destinations_title">导航目标</string>
     <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
     <string name="settings_nav_layout_move_down_cd">下移%1$s</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">重置为默认</string>
     <string name="settings_nav_layout_reset_undo">导航布局已重置为默认设置</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">已保存的非桌面布局预览</string>
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">已保存 · 紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
@@ -3126,8 +3132,10 @@
     <string name="sound_ui_copy_uuid_cd">复制音效 UUID</string>
     <string name="sound_ui_event_alert">世界提醒</string>
     <string name="sound_ui_event_chat_message">聊天消息</string>
+    <string name="sound_ui_event_conference_chat_message">会议聊天</string>
     <string name="sound_ui_event_friend_offline">好友离线</string>
     <string name="sound_ui_event_friend_online">好友上线</string>
+    <string name="sound_ui_event_group_chat_message">群组聊天</string>
     <string name="sound_ui_event_group_notice">群组通知</string>
     <string name="sound_ui_event_im_received">即时消息</string>
     <string name="sound_ui_event_inventory_unpacked">物品栏已解包</string>
@@ -3138,6 +3146,7 @@
     <string name="sound_ui_event_preview_cd">试听%1$s</string>
     <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
     <string name="sound_ui_event_teleport">传送</string>
+    <string name="sound_ui_event_vip_friend_im">VIP 好友私聊</string>
     <string name="sound_ui_filter_clear">清除筛选</string>
     <string name="sound_ui_filter_empty">没有匹配的界面音效。</string>
     <string name="sound_ui_filter_placeholder">筛选界面音效</string>
@@ -3165,6 +3174,7 @@
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_reset_button">重置</string>
     <string name="sound_ui_source_android_tone">系统提示音</string>
+    <string name="sound_ui_source_android_tone_silent">系统提示音 · 静音</string>
     <string name="sound_ui_source_custom">自定义 SL 音效</string>
     <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
     <string name="sound_ui_source_default_chime">默认提示音</string>

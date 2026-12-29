@@ -1261,13 +1261,16 @@ class LitMaterialTest {
             assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
         }
 
-        val refractiveLitMaterials = setOf("prim_lit_refract.mat")
-        for (name in refractiveLitMaterials) {
+        val refractiveLitMaterials = mapOf(
+            "prim_lit_refract.mat" to "solid",
+            "prim_lit_refract_thin.mat" to "thin",
+        )
+        for ((name, expectedRefractionType) in refractiveLitMaterials) {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
             assertEquals("$name must use opaque blending", "opaque", parsed.blending)
             assertEquals("$name must enable screenspace refraction", "screenspace", parsed.refractionMode)
-            assertEquals("$name must use solid refractionType", "solid", parsed.refractionType)
+            assertEquals("$name must use $expectedRefractionType refractionType", expectedRefractionType, parsed.refractionType)
             assertEquals("$name must omit screenspace reflections", "default", parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must preserve transparent postLightingBlending", "transparent", parsed.postLightingBlending)
@@ -1292,7 +1295,7 @@ class LitMaterialTest {
         val allLitNames = depthWritingPostLightingBlending.keys +
             transparentLitPolicies.keys +
             lowTierConstrainedLitPostLightingBlending.keys +
-            refractiveLitMaterials +
+            refractiveLitMaterials.keys +
             subsurfaceLitMaterials.keys
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
         assertTrue("Expected at least ${allLitNames.size} lit materials in materials/", allMatFiles.size >= allLitNames.size)
@@ -1881,7 +1884,7 @@ class LitMaterialTest {
 
     @Test
     fun extendedPbrAndRefractShadersIncludeAerialFogAboveWater() {
-        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_refract.mat")
+        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_refract.mat", "prim_lit_refract_thin.mat")
         val additiveMats = listOf("prim_lit_ext_blend.mat")
         for (name in transparentExtMats + additiveMats) {
             val src = mat(name)
@@ -1915,53 +1918,57 @@ class LitMaterialTest {
                 extBlendSrc.contains("postAdd *= aerialTrans;") &&
                 extBlendSrc.contains("waterFogAdd = fogColor * fogFactor * c.a;"),
         )
-        val refractSrc = mat("prim_lit_refract.mat")
-        assertTrue(
-            "prim_lit_refract.mat must composite underwater fog via postLightingColor transparent blend",
-            refractSrc.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
-                refractSrc.contains("clamp(1.0 - D, 0.0, 1.0)"),
-        )
-        assertFalse(
-            "prim_lit_refract.mat must not double-attenuate baseColor or emissive in aerial or water fog",
-            refractSrc.contains("material.baseColor.rgb *= aerialTrans;") ||
-                refractSrc.contains("material.emissive.rgb *= aerialTrans;") ||
-                refractSrc.contains("material.baseColor.rgb *= D;") ||
-                refractSrc.contains("material.emissive.rgb *= D;"),
-        )
-        assertFalse(
-            "prim_lit_refract.mat must not scale material.reflectance in fog (Filament rejects reflectance with ior)",
-            refractSrc.contains("material.reflectance *="),
-        )
+        for (refractName in listOf("prim_lit_refract.mat", "prim_lit_refract_thin.mat")) {
+            val refractSrc = mat(refractName)
+            assertTrue(
+                "$refractName must composite underwater fog via postLightingColor transparent blend",
+                refractSrc.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
+                    refractSrc.contains("clamp(1.0 - D, 0.0, 1.0)"),
+            )
+            assertFalse(
+                "$refractName must not double-attenuate baseColor or emissive in aerial or water fog",
+                refractSrc.contains("material.baseColor.rgb *= aerialTrans;") ||
+                    refractSrc.contains("material.emissive.rgb *= aerialTrans;") ||
+                    refractSrc.contains("material.baseColor.rgb *= D;") ||
+                    refractSrc.contains("material.emissive.rgb *= D;"),
+            )
+            assertFalse(
+                "$refractName must not scale material.reflectance in fog (Filament rejects reflectance with ior)",
+                refractSrc.contains("material.reflectance *="),
+            )
+        }
     }
 
     @Test
     fun refractShaderDeclaresPackedTransmissionThicknessAt9SamplersWithoutLocalProbe() {
-        val src = mat("prim_lit_refract.mat")
-        val parsed = MatFileParser.parse(src)
-        val byName = parsed.parameters.associateBy { it.name }
-        val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
-        assertEquals("prim_lit_refract.mat must declare exactly 9 samplers (FL1 cap)", 9, samplerCount)
-        assertEquals("uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
-        assertEquals("uProjMap must remain present", "sampler2d", byName["uProjMap"]?.type)
-        assertEquals("uProjShadowMap must remain present", "sampler2d", byName["uProjShadowMap"]?.type)
-        assertEquals("uOcclusionMap must remain present", "sampler2d", byName["uOcclusionMap"]?.type)
-        assertNull("uLocalProbeMap must be omitted via PBR_LIT_SKIP_LOCAL_BOX_PROBE", byName["uLocalProbeMap"])
+        for (refractName in listOf("prim_lit_refract.mat", "prim_lit_refract_thin.mat")) {
+            val src = mat(refractName)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$refractName must declare exactly 9 samplers (FL1 cap)", 9, samplerCount)
+            assertEquals("$refractName: uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$refractName: uProjMap must remain present", "sampler2d", byName["uProjMap"]?.type)
+            assertEquals("$refractName: uProjShadowMap must remain present", "sampler2d", byName["uProjShadowMap"]?.type)
+            assertEquals("$refractName: uOcclusionMap must remain present", "sampler2d", byName["uOcclusionMap"]?.type)
+            assertNull("$refractName: uLocalProbeMap must be omitted via PBR_LIT_SKIP_LOCAL_BOX_PROBE", byName["uLocalProbeMap"])
 
-        assertEquals("float", byName["uUseTransmissionThicknessMap"]?.type)
-        assertEquals("float", byName["uTransmissionThicknessChannelMask"]?.type)
-        assertEquals("float4", byName["uKhrTransmissionXform"]?.type)
-        assertEquals("float", byName["uKhrTransmissionRotation"]?.type)
-        assertEquals("float4", byName["uKhrThicknessXform"]?.type)
-        assertEquals("float", byName["uKhrThicknessRotation"]?.type)
+            assertEquals("float", byName["uUseTransmissionThicknessMap"]?.type)
+            assertEquals("float", byName["uTransmissionThicknessChannelMask"]?.type)
+            assertEquals("float4", byName["uKhrTransmissionXform"]?.type)
+            assertEquals("float", byName["uKhrTransmissionRotation"]?.type)
+            assertEquals("float4", byName["uKhrThicknessXform"]?.type)
+            assertEquals("float", byName["uKhrThicknessRotation"]?.type)
 
-        assertTrue(
-            "prim_lit_refract.mat must modulate material.transmission from R channel",
-            src.contains("transmission *= ttTex.r;") && src.contains("material.transmission = clamp(transmission, 0.0, 1.0);"),
-        )
-        assertTrue(
-            "prim_lit_refract.mat must modulate material.thickness from G channel",
-            src.contains("thickness *= ttTex.g;") && src.contains("material.thickness = max(thickness, 0.0);"),
-        )
+            assertTrue(
+                "$refractName must modulate material.transmission from R channel",
+                src.contains("transmission *= ttTex.r;") && src.contains("material.transmission = clamp(transmission, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "$refractName must modulate material.thickness from G channel",
+                src.contains("thickness *= ttTex.g;") && src.contains("material.thickness = max(thickness, 0.0);"),
+            )
+        }
     }
 
     @Test

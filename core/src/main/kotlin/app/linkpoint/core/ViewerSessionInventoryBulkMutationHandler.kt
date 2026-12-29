@@ -1303,6 +1303,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         throw IllegalArgumentException(msg)
     }
     requireFolderHasNoWornDescendant(existing, wornAction)
+    requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.PURGE)
     val prePurgeDescendantIds = _inventory.value.subtreeFolderIds(folderId) - folderId
     inventoryRepository().purgeFolder(folderId.toString())
     var descendantFolderIds: Set<UUID> = emptySet()

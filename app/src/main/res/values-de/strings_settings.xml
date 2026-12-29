@@ -2235,6 +2235,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Plätze in der Kompaktleiste</string>
     <string name="settings_nav_layout_description">Navigationsziele neu anordnen, tauschen oder ausblenden. 3D-Welt und Mehr (Einstellungen) bleiben zur Wiederherstellung erreichbar.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Der Desktop-Floater-Modus verwendet die Desktop-Menüleiste und -Taskleiste. Änderungen hier werden für Mobil- und Seitenleisten-Layouts gespeichert.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Desktop-Arbeitsbereich aktiv</string>
     <string name="settings_nav_layout_destinations_title">Ziele</string>
     <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
     <string name="settings_nav_layout_move_down_cd">%1$s nach unten verschieben</string>
@@ -2255,6 +2257,7 @@
     <string name="settings_nav_layout_reset_action">Auf Standard zurücksetzen</string>
     <string name="settings_nav_layout_reset_undo">Navigationslayout auf Standard zurückgesetzt</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Vorschau des gespeicherten Nicht-Desktop-Layouts</string>
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
@@ -2263,6 +2266,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
     <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
@@ -3201,8 +3207,10 @@
     <string name="sound_ui_copy_uuid_cd">Klang-UUID kopieren</string>
     <string name="sound_ui_event_alert">Welt-Hinweis</string>
     <string name="sound_ui_event_chat_message">Chat-Nachricht</string>
+    <string name="sound_ui_event_conference_chat_message">Konferenzchat</string>
     <string name="sound_ui_event_friend_offline">Freund offline</string>
     <string name="sound_ui_event_friend_online">Freund online</string>
+    <string name="sound_ui_event_group_chat_message">Gruppenchat</string>
     <string name="sound_ui_event_group_notice">Gruppenmitteilung</string>
     <string name="sound_ui_event_im_received">Sofortnachricht</string>
     <string name="sound_ui_event_inventory_unpacked">Inventar ausgepackt</string>
@@ -3213,6 +3221,7 @@
     <string name="sound_ui_event_preview_cd">%1$s vorhören</string>
     <string name="sound_ui_event_snapshot_shutter">Fotoauslöser</string>
     <string name="sound_ui_event_teleport">Teleportation</string>
+    <string name="sound_ui_event_vip_friend_im">VIP-Freundes-IM</string>
     <string name="sound_ui_filter_clear">Filter löschen</string>
     <string name="sound_ui_filter_empty">Keine UI-Klänge entsprechen Ihrem Filter.</string>
     <string name="sound_ui_filter_placeholder">UI-Klänge filtern</string>
@@ -3240,6 +3249,7 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Zurücksetzen</string>
     <string name="sound_ui_source_android_tone">Android-Ton</string>
+    <string name="sound_ui_source_android_tone_silent">Android-Ton · Stumm</string>
     <string name="sound_ui_source_custom">Eigener SL-Klang</string>
     <string name="sound_ui_source_custom_named">Eigener SL-Klang · %1$s</string>
     <string name="sound_ui_source_default_chime">Standardton</string>
