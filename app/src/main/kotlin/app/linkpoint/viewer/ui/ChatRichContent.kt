@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,9 +104,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -1866,6 +1870,8 @@ internal fun ConferenceParticipantPickerSheet(
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
                         val isSelected = suggestion.agentId in eligibleSelection
+                        val rowInteractionSource = remember(suggestion.agentId) { MutableInteractionSource() }
+                        val tileShape = LocalLinkpointLook.current.tileShape
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             containerColor = Color.Transparent,
@@ -1873,8 +1879,16 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
+                                .linkpointFocusRingIndicator(rowInteractionSource, shape = tileShape)
+                                .themedInteractiveState(
+                                    interactionSource = rowInteractionSource,
+                                    enabled = !isSubmitting,
+                                    shape = tileShape,
+                                )
                                 .audioToggleable(
                                     value = isSelected,
+                                    interactionSource = rowInteractionSource,
+                                    indication = LocalIndication.current,
                                     enabled = !isSubmitting,
                                     role = Role.Checkbox,
                                     onValueChange = { toggleResident(suggestion.agentId, suggestion.name) },

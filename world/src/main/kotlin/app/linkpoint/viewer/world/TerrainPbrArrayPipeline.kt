@@ -1233,9 +1233,12 @@ internal inline fun reconcileTerrainPbrLayers(
     updateEmissiveOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
     pbrEnabled: Boolean = true,
     allowSecondaryMaps: Boolean = true,
+    rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
     hasMrCompanionSlice: (slot: Int) -> Boolean = { true },
     hasOcclusionCompanionSlice: (slot: Int) -> Boolean = { true },
 ) {
+    val effectiveAllowSecondaryMaps =
+        allowSecondaryMaps && !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
     var detailUseChanged = false
     var normalUseChanged = false
     var mrUseChanged = false
@@ -1322,22 +1325,22 @@ internal inline fun reconcileTerrainPbrLayers(
             desiredRoughness = mat.roughnessFactor
             desiredMetallic = mat.metallicFactor
             desiredNormalScale = mat.normalScale
-            desiredNormalId = if (allowSecondaryMaps) {
+            desiredNormalId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.NORMAL])
             } else {
                 null
             }
-            desiredMrId = if (allowSecondaryMaps) {
+            desiredMrId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.METALLIC_ROUGHNESS])
             } else {
                 null
             }
-            desiredOccId = if (allowSecondaryMaps) {
+            desiredOccId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.OCCLUSION])
             } else {
                 null
             }
-            desiredEmissiveId = if (allowSecondaryMaps) {
+            desiredEmissiveId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.EMISSIVE])
             } else {
                 null
@@ -1441,7 +1444,8 @@ internal inline fun reconcileTerrainPbrLayers(
         }
 
         // Reconcile sRGB detail / baseColor slice for layer i.
-        if (reconcileTerrainSlice(i, desiredDetailId, state.detailApplied, state.detailIds, resolveDetailSlice, uploadDetailSlice, onUnbindTexture)) {
+        val effectiveDetailId = resolveRlvaTerrainDetailTextureId(desiredDetailId, rlvaCameraTextureOverride)
+        if (reconcileTerrainSlice(i, effectiveDetailId, state.detailApplied, state.detailIds, resolveDetailSlice, uploadDetailSlice, onUnbindTexture)) {
             detailUseChanged = true
         }
 

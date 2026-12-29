@@ -160,9 +160,9 @@ internal class WorldInteractionRlvaGate(
 
     /**
      * Evaluate whether editing the target object identified by [localId] and/or [objectId] is
-     * permitted by RLVa (`@interact=n`, `@edit=n`, `@edit_sec=n`, `@edit:<uuid>=add`,
-     * `@editobj:<uuid>=n`, `@editworld=n`, `@editworld:<uuid>=add`, `@editattach=n`,
-     * `@editattach:<uuid>=add`, and `@permissive=n`).
+     * permitted by RLVa (`@interact=n`, `@edit=n`, `@edit_sec=n`, `@permissive=n`,
+     * `@edit:<uuid>=add`, `@editobj:<uuid>=n`, `@editworld=n`, `@editworld:<uuid>=add`,
+     * `@editattach=n`, and `@editattach:<uuid>=add`).
      */
     fun canEditObject(
         localId: Long? = null,
@@ -189,10 +189,20 @@ internal class WorldInteractionRlvaGate(
             TargetKind.OTHER_ATTACHMENT,
             -> RlvaEngine.EditScope.ATTACHMENT
         }
-        val candidateIds = buildList(3) {
-            objectId?.let { add(it) }
-            if (childId != null && childId != objectId) add(childId)
-            if (rootId != null && rootId != objectId && rootId != childId) add(rootId)
+        val candidateIds = if (objectId == null && childId == null && rootId == null) {
+            emptyList()
+        } else {
+            buildList(3) {
+                if (objectId != null) {
+                    val _ = add(objectId)
+                }
+                if (childId != null && childId != objectId) {
+                    val _ = add(childId)
+                }
+                if (rootId != null && rootId != objectId && rootId != childId) {
+                    val _ = add(rootId)
+                }
+            }
         }
         return if (rlva.canEditTarget(editScope, candidateIds)) {
             Decision.Allowed

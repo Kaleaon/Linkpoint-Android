@@ -882,13 +882,18 @@ internal fun TokenColorPickerDialog(
                                         .testTag("color_picker_swatch_${swatch.hex.removePrefix("#").lowercase(Locale.ROOT)}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    val look = LocalLinkpointLook.current
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(32.dp)
                                             .clip(swatchShape)
                                             .background(presetColor)
-                                            .themedBorder(color = if (isSelected) cs.primary else cs.outlineVariant, width = if (isSelected) 2.dp else 1.dp, shape = swatchShape),
+                                            .themedBorder(
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+                                                shape = swatchShape,
+                                            ),
                                     )
                                 }
                             }

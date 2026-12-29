@@ -3608,4 +3608,110 @@ class DesktopChromeModelTest {
         assertFalse(DesktopDockButtonId.MAP in nonDesktopWorld)
         assertFalse(DesktopDockButtonId.RADAR in nonDesktopWorld)
     }
+
+    @Test
+    fun resolveDesktopFloaterBadgeCountAndLayoutBuilderMapCommunicationBadgesAndClampNegatives() {
+        val badges = mapOf(
+            NavDestination.CHAT to 7,
+            NavDestination.FRIENDS to 3,
+            NavDestination.GROUPS to 12,
+        )
+        assertEquals(7, resolveDesktopFloaterBadgeCount("chat", badges))
+        assertEquals(3, resolveDesktopFloaterBadgeCount("friends", badges))
+        assertEquals(12, resolveDesktopFloaterBadgeCount("groups", badges))
+        assertEquals(12, resolveDesktopFloaterBadgeCount("notices", badges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("inventory", badges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("map", badges))
+
+        val negativeBadges = mapOf(
+            NavDestination.CHAT to -4,
+            NavDestination.FRIENDS to 0,
+            NavDestination.GROUPS to -1,
+        )
+        assertEquals(0, resolveDesktopFloaterBadgeCount("chat", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("friends", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("groups", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("notices", negativeBadges))
+
+        val floaters = buildDesktopFloatersFromLayout(
+            layoutState = null,
+            destinationBadges = badges,
+        ).associateBy { it.id }
+        assertEquals(7, floaters["chat"]?.unreadCount)
+        assertEquals(3, floaters["friends"]?.unreadCount)
+        assertEquals(12, floaters["groups"]?.unreadCount)
+        assertEquals(12, floaters["notices"]?.unreadCount)
+        assertEquals(0, floaters["inventory"]?.unreadCount)
+        assertEquals(0, floaters["radar"]?.unreadCount)
+    }
+
+    @Test
+    fun defaultDesktopDockButtonsDisableMovementAndHomeOfflineWhileKeepingLocalToolsEnabled() {
+        val onlineButtons = defaultDesktopDockButtons(isConnected = true).associateBy { it.id }
+        assertTrue(onlineButtons.values.all { it.enabled })
+
+        val offlineButtons = defaultDesktopDockButtons(isConnected = false).associateBy { it.id }
+        assertEquals(false, offlineButtons[DesktopDockButtonId.HOME]?.enabled)
+        assertEquals(false, offlineButtons[DesktopDockButtonId.FLY]?.enabled)
+        assertEquals(false, offlineButtons[DesktopDockButtonId.SIT]?.enabled)
+
+        assertEquals(true, offlineButtons[DesktopDockButtonId.SNAP]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.MINI]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.INV]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.AO]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.SUN]?.enabled)
+    }
+
+    @Test
+    fun worldMenuItemsAndNavigationReducerSkipDisabledActionsWhenDisconnected() {
+        val floaters = defaultDesktopFloaters()
+        val onlineWorld = buildDesktopMenuItems(
+            menuId = DesktopMenuId.WORLD,
+            floaters = floaters,
+            isConnected = true,
+        ).associateBy { it.id }
+        assertEquals(true, onlineWorld["world_teleport_home"]?.enabled)
+        assertEquals(true, onlineWorld["world_fly"]?.enabled)
+        assertEquals(true, onlineWorld["world_sit"]?.enabled)
+
+        val offlineWorldItems = buildDesktopMenuItems(
+            menuId = DesktopMenuId.WORLD,
+            floaters = floaters,
+            isConnected = false,
+        )
+        val offlineWorld = offlineWorldItems.associateBy { it.id }
+        assertEquals(false, offlineWorld["world_teleport_home"]?.enabled)
+        assertEquals(false, offlineWorld["world_fly"]?.enabled)
+        assertEquals(false, offlineWorld["world_sit"]?.enabled)
+        assertEquals(true, offlineWorld["world_map"]?.enabled)
+        assertEquals(true, offlineWorld["world_minimap"]?.enabled)
+        assertEquals(true, offlineWorld["world_places"]?.enabled)
+        assertEquals(true, offlineWorld["world_environment"]?.enabled)
+        assertEquals(true, offlineWorld["world_parcel"]?.enabled)
+
+        // Opening World menu offline skips disabled Teleport Home and focuses Map.
+        var nav = DesktopMenuNavigationReducer.openMenu(
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, nav.openMenu)
+        assertEquals("world_map", offlineWorldItems[nav.activeItemIndex].id)
+
+        // Navigating down from Places skips separator + disabled Fly/Sit + separator and lands on Environment.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_minimap", offlineWorldItems[nav.activeItemIndex].id)
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_environment", offlineWorldItems[nav.activeItemIndex].id)
+
+        // Navigating back up skips disabled Sit/Fly and returns to Places.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters, isConnected = false).state
+        assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+
+        // MoveHome skips disabled Teleport Home and focuses Map.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isConnected = false).state
+        assertEquals("world_map", offlineWorldItems[nav.activeItemIndex].id)
+    }
 }
