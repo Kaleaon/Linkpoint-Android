@@ -309,4 +309,81 @@ class ShoppingWishlistStoreTest {
         assertNull(ShoppingWishlistReducer.findMatchingForPurchase(items, "obj-2", "Done Hair", 200))
         assertNotNull(ShoppingWishlistReducer.findMatchingForPurchase(items, null, "Velvet Wave", 350))
     }
+
+    @Test
+    fun `disk byte reporting handles missing dir, canonical multi-grid scopes, fallback scopes, and clears`() {
+        val missingDir = File(tempFolder.root, "wishlists_not_created_yet")
+        val missingStore = ShoppingWishlistStore(missingDir)
+        assertTrue(missingStore.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, missingStore.sharedLegacyBytesOnDisk())
+        assertEquals(0L, missingStore.totalBytesOnDisk())
+        assertFalse("Reading byte counts must not create missing storageDir", missingDir.exists())
+
+        val dir = tempFolder.newFolder("wishlists_bytes")
+        val store = ShoppingWishlistStore(dir)
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(0L, store.totalBytesOnDisk())
+
+        val sampleA = ShoppingWishlistReducer.pinOrUpdateItem(
+            snapshot = ShoppingWishlistSnapshot(),
+            title = "Velvet Wave Hair",
+            creatorName = "Aurelia Hair",
+            priceLinden = 350,
+            storeSlurl = "secondlife://Fameshed/128/144/25",
+            regionName = "Fameshed",
+            nowMs = 1_000L,
+        ).first
+        val sampleB = ShoppingWishlistReducer.pinOrUpdateItem(
+            snapshot = ShoppingWishlistSnapshot(),
+            title = "Combat Lace Boots",
+            creatorName = "Nyx Studio",
+            priceLinden = 300,
+            storeSlurl = "secondlife://Uber/84/210/25",
+            regionName = "Uber",
+            nowMs = 2_000L,
+        ).first
+
+        store.save(accountAgniA, sampleA)
+        store.save(accountAgniB, sampleB)
+        store.save(accountOsgridA, sampleA)
+        val fallbackScope = "legacy-non-canonical-wishlist-scope"
+        store.save(fallbackScope, sampleB)
+
+        val agniABytes = requireNotNull(store.fileForAccount(accountAgniA)).length()
+        val agniBBytes = requireNotNull(store.fileForAccount(accountAgniB)).length()
+        val osgridABytes = requireNotNull(store.fileForAccount(accountOsgridA)).length()
+        val fallbackBytes = requireNotNull(store.fileForAccount(fallbackScope)).length()
+        assertTrue(agniABytes > 0L)
+        assertTrue(agniBBytes > 0L)
+        assertTrue(osgridABytes > 0L)
+        assertTrue(fallbackBytes > 0L)
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(2, perGrid.size)
+        assertEquals(agniABytes + agniBBytes, perGrid["secondlife_agni"])
+        assertEquals(osgridABytes, perGrid["osgrid_org"])
+        assertEquals(fallbackBytes, store.sharedLegacyBytesOnDisk())
+        assertEquals(agniABytes + agniBBytes + osgridABytes + fallbackBytes, store.totalBytesOnDisk())
+
+        // Clearing one canonical account reduces only its grid's canonical bytes
+        store.clearAccount(accountAgniA)
+        assertEquals(agniBBytes, store.perGridBytesOnDisk()["secondlife_agni"])
+        assertEquals(osgridABytes, store.perGridBytesOnDisk()["osgrid_org"])
+        assertEquals(fallbackBytes, store.sharedLegacyBytesOnDisk())
+        assertEquals(agniBBytes + osgridABytes + fallbackBytes, store.totalBytesOnDisk())
+
+        // Clearing a canonical grid removes its entry while preserving other grids and fallback
+        store.clearGrid("secondlife_agni")
+        assertFalse(store.perGridBytesOnDisk().containsKey("secondlife_agni"))
+        assertEquals(osgridABytes, store.perGridBytesOnDisk()["osgrid_org"])
+        assertEquals(fallbackBytes, store.sharedLegacyBytesOnDisk())
+        assertEquals(osgridABytes + fallbackBytes, store.totalBytesOnDisk())
+
+        // Clearing all grids resets everything to empty / 0L
+        store.clearAllGrids()
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(0L, store.totalBytesOnDisk())
+    }
 }
