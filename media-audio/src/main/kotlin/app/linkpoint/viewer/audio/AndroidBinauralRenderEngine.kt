@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.audio
 
-import android.media.SoundPool
-import android.os.Process
 import android.util.Log
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.SpatialSourcePose
@@ -80,82 +78,47 @@ private fun AndroidSoundBackend.startBinauralEngine() {
     }
 }
 
-private fun AndroidSoundBackend.runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, sink: AndroidSoundBackend.StereoAudioSink) {
-    val _ = runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
-    val pcm16Scratch = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
-    var playing = false
-    var idleSinceNs = 0L
-
-    try {
-        while (!renderStopped.get()) {
-            if (renderSuspended.get()) {
-                if (playing) {
-                    if (!renderSinkPaused.getAndSet(true)) {
-                        val _ = runCatching { sink.pauseAndFlush() }
-                    }
-                    playing = false
-                    idleSinceNs = 0L
-                }
-                renderWakeLock.withLock {
-                    while (!renderStopped.get() && renderSuspended.get()) {
-                        renderThreadParked.set(true)
-                        onRenderThreadParked?.invoke()
-                        val _ = runCatching {
-                            renderWakeCondition.await()
-                        }
-                    }
-                    renderThreadParked.set(false)
-                }
-                continue
-            }
-            val _ = renderLoopIterations.incrementAndGet()
-            if (activeMixer.activeSourceCount == 0) {
-                if (playing) {
-                    val now = System.nanoTime()
-                    if (idleSinceNs == 0L) {
-                        idleSinceNs = now
-                    } else if (now - idleSinceNs >= AndroidSoundBackend.IDLE_PAUSE_NS) {
-                        renderSinkPaused.set(true)
-                        val _ = runCatching { sink.pauseAndFlush() }
-                        playing = false
-                        idleSinceNs = 0L
-                    }
-                }
-                if (!playing) {
-                    renderWakeLock.withLock {
-                        while (!renderStopped.get() && !renderSuspended.get() && activeMixer.activeSourceCount == 0) {
-                            renderThreadIdleParked.set(true)
-                            onRenderThreadIdleParked?.invoke()
-                            val _ = runCatching {
-                                renderWakeCondition.await()
-                            }
-                        }
-                        renderThreadIdleParked.set(false)
-                    }
-                    continue
-                }
-            } else {
-                idleSinceNs = 0L
-                if (!playing || renderSinkPaused.getAndSet(false)) {
-                    val _ = runCatching { sink.play() }
-                    playing = true
+private fun AndroidSoundBackend.runBinauralRenderLoop(
+    activeMixer: BinauralHrtfMixer,
+    initialSink: AndroidSoundBackend.StereoAudioSink,
+) {
+    BinauralRenderLoop.run(
+        activeMixer = activeMixer,
+        initialSink = initialSink,
+        audioSinkFactory = audioSinkFactory,
+        renderStopped = renderStopped,
+        renderSuspended = renderSuspended,
+        renderSinkPaused = renderSinkPaused,
+        renderThreadParked = renderThreadParked,
+        renderThreadIdleParked = renderThreadIdleParked,
+        renderLoopIterations = renderLoopIterations,
+        renderWakeLock = renderWakeLock,
+        renderWakeCondition = renderWakeCondition,
+        pcmTapSink = pcmTapSink,
+        onRenderThreadParked = { onRenderThreadParked },
+        onRenderThreadIdleParked = { onRenderThreadIdleParked },
+        onSinkRecoveryBackoff = { onSinkRecoveryBackoff },
+        tryPublishRecreatedSink = { recreated ->
+            synchronized(lock) {
+                if (released || suspended || renderStopped.get() || renderSuspended.get()) {
+                    false
+                } else {
+                    audioSink = recreated
+                    true
                 }
             }
-
-            val _ = activeMixer.renderBlock(pcm16Scratch, BinauralHrtfMixer.BLOCK_FRAMES)
-            pcmTapSink.get()?.onPcmBlock(pcm16Scratch, 0, pcm16Scratch.size)
-            val written = runCatching {
-                sink.write(pcm16Scratch, 0, pcm16Scratch.size)
-            }.getOrDefault(-1)
-            if (written < 0 && !renderStopped.get() && !renderSuspended.get()) {
-                val _ = runCatching { Thread.sleep(10L) }
+        },
+        clearAudioSinkIfMatches = { sink ->
+            synchronized(lock) {
+                if (audioSink === sink) audioSink = null
             }
-        }
-    } finally {
-        renderThreadParked.set(false)
-        renderThreadIdleParked.set(false)
-        val _ = runCatching { sink.stopAndRelease() }
-    }
+        },
+        idlePauseNs = AndroidSoundBackend.IDLE_PAUSE_NS,
+        initialBackoffNs = AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS,
+        maxBackoffNs = AndroidSoundBackend.SINK_RECOVERY_MAX_BACKOFF_NS,
+        writeErrorRetryDelayNs = AndroidSoundBackend.WRITE_ERROR_RETRY_DELAY_NS,
+        tag = AndroidSoundBackend.TAG,
+    )
 }
 
 internal fun AndroidSoundBackend.wakeRenderThread() {

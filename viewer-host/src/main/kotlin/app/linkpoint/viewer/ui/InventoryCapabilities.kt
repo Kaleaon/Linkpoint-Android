@@ -338,19 +338,48 @@ internal fun InventoryActionLogic.resolveFindOriginalImpl(
 }
 
 /**
- * Resolves an inventory item UUID (such as a worn wearable, worn attachment, or saved outfit
- * link from `OutfitsAndWornTab`) to its reveal target in [InventoryScreen].
+ * Resolves an inventory item or folder UUID (such as a worn wearable, worn attachment, saved
+ * outfit link, bloated folder, or broken link entry) to its reveal target in [InventoryScreen].
  */
 internal fun InventoryActionLogic.resolveRevealTargetByIdImpl(
     state: InventoryState,
     itemId: UUID,
     isCrawlComplete: Boolean = isFullCrawlComplete(state),
+    isFolder: Boolean = false,
+    followLinks: Boolean = true,
 ): FindOriginalResolution {
     if (itemId == ZERO_UUID) {
-        return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
+        return FindOriginalResolution.Broken(targetId = itemId, isFolder = isFolder)
+    }
+    if (isFolder) {
+        val folder = state.folders[itemId]
+        if (folder != null) {
+            val parentId = folder.parentId
+            val navPath = if (parentId == null) emptyList() else state.navigationPathTo(parentId)
+            return FindOriginalResolution.Resolved(
+                targetId = folder.id,
+                isFolder = true,
+                isLibrary = state.isLibraryFolder(folder.id),
+                navigationPath = navPath,
+            )
+        }
+        return if (isCrawlComplete) {
+            FindOriginalResolution.Broken(targetId = itemId, isFolder = true)
+        } else {
+            FindOriginalResolution.NotYetLoaded(targetId = itemId, isFolder = true)
+        }
     }
     val found = state.findItem(itemId)
     if (found != null) {
+        if (!followLinks) {
+            val isLibrary = state.isLibraryItem(found) || state.isLibraryFolder(found.parentId)
+            return FindOriginalResolution.Resolved(
+                targetId = found.id,
+                isFolder = false,
+                isLibrary = isLibrary,
+                navigationPath = state.navigationPathTo(found.parentId),
+            )
+        }
         return resolveFindOriginal(state, found, isCrawlComplete)
     }
     return if (isCrawlComplete) {

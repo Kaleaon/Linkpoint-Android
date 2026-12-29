@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.BoundedFailureCache
@@ -900,10 +901,28 @@ class LegacyMaterialFetcher(
         return evictedCount
     }
 
-    fun trimMemory() {
-        synchronized(lock) {
-            lru.clear()
-            failures.clear()
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    fun trimMemory(tier: MemoryTrimTier) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> return
+
+            MemoryTrimTier.NORMAL -> {
+                synchronized(lock) {
+                    val targetEntries = _maxEntries / 2
+                    while (lru.size > targetEntries) {
+                        val oldestKey = lru.keys.firstOrNull() ?: break
+                        val _ = lru.remove(oldestKey)
+                    }
+                }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                synchronized(lock) {
+                    lru.clear()
+                    failures.clear()
+                }
+            }
         }
     }
 

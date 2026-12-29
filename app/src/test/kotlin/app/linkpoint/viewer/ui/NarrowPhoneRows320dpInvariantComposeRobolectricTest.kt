@@ -48,6 +48,7 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -334,6 +335,7 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
                         effect = UiSoundEffect.ALERT,
                         onSelectSound = {},
                         onDismiss = {},
+                        filterDispatcher = Dispatchers.Unconfined,
                     )
                 }
             }

@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -68,7 +71,7 @@ class VoiceAudioRouteAndHeadTrackingUiTest {
                         active = true,
                     ),
                     headTrackedSpatialAudioEnabled = true,
-                    onSelectRoute = { selectedRoutes += it },
+                    onSelectRoute = { deviceType, _ -> selectedRoutes += deviceType },
                     onRecenterHeadTracking = { recenterCount++ },
                 )
             }
@@ -128,7 +131,7 @@ class VoiceAudioRouteAndHeadTrackingUiTest {
                         active = true,
                     ),
                     headTrackedSpatialAudioEnabled = true,
-                    onSelectRoute = {},
+                    onSelectRoute = { _, _ -> },
                     onRecenterHeadTracking = {},
                 )
             }
@@ -140,5 +143,81 @@ class VoiceAudioRouteAndHeadTrackingUiTest {
         composeRule.onNodeWithTag("voice_head_tracking_recenter_button")
             .assertIsDisplayed()
             .assertIsNotEnabled()
+    }
+
+    @Test
+    @SuppressLint("InlinedApi")
+    fun multipleBluetoothChipsSelectByEndpointIdAndBleSpeakerPausesHeadTracking() {
+        val selectedRoutes = mutableListOf<Pair<Int, String?>>()
+
+        val budsRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            kind = VoiceAudioRouteKind.BLUETOOTH,
+            productName = "Pixel Buds Pro",
+            endpointId = "bt-1",
+        )
+        val sonyRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            kind = VoiceAudioRouteKind.BLUETOOTH,
+            productName = "Sony WH-1000XM5",
+            endpointId = "bt-2",
+        )
+        val bleSpeakerRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            kind = VoiceAudioRouteKind.BLUETOOTH,
+            productName = "JBL Go 4",
+            endpointId = "ble-1",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                VoiceAudioOutputAndHeadTrackingSection(
+                    routingState = VoiceAudioRoutingState(
+                        availableRoutes = listOf(budsRoute, sonyRoute, bleSpeakerRoute),
+                        activeRoute = bleSpeakerRoute,
+                    ),
+                    headTrackingStatus = HeadTrackingStatus(
+                        supportedByOs = true,
+                        sensorAvailable = true,
+                        active = true,
+                    ),
+                    headTrackedSpatialAudioEnabled = true,
+                    onSelectRoute = { deviceType, endpointId ->
+                        selectedRoutes += deviceType to endpointId
+                    },
+                    onRecenterHeadTracking = {},
+                )
+            }
+        }
+
+        val budsChip = composeRule.onNodeWithText("Pixel Buds Pro")
+        val sonyChip = composeRule.onNodeWithText("Sony WH-1000XM5")
+        val bleSpeakerChip = composeRule.onNodeWithText("JBL Go 4")
+
+        budsChip.assertIsDisplayed().assertIsNotSelected()
+        sonyChip.assertIsDisplayed().assertIsNotSelected()
+        bleSpeakerChip.assertIsDisplayed().assertIsSelected()
+
+        // BLE speaker is not a worn headset, so head-tracking pauses and recenter is disabled.
+        composeRule.onNodeWithTag("voice_head_tracking_status")
+            .assertIsDisplayed()
+            .assertTextContains("Paused on handheld output")
+        composeRule.onNodeWithTag("voice_head_tracking_recenter_button")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        sonyChip.performClick()
+        budsChip.performClick()
+
+        assertEquals(
+            listOf(
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO to "bt-2",
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO to "bt-1",
+            ),
+            selectedRoutes,
+        )
     }
 }

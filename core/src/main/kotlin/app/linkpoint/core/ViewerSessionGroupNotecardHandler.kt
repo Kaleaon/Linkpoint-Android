@@ -34,23 +34,24 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
     return text to ToolsNotecardParser.extractSlurls(text)
 }
 
-/** Activate a group title/tag (`groupId = null` activates "none"). */
-internal fun ViewerSession.activateGroupImpl(groupId: UUID?) {
+/** Activate a group title/tag (`groupId = null` activates "none"). Returns `false` when blocked by RLVa `@setgroup=n`. */
+internal fun ViewerSession.activateGroupImpl(groupId: UUID?): Boolean {
     requireConnected()
     if (!rlva.canSetGroup()) {
         val reason = "Changing active group is restricted by RLVa"
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
                 reason,
-                typedReason = SessionNoticeReason.Generic(reason),
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
             ),
         )
-        return
+        return false
     }
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
     system("Active group: $label")
+    return true
 }
 
 internal fun ViewerSession.requestGroupProfileImpl(groupId: UUID) {
@@ -190,6 +191,16 @@ internal fun ViewerSession.requestGroupNoticeBodyImpl(noticeId: UUID) {
 
 internal fun ViewerSession.leaveGroupImpl(groupId: UUID) {
     requireConnected()
+    if (!rlva.canSetGroup() && groupId == _activeGroupId.value) {
+        val reason = "Leaving active group is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.leaveGroupRequest(agentId, sessionId, groupId))
 }
 
@@ -226,6 +237,16 @@ internal fun ViewerSession.requestGroupTitlesImpl(groupId: UUID) {
 /** Switch the resident's active role title in [groupId] (`GroupTitleUpdate`, Low 377). */
 internal fun ViewerSession.updateGroupTitleImpl(groupId: UUID, roleId: UUID) {
     requireConnected()
+    if (!rlva.canSetGroup()) {
+        val reason = "Changing active group title is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.RlvaSetGroupRestricted,
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
     var chosenTitle: String? = null
     synchronized(groupTitlesLock) {

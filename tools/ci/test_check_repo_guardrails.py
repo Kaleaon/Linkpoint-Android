@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -33,7 +34,6 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
-    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -54,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/main/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalog.kt",
     "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
@@ -66,23 +67,33 @@ FIXTURE_FILES = (
     "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
     "media-audio/src/main/AndroidManifest.xml",
+    "media-audio/src/test/kotlin/app/linkpoint/viewer/mediaaudio/TestMediaAudioApp.kt",
     "media-audio/src/test/resources/robolectric.properties",
     "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
+    "viewer-contracts/src/test/kotlin/app/linkpoint/viewer/contracts/TestViewerContractsApp.kt",
     "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
+    "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
     "viewer-data/src/test/resources/robolectric.properties",
     "viewer-host/build.gradle.kts",
+    "viewer-host/src/test/kotlin/app/linkpoint/viewer/TestViewerHostApp.kt",
     "viewer-host/src/test/resources/robolectric.properties",
     "viewer-theme/build.gradle.kts",
+    "viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/TestViewerThemeApp.kt",
+    "viewer-theme/src/test/resources/robolectric.properties",
     "viewer-ui-state/build.gradle.kts",
+    "viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/uistate/TestViewerUiStateApp.kt",
+    "viewer-ui-state/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
     "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",
+    "world/src/test/kotlin/app/linkpoint/viewer/world/TestWorldApp.kt",
     "world/src/test/resources/robolectric.properties",
 )
 
@@ -172,6 +183,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 root / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
             )
             polling_guardrail_stub.write_text(STUB_POLLING_GUARDRAIL_TEST, encoding="utf-8")
+            shutil.copy2(
+                REPO_ROOT / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+                root / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+            )
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -202,6 +217,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
                 "// Stub compose_stability.conf for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            shard_timings_path = root / "tools/ci/app_test_shard_timings.json"
+            shard_timings_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "source": "app/build/test-results/testDebugUnitTest",
+                        "classCount": 1,
+                        "totalSeconds": 0.1,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/NoWallClockPollingGuardrailTest": 0.1,
+                        },
+                    },
+                    indent=2,
+                )
+                + "\n",
                 encoding="utf-8",
             )
 
@@ -257,6 +290,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(self._snapshot_root / rel_file, dest)
             os.chmod(dest, dest.stat().st_mode | stat.S_IWUSR)
+        for module_name, package_name in (
+            ("media-audio", "app.linkpoint.viewer.mediaaudio"),
+            ("viewer-contracts", "app.linkpoint.viewer.contracts"),
+            ("viewer-data", "app.linkpoint.viewer.data"),
+            ("viewer-host", "app.linkpoint.viewer"),
+            ("viewer-theme", "app.linkpoint.viewer.theme"),
+            ("viewer-ui-state", "app.linkpoint.viewer.uistate"),
+            ("wear", "app.linkpoint.wear"),
+            ("world", "app.linkpoint.viewer.world"),
+        ):
+            polling_stub = (
+                tmpdir
+                / module_name
+                / "src/test/kotlin"
+                / Path(*package_name.split("."))
+                / "NoWallClockPollingGuardrailTest.kt"
+            )
+            polling_stub.parent.mkdir(parents=True, exist_ok=True)
+            polling_stub.write_text(
+                _stub_polling_guardrail_test(module_name, package_name),
+                encoding="utf-8",
+            )
         return tmpdir
 
     def _run_guardrails(
@@ -278,9 +333,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_passes_with_current_reusable_verify_workflow(self) -> None:
-        # Full-repository end-to-end smoke test covering all XML catalogs,
-        # Kotlin tests, and real allowlist entries.
-        result = self._run_guardrails(REPO_ROOT)
+        # Isolated fixture smoke test covering the copied .github/workflows/reusable-verify.yml
+        # without scanning the live repository tree.
+        fixture = self._create_repo_fixture()
+        result = self._run_guardrails(fixture)
         self.assertEqual(
             result.returncode,
             0,
@@ -677,19 +733,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
             ("firestore-rules-tests", "    name: Firestore Rules Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
-            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
+            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -710,14 +767,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [detect-changes]", result.stderr)
 
-    def test_fails_when_app_checks_omits_repo_guardrails_or_verify_gate_omits_it(self) -> None:
+    def test_fails_when_downstream_job_depends_on_repo_guardrails_or_verify_gate_omits_it(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "  app-checks:\n"
             "    name: Android App Checks & Library Unit Tests\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(
@@ -725,14 +782,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-checks:\n"
                 "    name: Android App Checks & Library Unit Tests\n"
-                "    needs: [detect-changes, app-compile-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
         )
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job app-checks): must gate on repo-guardrails in needs", result.stderr)
+        self.assertIn("job app-checks): must not depend on repo-guardrails", result.stderr)
+        fixture_heavy = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_heavy = fixture_heavy / ".github/workflows/reusable-verify.yml"
+        content_heavy = workflow_heavy.read_text(encoding="utf-8")
+        heavy_target = (
+            "  app-build:\n"
+            "    name: Android App Debug & Release APKs\n"
+            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+        )
+        self.assertIn(heavy_target, content_heavy)
+        workflow_heavy.write_text(
+            content_heavy.replace(
+                heavy_target,
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result_heavy = self._run_guardrails(fixture_heavy)
+        self.assertNotEqual(result_heavy.returncode, 0)
+        self.assertIn("job app-build): must not depend on repo-guardrails", result_heavy.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
@@ -1941,12 +2020,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
-        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]"
+        target_build_needs = "needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]"
         self.assertIn(target_build_needs, reusable_content)
         reusable_path.write_text(
             reusable_content.replace(
                 target_build_needs,
-                "needs: [detect-changes, repo-guardrails, app-compile-debug]",
+                "needs: [detect-changes, app-compile-debug]",
                 1,
             ),
             encoding="utf-8",
@@ -2744,7 +2823,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 70\n"
@@ -6262,13 +6341,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "app-unit-tests",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
@@ -6308,20 +6387,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2]\n",
+                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
+                "        shard_index: [0, 1, 2, 3]\n",
                 "        shard_index: [0, 1, 2]\n",
-                "        shard_index: [0, 1]\n",
-                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
+                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (
@@ -6350,7 +6429,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-lint-debug:\n"
             "    name: Android App Debug Lint\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
@@ -6358,7 +6437,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-lint-debug:\n"
                 "    name: Android App Debug Lint\n"
-                "    needs: [detect-changes, repo-guardrails, app-checks]\n",
+                "    needs: [detect-changes, app-checks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -7965,6 +8044,154 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
 
+    def test_aggregates_multiple_python_guardrail_failures_before_exiting(self) -> None:
+        with self.subTest(case="two-guardrail-scripts-fail"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", "tools/ci"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationStub(): Int = 1\n",
+                encoding="utf-8",
+            )
+            allowlist_path = fixture / "tools/ci/kotlin_file_size_allowlist.txt"
+            allowlist_path.write_text(
+                allowlist_path.read_text(encoding="utf-8") + f"{stub_rel} 2100\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_kotlin_file_size", result.stderr)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_kotlin_file_size.py (exit 1), check_unused_kotlin_imports.py (exit 1)",
+                result.stderr,
+            )
+
+        with self.subTest(case="guardrail-and-baseline-workflow-both-reported"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", ".github"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationBaselineStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationBaselineStub(): Int = 2\n",
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/benchmark-record.yml"
+            wf_text = wf_path.read_text(encoding="utf-8")
+            self.assertIn("contents: read", wf_text)
+            wf_path.write_text(
+                wf_text.replace("contents: read", "contents: write", 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "diagnostic benchmark-record workflow must not request contents: write",
+                result.stderr,
+            )
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_unused_kotlin_imports.py (exit 1), benchmark-record.yml (exit 1)",
+                result.stderr,
+            )
+
+    def test_docs_only_mode_skips_source_scanners_and_keeps_exec_workflow_and_docs_checks(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res", "tools/ci"))
+        # Break XML sorting and a Kotlin source scanner to prove --docs-only skips them.
+        strings_xml = fixture / "app/src/main/res/values/strings.xml"
+        strings_xml.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="z_key">Z</string>\n'
+            '    <string name="a_key">A</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        kotlin_scanner = fixture / "tools/ci/check_kotlin_source_invariants.py"
+        kotlin_scanner.write_text(
+            "#!/usr/bin/env python3\nimport sys\nprint('SHOULD_NOT_RUN', file=sys.stderr)\nsys.exit(1)\n",
+            encoding="utf-8",
+        )
+        kotlin_scanner.chmod(kotlin_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        docs_result = self._run_guardrails(fixture, "--docs-only")
+        self.assertEqual(
+            docs_result.returncode,
+            0,
+            msg=f"Expected --docs-only to pass.\nstdout:\n{docs_result.stdout}\nstderr:\n{docs_result.stderr}",
+        )
+        self.assertIn("--docs-only guardrails verified", docs_result.stdout)
+        self.assertNotIn("SHOULD_NOT_RUN", docs_result.stderr)
+
+        # Executable-bit violations must still fail in --docs-only mode.
+        gradlew = fixture / "gradlew"
+        gradlew.chmod(gradlew.stat().st_mode & ~0o111)
+        exec_fail = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(exec_fail.returncode, 0)
+        self.assertIn("gradlew", exec_fail.stderr)
+        gradlew.chmod(gradlew.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        # Docs parity violations must still fail in --docs-only mode.
+        agents_md = fixture / "AGENTS.md"
+        agents_md.write_text("# Broken AGENTS.md\n", encoding="utf-8")
+        docs_fail = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(docs_fail.returncode, 0)
+        self.assertIn("AGENTS.md", docs_fail.stderr)
+
+    def test_parallel_scanners_emit_deterministic_order_and_propagate_failures(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        first_scanner = fixture / "tools/ci/check_android_string_escaping.py"
+        second_scanner = fixture / "tools/ci/check_revyl_config.py"
+        first_scanner.write_text(
+            "#!/usr/bin/env python3\n"
+            "import time\n"
+            "time.sleep(0.15)\n"
+            "print('MARKER_FIRST_SCANNER')\n",
+            encoding="utf-8",
+        )
+        first_scanner.chmod(first_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        second_scanner.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "print('MARKER_SECOND_SCANNER')\n"
+            "print('MARKER_SECOND_ERR', file=sys.stderr)\n"
+            "sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        second_scanner.chmod(second_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        result = self._run_guardrails(fixture, env_overrides={"GUARDRAIL_SCANNER_WORKERS": "4"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MARKER_FIRST_SCANNER", result.stdout)
+        self.assertIn("MARKER_SECOND_SCANNER", result.stdout)
+        self.assertLess(
+            result.stdout.index("MARKER_FIRST_SCANNER"),
+            result.stdout.index("MARKER_SECOND_SCANNER"),
+            "Scanner stdout must be emitted in deterministic scanner order even when an earlier scanner finishes later",
+        )
+        self.assertIn("MARKER_SECOND_ERR", result.stderr)
+
+        invalid_workers = self._run_guardrails(fixture, env_overrides={"GUARDRAIL_SCANNER_WORKERS": "0"})
+        self.assertEqual(invalid_workers.returncode, 2)
+        self.assertIn("GUARDRAIL_SCANNER_WORKERS", invalid_workers.stderr)
+
     def test_fails_when_polling_guardrail_coverage_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
         guardrail_test = (
@@ -7975,6 +8202,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
             "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",

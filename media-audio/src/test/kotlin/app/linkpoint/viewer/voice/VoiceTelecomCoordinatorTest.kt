@@ -456,8 +456,8 @@ class VoiceTelecomCoordinatorTest {
                 focusController.updateTelecomRoutingState(routes, active)
             },
         )
-        focusController.setTelecomRouteSelector { deviceType ->
-            coordinator.requestEndpointChange(deviceType)
+        focusController.setTelecomRouteSelector { deviceType, endpointId ->
+            coordinator.requestEndpointChange(deviceType, endpointId)
         }
         assertTrue(coordinator.registerAppOnStartup())
 
@@ -2127,6 +2127,75 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
         assertEquals("Spatial Voice", bridge.requests.single().displayName)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `Telecom preserves dual Bluetooth endpoint IDs and switches to the requested endpoint`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val audioBridge = FakeVoiceAudioBridge()
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 35,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomOwnershipChanged = { focusController.setTelecomManaged(it) },
+            onTelecomRoutingChanged = { routes, active ->
+                focusController.updateTelecomRoutingState(routes, active)
+            },
+        )
+        focusController.setTelecomRouteSelector { deviceType, endpointId ->
+            coordinator.requestEndpointChange(deviceType, endpointId)
+        }
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        val speakerEndpoint = TelecomCallEndpoint("sp-1", "Speaker", CallEndpointCompat.TYPE_SPEAKER)
+        val budsEndpoint = TelecomCallEndpoint("bt-1", "Pixel Buds Pro", CallEndpointCompat.TYPE_BLUETOOTH)
+        val sonyEndpoint = TelecomCallEndpoint("bt-2", "Sony WH-1000XM5", CallEndpointCompat.TYPE_BLUETOOTH)
+
+        val handle = bridge.handles.single()
+        handle.availableEndpoints.value = listOf(speakerEndpoint, budsEndpoint, sonyEndpoint)
+        handle.currentEndpoint.value = budsEndpoint
+        advanceUntilIdle()
+
+        val initialState = focusController.routingState.value
+        val bluetoothRoutes = initialState.availableRoutes.filter { it.kind == VoiceAudioRouteKind.BLUETOOTH }
+        assertEquals(2, bluetoothRoutes.size)
+        assertEquals(listOf("bt-1", "bt-2"), bluetoothRoutes.map { it.endpointId })
+        assertEquals(listOf("Pixel Buds Pro", "Sony WH-1000XM5"), bluetoothRoutes.map { it.productName })
+        assertEquals("bt-1", initialState.activeRoute?.endpointId)
+        assertEquals("Pixel Buds Pro", initialState.activeRoute?.productName)
+
+        // Switching to the second Bluetooth headset selects bt-2 specifically, not bt-1.
+        assertTrue(focusController.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "bt-2"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(sonyEndpoint), handle.requestedEndpoints)
+        assertEquals("bt-2", focusController.routingState.value.activeRoute?.endpointId)
+        assertEquals("Sony WH-1000XM5", focusController.routingState.value.activeRoute?.productName)
+
+        // Requesting an endpointId that disconnected must return false and not switch to bt-1.
+        assertFalse(focusController.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "bt-missing"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(sonyEndpoint), handle.requestedEndpoints)
+        assertEquals("bt-2", focusController.routingState.value.activeRoute?.endpointId)
 
         coordinator.close()
         advanceUntilIdle()

@@ -1,0 +1,257 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.MeshLod
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.WorldLabelProjector
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class MovedLodAndComplexityLabelParityTest {
+
+    @Test
+    fun `moving avatar attachment enforces AVATAR_ATTACHMENT_MIN_RADIUS and triggers sync on LOD change`() {
+        val tinyAttachment = SimObject(
+            localId = 101L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            scale = Vec3(0.05f, 0.05f, 0.05f),
+        )
+        val rawRadius = SharedWorldPickingSupport.meshRadius(tinyAttachment)
+        assertTrue(rawRadius < WorldRenderer.AVATAR_ATTACHMENT_MIN_RADIUS)
+
+        // At 12m, tiny raw radius selects a much lower LOD than the attachment floor radius.
+        val attachmentPos = Vec3(12f, 0f, 0f)
+        val attachmentLodAt12m = MeshLod.selectLodName(
+            distance = 12f,
+            radius = WorldRenderer.AVATAR_ATTACHMENT_MIN_RADIUS,
+            lodFactor = 1.0f,
+        )
+        val rawPrimLodAt12m = MeshLod.selectLodName(
+            distance = 12f,
+            radius = rawRadius,
+            lodFactor = 1.0f,
+        )
+        assertTrue(
+            "Attachment floor radius should produce a distinct LOD from tiny raw radius at 12m",
+            attachmentLodAt12m != rawPrimLodAt12m,
+        )
+
+        // When currentMeshLod already matches the attachment LOD at 12m, no sync is needed.
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = tinyAttachment,
+                worldPos = attachmentPos,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = attachmentLodAt12m,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = true,
+            ),
+        )
+
+        // When an attachment starts at a stale far LOD (e.g., lowest_lod) and moves close, sync is triggered.
+        val farAttachmentLod = MeshLod.selectLodName(
+            distance = 120f,
+            radius = WorldRenderer.AVATAR_ATTACHMENT_MIN_RADIUS,
+            lodFactor = 1.0f,
+        )
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = tinyAttachment,
+                worldPos = Vec3(2f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = farAttachmentLod,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `moving world animesh uses meshRadius and triggers sync when crossing LOD boundary`() {
+        val animeshPrim = SimObject(
+            localId = 202L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            scale = Vec3(1.0f, 1.0f, 1.0f),
+        )
+        val radius = SharedWorldPickingSupport.meshRadius(animeshPrim)
+        val nearLod = MeshLod.selectLodName(distance = 2f, radius = radius, lodFactor = 1.0f)
+        val farLod = MeshLod.selectLodName(distance = 80f, radius = radius, lodFactor = 1.0f)
+        assertTrue("Expected distinct near and far LODs for world animesh", nearLod != farLod)
+
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = animeshPrim,
+                worldPos = Vec3(2f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = nearLod,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = animeshPrim,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = nearLod,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldForceSyncForMovedMeshLod skips avatars, null meshLod, and non-prim non-foliage objects while supporting foliage`() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR, scale = Vec3(1f, 1f, 1f))
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = avatar,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = "high_lod",
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+
+        val prim = SimObject(localId = 2L, fullId = UUID.randomUUID(), pcode = PCode.PRIM, scale = Vec3(1f, 1f, 1f))
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = prim,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = null,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+
+        val particles = SimObject(
+            localId = 3L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PARTICLE_SYSTEM,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = particles,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = "high_lod",
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+
+        val tree = SimObject(localId = 4L, fullId = UUID.randomUUID(), pcode = PCode.TREE, scale = Vec3(1f, 1f, 1f))
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = tree,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = "high_lod",
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `Complexity X-Ray label severity aligns with scaled effectiveMaxAvatarComplexity`() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val store = SceneStore()
+        store.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 2L, fullId = peerId, pcode = PCode.AVATAR, position = Vec3(10f, 0f, 2f)))
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(peerId to "Nova")
+        val rawUserMaxArc = 200_000
+        val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+            userMaxAvatarComplexity = rawUserMaxArc,
+            avatarComplexityScale = 0.5f,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(100_000, effectiveMaxArc)
+
+        // Score 110_000 is LOW under raw 200_000, but OVER_LIMIT under scaled effective 100_000.
+        val reports = mapOf(
+            2L to AvatarComplexityReport(
+                avatarId = peerId,
+                localId = 2L,
+                score = 110_000,
+                attachmentCount = 4,
+                triangleEstimate = 25_000,
+                isJellyDoll = false,
+            ),
+        )
+
+        val rawLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = rawUserMaxArc,
+        )
+        assertEquals(AvatarComplexitySeverity.LOW, rawLabels.first { it.localId == 2L }.complexitySeverity)
+
+        val effectiveLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = effectiveMaxArc,
+        )
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, effectiveLabels.first { it.localId == 2L }.complexitySeverity)
+    }
+}

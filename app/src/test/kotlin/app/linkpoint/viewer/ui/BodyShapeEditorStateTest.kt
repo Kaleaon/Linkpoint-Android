@@ -1166,4 +1166,268 @@ class BodyShapeEditorStateTest {
         )
         assertEquals(afterRestore, afterNoOp)
     }
+
+    @Test
+    fun interleavedNonShapeSliderEditsAndConcurrentUpdatesDoNotOverwriteEachOther() {
+        val avatarId = UUID.fromString("aaaaaaaa-3333-4333-8333-111111111101")
+        val skinId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111101")
+        val hairId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111102")
+        val physicsId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111103")
+        val skinSliders = VisualParams.slidersFor(WearableType.SKIN).filter { it.paramIndex >= 0 }
+        val skinSpecA = skinSliders[0]
+        val skinSpecB = skinSliders[1]
+        val hairSpec = VisualParams.slidersFor(WearableType.HAIR).first { it.paramIndex >= 0 }
+        val physicsSpec = VisualParams.slidersFor(WearableType.PHYSICS).first { it.paramIndex >= 0 }
+
+        val savedSkin = LLWearable.createDefault(WearableType.SKIN, "Test Skin")
+            .withSliderNormalized(skinSpecA, 0.20f)
+            .withSliderNormalized(skinSpecB, 0.30f)
+        val savedHair = LLWearable.createDefault(WearableType.HAIR, "Test Hair")
+            .withSliderNormalized(hairSpec, 0.40f)
+        val savedPhysics = LLWearable.createDefault(WearableType.PHYSICS, "Test Physics")
+            .withSliderNormalized(physicsSpec, 0.15f)
+        val initialParams = savedPhysics.applyToVisualParams(
+            savedHair.applyToVisualParams(savedSkin.applyToVisualParams(VisualParams.defaultParams())),
+        )
+
+        val controller = AppearanceDraftController()
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SKIN, savedSkin, skinId)
+
+        // Rapid slider drag on SKIN spec A, interleaved with concurrent HAIR load and PHYSICS load + commit.
+        val afterSkinDrag1 = controller.onSliderChanged(skinSpecA, 0.55f, skinId)
+        controller.onWearableLoaded(WearableType.HAIR, savedHair, hairId)
+        val afterSkinDrag2 = controller.onSliderChanged(skinSpecA, 0.80f, skinId)
+        controller.onSliderDragFinished()
+        controller.onWearableLoaded(WearableType.PHYSICS, savedPhysics, physicsId)
+        val afterPhysicsCommit = controller.onSliderCommitted(physicsSpec, 0.72f, physicsId)
+        val afterHairCommit = controller.onSliderCommitted(hairSpec, 0.90f, hairId)
+        val afterSkinCommitB = controller.onSliderCommitted(skinSpecB, 0.65f, skinId)
+
+        val expectedSkinA = VisualParams.writeSlider(VisualParams.defaultParams(), skinSpecA, 0.80f)[skinSpecA.paramIndex]
+        val expectedSkinB = VisualParams.writeSlider(VisualParams.defaultParams(), skinSpecB, 0.65f)[skinSpecB.paramIndex]
+        val expectedHair = VisualParams.writeSlider(VisualParams.defaultParams(), hairSpec, 0.90f)[hairSpec.paramIndex]
+        val expectedPhysics = VisualParams.writeSlider(VisualParams.defaultParams(), physicsSpec, 0.72f)[physicsSpec.paramIndex]
+
+        assertNotEquals(afterSkinDrag1.previewParams[skinSpecA.paramIndex], afterSkinDrag2.previewParams[skinSpecA.paramIndex])
+        assertEquals(expectedSkinA, afterPhysicsCommit.previewParams[skinSpecA.paramIndex])
+        assertEquals(expectedPhysics, afterHairCommit.previewParams[physicsSpec.paramIndex])
+        assertEquals(expectedSkinA, afterSkinCommitB.previewParams[skinSpecA.paramIndex])
+        assertEquals(expectedSkinB, afterSkinCommitB.previewParams[skinSpecB.paramIndex])
+        assertEquals(expectedHair, afterSkinCommitB.previewParams[hairSpec.paramIndex])
+        assertEquals(expectedPhysics, afterSkinCommitB.previewParams[physicsSpec.paramIndex])
+
+        val finalSkinDraft = requireNotNull(afterSkinCommitB.activeWearableFor(WearableType.SKIN, skinId))
+        assertEquals(0.80f, requireNotNull(finalSkinDraft.readSliderNormalizedOrNull(skinSpecA)), 0.01f)
+        assertEquals(0.65f, requireNotNull(finalSkinDraft.readSliderNormalizedOrNull(skinSpecB)), 0.01f)
+        assertEquals(
+            setOf(WearableType.SKIN to skinId, WearableType.HAIR to hairId, WearableType.PHYSICS to physicsId),
+            afterSkinCommitB.dirtySlots,
+        )
+        assertFalse("Non-shape edits must not push onto the Shape undo stack", afterSkinCommitB.canUndo)
+
+        // Resetting SKIN spec A preserves SKIN spec B, HAIR, and PHYSICS edits.
+        val afterResetSkinA = controller.onResetSliderToBaseline(skinSpecA, skinId)
+        assertFalse(afterResetSkinA.isSliderModifiedFromBaseline(skinSpecA, skinId))
+        assertTrue(afterResetSkinA.isSliderModifiedFromBaseline(skinSpecB, skinId))
+        assertEquals(initialParams[skinSpecA.paramIndex], afterResetSkinA.previewParams[skinSpecA.paramIndex])
+        assertEquals(expectedSkinB, afterResetSkinA.previewParams[skinSpecB.paramIndex])
+        assertEquals(expectedHair, afterResetSkinA.previewParams[hairSpec.paramIndex])
+        assertEquals(expectedPhysics, afterResetSkinA.previewParams[physicsSpec.paramIndex])
+    }
+
+    @Test
+    fun stackableClothingSliderChangedAndCommittedProjectThroughStackableLayerOrder() {
+        val avatarId = UUID.fromString("aaaaaaaa-3333-4333-8333-111111111102")
+        val innerLayerId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111111")
+        val outerLayerId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111112")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(innerLayerId, outerLayerId)
+
+        val savedInner = LLWearable.createDefault(WearableType.SHIRT, "Inner Shirt")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+            .withSliderNormalized(bottomSpec, 0.25f)
+        val savedOuter = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+            .withSliderNormalized(sleeveSpec, 0.45f)
+            .withSliderNormalized(bottomSpec, 0.75f)
+        val initialParams = savedOuter.applyToVisualParams(
+            savedInner.applyToVisualParams(VisualParams.defaultParams()),
+        )
+
+        val controller = AppearanceDraftController()
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHIRT, savedInner, innerLayerId, wornOrder)
+        controller.onWearableLoaded(WearableType.SHIRT, savedOuter, outerLayerId, wornOrder)
+
+        // Dragging innerLayerId's sleeve slider projects innerLayerId cleanly (including innerLayerId's bottomSpec).
+        val afterInnerDrag = controller.onSliderChanged(sleeveSpec, 0.90f, innerLayerId)
+        val expectedInnerAfterDrag = savedInner.withSliderNormalized(sleeveSpec, 0.90f)
+            .applyToVisualParams(VisualParams.defaultParams())
+        assertEquals(expectedInnerAfterDrag[sleeveSpec.paramIndex], afterInnerDrag.previewParams[sleeveSpec.paramIndex])
+        assertEquals(expectedInnerAfterDrag[bottomSpec.paramIndex], afterInnerDrag.previewParams[bottomSpec.paramIndex])
+        assertTrue(afterInnerDrag.isSlotDirty(WearableType.SHIRT, innerLayerId))
+        assertFalse(afterInnerDrag.isSlotDirty(WearableType.SHIRT, outerLayerId))
+
+        // Concurrent tint update on outerLayerId does not overwrite innerLayerId's draft.
+        val afterOuterTint = controller.onWearableTintChanged(WearableType.SHIRT, 0.2f, 0.4f, 0.8f, outerLayerId)
+        assertTrue(afterOuterTint.isSlotDirty(WearableType.SHIRT, innerLayerId))
+        assertTrue(afterOuterTint.isSlotDirty(WearableType.SHIRT, outerLayerId))
+        assertEquals(
+            0.90f,
+            requireNotNull(afterOuterTint.activeWearableFor(WearableType.SHIRT, innerLayerId)?.readSliderNormalizedOrNull(sleeveSpec)),
+            0.01f,
+        )
+
+        // Numeric commit on outerLayerId's bottom slider projects outerLayerId on top while keeping innerLayerId's draft.
+        val afterOuterCommit = controller.onSliderCommitted(bottomSpec, 0.15f, outerLayerId)
+        val expectedOuterAfterCommit = savedOuter
+            .withTint(0.2f, 0.4f, 0.8f)
+            .withSliderNormalized(bottomSpec, 0.15f)
+            .applyToVisualParams(VisualParams.defaultParams())
+        assertEquals(expectedOuterAfterCommit[sleeveSpec.paramIndex], afterOuterCommit.previewParams[sleeveSpec.paramIndex])
+        assertEquals(expectedOuterAfterCommit[bottomSpec.paramIndex], afterOuterCommit.previewParams[bottomSpec.paramIndex])
+        assertEquals(
+            0.90f,
+            requireNotNull(afterOuterCommit.activeWearableFor(WearableType.SHIRT, innerLayerId)?.readSliderNormalizedOrNull(sleeveSpec)),
+            0.01f,
+        )
+        assertEquals(
+            0.15f,
+            requireNotNull(afterOuterCommit.activeWearableFor(WearableType.SHIRT, outerLayerId)?.readSliderNormalizedOrNull(bottomSpec)),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun stackableSliderResetRemovesOmittedKeyAndClearsDirtyFlag() {
+        val avatarId = UUID.fromString("aaaaaaaa-3333-4333-8333-111111111101")
+        val shirtItemId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111101")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val defaultParams = VisualParams.defaultParams()
+
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Omitted Key Shirt")
+        val savedWithoutSleeve = baseShirt.copy(parameters = baseShirt.parameters - sleeveSpec.wearableParamId)
+        assertFalse(sleeveSpec.wearableParamId in savedWithoutSleeve.parameters)
+
+        val initialState = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = defaultParams, revision = 1L),
+        ).onWearableLoaded(WearableType.SHIRT, savedWithoutSleeve, shirtItemId)
+
+        // Case 1: Edit omitted slider, then reset to baseline -> key is stripped and dirty clears.
+        val editedState = initialState.onSliderChanged(sleeveSpec, 0.90f, shirtItemId)
+        assertTrue(editedState.isSlotDirty(WearableType.SHIRT, shirtItemId))
+        assertTrue(sleeveSpec.wearableParamId in editedState.draftWearables[WearableType.SHIRT to shirtItemId]!!.parameters)
+
+        val afterReset = editedState.onResetSliderToBaseline(sleeveSpec, shirtItemId)
+        assertFalse("Resetting omitted stackable slider must clear slot dirty flag", afterReset.isSlotDirty(WearableType.SHIRT, shirtItemId))
+        assertFalse("Resetting omitted stackable slider must clear overall dirty flag", afterReset.dirty)
+        assertFalse("Resetting omitted stackable slider must clear hasAnyDirty", afterReset.hasAnyDirty)
+        assertEquals(emptySet<Pair<WearableType, UUID?>>(), afterReset.dirtySlots)
+        assertEquals(savedWithoutSleeve, afterReset.draftWearables[WearableType.SHIRT to shirtItemId])
+        assertFalse(
+            "Omitted parameter key must be removed on reset",
+            sleeveSpec.wearableParamId in afterReset.draftWearables[WearableType.SHIRT to shirtItemId]!!.parameters,
+        )
+        assertEquals(defaultParams[sleeveSpec.paramIndex], afterReset.params[sleeveSpec.paramIndex])
+
+        // Case 2: Drag slider away and back to its default byte -> extraneous key still exists; reset must strip it.
+        val draggedBackState = editedState.onSliderChanged(sleeveSpec, sleeveSpec.defaultNormalized, shirtItemId)
+        assertTrue(
+            "Dragging back to default byte still leaves extraneous key in draft parameters",
+            sleeveSpec.wearableParamId in draggedBackState.draftWearables[WearableType.SHIRT to shirtItemId]!!.parameters,
+        )
+        assertTrue(draggedBackState.isSlotDirty(WearableType.SHIRT, shirtItemId))
+
+        val afterDraggedBackReset = draggedBackState.onResetSliderToBaseline(sleeveSpec, shirtItemId)
+        assertFalse("Reset after dragging back to default byte must clear slot dirty flag", afterDraggedBackReset.isSlotDirty(WearableType.SHIRT, shirtItemId))
+        assertFalse("Reset after dragging back to default byte must clear overall dirty flag", afterDraggedBackReset.dirty)
+        assertEquals(savedWithoutSleeve, afterDraggedBackReset.draftWearables[WearableType.SHIRT to shirtItemId])
+        assertFalse(
+            "Extraneous key must be removed even when activeByte == baseByte",
+            sleeveSpec.wearableParamId in afterDraggedBackReset.draftWearables[WearableType.SHIRT to shirtItemId]!!.parameters,
+        )
+
+        // Case 3: Another slider on the same layer remains edited -> layer stays dirty after resetting omitted key.
+        val bothEditedState = editedState.onSliderChanged(bottomSpec, 0.85f, shirtItemId)
+        val afterSingleReset = bothEditedState.onResetSliderToBaseline(sleeveSpec, shirtItemId)
+        assertTrue(
+            "Layer must stay dirty when another slider remains edited",
+            afterSingleReset.isSlotDirty(WearableType.SHIRT, shirtItemId),
+        )
+        assertTrue(afterSingleReset.dirty)
+        assertFalse(
+            "Resetting sleeve slider must still remove its omitted key while preserving other edits",
+            sleeveSpec.wearableParamId in afterSingleReset.draftWearables[WearableType.SHIRT to shirtItemId]!!.parameters,
+        )
+        assertEquals(defaultParams[sleeveSpec.paramIndex], afterSingleReset.params[sleeveSpec.paramIndex])
+        assertEquals(bothEditedState.params[bottomSpec.paramIndex], afterSingleReset.params[bottomSpec.paramIndex])
+    }
+
+    @Test
+    fun multiLayerStackableSliderResetRemovesOmittedKeyAndPreservesSiblingLayer() {
+        val avatarId = UUID.fromString("aaaaaaaa-3333-4333-8333-111111111102")
+        val innerLayerId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111102")
+        val outerLayerId = UUID.fromString("bbbbbbbb-3333-4333-8333-111111111103")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(innerLayerId, outerLayerId)
+
+        val savedInner = LLWearable.createDefault(WearableType.SHIRT, "Inner Shirt")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.35f)
+        val baseOuter = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+            .withSliderNormalized(bottomSpec, 0.70f)
+        val savedOuterWithoutSleeve = baseOuter.copy(parameters = baseOuter.parameters - sleeveSpec.wearableParamId)
+        assertFalse(sleeveSpec.wearableParamId in savedOuterWithoutSleeve.parameters)
+
+        val initialParams = VisualParams.projectWearableSlot(
+            base = VisualParams.defaultParams(),
+            wearableType = WearableType.SHIRT,
+            layers = listOf(savedInner, savedOuterWithoutSleeve),
+        )
+        val expectedInnerSleeveByte = savedInner.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+        val expectedOuterBottomByte = savedOuterWithoutSleeve.applyToVisualParams(VisualParams.defaultParams())[bottomSpec.paramIndex]
+
+        val state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHIRT, savedInner, innerLayerId, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, savedOuterWithoutSleeve, outerLayerId, wornOrder)
+            .onSliderChanged(sleeveSpec, 0.90f, outerLayerId)
+
+        assertTrue(state.isSlotDirty(WearableType.SHIRT, outerLayerId))
+        assertFalse(state.isSlotDirty(WearableType.SHIRT, innerLayerId))
+        assertTrue(sleeveSpec.wearableParamId in state.draftWearables[WearableType.SHIRT to outerLayerId]!!.parameters)
+
+        val afterReset = state.onResetSliderToBaseline(sleeveSpec, outerLayerId)
+        assertFalse(afterReset.isSlotDirty(WearableType.SHIRT, outerLayerId))
+        assertFalse(afterReset.dirty)
+        assertFalse(afterReset.hasAnyDirty)
+        assertEquals(savedOuterWithoutSleeve, afterReset.draftWearables[WearableType.SHIRT to outerLayerId])
+        assertFalse(
+            "Omitted key on outer layer must be stripped on reset",
+            sleeveSpec.wearableParamId in afterReset.draftWearables[WearableType.SHIRT to outerLayerId]!!.parameters,
+        )
+        assertEquals(
+            "Resetting outer layer's omitted key must replay inner layer's sleeve byte",
+            expectedInnerSleeveByte,
+            afterReset.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Outer layer's explicit bottom slider must remain intact",
+            expectedOuterBottomByte,
+            afterReset.params[bottomSpec.paramIndex],
+        )
+    }
 }

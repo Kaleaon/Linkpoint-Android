@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
@@ -23,6 +24,7 @@ class SharedFramePacingCoordinator(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     val vsyncController: AdaptiveVSyncController = AdaptiveVSyncController(),
     val frameGovernor: AdaptiveFrameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier),
+    val presentationPacing: PresentationPacingPolicy = PresentationPacingPolicy(),
 ) {
     /**
      * Dirty flags and resolved state returned by [syncDisplayTelemetry].
@@ -170,6 +172,15 @@ class SharedFramePacingCoordinator(
     }
 
     /**
+     * Updates the active [GovernorDegradationPriority] on [frameGovernor] and refreshes [currentBudget].
+     */
+    fun updateDegradationPriority(priority: GovernorDegradationPriority): AdaptiveFrameGovernor.BudgetSnapshot {
+        val nextBudget = frameGovernor.updateDegradationPriority(priority)
+        currentBudget = nextBudget
+        return nextBudget
+    }
+
+    /**
      * Pure Choreographer frame gate delegating to [AdaptiveVSyncController.shouldRenderFrame].
      */
     fun shouldRenderFrame(
@@ -181,6 +192,28 @@ class SharedFramePacingCoordinator(
         decision = currentVSyncDecision,
         capturingCubemap = capturingCubemap,
     )
+
+    /**
+     * Computes the target `CLOCK_MONOTONIC` presentation timestamp in nanoseconds for the current
+     * Choreographer frame, or returns `null` when uncapped at native refresh rate, during
+     * cubemap/portrait capture, or when [frameTimeNanos] is non-positive.
+     */
+    fun computePresentationTimeNanos(
+        frameTimeNanos: Long,
+        telemetry: DisplayPowerTelemetry = appliedDisplayTelemetry ?: DisplayPowerTelemetry(),
+        bypassForCapture: Boolean = false,
+        decision: VSyncDecision = currentVSyncDecision,
+    ): Long? = presentationPacing.computePresentationTimeNanos(
+        frameTimeNanos = frameTimeNanos,
+        decision = decision,
+        telemetry = telemetry,
+        bypassForCapture = bypassForCapture,
+    )
+
+    /** Clears the monotonic presentation pacing anchor without resetting load hysteresis. */
+    fun resetPresentationPacing() {
+        presentationPacing.reset()
+    }
 
     /**
      * Synchronizes full [DisplayPowerTelemetry] and [ThermalHeadroomTier] changes, resolves the
@@ -251,6 +284,7 @@ class SharedFramePacingCoordinator(
         val decisionChanged = decision != previousDecision || forceSync
         if (decisionChanged) {
             currentVSyncDecision = decision
+            presentationPacing.onVSyncDecisionChanged(decision)
             if (decision.targetFps != previousDecision.targetFps ||
                 decision.vsyncInterval != previousDecision.vsyncInterval
             ) {
@@ -605,10 +639,11 @@ class SharedFramePacingCoordinator(
         }
     }
 
-    /** Clears [lastPresentedFrameNanos] and tracked prior swap wait (e.g., on surface resize, missing swapchain, or cubemap override). */
+    /** Clears [lastPresentedFrameNanos], tracked prior swap wait, and presentation pacing anchor (e.g., on surface resize, missing swapchain, or cubemap override). */
     fun resetPresentedTimestamp() {
         lastPresentedFrameNanos = 0L
         lastPresentedSwapWaitNanos = 0L
+        presentationPacing.reset()
     }
 
     private fun resetSoftwareSkipGrace() {

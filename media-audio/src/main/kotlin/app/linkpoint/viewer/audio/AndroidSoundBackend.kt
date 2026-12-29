@@ -284,6 +284,8 @@ class AndroidSoundBackend private constructor(
 
     @Volatile internal var onRenderThreadIdleParked: (() -> Unit)? = null
 
+    @Volatile internal var onSinkRecoveryBackoff: ((Long) -> Unit)? = null
+
     @Volatile internal var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile internal var pool: PoolHandle? = null
@@ -456,7 +458,7 @@ class AndroidSoundBackend private constructor(
 
     /**
      * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
-     * the binaural render loop. Closing the returned handle detaches this sink without affecting
+     * [BinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
      * any newer tap that may have replaced it.
      */
     fun attachPcmTap(sink: PcmTapSink): AutoCloseable {
@@ -1411,6 +1413,9 @@ class AndroidSoundBackend private constructor(
 
         internal const val IDLE_PAUSE_NS = 200_000_000L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
+        internal const val SINK_RECOVERY_INITIAL_BACKOFF_NS = 50_000_000L
+        internal const val SINK_RECOVERY_MAX_BACKOFF_NS = 1_000_000_000L
+        internal const val WRITE_ERROR_RETRY_DELAY_NS = 10_000_000L
 
         /**
          * Derive the legacy `SoundPool` sample cache cap from [totalMaxPcmCacheBytes] using

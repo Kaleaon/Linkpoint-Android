@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 @Immutable
@@ -374,6 +376,71 @@ internal fun FrostedBackdropScope(
     }
 }
 
+/**
+ * Unified frosted Liquid Glass host container that pairs [Modifier.themedLiquidGlass] with
+ * [FrostedBackdropScope] using matching container tint, glass alpha, and refraction parameters.
+ *
+ * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
+ * [SurfaceTreatment.FROSTED], paints the frosted glass backdrop and provides calibrated
+ * [MaterialTheme.colorScheme], [LocalLinkpointColorScheme], [LocalContentColor], and
+ * [LocalFrostedBackdropHost] to all descendants. Acts as a transparent pass-through [Box] when
+ * inactive or when non-frosted layout packs are active.
+ */
+@Composable
+internal fun ThemedFrostedGlassHost(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 22.dp,
+    bottomCornerRadius: Dp = cornerRadius,
+    glassAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    containerTint: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tintOverride: Color? = null,
+    rawContentColor: Color = LocalContentColor.current,
+    borderColor: Color? = null,
+    rimWidth: Dp = 1.dp,
+    drawRim: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
+    isLightOverride: Boolean? = null,
+    propagateMinConstraints: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val look = LocalLinkpointLook.current
+    val frostedActive = active && glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val resolvedTint = tintOverride ?: containerTint
+    val hostModifier = if (frostedActive) {
+        modifier.themedLiquidGlass(
+            cornerRadius = cornerRadius,
+            alpha = glassAlpha,
+            refractionStrength = refractionStrength,
+            bottomCornerRadius = bottomCornerRadius,
+            borderColor = borderColor,
+            tintOverride = tintOverride,
+            rimWidth = rimWidth,
+            drawRim = drawRim,
+            cornerRadii = cornerRadii,
+            isLightOverride = isLightOverride,
+        )
+    } else {
+        modifier
+    }
+    Box(
+        modifier = hostModifier,
+        propagateMinConstraints = propagateMinConstraints,
+    ) {
+        FrostedBackdropScope(
+            active = frostedActive,
+            containerTint = resolvedTint,
+            rawContentColor = rawContentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = refractionStrength,
+        ) {
+            content()
+        }
+    }
+}
+
 internal data class ResolvedSurfaceCornerGeometry(
     val effectiveCornerRadius: Dp,
     val effectiveBottomCornerRadius: Dp,
@@ -407,6 +474,57 @@ internal fun resolveThemedSurfaceCornerGeometry(
         effectiveCornerRadius = effectiveCornerRadius,
         effectiveBottomCornerRadius = effectiveBottomCornerRadius,
         asymmetricCornerRadii = asymmetricCornerRadii,
+    )
+}
+
+/**
+ * Dedicated look-driven wrapper for floating 3D viewport overlays (pills, badges, drag handles,
+ * and HUD banners rendered over `WorldSurfaceView`).
+ *
+ * Enforces [ThemedSurfaceRole.VIEWPORT_OVERLAY] so flat layout packs such as Metro always retain
+ * contrast-clamped 1dp (or 2dp high-contrast) borders instead of inheriting borderless `CARD`
+ * suppression, while defaulting [containerColor] to [hudOverlaySurface].
+ */
+@Composable
+fun ThemedViewportOverlay(
+    modifier: Modifier = Modifier,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    applySurfaceTreatment: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    allowSurfaceTreatment: Boolean = true,
+    bevelRaised: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        shape = shape,
+        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(look),
+        contentColor = contentColor,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        contentPadding = contentPadding,
+        allowSurfaceTreatment = allowSurfaceTreatment,
+        bevelRaised = bevelRaised,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        enabled = enabled,
+        content = content,
     )
 }
 

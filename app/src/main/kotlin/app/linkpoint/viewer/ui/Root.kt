@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -421,7 +422,7 @@ internal fun ConnectingScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         LinkpointLogo(
-            modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f),
+            modifier = Modifier.cappedFractionalWidth(fraction = 0.62f, maxWidth = 260.dp),
             variant = LinkpointLogoVariant.Full,
             bounded = false,
         )
@@ -781,6 +782,8 @@ internal fun Main(
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
+    val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
+    var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -860,6 +863,10 @@ internal fun Main(
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                         desktopCameraHudOverlayBridge = camHudBridge,
+                        desktopDockedToolOverlayBridge = dockedToolBridge,
+                        onHud2dEditLayoutModeChanged = { active ->
+                            hud2dEditLayoutMode = active
+                        },
                     )
                 }
             }
@@ -1186,6 +1193,8 @@ internal fun Main(
                                 !useDesktopFloaters &&
                                 canSplit &&
                                 splitCockpitEnabled
+                            val horizontalSplitCockpitActive = useSplitCockpit &&
+                                (splitMode == SplitCockpitMode.WIDE_HORIZONTAL || splitMode == SplitCockpitMode.BOOK)
                             val mountWorldViewport = shouldMountWorldViewport(
                                 isWorldDestination = currentDestination == NavDestination.WORLD,
                                 worldVisited = worldVisited,
@@ -1225,6 +1234,9 @@ internal fun Main(
                                         null
                                     },
                                     desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
+                                    desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
+                                    hasHoistedDockedTool = dockedToolBridge.visible,
+                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },
@@ -1238,6 +1250,7 @@ internal fun Main(
                                 RootSplitCockpitContent(
                                     host = host,
                                     splitMode = splitMode,
+                                    horizontalSplitCockpitActive = horizontalSplitCockpitActive,
                                     currentPosture = currentPosture,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
