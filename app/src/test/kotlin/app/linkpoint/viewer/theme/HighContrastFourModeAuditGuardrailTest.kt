@@ -4,9 +4,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
+import app.linkpoint.viewer.ui.components.resolveLcarsSliderColors
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveSettingsAccentBadgeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
@@ -215,6 +217,78 @@ class HighContrastFourModeAuditGuardrailTest {
                     highContrast = mode.highContrast,
                 )
                 checkOpaqueContrast(failures, "$tag chamferedSlider inactiveStroke", inactiveStroke, extra.trackFill, chromeFloor)
+
+                // 4b. resolveLcarsSliderColors (disabled LCARS slider contrast across 6-surface envelope)
+                if (mode.layout == LayoutPacks.LCARS) {
+                    val stateTokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = extra.trackFill,
+                        highContrast = mode.highContrast,
+                    )
+                    val disabledLcarsSlider = resolveLcarsSliderColors(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = extra.trackFill,
+                        trackOutline = extra.trackOutline,
+                        stateTokens = stateTokens,
+                        enabled = false,
+                        highContrast = mode.highContrast,
+                    )
+                    val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                    val opaqueOverSurface: (Color) -> Color = { color ->
+                        if (color.alpha < 1f) {
+                            ColorContrast.blend(surfaceOpaque, color, color.alpha)
+                        } else {
+                            color.copy(alpha = 1f)
+                        }
+                    }
+                    val lcarsSliderSurfaces = listOf(
+                        "cardSurface" to opaqueOverSurface(look.cardSurface),
+                        "background" to opaqueOverSurface(cs.background),
+                        "surface" to surfaceOpaque,
+                        "surfaceContainer" to opaqueOverSurface(cs.surfaceContainer),
+                        "surfaceContainerHigh" to opaqueOverSurface(cs.surfaceContainerHigh),
+                        "surfaceContainerHighest" to opaqueOverSurface(cs.surfaceContainerHighest),
+                    )
+                    for ((surfaceName, surfaceColor) in lcarsSliderSurfaces) {
+                        checkOpaqueContrast(
+                            failures,
+                            "$tag lcarsSlider.disabled.filledSegmentFill over $surfaceName",
+                            disabledLcarsSlider.filledSegmentFill,
+                            surfaceColor,
+                            chromeFloor,
+                        )
+                        checkOpaqueContrast(
+                            failures,
+                            "$tag lcarsSlider.disabled.thumbFill over $surfaceName",
+                            disabledLcarsSlider.thumbFill,
+                            surfaceColor,
+                            chromeFloor,
+                        )
+                        checkOpaqueContrast(
+                            failures,
+                            "$tag lcarsSlider.disabled.unfilledSegmentOutline over $surfaceName",
+                            disabledLcarsSlider.unfilledSegmentOutline,
+                            surfaceColor,
+                            chromeFloor,
+                        )
+                    }
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag lcarsSlider.disabled.unfilledSegmentOutline over unfilledSegmentFill",
+                        disabledLcarsSlider.unfilledSegmentOutline,
+                        disabledLcarsSlider.unfilledSegmentFill,
+                        chromeFloor,
+                    )
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag lcarsSlider.disabled.thumbBorder over thumbFill",
+                        disabledLcarsSlider.thumbBorder,
+                        disabledLcarsSlider.thumbFill,
+                        chromeFloor,
+                    )
+                }
 
                 // 5. resolveHud2dSnapGridContrastColors
                 val snapGrid = resolveHud2dSnapGridContrastColors(
