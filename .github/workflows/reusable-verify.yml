@@ -961,9 +961,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -1102,9 +1099,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -1146,7 +1140,7 @@ jobs:
           scope: app-roborazzi
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1169,6 +1163,7 @@ jobs:
             -Plinkpoint.roborazziOnly=true \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -2847,9 +2842,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -2891,7 +2883,7 @@ jobs:
           scope: benchmarks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -2921,6 +2913,7 @@ jobs:
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -3076,6 +3069,7 @@ jobs:
             "${GRADLE_ARGS[@]}" \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
