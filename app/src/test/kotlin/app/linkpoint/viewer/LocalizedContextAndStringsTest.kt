@@ -1097,6 +1097,7 @@ class LocalizedContextAndStringsTest {
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/PresenceStatusChip.kt",
+            "ui/PresenceQuickStatusMenu.kt",
             "ui/ResourceInfoComponents.kt",
         )
 

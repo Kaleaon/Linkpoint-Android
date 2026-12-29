@@ -59,7 +59,7 @@ class BedtimeWindDownComposeRobolectricTest {
                         audioState = ParcelAudioState(
                             activeMusicUrl = "https://stream.example.com/lofi",
                             music = StreamStatus.PLAYING,
-                            musicMeta = StreamMeta(station = "Lo-Fi Radio", nowPlaying = "Night Drift"),
+                            musicMeta = StreamMeta(nowPlaying = "Night Drift", station = "Lo-Fi Radio"),
                         ),
                         audioSettings = settings,
                         compact = true,
