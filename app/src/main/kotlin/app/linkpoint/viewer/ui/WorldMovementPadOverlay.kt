@@ -174,7 +174,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                 val revealBorderModifier = if (drawExplicitBorder) {
                     Modifier.themedBorder(
                         color = padBorderColor,
-                        width = layout.borderWidth.coerceAtLeast(1.dp),
+                        width = look.controlBorderWidth,
                         shape = look.buttonShape,
                     )
                 } else {
@@ -209,7 +209,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     val styleToggleBorderModifier = if (drawExplicitBorder) {
                         Modifier.themedBorder(
                             color = padBorderColor,
-                            width = layout.borderWidth.coerceAtLeast(1.dp),
+                            width = look.controlBorderWidth,
                             shape = look.buttonShape,
                         )
                     } else {
@@ -299,7 +299,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
 
                                 else -> padBorderColor
                             },
-                            width = layout.borderWidth.coerceAtLeast(1.dp),
+                            width = look.controlBorderWidth,
                             shape = look.buttonShape,
                         )
                     } else {
@@ -390,7 +390,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                                 if (drawHideExplicitBorder) {
                                     Modifier.themedBorder(
                                         color = recessedColors.border,
-                                        width = layout.borderWidth.coerceAtLeast(1.dp),
+                                        width = look.controlBorderWidth,
                                         shape = look.buttonShape,
                                     )
                                 } else {
@@ -630,7 +630,6 @@ internal fun AlwaysRunToggleButton(
     recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
@@ -668,7 +667,7 @@ internal fun AlwaysRunToggleButton(
 
                 else -> cs.hudOverlayBorderColor(look)
             },
-            width = layout.borderWidth.coerceAtLeast(1.dp),
+            width = look.controlBorderWidth,
             shape = look.buttonShape,
             enforceContrast = enabled,
         )
@@ -767,7 +766,6 @@ internal fun DirectionalPadButton(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color? = null,
 ) {
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -811,7 +809,7 @@ internal fun DirectionalPadButton(
                 if (drawExplicitBorder) {
                     Modifier.themedBorder(
                         color = borderColor,
-                        width = layout.borderWidth.coerceAtLeast(1.dp),
+                        width = look.controlBorderWidth,
                         shape = look.buttonShape,
                     )
                 } else {

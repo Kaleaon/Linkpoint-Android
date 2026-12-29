@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
     <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара</string>
+    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара (вид: %1$s, %2$s). Используйте список зон тела ниже для управления с клавиатуры или переключателей.</string>
     <string name="alpha_body_map_channel_eyes">Альфа глаз</string>
     <string name="alpha_body_map_channel_hair">Альфа волос</string>
     <string name="alpha_body_map_channel_head">Альфа головы</string>
     <string name="alpha_body_map_channel_lower">Альфа низа</string>
     <string name="alpha_body_map_channel_upper">Альфа верха</string>
+    <string name="alpha_body_map_chip_state_hidden">Скрыто</string>
+    <string name="alpha_body_map_chip_state_visible">Видимо</string>
     <string name="alpha_body_map_close_cd">Закрыть карту альфа-зон</string>
     <string name="alpha_body_map_confirm_title">Сохранить и надеть альфа-маску</string>
     <string name="alpha_body_map_confirm_upload_action">Загрузить и надеть</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">Подключитесь к гриду, чтобы загрузить и надеть альфа-маски.</string>
     <string name="alpha_body_map_mirror_lr">Зеркало Л/П</string>
     <string name="alpha_body_map_no_channels">Нет скрытых зон</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Не удалось загрузить надетый альфа-слой. Повторите попытку или сохраните как новую копию.</string>
     <string name="alpha_body_map_preset_clear_all">Очистить всё</string>
     <string name="alpha_body_map_preset_hide_arms">Скрыть руки</string>
     <string name="alpha_body_map_preset_hide_feet">Скрыть стопы</string>
@@ -45,8 +48,10 @@
     <string name="alpha_body_map_saved_status">Сохранено и надето «%1$s»</string>
     <string name="alpha_body_map_title">Карта альфа-зон тела</string>
     <string name="alpha_body_map_undo_cd">Отменить</string>
+    <string name="alpha_body_map_upload_cached_channels">Уже загружено (повторно используется): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Каналы для загрузки: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Проверка стоимости загрузки…</string>
+    <string name="alpha_body_map_upload_cost_reused">Стоимость загрузки: L$0 (все каналы уже загружены)</string>
     <string name="alpha_body_map_upload_cost_summary">Стоимость загрузки: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Загрузка альфа-масок…</string>
     <string name="alpha_body_map_view_back">Сзади</string>
@@ -74,6 +79,13 @@
     <string name="alpha_body_map_zone_thigh_right">Правое бедро</string>
     <string name="alpha_body_map_zone_upper_arm_left">Левое предплечье (верх)</string>
     <string name="alpha_body_map_zone_upper_arm_right">Правое предплечье (верх)</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">Скрыта %1$d зона</item>
+        <item quantity="few">Скрыты %1$d зоны</item>
+        <item quantity="many">Скрыто %1$d зон</item>
+        <item quantity="other">Скрыто %1$d зон</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Зоны тела</string>
     <string name="alt_monitor_accept">Принять</string>
     <string name="alt_monitor_close_cd">Закрыть монитор альтов</string>
     <string name="alt_monitor_decline">Отклонить</string>
@@ -1826,6 +1838,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Поменять</string>
     <string name="contact_sheet_swap_pick_prompt">Нажмите на другой кадр, чтобы поменять местами с %1$s</string>
+    <string name="contact_sheet_swap_source_state">Выбрано для замены</string>
     <string name="contact_sheet_switch_angle_labels">Подписи ракурсов</string>
     <string name="contact_sheet_switch_postcard_footer">Подпись открытки</string>
     <string name="contact_sheet_switch_transparent_cutout">Прозрачный вырез</string>
@@ -2154,6 +2167,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Нельзя заменить заблокированное вложение на «%1$s» из-за ограничений RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Замена вложений на «%1$s» заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Размещение объектов заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Смена активной группы или титула заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Изменение формы тела заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Передача предметов инвентаря заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Слишком далеко, чтобы сесть (ограничение RLVa: %1$s).</string>
@@ -2163,6 +2177,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Телепортация по закладкам заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Активно ограничение RLVa: телепортация по координатам заблокирована</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Активно ограничение RLVa: приглашения на телепортацию заблокированы</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Активно ограничение RLVa: запросы на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
@@ -7250,6 +7265,7 @@
     <string name="service_live_update_chip_voice_muted">Заглуш.</string>
     <string name="service_live_update_rally_content">Сбор · %1$s · прибыли %2$d/%3$d</string>
     <string name="service_live_update_rally_content_short">Сбор · прибыли %1$d/%2$d</string>
+    <string name="service_live_updates_channel">Обновления в реальном времени</string>
     <string name="service_region_restart_content">Перезапуск региона</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
     <plurals name="service_status_companion_alts_online">
@@ -7679,6 +7695,7 @@
     <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Быстрые действия диалогов скрипта</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Списки покупок</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
     <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
@@ -8504,10 +8521,10 @@
     <string name="settings_graphics_avatar_silhouette_title">Силуэт загрузки аватара</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует движка Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 активен · Динамическое разрешение требует ES 3.0+; Sky IBL и точечные проекторы требуют Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES активен · Sky IBL и точечные проекторы требуют Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы и постэффекты требуют ES 3.0+; Sky IBL и сглаживание требуют Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Sky IBL и сглаживание требуют Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Направленный CSM + контактные тени + точечные проекторы</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">Карты теней точечных проекторов требуют движка Filament PBR</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">Однокарточные PCF-тени от Солнца/Луны и прожекторов в OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Обнаружен GPU: %1$s · Активно: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">Запасной OpenGL ES 2.0 (тени выключены)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR активен</string>
@@ -8647,9 +8664,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени Солнца и Луны OpenGL ES приостановлены в режиме экономии заряда</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени Солнца и Луны OpenGL ES приостановлены при активной тепловой защите</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени от Солнца/Луны приостановлены при активной термозащите</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Интенсивность северного сияния</string>
@@ -8660,12 +8678,12 @@
     <string name="settings_graphics_ssao_summary">Добавляет мягкие контактные тени в углах и стыках (половинное разр. на Низк./Сред., полное на Выс.)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Приостановлено в режиме экономии заряда для стабильности кадров</string>
     <string name="settings_graphics_ssao_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета времени кадра GPU</string>
-    <string name="settings_graphics_ssao_summary_gles">Рассеянное затенение требует движок Filament PBR</string>
+    <string name="settings_graphics_ssao_summary_gles">Затенение в экранном пространстве (SSAO) требует OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssao_summary_thermal">Приостановлено при активной тепловой защите для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_ssao_title">Рассеянное затенение (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Приостановлено в режиме экономии заряда для стабильности кадров</string>
     <string name="settings_graphics_ssr_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета времени кадра GPU</string>
-    <string name="settings_graphics_ssr_summary_gles">Отражения SSR требуют движок Filament PBR</string>
+    <string name="settings_graphics_ssr_summary_gles">Отражения в экранном пространстве (SSR) требуют OpenGL ES 3.0+ (недоступны в OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Включите атмосферное / динамическое освещение неба выше для активации SSR</string>
     <string name="settings_graphics_ssr_summary_off">Выкл. — используются только отражения небесного IBL (быстрее на мобильных GPU)</string>
     <string name="settings_graphics_ssr_summary_on">Вкл. — отражает ближайшие поверхности на глянцевых PBR-полах и воде</string>
@@ -9122,6 +9140,7 @@
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
+    <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
     <string name="settings_nav_layout_status_pivot_bar">Панель разделов и боковая панель</string>
     <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
@@ -9345,6 +9364,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Закрыть предпросмотр импорта</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Свернуть %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: с %2$s до %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Скрыть ошибку XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Выбранный XML-файл пуст.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Выбранный XML-файл не содержит распознанных параметров формы.</string>
@@ -9355,6 +9375,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Надетая форма неизменяема. Примените для предпросмотра, затем выберите «Сохранить как новую форму».</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Предпросмотр импорта формы</string>
     <string name="settings_outfits_appearance_xml_import_read_error">Не удалось прочитать XML формы: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">Включить %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Этот XML меняет пол аватара с мужского на женский и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Этот XML меняет пол аватара с женского на мужской и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Выбранный XML-файл превышает ограничение безопасности 512 KB.</string>
@@ -12534,6 +12555,7 @@
     <string name="social_rlva_desc_sendgesture">Блокировка жестов</string>
     <string name="social_rlva_desc_sendim">Блокировка исходящих ЛС</string>
     <string name="social_rlva_desc_setenv">Блокировка окружения</string>
+    <string name="social_rlva_desc_setgroup">Блокировка активной группы</string>
     <string name="social_rlva_desc_setsphere">Сфера обзора активна</string>
     <string name="social_rlva_desc_share">Блокировка передачи</string>
     <string name="social_rlva_desc_showhud">Скрыть HUD</string>
@@ -12542,6 +12564,7 @@
     <string name="social_rlva_desc_showminimap">Скрыть мини-карту</string>
     <string name="social_rlva_desc_shownames">Скрыть имена</string>
     <string name="social_rlva_desc_shownametags">Скрыть таблички имён аватаров</string>
+    <string name="social_rlva_desc_shownearby">Скрыть аватаров поблизости</string>
     <string name="social_rlva_desc_showworldmap">Скрыть карту мира</string>
     <string name="social_rlva_desc_sit">Запрет посадки</string>
     <string name="social_rlva_desc_sitground">Запрет сидеть на земле</string>
@@ -12569,6 +12592,8 @@
     <string name="social_rlva_flag_location_hidden">Местоположение скрыто</string>
     <string name="social_rlva_flag_minimap_hidden">Миникарта скрыта</string>
     <string name="social_rlva_flag_names_hidden">Имена скрыты</string>
+    <string name="social_rlva_flag_nearby_hidden">Ближние скрыты</string>
+    <string name="social_rlva_flag_setgroup_locked">Группа заблокирована</string>
     <string name="social_rlva_flag_sit_locked">Сидение заблокировано</string>
     <string name="social_rlva_flag_sprint_locked">Спринт заблокирован</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP-приманки заблокированы</string>
@@ -12577,12 +12602,14 @@
     <string name="social_rlva_flag_viewscript_locked">Скрипты заблокированы</string>
     <string name="social_rlva_flag_vision_sphere">Сфера зрения</string>
     <string name="social_rlva_flag_world_map_locked">Карта мира заблокирована</string>
+    <string name="social_rlva_group_locked_notice">Активная группа и титул заблокированы RLVa</string>
     <string name="social_rlva_guard_cam_max">Камера ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Камера ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Посадка ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_hub_title">Центр безопасности RLVa</string>
     <string name="social_rlva_last_blocked_preview">Последняя блокировка: %1$s от %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Выход из активной группы заблокирован RLVa</string>
     <string name="social_rlva_log_clear">Очистить журнал</string>
     <string name="social_rlva_log_empty">В этой сессии команды RLVa ещё не записывались.</string>
     <string name="social_rlva_log_owner_trusted">Владелец в доверенных</string>
@@ -13145,6 +13172,7 @@
     <string name="system_dialog_script_owner">Владелец: %1$s</string>
     <string name="system_dialog_script_permission_announcement">Запрос разрешения скрипта от %1$s, владелец %2$s. Запрашивает: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">Скриптовый объект</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Заблокировано активным ограничением RLVa @tprequest.</string>
     <string name="system_dialog_unblock_object">Разблокировать объект</string>
     <string name="system_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="system_dialog_unknown_fallback">Неизвестно</string>
@@ -17815,7 +17843,6 @@
     <string name="world_phototools_fog_density">Плотность тумана</string>
     <string name="world_phototools_force_sky_aurora_preview">Принудительный предпросмотр сияния</string>
     <string name="world_phototools_fov">Поле зрения (FOV)</string>
-    <string name="world_phototools_gles_notice">Активен OpenGL ES · Динамическое разрешение, Sky IBL и прожекторы требуют Filament PBR</string>
     <string name="world_phototools_god_rays">Объёмные лучи</string>
     <string name="world_phototools_highlights">Света</string>
     <string name="world_phototools_indoor_shelter_summary">Скрывает осадки под сплошными потолками и под водой</string>
@@ -17842,7 +17869,8 @@
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
-    <string name="world_phototools_quality_gles_note">Для SSAO, TAA/MSAA и SSR требуется Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO и SSR требуют OpenGL ES 3.0+; сглаживание требует Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Переопределение сглаживания требует Filament PBR; SSAO и SSR остаются активными в OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Настройки качества снимков</string>
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>

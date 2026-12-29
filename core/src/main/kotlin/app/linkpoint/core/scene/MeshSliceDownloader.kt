@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.net.AssetTelemetryCounters
@@ -1711,20 +1712,47 @@ internal class MeshSliceDownloader(
         evictRamKeys(evicted)
     }
 
-    fun trimMemory() {
-        val allKeys = ArrayList<String>()
-        synchronized(ramLruLock) {
-            allKeys.addAll(ramLru.keys)
-            ramLru.clear()
-            ramLruBytes = 0L
-        }
-        evictRamKeys(allKeys)
-        ramHeaders.clear()
-        ramSlices.clear()
-        ramOpaque.clear()
-        synchronized(failureLock) {
-            failures.clear()
-            explicitCooldowns.clear()
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    fun trimMemory(tier: MemoryTrimTier) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> return
+
+            MemoryTrimTier.NORMAL -> {
+                val limit = maxCachedBytes
+                if (limit >= Long.MAX_VALUE) return
+                val targetBytes = limit / 2L
+                val evicted = ArrayList<String>()
+                synchronized(ramLruLock) {
+                    if (ramLruBytes > targetBytes) {
+                        val it = ramLru.entries.iterator()
+                        while (ramLruBytes > targetBytes && it.hasNext()) {
+                            val entry = it.next()
+                            ramLruBytes = (ramLruBytes - entry.value).coerceAtLeast(0L)
+                            evicted += entry.key
+                            it.remove()
+                        }
+                    }
+                }
+                evictRamKeys(evicted)
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                val allKeys = ArrayList<String>()
+                synchronized(ramLruLock) {
+                    allKeys.addAll(ramLru.keys)
+                    ramLru.clear()
+                    ramLruBytes = 0L
+                }
+                evictRamKeys(allKeys)
+                ramHeaders.clear()
+                ramSlices.clear()
+                ramOpaque.clear()
+                synchronized(failureLock) {
+                    failures.clear()
+                    explicitCooldowns.clear()
+                }
+            }
         }
     }
 

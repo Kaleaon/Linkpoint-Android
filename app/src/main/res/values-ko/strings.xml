@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
-    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
+    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵(%1$s 보기, %2$s). 키보드나 스위치 제어는 아래 신체 부위 목록을 사용하세요.</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
     <string name="alpha_body_map_channel_head">머리 알파</string>
     <string name="alpha_body_map_channel_lower">하체 알파</string>
     <string name="alpha_body_map_channel_upper">상체 알파</string>
+    <string name="alpha_body_map_chip_state_hidden">숨김</string>
+    <string name="alpha_body_map_chip_state_visible">표시</string>
     <string name="alpha_body_map_close_cd">알파 바디 맵 닫기</string>
     <string name="alpha_body_map_confirm_title">알파 마스크 저장 및 착용</string>
     <string name="alpha_body_map_confirm_upload_action">업로드 및 착용</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">알파 마스크를 업로드하고 착용하려면 그리드에 연결하세요.</string>
     <string name="alpha_body_map_mirror_lr">좌우 대칭</string>
     <string name="alpha_body_map_no_channels">숨긴 부위 없음</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">착용 중인 알파를 불러올 수 없습니다. 다시 시도하거나 새 사본으로 저장하세요.</string>
     <string name="alpha_body_map_preset_clear_all">모두 지우기</string>
     <string name="alpha_body_map_preset_hide_arms">팔 숨기기</string>
     <string name="alpha_body_map_preset_hide_feet">발 숨기기</string>
@@ -42,8 +45,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" 저장 및 착용 완료</string>
     <string name="alpha_body_map_title">알파 바디 맵</string>
     <string name="alpha_body_map_undo_cd">실행 취소</string>
+    <string name="alpha_body_map_upload_cached_channels">이미 업로드됨(재사용): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">업로드 채널: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">업로드 비용 확인 중…</string>
+    <string name="alpha_body_map_upload_cost_reused">업로드 비용: L$0 (모든 채널이 이미 업로드됨)</string>
     <string name="alpha_body_map_upload_cost_summary">업로드 비용: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">알파 마스크 업로드 중…</string>
     <string name="alpha_body_map_view_back">뒷면</string>
@@ -71,6 +76,10 @@
     <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
     <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
     <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d개 부위 숨김</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">신체 부위</string>
     <string name="alt_monitor_accept">수락</string>
     <string name="alt_monitor_close_cd">부계정 모니터 닫기</string>
     <string name="alt_monitor_decline">거절</string>
@@ -1685,6 +1694,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">위치 바꾸기</string>
     <string name="contact_sheet_swap_pick_prompt">%1$s와 바꿀 다른 타일을 탭하세요</string>
+    <string name="contact_sheet_swap_source_state">위치 바꾸기 대상으로 선택됨</string>
     <string name="contact_sheet_switch_angle_labels">각도 라벨</string>
     <string name="contact_sheet_switch_postcard_footer">엽서 바닥글</string>
     <string name="contact_sheet_switch_transparent_cutout">투명 누끼</string>
@@ -1980,6 +1990,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 제한으로 %1$s의 잠긴 부착물을 교체할 수 없습니다.</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s의 부착물 교체가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_rez_restricted">오브젝트 레즈가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_setgroup_restricted">활성 그룹이나 칭호 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_shape_restricted">체형 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_share_restricted">인벤토리 공유가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">앉기에 너무 멉니다 (RLVa 제한: %1$s).</string>
@@ -1989,6 +2000,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">랜드마크로 텔레포트하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 제한 활성화됨: 특정 위치로 텔레포트가 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 제한 활성화됨: 텔레포트 초대가 차단되었습니다</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 제한 활성화됨: 텔레포트 요청이 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
     <string name="core_notice_rlva_touch_restricted">이 오브젝트 터치가 RLVa 제한으로 차단되었습니다.</string>
@@ -6602,6 +6614,7 @@
     <string name="service_live_update_chip_voice_muted">음소거</string>
     <string name="service_live_update_rally_content">집결 · %1$s · %2$d/%3$d 도착</string>
     <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
+    <string name="service_live_updates_channel">실시간 업데이트</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <plurals name="service_status_companion_alts_online">
@@ -6983,6 +6996,7 @@
     <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">스크립트 대화 상자 단축키</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
@@ -7757,10 +7771,10 @@
     <string name="settings_graphics_avatar_silhouette_title">아바타 로딩 실루엣</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 Filament PBR 엔진이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도에는 ES 3.0+가 필요합니다. Sky IBL과 스폿 프로젝터에는 Filament PBR이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · Sky IBL과 스폿 프로젝터에는 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터 및 후처리 효과는 ES 3.0+가 필요하며, Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
     <string name="settings_graphics_backend_projectors_summary_filament">방향성 CSM + 접촉 그림자 + 스폿 프로젝터</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">스폿 프로젝터 그림자 맵에는 Filament PBR 엔진이 필요합니다</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0의 단일 맵 PCF 방향성 및 스팟 프로젝터 그림자</string>
     <string name="settings_graphics_backend_status_line">감지된 GPU: %1$s · 활성: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">OpenGL ES 2.0 폴백(그림자 끔)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR 활성</string>
@@ -7894,9 +7908,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">프레임률 보호를 위해 저사양 기기에서 스포트 프로젝터 그림자가 비활성화됨</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">발열 보호가 활성화된 동안 스포트 프로젝터 그림자가 일시 중지됨</string>
     <string name="settings_graphics_shadow_scale_label">그림자 맵 해상도 배율</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">배터리 절약 모드 중 OpenGL ES 태양/달 그림자가 일시 중지됨</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">배터리 절약 모드가 활성화된 동안 태양/달 그림자가 일시 중지됩니다</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">프레임률 보호를 위해 저사양 기기에서 OpenGL ES 태양/달 그림자가 비활성화됨</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">발열 보호가 활성화된 동안 OpenGL ES 태양/달 그림자가 일시 중지됨</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">프레임 속도 보호를 위해 제한된 기기에서는 태양/달 그림자가 1개 캐스케이드로 제한됩니다</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">발열 보호가 활성화된 동안 태양/달 그림자가 일시 중지됩니다</string>
     <string name="settings_graphics_shadows_title">그림자</string>
     <string name="settings_graphics_sky_aurora">야간 및 황혼 하늘 오로라</string>
     <string name="settings_graphics_sky_aurora_intensity_label">하늘 오로라 강도</string>
@@ -7907,12 +7922,12 @@
     <string name="settings_graphics_ssao_summary">코너 및 크레이프에 부드러운 접촉 쉐이딩 추가 (낮은 / Med, 높은에 전체)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">배터리 Saver는 프레임 패싱을 보호하기 위해 활성</string>
     <string name="settings_graphics_ssao_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
-    <string name="settings_graphics_ssao_summary_gles">스크린 공간 주위 망각은 Filament PBR 엔진을 요구합니다</string>
+    <string name="settings_graphics_ssao_summary_gles">화면 공간 앰비언트 오클루전은 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_ssao_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_ssao_title">주변 불 (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">배터리 Saver는 프레임 패싱을 보호하기 위해 활성</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
-    <string name="settings_graphics_ssr_summary_gles">스크린 공간 반사는 Filament PBR 엔진을 요구합니다</string>
+    <string name="settings_graphics_ssr_summary_gles">화면 공간 반사는 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">SSR을 활성화하려면 대기 / 동적 하늘 조명을 켜세요</string>
     <string name="settings_graphics_ssr_summary_off">오프 - 스카이 IBL 반사 만 사용 (모바일 GPU에서 빠른)</string>
     <string name="settings_graphics_ssr_summary_on">Active - 광택 PBR 바닥과 물에 가까운 표면을 반영합니다.</string>
@@ -8321,6 +8336,7 @@
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
+    <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
     <string name="settings_nav_layout_status_pivot_bar">피벗 바 및 레일</string>
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
@@ -8514,6 +8530,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">가져오기 미리보기 닫기</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s 접기</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s에서 %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML 오류 닫기</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">선택한 XML 파일이 비어 있습니다.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">선택한 XML 파일에 인식할 수 있는 모양 매개변수가 없습니다.</string>
@@ -8524,6 +8541,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">착용 중인 모양은 수정 불가입니다. 미리보기에 적용한 뒤 새 모양으로 저장을 사용하세요.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">모양 가져오기 미리보기</string>
     <string name="settings_outfits_appearance_xml_import_read_error">모양 XML을 읽지 못했습니다: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">%1$s 포함</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">이 XML은 아바타 성별을 남성에서 여성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">이 XML은 아바타 성별을 여성에서 남성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">선택한 XML 파일이 512 KB 안전 제한을 초과합니다.</string>
@@ -11424,6 +11442,7 @@
     <string name="social_rlva_desc_sendgesture">제스처 차단</string>
     <string name="social_rlva_desc_sendim">발신 IM 차단</string>
     <string name="social_rlva_desc_setenv">환경 잠김</string>
+    <string name="social_rlva_desc_setgroup">활성 그룹 잠금</string>
     <string name="social_rlva_desc_setsphere">시야 제한 활성화됨</string>
     <string name="social_rlva_desc_share">공유 차단</string>
     <string name="social_rlva_desc_showhud">HUD 숨김</string>
@@ -11432,6 +11451,7 @@
     <string name="social_rlva_desc_showminimap">미니맵 숨김</string>
     <string name="social_rlva_desc_shownames">이름 숨김</string>
     <string name="social_rlva_desc_shownametags">아바타 이름표 숨김</string>
+    <string name="social_rlva_desc_shownearby">주변 아바타 숨김</string>
     <string name="social_rlva_desc_showworldmap">월드 맵 숨김</string>
     <string name="social_rlva_desc_sit">앉기 방지</string>
     <string name="social_rlva_desc_sitground">바닥 앉기 방지</string>
@@ -11459,6 +11479,8 @@
     <string name="social_rlva_flag_location_hidden">위치 숨김</string>
     <string name="social_rlva_flag_minimap_hidden">미니맵 숨김</string>
     <string name="social_rlva_flag_names_hidden">이름 숨김</string>
+    <string name="social_rlva_flag_nearby_hidden">주변 숨김</string>
+    <string name="social_rlva_flag_setgroup_locked">그룹 잠김</string>
     <string name="social_rlva_flag_sit_locked">앉기 잠김</string>
     <string name="social_rlva_flag_sprint_locked">전력 질주 잠김</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 유인 차단됨</string>
@@ -11467,12 +11489,14 @@
     <string name="social_rlva_flag_viewscript_locked">스크립트 잠김</string>
     <string name="social_rlva_flag_vision_sphere">시야 구체</string>
     <string name="social_rlva_flag_world_map_locked">월드 맵 잠김</string>
+    <string name="social_rlva_group_locked_notice">활성 그룹과 칭호가 RLVa로 잠겨 있습니다</string>
     <string name="social_rlva_guard_cam_max">카메라 ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">카메라 ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">앉기 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_hub_title">RLVa 안전 허브</string>
     <string name="social_rlva_last_blocked_preview">최근 차단됨: %2$s의 %1$s</string>
+    <string name="social_rlva_leave_active_group_locked">활성 그룹 탈퇴가 RLVa로 잠겨 있습니다</string>
     <string name="social_rlva_log_clear">로그 지우기</string>
     <string name="social_rlva_log_empty">이 세션에 기록된 RLVa 명령이 아직 없습니다.</string>
     <string name="social_rlva_log_owner_trusted">신뢰된 소유자</string>
@@ -12017,6 +12041,7 @@
     <string name="system_dialog_script_owner">소유자: %1$s</string>
     <string name="system_dialog_script_permission_announcement">%1$s(소유자: %2$s)의 스크립트 권한 요청. 필요 권한: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">스크립트 오브젝트</string>
+    <string name="system_dialog_tp_request_rlva_blocked">활성 RLVa @tprequest 제한에 의해 차단되었습니다.</string>
     <string name="system_dialog_unblock_object">오브젝트 차단 해제</string>
     <string name="system_dialog_unblock_owner">소유자 차단 해제</string>
     <string name="system_dialog_unknown_fallback">알 수 없음</string>
@@ -16129,7 +16154,6 @@
     <string name="world_phototools_fog_density">Fog 조밀도</string>
     <string name="world_phototools_force_sky_aurora_preview">포스 스카이 오로라 미리보기</string>
     <string name="world_phototools_fov">시계 (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES 활성 · 동적 해상도, 스카이 IBL, 스팟 프로젝터는 Filament PBR가 필요합니다.</string>
     <string name="world_phototools_god_rays">신의 Rays</string>
     <string name="world_phototools_highlights">밝은 영역</string>
     <string name="world_phototools_indoor_shelter_summary">단단한 천장 아래 및 수중에서 강수를 숨깁니다</string>
@@ -16156,7 +16180,8 @@
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
+    <string name="world_phototools_quality_es2_note">SSAO와 SSR은 OpenGL ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_gles_note">안티앨리어싱 재정의에는 Filament PBR이 필요하며, SSAO와 SSR은 OpenGL ES 3.0에서 계속 활성화됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>

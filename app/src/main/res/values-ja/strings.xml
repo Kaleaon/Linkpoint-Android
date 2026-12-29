@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
     <string name="alpha_body_map_action_toggle_zone">%1$sを切り替え</string>
-    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ</string>
+    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ（%1$s表示、%2$s）。キーボードやスイッチ操作には下の部位リストを使用してください。</string>
     <string name="alpha_body_map_channel_eyes">目アルファ</string>
     <string name="alpha_body_map_channel_hair">髪アルファ</string>
     <string name="alpha_body_map_channel_head">頭アルファ</string>
     <string name="alpha_body_map_channel_lower">下半身アルファ</string>
     <string name="alpha_body_map_channel_upper">上半身アルファ</string>
+    <string name="alpha_body_map_chip_state_hidden">非表示</string>
+    <string name="alpha_body_map_chip_state_visible">表示</string>
     <string name="alpha_body_map_close_cd">アルファボディマップを閉じる</string>
     <string name="alpha_body_map_confirm_title">アルファマスクを保存して着用</string>
     <string name="alpha_body_map_confirm_upload_action">アップロードして着用</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">グリッドに接続してアルファマスクをアップロード・着用してください。</string>
     <string name="alpha_body_map_mirror_lr">左右対称</string>
     <string name="alpha_body_map_no_channels">非表示の部位なし</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">装着中のアルファを読み込めませんでした。再試行するか新しいコピーとして保存してください。</string>
     <string name="alpha_body_map_preset_clear_all">すべて解除</string>
     <string name="alpha_body_map_preset_hide_arms">腕を隠す</string>
     <string name="alpha_body_map_preset_hide_feet">足を隠す</string>
@@ -42,8 +45,10 @@
     <string name="alpha_body_map_saved_status">「%1$s」を保存して着用しました</string>
     <string name="alpha_body_map_title">アルファボディマップ</string>
     <string name="alpha_body_map_undo_cd">元に戻す</string>
+    <string name="alpha_body_map_upload_cached_channels">アップロード済み（再利用）: %1$s</string>
     <string name="alpha_body_map_upload_channels_label">アップロード対象: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">アップロード料金を確認中…</string>
+    <string name="alpha_body_map_upload_cost_reused">アップロード料金: L$0（すべてのチャンネルがアップロード済み）</string>
     <string name="alpha_body_map_upload_cost_summary">アップロード料金: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">アルファマスクをアップロード中…</string>
     <string name="alpha_body_map_view_back">背面</string>
@@ -71,6 +76,10 @@
     <string name="alpha_body_map_zone_thigh_right">右太もも</string>
     <string name="alpha_body_map_zone_upper_arm_left">左上腕</string>
     <string name="alpha_body_map_zone_upper_arm_right">右上腕</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d 部位を非表示</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">体の部位</string>
     <string name="alt_monitor_accept">承諾</string>
     <string name="alt_monitor_close_cd">アルトモニターを閉じる</string>
     <string name="alt_monitor_decline">辞退</string>
@@ -1685,6 +1694,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">入れ替え</string>
     <string name="contact_sheet_swap_pick_prompt">%1$sと入れ替える別のタイルをタップ</string>
+    <string name="contact_sheet_swap_source_state">入れ替え対象に選択中</string>
     <string name="contact_sheet_switch_angle_labels">アングルラベル</string>
     <string name="contact_sheet_switch_postcard_footer">ポストカードフッター</string>
     <string name="contact_sheet_switch_transparent_cutout">透過切り抜き</string>
@@ -1980,6 +1990,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 制限により %1$s のロックされた装着物を置き換えられません。</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s の装着物の置き換えは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_rez_restricted">オブジェクトのレズは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_setgroup_restricted">アクティブなグループやタイトルの変更は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_shape_restricted">シェイプの編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">遠すぎて座れません（RLVa 上限: %1$s）。</string>
@@ -1989,6 +2000,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">ランドマークへのテレポートは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 制限が有効です：場所へのテレポートはブロックされています</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 制限が有効です：テレポート招待はブロックされています</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 制限が有効です：テレポート要求はブロックされています</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
     <string name="core_notice_rlva_touch_restricted">このオブジェクトへのタッチは RLVa 制限によりブロックされています。</string>
@@ -6602,6 +6614,7 @@
     <string name="service_live_update_chip_voice_muted">ミュート</string>
     <string name="service_live_update_rally_content">集合 · %1$s · %2$d/%3$d 到着</string>
     <string name="service_live_update_rally_content_short">集合 · %1$d/%2$d 到着</string>
+    <string name="service_live_updates_channel">ライブアップデート</string>
     <string name="service_region_restart_content">リージョン再起動中</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
     <plurals name="service_status_companion_alts_online">
@@ -6983,6 +6996,7 @@
     <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">スクリプトダイアログのショートカット</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">ショッピングほしい物リスト</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
@@ -7757,10 +7771,10 @@
     <string name="settings_graphics_avatar_silhouette_title">アバター読み込みシルエット</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には Filament PBR エンジンが必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 有効 · 動的解像度には ES 3.0+ が必要です。Sky IBL とスポットプロジェクターには Filament PBR が必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 有効 · Sky IBL とスポットプロジェクターには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、ポストエフェクトには ES 3.0+ が必要です。Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">スポットプロジェクターのシャドウマップには Filament PBR エンジンが必要です</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 でのシングルマップ PCF 指向性およびスポットプロジェクターシャドウ</string>
     <string name="settings_graphics_backend_status_line">検出 GPU: %1$s · 有効: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">OpenGL ES 2.0 フォールバック（シャドウ無効）</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR 有効</string>
@@ -7894,9 +7908,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">フレームレートを保護するため、制約のあるデバイスではスポットプロジェクターの影は無効です</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">熱保護が有効な間はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_scale_label">シャドウマップ解像度倍率</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は OpenGL ES の太陽/月の影を一時停止しています</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">フレームレートを保護するため、制約のあるデバイスでは OpenGL ES の太陽/月の影は無効です</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">熱保護が有効な間は OpenGL ES の太陽/月の影を一時停止しています</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">フレームレート保護のため、制約デバイスでは太陽・月の影が 1 カスケードに制限されます</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">温度保護の動作中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadows_title">影</string>
     <string name="settings_graphics_sky_aurora">夜間・薄明時のオーロラ</string>
     <string name="settings_graphics_sky_aurora_intensity_label">オーロラの強さ</string>
@@ -7907,12 +7922,12 @@
     <string name="settings_graphics_ssao_summary">角や隙間にソフトなコンタクトシェーディングを追加(低/Med の半身、高)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">フレームのパッシングを保護するために、バッテリーセーバーがアクティブである間、パユース</string>
     <string name="settings_graphics_ssao_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
-    <string name="settings_graphics_ssao_summary_gles">スクリーンスペース周囲のocclusionはFilament PBRエンジンを要求します</string>
+    <string name="settings_graphics_ssao_summary_gles">スクリーンスペースアンビエントオクルージョンには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_ssao_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_ssao_title">包囲されたOcclusion (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">フレームのパッシングを保護するために、バッテリーセーバーがアクティブである間、パユース</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
-    <string name="settings_graphics_ssr_summary_gles">スクリーンスペース反射はFilament PBRエンジンを必要とします</string>
+    <string name="settings_graphics_ssr_summary_gles">スクリーンスペース反射には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">大気/動的空照明を有効にしてSSRをアクティブに</string>
     <string name="settings_graphics_ssr_summary_off">オフ — 空の IBL 反射のみを使用する (モバイル GPU の高速化)</string>
     <string name="settings_graphics_ssr_summary_on">アクティブ — 近くの表面を光沢のある PBR の床と水の上に反映します。</string>
@@ -8321,6 +8336,7 @@
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
+    <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
     <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
@@ -8514,6 +8530,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">インポートプレビューを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s を折りたたむ</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s から %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML エラーを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">選択した XML ファイルは空です。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">選択した XML ファイルには認識可能なシェイプパラメータが含まれていません。</string>
@@ -8524,6 +8541,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">装着中のシェイプは変更不可です。プレビューに適用してから「新しい形として保存」を使用してください。</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">シェイプインポートプレビュー</string>
     <string name="settings_outfits_appearance_xml_import_read_error">シェイプ XML を読み込めませんでした: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">%1$s を含める</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">この XML はアバターの性別を男性から女性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">この XML はアバターの性別を女性から男性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">選択した XML ファイルは 512 KB の安全上限を超えています。</string>
@@ -11424,6 +11442,7 @@
     <string name="social_rlva_desc_sendgesture">ジェスチャーをブロック</string>
     <string name="social_rlva_desc_sendim">IM送信をブロック</string>
     <string name="social_rlva_desc_setenv">環境設定をロック</string>
+    <string name="social_rlva_desc_setgroup">アクティブグループをロック</string>
     <string name="social_rlva_desc_setsphere">ビジョンスフィア有効</string>
     <string name="social_rlva_desc_share">共有をブロック</string>
     <string name="social_rlva_desc_showhud">HUDを非表示</string>
@@ -11432,6 +11451,7 @@
     <string name="social_rlva_desc_showminimap">ミニマップを非表示</string>
     <string name="social_rlva_desc_shownames">名前を非表示</string>
     <string name="social_rlva_desc_shownametags">アバターネームプレートを非表示</string>
+    <string name="social_rlva_desc_shownearby">近くの住民を非表示</string>
     <string name="social_rlva_desc_showworldmap">ワールドマップを非表示</string>
     <string name="social_rlva_desc_sit">着席を禁止</string>
     <string name="social_rlva_desc_sitground">地面着席を禁止</string>
@@ -11459,6 +11479,8 @@
     <string name="social_rlva_flag_location_hidden">位置非表示</string>
     <string name="social_rlva_flag_minimap_hidden">ミニマップ非表示</string>
     <string name="social_rlva_flag_names_hidden">名前非表示</string>
+    <string name="social_rlva_flag_nearby_hidden">近くの住民非表示</string>
+    <string name="social_rlva_flag_setgroup_locked">グループがロック中</string>
     <string name="social_rlva_flag_sit_locked">座るロック中</string>
     <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>
@@ -11467,12 +11489,14 @@
     <string name="social_rlva_flag_viewscript_locked">スクリプトロック中</string>
     <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
     <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
+    <string name="social_rlva_group_locked_notice">アクティブなグループとタイトルは RLVa によりロックされています</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">カメラ ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">着席 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_hub_title">RLVa セーフティハブ</string>
     <string name="social_rlva_last_blocked_preview">最近のブロック: %2$s からの %1$s</string>
+    <string name="social_rlva_leave_active_group_locked">アクティブなグループの脱退は RLVa によりロックされています</string>
     <string name="social_rlva_log_clear">ログをクリア</string>
     <string name="social_rlva_log_empty">このセッションで記録された RLVa コマンドはまだありません。</string>
     <string name="social_rlva_log_owner_trusted">信頼済み所有者</string>
@@ -12017,6 +12041,7 @@
     <string name="system_dialog_script_owner">所有者: %1$s</string>
     <string name="system_dialog_script_permission_announcement">%1$s（所有者: %2$s）からのスクリプト権限要求。要求内容: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">スクリプト付きオブジェクト</string>
+    <string name="system_dialog_tp_request_rlva_blocked">アクティブな RLVa @tprequest 制限によりブロックされています。</string>
     <string name="system_dialog_unblock_object">オブジェクトのブロックを解除</string>
     <string name="system_dialog_unblock_owner">所有者のブロックを解除</string>
     <string name="system_dialog_unknown_fallback">不明</string>
@@ -16129,7 +16154,6 @@
     <string name="world_phototools_fog_density">霧密度</string>
     <string name="world_phototools_force_sky_aurora_preview">強制空オーロラプレビュー</string>
     <string name="world_phototools_fov">視野(FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES アクティブ・ダイナミック・レゾリューション、Sky IBL、スポット・プロジェクターは Filament PBR が必要です</string>
     <string name="world_phototools_god_rays">神様の光線</string>
     <string name="world_phototools_highlights">ハイライト</string>
     <string name="world_phototools_indoor_shelter_summary">屋根の下や水中で降雨・降雪を非表示にします</string>
@@ -16156,7 +16180,8 @@
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
-    <string name="world_phototools_quality_gles_note">SSAO、TAA/MSAA、SSRオーバーライドにはFilament PBRが必要です。</string>
+    <string name="world_phototools_quality_es2_note">SSAO と SSR には OpenGL ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です。</string>
+    <string name="world_phototools_quality_gles_note">アンチエイリアスの上書きには Filament PBR が必要です。SSAO と SSR は OpenGL ES 3.0 でも有効です。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>

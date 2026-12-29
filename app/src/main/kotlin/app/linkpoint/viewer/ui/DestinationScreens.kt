@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -583,7 +584,7 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
-    val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -702,15 +703,14 @@ fun TransactionsScreen(
     val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
     val hasShellOverlayBottom = overlayBottom > 0.dp
     val screenPadding = look.densityTokens.screenPadding
+    val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("transactions_screen"),
+        modifier = modifier.fillMaxSize().testTag("transactions_screen"),
         maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
+        contentPadding = when {
+            embeddedInFloater -> PaddingValues(0.dp)
+            hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            else -> null
         },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
@@ -719,6 +719,7 @@ fun TransactionsScreen(
             subtitle = stringResource(R.string.dest_transactions_subtitle),
             accentColor = cs.primary,
             scrollableBody = false,
+            embeddedInFloater = embeddedInFloater,
             fillHeight = true,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -729,6 +730,7 @@ fun TransactionsScreen(
                 bottom = 8.dp,
             )
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -739,11 +741,14 @@ fun TransactionsScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
-                        SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(bottom = controlExtraSpacing),
+                            testTag = "transactions_reconnecting_banner",
+                        )
                     }
                 }
                 item(key = "hero_card") {
@@ -827,6 +832,7 @@ fun TransactionsScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = controlExtraSpacing)
                             .worldTextInputFocus(host.worldInput)
                             .testTag("transactions_search_input"),
                     )
@@ -835,7 +841,9 @@ fun TransactionsScreen(
                     item(key = "status_banner") {
                         ThemedInlineStatusBanner(
                             message = banner.message,
-                            modifier = Modifier.testTag("transactions_status_banner"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("transactions_status_banner"),
                             tone = if (banner.isError) {
                                 StatusBadgeTone.ERROR
                             } else {
@@ -1814,24 +1822,23 @@ fun GridConsoleScreen(
         alternate = cs.scrim,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-
     val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+    val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("grid_console_screen"),
+        modifier = modifier.fillMaxSize().testTag("grid_console_screen"),
         maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
+        contentPadding = when {
+            embeddedInFloater -> PaddingValues(0.dp)
+            hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            else -> null
         },
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
             subtitle = pluralStringResource(R.plurals.dest_grid_console_subtitle, filtered.size, filtered.size),
             accentColor = cs.primary,
+            embeddedInFloater = embeddedInFloater,
             modifier = Modifier.fillMaxSize(),
         ) {
             val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)

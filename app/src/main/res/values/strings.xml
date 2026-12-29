@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
     <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map</string>
+    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map (%1$s view, %2$s). Use the body zones list below for keyboard or switch controls.</string>
     <string name="alpha_body_map_channel_eyes">Eyes Alpha</string>
     <string name="alpha_body_map_channel_hair">Hair Alpha</string>
     <string name="alpha_body_map_channel_head">Head Alpha</string>
     <string name="alpha_body_map_channel_lower">Lower Alpha</string>
     <string name="alpha_body_map_channel_upper">Upper Alpha</string>
+    <string name="alpha_body_map_chip_state_hidden">Hidden</string>
+    <string name="alpha_body_map_chip_state_visible">Visible</string>
     <string name="alpha_body_map_close_cd">Close alpha body map</string>
     <string name="alpha_body_map_confirm_title">Save &amp; Wear Alpha Mask</string>
     <string name="alpha_body_map_confirm_upload_action">Upload &amp; Wear</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">Connect to a grid to upload and wear alpha masks.</string>
     <string name="alpha_body_map_mirror_lr">Mirror L/R</string>
     <string name="alpha_body_map_no_channels">No zones hidden</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Could not load the worn alpha wearable. Retry or save as a new copy.</string>
     <string name="alpha_body_map_preset_clear_all">Clear All</string>
     <string name="alpha_body_map_preset_hide_arms">Hide Arms</string>
     <string name="alpha_body_map_preset_hide_feet">Hide Feet</string>
@@ -43,8 +46,10 @@
     <string name="alpha_body_map_saved_status">Saved and equipped \"%1$s\"</string>
     <string name="alpha_body_map_title">Alpha Body Map</string>
     <string name="alpha_body_map_undo_cd">Undo</string>
+    <string name="alpha_body_map_upload_cached_channels">Already uploaded (reused): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Channels to upload: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Checking upload fee…</string>
+    <string name="alpha_body_map_upload_cost_reused">Upload fee: L$0 (all channels already uploaded)</string>
     <string name="alpha_body_map_upload_cost_summary">Upload fee: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Uploading alpha masks…</string>
     <string name="alpha_body_map_view_back">Back</string>
@@ -72,6 +77,11 @@
     <string name="alpha_body_map_zone_thigh_right">Right thigh</string>
     <string name="alpha_body_map_zone_upper_arm_left">Left upper arm</string>
     <string name="alpha_body_map_zone_upper_arm_right">Right upper arm</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zone hidden</item>
+        <item quantity="other">%1$d zones hidden</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Body zones</string>
     <string name="alt_monitor_accept">Accept</string>
     <string name="alt_monitor_close_cd">Close Alt Monitor</string>
     <string name="alt_monitor_decline">Decline</string>
@@ -1124,12 +1134,16 @@
     <string name="combat_settings_applied_status">Updated region combat settings</string>
     <string name="combat_settings_apply_button">Apply Combat Settings</string>
     <string name="combat_settings_apply_failed_status">Failed to update region combat settings</string>
+    <string name="combat_settings_damage_limit_error">Enter a damage limit between 0 and 10000.</string>
     <string name="combat_settings_damage_limit_label">Damage Limit (0–10000)</string>
     <string name="combat_settings_dialog_title">Combat Settings</string>
     <string name="combat_settings_dps_format">%1$s DPS</string>
+    <string name="combat_settings_dps_throttle_error">Enter a damage throttle between 0 and 10000 DPS.</string>
     <string name="combat_settings_dps_throttle_label">Damage Throttle DPS (0–10000)</string>
     <string name="combat_settings_enable_combat">Enable Combat</string>
+    <string name="combat_settings_hps_regen_error">Enter a health regen rate between 0 and 100 HPS.</string>
     <string name="combat_settings_hps_regen_label">Health Regen HPS (0–100)</string>
+    <string name="combat_settings_invuln_time_error">Enter an invulnerability time between 0 and 300 seconds.</string>
     <string name="combat_settings_invuln_time_label">Invulnerability Time (0–300 s)</string>
     <string name="combat_settings_legacy_fallback_banner">Combat 2.0 capability unavailable on this region. Only Enable Combat is applied via legacy region settings.</string>
     <string name="combat_settings_on_death_home">Teleport Home</string>
@@ -1760,6 +1774,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Swap</string>
     <string name="contact_sheet_swap_pick_prompt">Tap another tile to swap with %1$s</string>
+    <string name="contact_sheet_swap_source_state">Selected to swap</string>
     <string name="contact_sheet_switch_angle_labels">Angle Labels</string>
     <string name="contact_sheet_switch_postcard_footer">Postcard Footer</string>
     <string name="contact_sheet_switch_transparent_cutout">Transparent Cutout</string>
@@ -2069,6 +2084,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Cannot replace locked attachment on %1$s due to RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_point_restricted">Replacing attachments on %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_rez_restricted">Rezzing objects is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Changing your active group or title is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_shape_restricted">Editing your shape is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_share_restricted">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Too far to sit (RLVa limit: %1$s).</string>
@@ -2078,6 +2094,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Teleporting to landmarks is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa restriction active: teleporting to locations is blocked</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa restriction active: teleport lures are blocked</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa restriction active: teleport requests are blocked</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
     <string name="core_notice_rlva_touch_restricted">Touching this object is blocked by RLVa restrictions.</string>
@@ -5348,6 +5365,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">No 3D appearance snapshot is cached for this outfit yet. Wear or save it while connected to enable 3D inspection offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Open 3D preview for %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Orbit camera down</string>
+    <string name="offline_dressing_room_orbit_left_cd">Orbit camera left</string>
+    <string name="offline_dressing_room_orbit_right_cd">Orbit camera right</string>
+    <string name="offline_dressing_room_orbit_up_cd">Orbit camera up</string>
     <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$s, %2$s). Showing available cached parts.</string>
     <string name="offline_dressing_room_portrait_failed">Could not capture a new portrait thumbnail.</string>
     <string name="offline_dressing_room_portrait_saved">Saved new lookbook portrait thumbnail.</string>
@@ -5362,6 +5383,8 @@
     <string name="offline_dressing_room_save_portrait">Save Portrait</string>
     <string name="offline_dressing_room_show_2d" translatable="false">2D</string>
     <string name="offline_dressing_room_show_3d" translatable="false">3D</string>
+    <string name="offline_dressing_room_zoom_in_cd">Zoom in camera</string>
+    <string name="offline_dressing_room_zoom_out_cd">Zoom out camera</string>
     <string name="offline_grid_account_setup_btn">ACCOUNT SETUP</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
@@ -6937,6 +6960,7 @@
     <string name="service_live_update_chip_voice_muted">Muted</string>
     <string name="service_live_update_rally_content" tools:ignore="PluralsCandidate">Rally · %1$s · %2$d/%3$d arrived</string>
     <string name="service_live_update_rally_content_short" tools:ignore="PluralsCandidate">Rally · %1$d/%2$d arrived</string>
+    <string name="service_live_updates_channel">Live Updates</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <plurals name="service_status_companion_alts_online">
@@ -7343,6 +7367,7 @@
     <string name="settings_cache_shared_performance_deck_label">Performance Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Script Dialog Shortcuts</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Shopping Wishlists</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
     <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
@@ -8137,10 +8162,10 @@
     <string name="settings_graphics_avatar_silhouette_title">Avatar Loading Silhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires the Filament PBR engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and spot projectors require Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">Spot projector shadow maps require the Filament PBR engine</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">Single-map PCF directional + spot projector shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Detected GPU: %1$s · Active: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">OpenGL ES 2.0 fallback (shadows off)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR active</string>
@@ -8150,6 +8175,8 @@
     <string name="settings_graphics_badge_battery_saver">Battery Saver</string>
     <string name="settings_graphics_badge_constrained_tier">Constrained tier</string>
     <string name="settings_graphics_badge_filament_only">Filament only</string>
+    <string name="settings_graphics_badge_governor_balanced">Governor: Balanced</string>
+    <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Battery Saver (30 FPS)"</string>
@@ -8189,6 +8216,13 @@
     <string name="settings_graphics_god_rays_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_god_rays_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_god_rays_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_governor_priority_balanced">Balanced</string>
+    <string name="settings_graphics_governor_priority_protect_avatars">Protect avatars</string>
+    <string name="settings_graphics_governor_priority_protect_world">Protect world</string>
+    <string name="settings_graphics_governor_priority_summary_balanced">Steps down world detail and avatar budgets together under frame-time load. Battery Saver and thermal limits always enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_summary_protect_avatars">Trims draw distance, world LOD, and background geometry first to keep nearby avatars sharp under load. Battery Saver and thermal limits still enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_summary_protect_world">Preserves draw distance and world geometry longer by trimming avatar budgets first under load. Battery Saver and thermal limits still enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_title">Load Priority</string>
     <string name="settings_graphics_hw_bone_skinning">Hardware Bone Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Off — CPU vertex skinning fallback for all rigged meshes</string>
@@ -8287,9 +8321,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot projector shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot projector shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadow_scale_label">Shadow Map Resolution Scale</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">OpenGL ES Sun/Moon shadows are paused while Battery Saver is active</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sun/Moon shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">OpenGL ES Sun/Moon shadows are paused while thermal protection is active</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Sun/Moon shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadows_title">Shadows</string>
     <string name="settings_graphics_sky_aurora">Night &amp; Twilight Sky Aurora</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Sky Aurora Intensity</string>
@@ -8297,15 +8332,16 @@
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
     <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
-    <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires the Filament PBR engine</string>
+    <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssao_summary_thermal">Paused while thermal protection is active to keep device temperatures safe</string>
     <string name="settings_graphics_ssao_title">Ambient Occlusion (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
-    <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require the Filament PBR engine</string>
+    <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Active — reflects nearby surfaces over glossy PBR floors and water</string>
@@ -8732,6 +8768,7 @@
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
+    <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
@@ -8937,6 +8974,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s to %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -8947,6 +8985,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Worn shape is no-modify. Apply to preview, then use Save as New Shape.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Import Shape Preview</string>
     <string name="settings_outfits_appearance_xml_import_read_error">Could not read shape XML: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">Include %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">This XML changes avatar sex from Male to Female and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">This XML changes avatar sex from Female to Male and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Selected XML file exceeds the 512 KB safety limit.</string>
@@ -11963,6 +12002,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_sendgesture">Block Gestures</string>
     <string name="social_rlva_desc_sendim">Block Outgoing IMs</string>
     <string name="social_rlva_desc_setenv">Lock Environment</string>
+    <string name="social_rlva_desc_setgroup">Lock Active Group</string>
     <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
     <string name="social_rlva_desc_share">Block Sharing</string>
     <string name="social_rlva_desc_showhovertext">Hide Hovertext</string>
@@ -11975,6 +12015,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_showminimap">Hide Mini-Map</string>
     <string name="social_rlva_desc_shownames">Hide Names</string>
     <string name="social_rlva_desc_shownametags">Hide Avatar Nameplates</string>
+    <string name="social_rlva_desc_shownearby">Hide Nearby Avatars</string>
     <string name="social_rlva_desc_showworldmap">Hide World Map</string>
     <string name="social_rlva_desc_sit">Prevent Sitting</string>
     <string name="social_rlva_desc_sitground">Prevent Ground Sit</string>
@@ -12004,6 +12045,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_location_hidden">Location hidden</string>
     <string name="social_rlva_flag_minimap_hidden">Mini-Map hidden</string>
     <string name="social_rlva_flag_names_hidden">Names hidden</string>
+    <string name="social_rlva_flag_nearby_hidden">Nearby hidden</string>
+    <string name="social_rlva_flag_setgroup_locked">Group locked</string>
     <string name="social_rlva_flag_sit_locked">Sit locked</string>
     <string name="social_rlva_flag_sprint_locked">Sprint locked</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP lures blocked</string>
@@ -12013,6 +12056,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
     <string name="social_rlva_flag_world_hovertext_hidden">World hovertext hidden</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
+    <string name="social_rlva_group_locked_notice">Active group and title are locked by RLVa</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Cam ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Sit ≤ %1$s</string>
@@ -12020,6 +12064,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_hub_subtitle_with_policy" translatable="false">%1$s · %2$s</string>
     <string name="social_rlva_hub_title">RLVa Safety Hub</string>
     <string name="social_rlva_last_blocked_preview">Last blocked: %1$s from %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Leaving your active group is locked by RLVa</string>
     <string name="social_rlva_log_clear">Clear Log</string>
     <string name="social_rlva_log_empty">No RLVa commands recorded yet in this session.</string>
     <string name="social_rlva_log_entry_meta" translatable="false">%1$s · %2$s</string>
@@ -12589,6 +12634,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_script_owner">Owner: %1$s</string>
     <string name="system_dialog_script_permission_announcement">Script permission request from %1$s, owner %2$s. Requests: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">Scripted Object</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Blocked by active RLVa @tprequest restriction.</string>
     <string name="system_dialog_unblock_object">Unblock object</string>
     <string name="system_dialog_unblock_owner">Unblock owner</string>
     <string name="system_dialog_unknown_fallback">Unknown</string>
@@ -15329,18 +15375,26 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_clear_overlays_chip">Clear Overlays</string>
     <string name="world_combat_avatar_health_label">Avatar Health</string>
     <string name="world_combat_damage_alert_sound_label">Damage Alert Sound</string>
+    <string name="world_combat_health_bar_cd">Avatar health %1$d%%</string>
+    <string name="world_combat_health_bar_low_cd">Avatar health %1$d%%, low health</string>
     <string name="world_combat_health_chip_cd">Avatar health %1$d%%. Tap to open Combat Status.</string>
     <string name="world_combat_health_chip_low_cd">Low avatar health %1$d%%. Tap to open Combat Status.</string>
     <string name="world_combat_health_fraction_format">%1$d / 100</string>
     <string name="world_combat_health_percent_format">%1$d%%</string>
+    <string name="world_combat_log_damage_tag">Damage</string>
+    <string name="world_combat_log_death_tag">Death</string>
     <string name="world_combat_log_empty">No combat events yet.</string>
+    <string name="world_combat_log_event_hp_format">%1$s %2$s</string>
     <string name="world_combat_log_heading">Combat Log</string>
+    <string name="world_combat_log_heal_tag">Heal</string>
     <string name="world_combat_log_hit_tag">Hit</string>
     <string name="world_combat_log_reset_tag">Reset</string>
+    <string name="world_combat_low_health_badge">Low Health</string>
     <string name="world_combat_region_settings_button">Region Combat Settings</string>
     <string name="world_combat_rules_summary_format">Regen: %1$s HPS · Throttle: %2$s · On Death: %3$s</string>
     <string name="world_combat_rules_summary_legacy">Regen: — · Throttle: — · On Death: —</string>
     <string name="world_combat_status_title">Combat Status</string>
+    <string name="world_combat_threshold_button_cd">Damage alert threshold: %1$d%% health reduction</string>
     <string name="world_combat_threshold_format">Threshold: %1$d%%</string>
     <string name="world_command_palette_approve_once">Approve Once</string>
     <string name="world_command_palette_badge_confirm">Confirm</string>
@@ -17005,7 +17059,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_fog_density">Fog Density</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR</string>
     <string name="world_phototools_god_rays">God Rays</string>
     <string name="world_phototools_highlights">Highlights</string>
     <string name="world_phototools_indoor_shelter_summary">Hide precipitation under solid ceilings and underwater</string>
@@ -17032,7 +17085,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_phototools_quality_es2_note">SSAO and SSR require OpenGL ES 3.0+; anti-aliasing requires Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Anti-aliasing overrides require Filament PBR; SSAO and SSR remain active on OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Snapshot Quality Overrides</string>
     <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>

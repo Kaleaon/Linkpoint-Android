@@ -860,20 +860,34 @@ internal fun MetroPivotShell(
                         .testTag("shell_metro_pivot"),
                 ) {
                     val ultraCompactMetro = renderedNavChromeMode == RenderedNavChromeMode.COMPACT_BAR
+                    val hasSubscreenHeader = state.subscreenHeader != null
+                    val headerTitleStyle = if (hasSubscreenHeader) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    }
+                    val headerTitleColor = if (hasSubscreenHeader) cs.onBackground else cs.primary
+                    val headerTitleFontWeight = if (hasSubscreenHeader) FontWeight.Light else FontWeight.Bold
+                    val headerTitleLetterSpacing = if (hasSubscreenHeader) {
+                        state.layout.headerLetterSpacing.sp
+                    } else {
+                        1.4.sp
+                    }
                     if (ultraCompactMetro) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = "",
-                            titleStyle = MaterialTheme.typography.labelMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            titleLetterSpacing = 1.4.sp,
+                            titleStyle = headerTitleStyle,
+                            titleColor = headerTitleColor,
+                            titleFontWeight = headerTitleFontWeight,
+                            titleLetterSpacing = headerTitleLetterSpacing,
                             minHeight = 48.dp,
+                            subscreenTitleTransform = { it.lowercase() },
                         )
                     } else if (!compactWorldMode) {
-                        // Crisp WP7/Zune uppercase app eyebrow row
+                        // Crisp WP7/Zune uppercase app eyebrow row (or 24sp Light lowercase pivot title for hosted subscreens)
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
@@ -883,11 +897,12 @@ internal fun MetroPivotShell(
                             ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = if (compactPhoneMode) "" else state.subtitle.lowercase(),
-                            titleStyle = MaterialTheme.typography.labelMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            titleLetterSpacing = 1.4.sp,
+                            titleStyle = headerTitleStyle,
+                            titleColor = headerTitleColor,
+                            titleFontWeight = headerTitleFontWeight,
+                            titleLetterSpacing = headerTitleLetterSpacing,
                             minHeight = compactHeaderMinHeight,
+                            subscreenTitleTransform = { it.lowercase() },
                         )
                     }
                     if (renderedNavChromeMode == RenderedNavChromeMode.PIVOT_ONLY) {
@@ -906,6 +921,7 @@ internal fun MetroPivotShell(
                                     Modifier
                                 },
                                 forceScroll = true,
+                                overflowFadeColor = cs.background,
                                 contentPadding = resolveMetroCompactPivotContentPadding(
                                     spacingUnit = spacingUnit,
                                     compactPhoneMode = compactPhoneMode,
@@ -955,6 +971,7 @@ internal fun MetroPivotShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            overflowFadeColor = cs.surfaceContainerLow,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
@@ -1084,12 +1101,16 @@ internal fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                fontScale = currentEffectiveFontScale(),
+                fontScale = effectiveFontScale,
             )
             val ruleRailBaseHeaderHeight = maxOf(
-                resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                resolveRuleAndRailBaseHeaderHeight(
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    fontScale = effectiveFontScale,
+                ),
                 ruleRailMinHeaderHeight,
             )
             ScrollableShellRail(
@@ -1105,6 +1126,7 @@ internal fun RuleAndRailShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = ruleRailBaseHeaderHeight,
+                primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = ruleRailMinHeaderHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -1299,30 +1321,43 @@ internal fun RuleAndRailShell(
                             bg = cs.surface,
                             minRatio = ColorContrast.WCAG_AA_TEXT,
                         )
-                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && state.subtitle.isNotBlank()
+                        val subscreenHeader = state.subscreenHeader
+                        val activeRuleSubtitle = if (subscreenHeader != null) {
+                            subscreenHeader.subtitle.orEmpty()
+                        } else {
+                            state.subtitle
+                        }
+                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && activeRuleSubtitle.isNotBlank()
+                        val titleLetterSpacing = if (state.isWide && subscreenHeader == null) 0.35.em else 0.25.em
                         Column(Modifier.fillMaxWidth()) {
                             ShellHeaderRow(
                                 state = state,
                                 modifier =
                                 Modifier
                                     .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        start = if (subscreenHeader != null) {
+                                            LocalLinkpointDensity.current.microSpacing
+                                        } else {
+                                            LocalLinkpointDensity.current.screenPadding
+                                        },
                                         end = LocalLinkpointDensity.current.microSpacing,
                                         top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                         bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                     ).testTag("shell_rule_rail_header_row"),
-                                titleText = state.title.uppercase(),
+                                titleText = state.title,
+                                titleTransform = { it.uppercase() },
                                 subtitleText = "",
+                                showInlineSubtitle = false,
                                 titleStyle = MaterialTheme.typography.titleSmall,
                                 titleColor = headerTitleColor,
                                 titleFontWeight = FontWeight.SemiBold,
-                                titleLetterSpacing = 0.35.em,
-                                titleTextAlign = TextAlign.Center,
+                                titleLetterSpacing = titleLetterSpacing,
+                                titleTextAlign = TextAlign.Start,
                                 collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             )
                             if (showRuleSubtitle) {
                                 Text(
-                                    text = state.subtitle.uppercase(),
+                                    text = activeRuleSubtitle.uppercase(),
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.16.em),
                                     color = ColorContrast.ensureMinContrast(
                                         fg = cs.onSurfaceVariant,
@@ -1465,7 +1500,7 @@ internal fun PressEditorialShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = maxOf(resolveShellRuleWidth(state.layout.borderWidth), state.look.controlBorderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -1651,7 +1686,7 @@ internal fun PressEditorialShell(
                             Box(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
-                                    .height(chromeRuleWidth.coerceIn(1.dp, 1.5.dp))
+                                    .height(chromeRuleWidth.coerceAtLeast(1.dp))
                                     .background(if (active) cs.primary else Color.Transparent)
                                     .then(
                                         if (active) {

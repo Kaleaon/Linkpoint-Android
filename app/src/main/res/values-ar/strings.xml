@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
     <string name="alpha_body_map_action_toggle_zone">تبديل %1$s</string>
-    <string name="alpha_body_map_canvas_cd">خريطة تفاعلية ثنائية الأبعاد لمناطق جسم الأفاتار</string>
+    <string name="alpha_body_map_canvas_cd">خريطة تفاعلية ثنائية الأبعاد لمناطق جسم الأفاتار (منظور %1$s، %2$s). استخدم قائمة مناطق الجسم أدناه لعناصر التحكم بلوحة المفاتيح أو المفاتيح.</string>
     <string name="alpha_body_map_channel_eyes">ألفا العينين</string>
     <string name="alpha_body_map_channel_hair">ألفا الشعر</string>
     <string name="alpha_body_map_channel_head">ألفا الرأس</string>
     <string name="alpha_body_map_channel_lower">ألفا الجزء السفلي</string>
     <string name="alpha_body_map_channel_upper">ألفا الجزء العلوي</string>
+    <string name="alpha_body_map_chip_state_hidden">مخفي</string>
+    <string name="alpha_body_map_chip_state_visible">مرئي</string>
     <string name="alpha_body_map_close_cd">إغلاق خريطة ألفا للجسم</string>
     <string name="alpha_body_map_confirm_title">حفظ وارتداء قناع ألفا</string>
     <string name="alpha_body_map_confirm_upload_action">رفع وارتداء</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">اتصل بشبكة لرفع وارتداء أقنعة ألفا.</string>
     <string name="alpha_body_map_mirror_lr">تناظر يسار/يمين</string>
     <string name="alpha_body_map_no_channels">لا توجد مناطق مخفية</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">تعذر تحميل طبقة ألفا المرتداة. أعد المحاولة أو احفظها كنسخة جديدة.</string>
     <string name="alpha_body_map_preset_clear_all">مسح الكل</string>
     <string name="alpha_body_map_preset_hide_arms">إخفاء الذراعين</string>
     <string name="alpha_body_map_preset_hide_feet">إخفاء القدمين</string>
@@ -47,8 +50,10 @@
     <string name="alpha_body_map_saved_status">تم حفظ وارتداء \"%1$s\"</string>
     <string name="alpha_body_map_title">خريطة ألفا للجسم</string>
     <string name="alpha_body_map_undo_cd">تراجع</string>
+    <string name="alpha_body_map_upload_cached_channels">تم الرفع مسبقاً (إعادة استخدام): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">القنوات المطلوب رفعها: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">جارٍ التحقق من رسوم الرفع…</string>
+    <string name="alpha_body_map_upload_cost_reused">رسوم الرفع: ⁦L$⁩0 (تم رفع جميع القنوات مسبقاً)</string>
     <string name="alpha_body_map_upload_cost_summary">رسوم الرفع: ⁦L$⁩%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">جارٍ رفع أقنعة ألفا…</string>
     <string name="alpha_body_map_view_back">خلف</string>
@@ -76,6 +81,15 @@
     <string name="alpha_body_map_zone_thigh_right">الفخذ الأيمن</string>
     <string name="alpha_body_map_zone_upper_arm_left">أعلى الذراع الأيسر</string>
     <string name="alpha_body_map_zone_upper_arm_right">أعلى الذراع الأيمن</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="zero">%1$d منطقة مخفية</item>
+        <item quantity="one">%1$d منطقة مخفية</item>
+        <item quantity="two">منطقتان مخفيتان (%1$d)</item>
+        <item quantity="few">%1$d مناطق مخفية</item>
+        <item quantity="many">%1$d منطقة مخفية</item>
+        <item quantity="other">%1$d منطقة مخفية</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">مناطق الجسم</string>
     <string name="alt_monitor_accept">قبول</string>
     <string name="alt_monitor_close_cd">إغلاق مراقب الحسابات البديلة</string>
     <string name="alt_monitor_decline">رفض</string>
@@ -1920,6 +1934,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">تبديل</string>
     <string name="contact_sheet_swap_pick_prompt">اضغط على إطار آخر للتبديل مع %1$s</string>
+    <string name="contact_sheet_swap_source_state">محدد للتبديل</string>
     <string name="contact_sheet_switch_angle_labels">تسميات الزوايا</string>
     <string name="contact_sheet_switch_postcard_footer">تذييل البطاقة</string>
     <string name="contact_sheet_switch_transparent_cutout">قص بخلفية شفافة</string>
@@ -2270,6 +2285,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">لا يمكن استبدال الملحق المقفل على %1$s بسبب قيود RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">استبدال الملحقات على %1$s محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">وضع الكائنات في العالم محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">تغيير مجموعتك النشطة أو لقبك محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">تعديل الشكل محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">بعيد جداً للجلوس (حد RLVa: %1$s).</string>
@@ -2279,6 +2295,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">الانتقال إلى المعالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">قيود RLVa نشطة: الانتقال الفوري إلى المواقع محظور</string>
     <string name="core_notice_rlva_teleport_lure_restricted">قيود RLVa نشطة: دعوات الانتقال الفوري محظورة</string>
+    <string name="core_notice_rlva_teleport_request_restricted">قيود RLVa نشطة: طلبات الانتقال الفوري محظورة</string>
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">لمس هذا الكائن محظور بقيود RLVa.</string>
@@ -7682,6 +7699,7 @@
     <string name="service_live_update_chip_voice_muted">مكتوم</string>
     <string name="service_live_update_rally_content">تجمع · %1$s · وصل %2$d/%3$d</string>
     <string name="service_live_update_rally_content_short">تجمع · وصل %1$d/%2$d</string>
+    <string name="service_live_updates_channel">التحديثات المباشرة</string>
     <string name="service_region_restart_content">إعادة تشغيل المنطقة</string>
     <string name="service_status_audio_muted">صوت العالم مكتوم</string>
     <plurals name="service_status_companion_alts_online">
@@ -8143,6 +8161,7 @@
     <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">اختصارات حوارات السكربت</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">قوائم أمنيات التسوق</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>
@@ -9002,10 +9021,10 @@
     <string name="settings_graphics_avatar_silhouette_title">ظل تحميل الأفاتار</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية ES 3.0+؛ وتتطلب Sky IBL وكشافات البقع Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · تتطلب Sky IBL وكشافات البقع Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية والمؤثرات اللاحقة ES 3.0+؛ ويتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">تتطلب خرائط ظلال كشافات البقع محرك Filament PBR</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">بديل OpenGL ES 2.0 (الظلال متوقفة)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR نشط</string>
@@ -9149,9 +9168,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">ظلال الكشافات معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadow_scale_label">مقياس دقة خريطة الظلال</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">ظلال الشمس والقمر في OpenGL ES متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">ظلال الشمس والقمر في OpenGL ES معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">ظلال الشمس والقمر في OpenGL ES متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">تُقيد ظلال الشمس والقمر بسلسلة واحدة على الأجهزة المحدودة لحماية معدل الإطارات</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadows_title">الظلال</string>
     <string name="settings_graphics_sky_aurora">الشفق القطبي الليلي والشفقي</string>
     <string name="settings_graphics_sky_aurora_intensity_label">شدة الشفق القطبي</string>
@@ -9162,12 +9182,12 @@
     <string name="settings_graphics_ssao_summary">يضاف اتصال ناعم في الزوايا والعقيدات (نصف ريال على مستوى منخفض/ميد، وكاملة على مستوى عال)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
-    <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي لمساحة الشاشة محرك Filament PBR</string>
+    <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي بمساحة الشاشة OpenGL ES 3.0+ (غير متاح على OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssao_title">الإطباق المحيطي (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssr_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
-    <string name="settings_graphics_ssr_summary_gles">إنعكاسات الفضاء الافتراضية تتطلب محرك Filament PBR</string>
+    <string name="settings_graphics_ssr_summary_gles">تتطلب الانعكاسات بمساحة الشاشة OpenGL ES 3.0+ (غير متاحة على OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
     <string name="settings_graphics_ssr_summary_on">النشاط - يعكس سطحاً مجاوراً على طابقين معدنيين من طراز PBR والمياه</string>
@@ -9656,6 +9676,7 @@
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
+    <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
@@ -9899,6 +9920,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">إغلاق معاينة الاستيراد</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">طيّ %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: من %2$s إلى %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">تجاهل خطأ XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">ملف XML المحدد فارغ.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">لا يحتوي ملف XML المحدد على معاملات شكل معروفة.</string>
@@ -9909,6 +9931,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">الشكل المرتدى غير قابل للتعديل. طبّقه للمعاينة، ثم استخدم الحفظ كشكل جديد.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">معاينة استيراد الشكل</string>
     <string name="settings_outfits_appearance_xml_import_read_error">تعذّرت قراءة ملف XML للشكل: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">تضمين %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">يغيّر ملف XML هذا جنس الأفاتار من ذكر إلى أنثى ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">يغيّر ملف XML هذا جنس الأفاتار من أنثى إلى ذكر ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">يتجاوز ملف XML المحدد حد الأمان البالغ 512 KB.</string>
@@ -13274,6 +13297,7 @@
     <string name="social_rlva_desc_sendgesture">حظر الإيماءات</string>
     <string name="social_rlva_desc_sendim">حظر الرسائل الصادرة</string>
     <string name="social_rlva_desc_setenv">قفل البيئة</string>
+    <string name="social_rlva_desc_setgroup">قفل المجموعة النشطة</string>
     <string name="social_rlva_desc_setsphere">كرة الرؤية نشطة</string>
     <string name="social_rlva_desc_share">حظر المشاركة</string>
     <string name="social_rlva_desc_showhud">إخفاء عناصر HUD</string>
@@ -13282,6 +13306,7 @@
     <string name="social_rlva_desc_showminimap">إخفاء الخريطة المصغرة</string>
     <string name="social_rlva_desc_shownames">إخفاء الأسماء</string>
     <string name="social_rlva_desc_shownametags">إخفاء لوحات أسماء الأفاتار</string>
+    <string name="social_rlva_desc_shownearby">إخفاء الأفاتارات القريبة</string>
     <string name="social_rlva_desc_showworldmap">إخفاء خريطة العالم</string>
     <string name="social_rlva_desc_sit">منع الجلوس</string>
     <string name="social_rlva_desc_sitground">منع الجلوس على الأرض</string>
@@ -13309,6 +13334,8 @@
     <string name="social_rlva_flag_location_hidden">الموقع مخفي</string>
     <string name="social_rlva_flag_minimap_hidden">الخريطة المصغرة مخفية</string>
     <string name="social_rlva_flag_names_hidden">الأسماء مخفية</string>
+    <string name="social_rlva_flag_nearby_hidden">القريبون مخفيون</string>
+    <string name="social_rlva_flag_setgroup_locked">المجموعة مقفلة</string>
     <string name="social_rlva_flag_sit_locked">الجلوس مقفل</string>
     <string name="social_rlva_flag_sprint_locked">العدو مقفل</string>
     <string name="social_rlva_flag_tp_lures_blocked">طُعم الانتقال محظور</string>
@@ -13317,12 +13344,14 @@
     <string name="social_rlva_flag_viewscript_locked">النصوص البرمجية مقفلة</string>
     <string name="social_rlva_flag_vision_sphere">كرة الرؤية</string>
     <string name="social_rlva_flag_world_map_locked">خريطة العالم مقفلة</string>
+    <string name="social_rlva_group_locked_notice">المجموعة النشطة واللقب مقفلان بواسطة RLVa</string>
     <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">الكاميرا ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">الجلوس ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
     <string name="social_rlva_hub_title">مركز أمان RLVa</string>
     <string name="social_rlva_last_blocked_preview">آخر محظور: %1$s من %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">مغادرة مجموعتك النشطة مقفلة بواسطة RLVa</string>
     <string name="social_rlva_log_clear">مسح السجل</string>
     <string name="social_rlva_log_empty">لم يتم تسجيل أي أوامر RLVa في هذه الجلسة بعد.</string>
     <string name="social_rlva_log_owner_trusted">المالك موثوق</string>
@@ -13897,6 +13926,7 @@
     <string name="system_dialog_script_owner">مالك: %1$s</string>
     <string name="system_dialog_script_permission_announcement">طلب إذن نص برمجي من %1$s، المالك %2$s. الطلبات: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">كائن برمجي</string>
+    <string name="system_dialog_tp_request_rlva_blocked">محظور بواسطة قيود RLVa @tprequest النشطة.</string>
     <string name="system_dialog_unblock_object">إلغاء حظر الكائن</string>
     <string name="system_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="system_dialog_unknown_fallback">غير معروف</string>
@@ -18939,7 +18969,6 @@
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
     <string name="world_phototools_fov">ميدان الفيو (فيوف)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES نشط · تتطلب الدقة الديناميكية وSky IBL وأجهزة الإسقاط الموضعية محرك Filament PBR</string>
     <string name="world_phototools_god_rays">الله رايز</string>
     <string name="world_phototools_highlights">الإضاءات الساطعة</string>
     <string name="world_phototools_indoor_shelter_summary">إخفاء الهطول تحت الأسقف الصلبة وتحت الماء</string>
@@ -18966,7 +18995,8 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR إصدار OpenGL ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">تتطلب إعدادات تنعيم الحواف محرك Filament PBR؛ ويبقى SSAO وSSR نشطين على OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>

@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
     <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
-    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
+    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图（%1$s视图，%2$s）。使用下方的身体区域列表进行键盘或开关控制。</string>
     <string name="alpha_body_map_channel_eyes">眼部透明</string>
     <string name="alpha_body_map_channel_hair">头发透明</string>
     <string name="alpha_body_map_channel_head">头部透明</string>
     <string name="alpha_body_map_channel_lower">下身透明</string>
     <string name="alpha_body_map_channel_upper">上身透明</string>
+    <string name="alpha_body_map_chip_state_hidden">已隐藏</string>
+    <string name="alpha_body_map_chip_state_visible">可见</string>
     <string name="alpha_body_map_close_cd">关闭透明遮罩身体图</string>
     <string name="alpha_body_map_confirm_title">保存并穿戴透明遮罩</string>
     <string name="alpha_body_map_confirm_upload_action">上传并穿戴</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">请先连接到网格再上传并穿戴透明遮罩。</string>
     <string name="alpha_body_map_mirror_lr">左右对称</string>
     <string name="alpha_body_map_no_channels">未隐藏区域</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">无法加载已穿戴的 Alpha 图层。请重试或另存为新副本。</string>
     <string name="alpha_body_map_preset_clear_all">全部清除</string>
     <string name="alpha_body_map_preset_hide_arms">隐藏手臂</string>
     <string name="alpha_body_map_preset_hide_feet">隐藏脚部</string>
@@ -42,8 +45,10 @@
     <string name="alpha_body_map_saved_status">已保存并穿戴“%1$s”</string>
     <string name="alpha_body_map_title">透明遮罩身体图</string>
     <string name="alpha_body_map_undo_cd">撤销</string>
+    <string name="alpha_body_map_upload_cached_channels">已上传（复用）：%1$s</string>
     <string name="alpha_body_map_upload_channels_label">待上传通道：%1$s</string>
     <string name="alpha_body_map_upload_cost_loading">正在查询上传费用…</string>
+    <string name="alpha_body_map_upload_cost_reused">上传费用：L$0（所有通道均已上传）</string>
     <string name="alpha_body_map_upload_cost_summary">上传费用：L$%1$d（%2$s）</string>
     <string name="alpha_body_map_uploading_status">正在上传透明遮罩…</string>
     <string name="alpha_body_map_view_back">背面</string>
@@ -71,6 +76,10 @@
     <string name="alpha_body_map_zone_thigh_right">右大腿</string>
     <string name="alpha_body_map_zone_upper_arm_left">左上臂</string>
     <string name="alpha_body_map_zone_upper_arm_right">右上臂</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">已隐藏 %1$d 个区域</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">身体区域</string>
     <string name="alt_monitor_accept">接受</string>
     <string name="alt_monitor_close_cd">关闭小号监控</string>
     <string name="alt_monitor_decline">拒绝</string>
@@ -1685,6 +1694,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">交换</string>
     <string name="contact_sheet_swap_pick_prompt">点击另一格以与 %1$s 交换位置</string>
+    <string name="contact_sheet_swap_source_state">已选择用于交换</string>
     <string name="contact_sheet_switch_angle_labels">角度标签</string>
     <string name="contact_sheet_switch_postcard_footer">明信片页脚</string>
     <string name="contact_sheet_switch_transparent_cutout">透明抠图</string>
@@ -1980,6 +1990,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_setgroup_restricted">更改当前激活的群组或头衔已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>
@@ -1989,6 +2000,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">传送到地标已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 限制生效中：传送至指定位置已被阻止</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 限制生效中：传送邀请已被阻止</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 限制生效中：传送请求已被阻止</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
@@ -6602,6 +6614,7 @@
     <string name="service_live_update_chip_voice_muted">已静音</string>
     <string name="service_live_update_rally_content">集结 · %1$s · 已到达 %2$d/%3$d</string>
     <string name="service_live_update_rally_content_short">集结 · 已到达 %1$d/%2$d</string>
+    <string name="service_live_updates_channel">实时更新</string>
     <string name="service_region_restart_content">区域即将重启</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
     <plurals name="service_status_companion_alts_online">
@@ -6983,6 +6996,7 @@
     <string name="settings_cache_shared_performance_deck_label">演出控制台</string>
     <string name="settings_cache_shared_rent_leases_label">租赁合约</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">脚本对话框快捷方式</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">购物心愿单</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行日志索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
     <string name="settings_cache_shared_spatial_pins_label">空间标记</string>
@@ -7757,10 +7771,10 @@
     <string name="settings_graphics_avatar_silhouette_title">虚拟形象加载剪影</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 Filament PBR 引擎</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率需要 ES 3.0+；Sky IBL 和聚光投影需要 Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · Sky IBL 和聚光投影需要 Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影和后期特效需要 ES 3.0+；天空 IBL 和抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 天空 IBL 和抗锯齿需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">聚光投影阴影贴图需要 Filament PBR 引擎</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向光和聚光投影阴影</string>
     <string name="settings_graphics_backend_status_line">检测到的 GPU：%1$s · 已启用：%2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">OpenGL ES 2.0 回退（阴影关闭）</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR 已启用</string>
@@ -7894,9 +7908,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时已暂停 OpenGL ES 太阳/月亮阴影</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效期间已暂停 OpenGL ES 太阳/月亮阴影</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效时将暂停日月阴影</string>
     <string name="settings_graphics_shadows_title">阴影</string>
     <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>
     <string name="settings_graphics_sky_aurora_intensity_label">天空极光强度</string>
@@ -7907,12 +7922,12 @@
     <string name="settings_graphics_ssao_summary">在角和裂缝中添加软接触阴影(低/中半分,高半分)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
-    <string name="settings_graphics_ssao_summary_gles">屏幕空间环境隔离需要 Filament PBR引擎</string>
+    <string name="settings_graphics_ssao_summary_gles">屏幕空间环境光遮蔽需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_ssao_summary_thermal">温控保护生效期间已暂停以保持设备温度安全</string>
     <string name="settings_graphics_ssao_title">环境渗透(SASAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssr_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
-    <string name="settings_graphics_ssr_summary_gles">屏幕-空间反射需要 Filament PBR引擎</string>
+    <string name="settings_graphics_ssr_summary_gles">屏幕空间反射需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">启用上方的大气/ 动态天光来激活 SSR</string>
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>
     <string name="settings_graphics_ssr_summary_on">活性——在光滑的PBR地上和地上反映附近的地表</string>
@@ -8321,6 +8336,7 @@
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
+    <string name="settings_nav_layout_status_more_hub">更多中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
@@ -8514,6 +8530,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">关闭导入预览</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">折叠 %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s：%2$s 至 %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">关闭 XML 错误</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
@@ -8524,6 +8541,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">当前穿戴的体型不可修改。请先应用以预览，然后使用“另存为新形状”。</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">导入体型预览</string>
     <string name="settings_outfits_appearance_xml_import_read_error">无法读取体型 XML：%1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">包含 %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">此 XML 会将虚拟形象性别从男性更改为女性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">此 XML 会将虚拟形象性别从女性更改为男性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">所选 XML 文件超出了 512 KB 的安全限制。</string>
@@ -11424,6 +11442,7 @@
     <string name="social_rlva_desc_sendgesture">阻止手势</string>
     <string name="social_rlva_desc_sendim">阻止发送私聊</string>
     <string name="social_rlva_desc_setenv">锁定环境</string>
+    <string name="social_rlva_desc_setgroup">锁定当前群组</string>
     <string name="social_rlva_desc_setsphere">视野球已启用</string>
     <string name="social_rlva_desc_share">阻止分享</string>
     <string name="social_rlva_desc_showhud">隐藏 HUD</string>
@@ -11432,6 +11451,7 @@
     <string name="social_rlva_desc_showminimap">隐藏小地图</string>
     <string name="social_rlva_desc_shownames">隐藏姓名</string>
     <string name="social_rlva_desc_shownametags">隐藏化身名牌</string>
+    <string name="social_rlva_desc_shownearby">隐藏附近化身</string>
     <string name="social_rlva_desc_showworldmap">隐藏世界地图</string>
     <string name="social_rlva_desc_sit">禁止坐下</string>
     <string name="social_rlva_desc_sitground">禁止席地而坐</string>
@@ -11459,6 +11479,8 @@
     <string name="social_rlva_flag_location_hidden">位置已隐藏</string>
     <string name="social_rlva_flag_minimap_hidden">小地图已隐藏</string>
     <string name="social_rlva_flag_names_hidden">名称已隐藏</string>
+    <string name="social_rlva_flag_nearby_hidden">附近已隐藏</string>
+    <string name="social_rlva_flag_setgroup_locked">群组已锁定</string>
     <string name="social_rlva_flag_sit_locked">坐姿已锁定</string>
     <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
@@ -11467,12 +11489,14 @@
     <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
+    <string name="social_rlva_group_locked_notice">当前群组和头衔已被 RLVa 锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">相机 ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">坐下 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_hub_title">RLVa 安全中心</string>
     <string name="social_rlva_last_blocked_preview">最近阻止：来自 %2$s 的 %1$s</string>
+    <string name="social_rlva_leave_active_group_locked">退出当前激活的群组已被 RLVa 锁定</string>
     <string name="social_rlva_log_clear">清空日志</string>
     <string name="social_rlva_log_empty">本次会话尚未记录任何 RLVa 命令。</string>
     <string name="social_rlva_log_owner_trusted">已信任所有者</string>
@@ -12017,6 +12041,7 @@
     <string name="system_dialog_script_owner">拥有者: %1$s</string>
     <string name="system_dialog_script_permission_announcement">来自 %1$s（所有者：%2$s）的脚本权限请求。请求：%3$s</string>
     <string name="system_dialog_scripted_object_fallback">脚本物体</string>
+    <string name="system_dialog_tp_request_rlva_blocked">被生效中的 RLVa @tprequest 限制阻止。</string>
     <string name="system_dialog_unblock_object">取消屏蔽物体</string>
     <string name="system_dialog_unblock_owner">取消屏蔽所有者</string>
     <string name="system_dialog_unknown_fallback">未知</string>
@@ -16129,7 +16154,6 @@
     <string name="world_phototools_fog_density">雾密度</string>
     <string name="world_phototools_force_sky_aurora_preview">强制天平奥罗拉预览</string>
     <string name="world_phototools_fov">视野( FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES活性 → 动态分辨率, Sky IBL, 和即时投影仪需要 Filament PBR</string>
     <string name="world_phototools_god_rays">上帝雷丝</string>
     <string name="world_phototools_highlights">高光</string>
     <string name="world_phototools_indoor_shelter_summary">在实体屋顶下方和水下隐藏降水效果</string>
@@ -16156,7 +16180,8 @@
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR是SASAO,TAA/MSAA,和SSSR超接需要的.</string>
+    <string name="world_phototools_quality_es2_note">SSAO 和 SSR 需要 OpenGL ES 3.0+；抗锯齿需要 Filament PBR。</string>
+    <string name="world_phototools_quality_gles_note">抗锯齿覆盖需要 Filament PBR；SSAO 和 SSR 在 OpenGL ES 3.0 上保持启用。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
     <string name="world_phototools_quality_ssao_label">环境渗透(SASAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>

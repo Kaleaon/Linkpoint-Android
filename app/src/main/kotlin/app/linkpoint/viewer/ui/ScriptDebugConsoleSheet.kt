@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -79,16 +77,14 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1005,14 +1001,13 @@ fun ScriptDebugConsoleSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.microSpacing,
+                        verticalSpacing = density.microSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         channelPillButton()
                         chatTypeButton()
-                        Spacer(modifier = Modifier.weight(1f))
                         historyPrevButton()
                         historyNextButton()
                     }
@@ -1045,194 +1040,152 @@ fun ScriptDebugConsoleSheet(
     if (showChannelDialog) {
         val parsedChannel = channelDraft.trim().toIntOrNull()
         val channelDialogTitle = stringResource(R.string.world_script_debug_channel_dialog_title)
-        ThemedModalDialog(
+        ThemedDialog(
+            title = channelDialogTitle,
             onDismissRequest = { showChannelDialog = false },
-            paneTitle = channelDialogTitle,
-            paneTestTag = "script_debug_channel_dialog",
-        ) { dismiss ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                modifier = Modifier
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .padding(density.screenPadding),
-            ) {
-                Column(
+            maxWidth = 360.dp,
+            modifier = Modifier.testTag("script_debug_channel_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showChannelDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_debug_channel_cancel"),
                 ) {
-                    Text(
-                        text = channelDialogTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
-                    )
-                    ThemedTextField(
-                        value = channelDraft,
-                        onValueChange = { raw ->
-                            val filtered = buildString {
-                                raw.forEachIndexed { idx, ch ->
-                                    if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
-                                }
-                            }
-                            channelDraft = filtered
-                        },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.world_script_debug_channel_dialog_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (parsedChannel != null) {
-                                    activeChannel = parsedChannel
-                                    dismiss()
-                                }
-                            },
-                        ),
-                        accessibilityLabel = channelDialogTitle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("script_debug_channel_input"),
-                    )
-                    ThemedFlowActionRow(
-                        horizontalSpacing = density.listSpacing,
-                        verticalSpacing = density.microSpacing,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
-                    ) {
-                        ThemedButton(
-                            onClick = dismiss,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("script_debug_channel_cancel"),
-                        ) {
-                            Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
+                    Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        if (parsedChannel != null) {
+                            activeChannel = parsedChannel
+                            showChannelDialog = false
                         }
-                        ThemedButton(
-                            onClick = {
-                                if (parsedChannel != null) {
-                                    activeChannel = parsedChannel
-                                    dismiss()
-                                }
-                            },
-                            enabled = parsedChannel != null,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("script_debug_channel_apply"),
-                        ) {
-                            Text(stringResource(R.string.world_script_debug_channel_dialog_apply))
+                    },
+                    enabled = parsedChannel != null,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_debug_channel_apply"),
+                ) {
+                    Text(stringResource(R.string.world_script_debug_channel_dialog_apply))
+                }
+            },
+        ) {
+            ThemedTextField(
+                value = channelDraft,
+                onValueChange = { raw ->
+                    val filtered = buildString {
+                        raw.forEachIndexed { idx, ch ->
+                            if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
                         }
                     }
-                }
-            }
+                    channelDraft = filtered
+                },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_script_debug_channel_dialog_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (parsedChannel != null) {
+                            activeChannel = parsedChannel
+                            showChannelDialog = false
+                        }
+                    },
+                ),
+                accessibilityLabel = channelDialogTitle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("script_debug_channel_input"),
+            )
         }
     }
 
     if (showSaveMacroDialog) {
         val saveMacroTitle = stringResource(R.string.world_script_debug_macro_dialog_title)
         val canConfirmMacro = macroPayloadDraft.trim().isNotEmpty()
-        ThemedModalDialog(
+        ThemedDialog(
+            title = saveMacroTitle,
             onDismissRequest = { showSaveMacroDialog = false },
-            paneTitle = saveMacroTitle,
-            paneTestTag = "script_debug_macro_dialog",
-        ) { dismiss ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                modifier = Modifier
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .padding(density.screenPadding),
-            ) {
-                Column(
+            maxWidth = 360.dp,
+            modifier = Modifier.testTag("script_debug_macro_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showSaveMacroDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_debug_macro_cancel_save"),
                 ) {
-                    Text(
-                        text = saveMacroTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
-                    )
-                    ThemedTextField(
-                        value = macroLabelDraft,
-                        onValueChange = { macroLabelDraft = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.world_script_debug_macro_label_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        },
-                        accessibilityLabel = stringResource(R.string.world_script_debug_macro_label_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("script_debug_macro_label_input"),
-                    )
-                    ThemedTextField(
-                        value = macroPayloadDraft,
-                        onValueChange = { macroPayloadDraft = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.world_script_debug_macro_payload_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        },
-                        accessibilityLabel = stringResource(R.string.world_script_debug_macro_payload_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("script_debug_macro_payload_input"),
-                    )
-                    ThemedFlowActionRow(
-                        horizontalSpacing = density.listSpacing,
-                        verticalSpacing = density.microSpacing,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
-                    ) {
-                        ThemedButton(
-                            onClick = dismiss,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("script_debug_macro_cancel_save"),
-                        ) {
-                            Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
-                        }
-                        ThemedButton(
-                            onClick = {
-                                val cleanPayload = macroPayloadDraft.trim()
-                                if (cleanPayload.isNotEmpty()) {
-                                    onAddMacro(macroLabelDraft.trim(), activeChannel, cleanPayload, activeChatType)
-                                    dismiss()
-                                }
-                            },
-                            enabled = canConfirmMacro,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("script_debug_macro_confirm_save"),
-                        ) {
-                            Text(stringResource(R.string.world_script_debug_macro_save_confirm))
-                        }
-                    }
+                    Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
                 }
-            }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        val cleanPayload = macroPayloadDraft.trim()
+                        if (cleanPayload.isNotEmpty()) {
+                            onAddMacro(macroLabelDraft.trim(), activeChannel, cleanPayload, activeChatType)
+                            showSaveMacroDialog = false
+                        }
+                    },
+                    enabled = canConfirmMacro,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_debug_macro_confirm_save"),
+                ) {
+                    Text(stringResource(R.string.world_script_debug_macro_save_confirm))
+                }
+            },
+        ) {
+            ThemedTextField(
+                value = macroLabelDraft,
+                onValueChange = { macroLabelDraft = it },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_script_debug_macro_label_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                },
+                accessibilityLabel = stringResource(R.string.world_script_debug_macro_label_hint),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("script_debug_macro_label_input"),
+            )
+            ThemedTextField(
+                value = macroPayloadDraft,
+                onValueChange = { macroPayloadDraft = it },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_script_debug_macro_payload_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                },
+                accessibilityLabel = stringResource(R.string.world_script_debug_macro_payload_hint),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("script_debug_macro_payload_input"),
+            )
         }
     }
 }

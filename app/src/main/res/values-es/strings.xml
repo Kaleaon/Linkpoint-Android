@@ -10,12 +10,14 @@
     <string name="alpha_body_map_action_next_zone">Siguiente zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
     <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Mapa 2D interactivo de zonas corporales del avatar</string>
+    <string name="alpha_body_map_canvas_cd">Mapa 2D interactivo de zonas corporales del avatar (vista %1$s, %2$s). Usa la lista de zonas corporales debajo para controles de teclado o interruptor.</string>
     <string name="alpha_body_map_channel_eyes">Alfa ojos</string>
     <string name="alpha_body_map_channel_hair">Alfa cabello</string>
     <string name="alpha_body_map_channel_head">Alfa cabeza</string>
     <string name="alpha_body_map_channel_lower">Alfa inferior</string>
     <string name="alpha_body_map_channel_upper">Alfa superior</string>
+    <string name="alpha_body_map_chip_state_hidden">Oculto</string>
+    <string name="alpha_body_map_chip_state_visible">Mostrado</string>
     <string name="alpha_body_map_close_cd">Cerrar mapa corporal alfa</string>
     <string name="alpha_body_map_confirm_title">Guardar y vestir máscara alfa</string>
     <string name="alpha_body_map_confirm_upload_action">Subir y vestir</string>
@@ -23,6 +25,7 @@
     <string name="alpha_body_map_disconnected_hint">Conéctate a una red para subir y vestir máscaras alfa.</string>
     <string name="alpha_body_map_mirror_lr">Espejo I/D</string>
     <string name="alpha_body_map_no_channels">Sin zonas ocultas</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">No se pudo cargar el alfa puesto. Reintenta o guárdalo como una copia nueva.</string>
     <string name="alpha_body_map_preset_clear_all">Limpiar todo</string>
     <string name="alpha_body_map_preset_hide_arms">Ocultar brazos</string>
     <string name="alpha_body_map_preset_hide_feet">Ocultar pies</string>
@@ -44,8 +47,10 @@
     <string name="alpha_body_map_saved_status">Guardado y equipado \"%1$s\"</string>
     <string name="alpha_body_map_title">Mapa corporal alfa</string>
     <string name="alpha_body_map_undo_cd">Deshacer</string>
+    <string name="alpha_body_map_upload_cached_channels">Ya subidos (reutilizados): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canales a subir: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Consultando tarifa de subida…</string>
+    <string name="alpha_body_map_upload_cost_reused">Tarifa de subida: L$0 (todos los canales ya están subidos)</string>
     <string name="alpha_body_map_upload_cost_summary">Tarifa de subida: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Subiendo máscaras alfa…</string>
     <string name="alpha_body_map_view_back">Espalda</string>
@@ -73,6 +78,12 @@
     <string name="alpha_body_map_zone_thigh_right">Muslo derecho</string>
     <string name="alpha_body_map_zone_upper_arm_left">Brazo superior izquierdo</string>
     <string name="alpha_body_map_zone_upper_arm_right">Brazo superior derecho</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zona oculta</item>
+        <item quantity="many">%1$d zonas ocultas</item>
+        <item quantity="other">%1$d zonas ocultas</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Zonas corporales</string>
     <string name="alt_monitor_accept">Aceptar</string>
     <string name="alt_monitor_close_cd">Cerrar monitor de alts</string>
     <string name="alt_monitor_decline">Rechazar</string>
@@ -1779,6 +1790,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Intercambiar</string>
     <string name="contact_sheet_swap_pick_prompt">Toca otro recuadro para intercambiarlo con %1$s</string>
+    <string name="contact_sheet_swap_source_state">Seleccionado para intercambiar</string>
     <string name="contact_sheet_switch_angle_labels">Etiquetas de ángulo</string>
     <string name="contact_sheet_switch_postcard_footer">Pie de postal</string>
     <string name="contact_sheet_switch_transparent_cutout">Recorte transparente</string>
@@ -2096,6 +2108,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">No se puede reemplazar el accesorio bloqueado en %1$s debido a restricciones de RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Reemplazar accesorios en %1$s está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Materializar objetos está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Cambiar tu grupo activo o título está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Editar tu forma está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Compartir inventario está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Demasiado lejos para sentarse (límite RLVa: %1$s).</string>
@@ -2105,6 +2118,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Teletransportarse a hitos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restricción de RLVa activa: el teletransporte a ubicaciones está bloqueado</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restricción de RLVa activa: las invitaciones de teletransporte están bloqueadas</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restricción de RLVa activa: las solicitudes de teletransporte están bloqueadas</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restricción de RLVa activa: no se puede teletransportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restricción de RLVa activa: el objeto supera el alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar este objeto está bloqueado por restricciones de RLVa.</string>
@@ -7034,6 +7048,7 @@
     <string name="service_live_update_chip_voice_muted">Silenc.</string>
     <string name="service_live_update_rally_content">Reunión · %1$s · %2$d/%3$d llegaron</string>
     <string name="service_live_update_rally_content_short">Reunión · %1$d/%2$d llegaron</string>
+    <string name="service_live_updates_channel">Actualizaciones en vivo</string>
     <string name="service_region_restart_content">Región reiniciando</string>
     <string name="service_status_audio_muted">Audio del mundo silenciado</string>
     <plurals name="service_status_companion_alts_online">
@@ -7447,6 +7462,7 @@
     <string name="settings_cache_shared_performance_deck_label">Consola de actuación</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de alquiler</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Atajos de diálogos de script</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Listas de compras</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
     <string name="settings_cache_shared_spatial_pins_label">Pines espaciales</string>
@@ -8255,10 +8271,10 @@
     <string name="settings_graphics_avatar_silhouette_title">Silueta de carga del avatar</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La escala de resolución dinámica requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere el motor PBR Filament</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica requiere ES 3.0+; Sky IBL y los proyectores puntuales requieren Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · Sky IBL y los proyectores puntuales requieren Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales y el posprocesado requieren ES 3.0+; Sky IBL y el antialiasing requieren Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · Sky IBL y el antialiasing requieren Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direccional + sombras de contacto + proyectores puntuales</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">Los mapas de sombras de proyectores puntuales requieren el motor PBR Filament</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">Sombras direccionales PCF de mapa único y proyectores puntuales en OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU detectada: %1$s · Activo: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">Alternativa OpenGL ES 2.0 (sombras desactivadas)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR activo</string>
@@ -8396,9 +8412,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Las sombras de proyectores focales están en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna en OpenGL ES están en pausa mientras el ahorro de batería está activo</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna se pausan mientras el Ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Las sombras de Sol/Luna en OpenGL ES están en pausa mientras la protección térmica está activa</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Las sombras de Sol/Luna se limitan a 1 cascada en dispositivos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Las sombras de Sol/Luna se pausan mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadows_title">Sombras</string>
     <string name="settings_graphics_sky_aurora">Aurora nocturna y crepuscular</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Intensidad de aurora celeste</string>
@@ -8409,12 +8426,12 @@
     <string name="settings_graphics_ssao_summary">Agrega el contacto suave afeitado en esquinas y grietas (half-res en Low/Med, rejillas completas en High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssao_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
-    <string name="settings_graphics_ssao_summary_gles">Oclusión ambiental del espacio de pantalla requiere el motor Filament PBR</string>
+    <string name="settings_graphics_ssao_summary_gles">La oclusión ambiental en espacio de pantalla requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssao_summary_thermal">En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_graphics_ssao_title">Oclusión ambiental (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssr_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
-    <string name="settings_graphics_ssr_summary_gles">Reflexiones de pantalla-espacio requieren el motor Filament PBR</string>
+    <string name="settings_graphics_ssr_summary_gles">Los reflejos en espacio de pantalla requieren OpenGL ES 3.0+ (no disponibles en OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar la iluminación atmosférica / dinámica del cielo arriba para activar SSR</string>
     <string name="settings_graphics_ssr_summary_off">Desactivado — utiliza solo reflejos IBL del cielo (más rápido en GPU móviles)</string>
     <string name="settings_graphics_ssr_summary_on">Activo — refleja superficies cercanas sobre suelos brillantes PBR y agua</string>
@@ -8855,6 +8872,7 @@
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_more_hub">Centro Más</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivote y riel</string>
     <string name="settings_nav_layout_status_pivot_overflow">Más y riel ancho</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
@@ -9068,6 +9086,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Cerrar vista previa de importación</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Contraer %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: de %2$s a %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Descartar error de XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">El archivo XML seleccionado está vacío.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">El archivo XML seleccionado no contiene parámetros de forma reconocidos.</string>
@@ -9078,6 +9097,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">La forma equipada no es modificable. Aplícala para previsualizar y luego usa Guardar como nueva forma.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Vista previa de importación de forma</string>
     <string name="settings_outfits_appearance_xml_import_read_error">No se pudo leer el XML de forma: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">Incluir %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Este XML cambia el sexo del avatar de Masculino a Femenino y actualiza los deslizadores específicos del sexo.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Este XML cambia el sexo del avatar de Femenino a Masculino y actualiza los deslizadores específicos del sexo.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">El archivo XML seleccionado supera el límite de seguridad de 512 KB.</string>
@@ -12164,6 +12184,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_sendgesture">Bloquear gestos</string>
     <string name="social_rlva_desc_sendim">Bloquear MI salientes</string>
     <string name="social_rlva_desc_setenv">Bloquear entorno</string>
+    <string name="social_rlva_desc_setgroup">Bloquear grupo activo</string>
     <string name="social_rlva_desc_setsphere">Esfera de visión activa</string>
     <string name="social_rlva_desc_share">Bloquear compartición</string>
     <string name="social_rlva_desc_showhud">Ocultar HUDs</string>
@@ -12172,6 +12193,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_showminimap">Ocultar minimapa</string>
     <string name="social_rlva_desc_shownames">Ocultar nombres</string>
     <string name="social_rlva_desc_shownametags">Ocultar placas de nombre de avatar</string>
+    <string name="social_rlva_desc_shownearby">Ocultar avatares cercanos</string>
     <string name="social_rlva_desc_showworldmap">Ocultar mapa del mundo</string>
     <string name="social_rlva_desc_sit">Impedir sentarse</string>
     <string name="social_rlva_desc_sitground">Impedir sentarse en el suelo</string>
@@ -12199,6 +12221,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_location_hidden">Ubicación oculta</string>
     <string name="social_rlva_flag_minimap_hidden">Minimapa oculto</string>
     <string name="social_rlva_flag_names_hidden">Nombres ocultos</string>
+    <string name="social_rlva_flag_nearby_hidden">Cercanos ocultos</string>
+    <string name="social_rlva_flag_setgroup_locked">Grupo bloqueado</string>
     <string name="social_rlva_flag_sit_locked">Sentarse bloqueado</string>
     <string name="social_rlva_flag_sprint_locked">Esprint bloqueado</string>
     <string name="social_rlva_flag_tp_lures_blocked">Señuelos de TP bloqueados</string>
@@ -12207,12 +12231,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_viewscript_locked">Scripts bloqueados</string>
     <string name="social_rlva_flag_vision_sphere">Esfera de visión</string>
     <string name="social_rlva_flag_world_map_locked">Mapa mundial bloqueado</string>
+    <string name="social_rlva_group_locked_notice">El grupo activo y el título están bloqueados por RLVa</string>
     <string name="social_rlva_guard_cam_max">Cámara ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Cámara ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Sentarse ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_hub_title">Centro de seguridad RLVa</string>
     <string name="social_rlva_last_blocked_preview">Último bloqueado: %1$s de %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Salir de tu grupo activo está bloqueado por RLVa</string>
     <string name="social_rlva_log_clear">Limpiar registro</string>
     <string name="social_rlva_log_empty">Aún no se han registrado comandos RLVa en esta sesión.</string>
     <string name="social_rlva_log_owner_trusted">Propietario de confianza</string>
@@ -12769,6 +12795,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_script_owner">Propietario: %1$s</string>
     <string name="system_dialog_script_permission_announcement">Solicitud de permiso de script de %1$s, propietario %2$s. Solicita: %3$s</string>
     <string name="system_dialog_scripted_object_fallback">Objeto con script</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Bloqueado por la restricción activa RLVa @tprequest.</string>
     <string name="system_dialog_unblock_object">Desbloquear objeto</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
@@ -17253,7 +17280,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_fog_density">Densidad de niebla</string>
     <string name="world_phototools_force_sky_aurora_preview">Previsualización de la Fuerza Sky Aurora</string>
     <string name="world_phototools_fov">Campo de Vista (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES activo · Resolución dinámica, Sky IBL, y los proyectores de puntos requieren Filament PBR</string>
     <string name="world_phototools_god_rays">Dios Rayos</string>
     <string name="world_phototools_highlights">Altas luces</string>
     <string name="world_phototools_indoor_shelter_summary">Oculta las precipitaciones bajo techos sólidos y bajo el agua</string>
@@ -17280,7 +17306,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_precipitation_intensity">Precipitación Intensidad</string>
     <string name="world_phototools_quality_aa_label">Antialiasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA y SSR se detienen mientras que el Guardabosques está activo.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR es necesario para las anulas SSAO, TAA/MSAA y SSR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO y SSR requieren OpenGL ES 3.0+; el antialiasing requiere Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Los ajustes de antialiasing requieren Filament PBR; SSAO y SSR siguen activos en OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Resuelve la calidad de la instantánea</string>
     <string name="world_phototools_quality_ssao_label">Oclusión ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflexiones para instantáneas (requiere el Sky dinámico IBL)</string>

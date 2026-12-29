@@ -509,6 +509,11 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !showSnapshotPreview &&
         !isHidingCaptureOverlaysForSnapshot &&
         (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+    val effectiveDockedWidthTier = if (camControlsExpanded) {
+        DockedToolHostWidthTier.STANDARD_DRAWER
+    } else {
+        activeTool.dockedWidthTier
+    }
     val dockedHostLayout = computeDockedToolHostLayout(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
@@ -517,6 +522,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         extraHorizontalPadding = extraHudPadH,
         extraBottomPadding = extraHudPadBottom,
         expandedFullWidth = activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded,
+        widthTier = effectiveDockedWidthTier,
+        preferCompactWidth = dockedDetent == DockedViewportDetent.PEEK,
         foldableSafePanes = foldableSafePanes,
     )
     val dockedTrailingDrawerActive = dockedViewportHostActive &&

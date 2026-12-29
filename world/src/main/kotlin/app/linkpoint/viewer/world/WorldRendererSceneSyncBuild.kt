@@ -1072,7 +1072,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveObjectLocalProbeIdImpl(o: Sim
         pointY = objectLocalProbePosScratch[1],
         pointZ = objectLocalProbePosScratch[2],
         candidates = activeLocalProbes,
-        boxOnly = true,
+        boxOnly = false,
     )?.localId ?: 0L
 }
 
