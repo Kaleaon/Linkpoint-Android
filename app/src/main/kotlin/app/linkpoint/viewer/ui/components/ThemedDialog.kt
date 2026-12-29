@@ -122,6 +122,7 @@ val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
 internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
 internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
+internal const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -138,14 +139,16 @@ internal fun resolveThemedDialogFooterChrome(
 ): ThemedDialogFooterChrome {
     val isEditorial = headStyle == HeadStyle.EDITORIAL
     val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+    val isTerminal = chromeProfile == ChromeProfile.TERMINAL_CRT
     return ThemedDialogFooterChrome(
-        showDivider = isEditorial || isBrutalist,
+        showDivider = isEditorial || isBrutalist || isTerminal,
         dividerTestTag = when {
             isEditorial -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
             isBrutalist -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+            isTerminal -> THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
             else -> null
         },
-        backgroundColor = if (isBrutalist) {
+        backgroundColor = if (isBrutalist || isTerminal) {
             Color.Transparent
         } else {
             colorScheme.surfaceDim.copy(alpha = 0.22f)

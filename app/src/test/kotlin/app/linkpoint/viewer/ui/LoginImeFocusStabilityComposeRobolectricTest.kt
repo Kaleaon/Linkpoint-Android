@@ -28,6 +28,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,16 +55,23 @@ class LoginImeFocusStabilityComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val emulatorDpadKeypadMode = detectKeypadHardware(
-        touchscreen = Configuration.TOUCHSCREEN_NOTOUCH,
+    private val emulatorTouchDpadMode = detectKeypadHardware(
+        touchscreen = Configuration.TOUCHSCREEN_FINGER,
         navigation = Configuration.NAVIGATION_DPAD,
-        keyboard = Configuration.KEYBOARD_12KEY,
+        keyboard = Configuration.KEYBOARD_NOKEYS,
+    )
+
+    private val activeKeypadMode = detectKeypadHardware(
+        touchscreen = Configuration.TOUCHSCREEN_FINGER,
+        navigation = Configuration.NAVIGATION_DPAD,
+        keyboard = Configuration.KEYBOARD_NOKEYS,
+        developerOverride = KeypadModeOverride.FORCE_ON,
     )
 
     @Composable
     private fun EmulatorTestShell(
         softKeyHost: SoftKeyHost,
-        keypadMode: KeypadModeState = emulatorDpadKeypadMode,
+        keypadMode: KeypadModeState = activeKeypadMode,
         content: @Composable () -> Unit,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -97,9 +106,13 @@ class LoginImeFocusStabilityComposeRobolectricTest {
 
     @Test
     fun nonShellSoftKeyBarHostWithEmulatorDpadPreservesLoginFieldFocusAndTypingAcrossImeTransitions() {
+        assertFalse(
+            "Touchscreen emulator with hw.dPad=yes and no 12-key keypad must not auto-activate keypad mode",
+            emulatorTouchDpadMode.isKeypadActive,
+        )
         assertTrue(
-            "Expected non-touch 12-key keypad configuration to activate keypad mode",
-            emulatorDpadKeypadMode.isKeypadActive,
+            "Expected FORCE_ON override to activate keypad mode for IME stability verification",
+            activeKeypadMode.isKeypadActive,
         )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val softKeyHost = SoftKeyHost()
