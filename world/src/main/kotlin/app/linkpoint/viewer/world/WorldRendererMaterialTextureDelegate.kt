@@ -379,10 +379,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
-                    legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
-                    shininess = app?.shininess ?: 0,
                 )
                 val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                     bomSkinSssEligible = bomSkinSssEligible,

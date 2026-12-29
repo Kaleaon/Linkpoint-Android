@@ -135,11 +135,40 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
             null
         }
         val wireframe = !hud && renderDebugFilter.showWireframe
+        val assignBlendOrder = !hud &&
+            priority == FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES &&
+            faceIndices.size >= 2
+        val initialBlendOrders = if (assignBlendOrder) {
+            val existing = d.appliedBlendOrders
+            val ranks = if (existing != null && existing.size == faceIndices.size) {
+                existing
+            } else {
+                IntArray(faceIndices.size)
+            }
+            WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                faceIndices = faceIndices,
+                faceLocalSortCenters = d.faceLocalSortCenters,
+                modelMatrix = d.tx,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
+                scratch = blendOrderScratch,
+                outRanks = ranks,
+            )
+            d.appliedBlendOrders = ranks
+            d.blendOrderState?.invalidate()
+            ranks
+        } else {
+            null
+        }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
             val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
             bindFaceGeometry(b, primIdx, f, wireframe)
             b.material(primIdx, mi)
+            if (initialBlendOrders != null) {
+                b.blendOrder(primIdx, initialBlendOrders[primIdx])
+            }
             if (morphFaceOffsets != null) {
                 b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
             }
@@ -256,9 +285,85 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
                 }
             },
         )
+        val prevBlendOrderEntity = d.blendOrderEntity
         d.blendEntity = result.blendEntity
         d.primaryFaceIndices = result.primaryFaceIndices
         d.blendFaceIndices = result.blendFaceIndices
+        val nextBlendOrderEntity = WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+            primaryEntity = d.entity,
+            blendEntity = d.blendEntity,
+            primaryFaceIndices = d.primaryFaceIndices,
+            blendFaceIndices = d.blendFaceIndices,
+            plan = plan,
+            hud = false,
+        )
+        if (nextBlendOrderEntity != 0) {
+            val nextBlendOrderFaces = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = d.primaryFaceIndices,
+                blendFaceIndices = d.blendFaceIndices,
+                plan = plan,
+                hud = false,
+            )
+            d.blendOrderEntity = nextBlendOrderEntity
+            d.blendOrderFaceIndices = nextBlendOrderFaces
+            val state = d.blendOrderState ?: DynamicBlendOrder.ObjectSortState().also {
+                d.blendOrderState = it
+            }
+            if (!result.rebuilt && prevBlendOrderEntity != nextBlendOrderEntity) {
+                // Non-rebuilt transition (e.g., all-opaque -> all-blend with identical face partition):
+                // compute and apply valid blendOrder ranks immediately so this frame draws back-to-front.
+                val ranks = d.appliedBlendOrders?.takeIf { it.size == nextBlendOrderFaces.size }
+                    ?: IntArray(nextBlendOrderFaces.size).also { d.appliedBlendOrders = it }
+                WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                    faceIndices = nextBlendOrderFaces,
+                    faceLocalSortCenters = d.faceLocalSortCenters,
+                    modelMatrix = d.tx,
+                    camX = camPos[0],
+                    camY = camPos[1],
+                    camZ = camPos[2],
+                    scratch = blendOrderScratch,
+                    outRanks = ranks,
+                )
+                val inst = rm.getInstance(nextBlendOrderEntity)
+                if (inst != 0) {
+                    for (primIdx in ranks.indices) {
+                        rm.setBlendOrderAt(inst, primIdx, ranks[primIdx])
+                    }
+                }
+                state.invalidate()
+            } else if (d.appliedBlendOrders == null || d.appliedBlendOrders?.size != nextBlendOrderFaces.size) {
+                val ranks = IntArray(nextBlendOrderFaces.size)
+                WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                    faceIndices = nextBlendOrderFaces,
+                    faceLocalSortCenters = d.faceLocalSortCenters,
+                    modelMatrix = d.tx,
+                    camX = camPos[0],
+                    camY = camPos[1],
+                    camZ = camPos[2],
+                    scratch = blendOrderScratch,
+                    outRanks = ranks,
+                )
+                d.appliedBlendOrders = ranks
+                val inst = rm.getInstance(nextBlendOrderEntity)
+                if (inst != 0) {
+                    for (primIdx in ranks.indices) {
+                        rm.setBlendOrderAt(inst, primIdx, ranks[primIdx])
+                    }
+                }
+                state.invalidate()
+            }
+        } else {
+            d.blendOrderEntity = 0
+            d.blendOrderFaceIndices = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = d.primaryFaceIndices,
+                blendFaceIndices = d.blendFaceIndices,
+                plan = plan,
+                hud = true,
+            )
+            d.appliedBlendOrders = null
+            d.blendOrderState = null
+        }
+        syncMultiFaceBlendTracking(d)
     }
 }
 
@@ -696,10 +801,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isBom = isBom,
             bomSlot = effectiveResolvedBase.bomSlot,
             pbr = resolved,
-            legacyMaterial = legacyMat,
             hud = hud,
             fullbright = app.fullbright,
-            shininess = app.shininess,
         )
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->

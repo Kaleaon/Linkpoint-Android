@@ -4778,7 +4778,11 @@ class UiSemanticTokenGuardrailTest {
 
     private val win95ChromeBevelGuardedFiles = listOf(
         "DesktopChrome.kt",
-        "ClassicAppShells.kt",
+        "ClassicWinampShell.kt",
+        "ClassicWin95Shell.kt",
+        "ClassicFrutigerAeroShell.kt",
+        "ClassicPspXmbShell.kt",
+        "ClassicMacAquaShell.kt",
         "components/ThemedToolChrome.kt",
         "components/ParcelAudioBar.kt",
     )
@@ -4837,7 +4841,7 @@ class UiSemanticTokenGuardrailTest {
         )
 
         val clean = findUnexemptedRawBevel3DFrameCalls(
-            relPath = "ClassicAppShells.kt",
+            relPath = "ClassicWinampShell.kt",
             lines = listOf(
                 "Modifier.retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)",
                 "Modifier.bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel",
