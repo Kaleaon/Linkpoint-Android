@@ -361,6 +361,7 @@ internal fun DofTapFocusReticleOverlay(
                                 fontWeight = FontWeight.SemiBold,
                                 color = reticlePrimaryInk,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
