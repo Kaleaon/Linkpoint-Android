@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.PairingPayload
@@ -79,10 +80,13 @@ internal fun ColumnScope.LoginGridSelectorField(
     presetGrids: List<Grid>,
     customGrids: List<Grid>,
     working: Boolean,
+    gridHealthByKey: Map<String, GridHealthProbeResult> = emptyMap(),
+    gridHealthRefreshing: Boolean = false,
     onSelectGrid: (String) -> Unit,
     onEditCustomGrid: (String) -> Unit,
     onDeleteCustomGrid: (String) -> Unit,
     onRequestAddCustomGrid: () -> Unit,
+    onRefreshGridHealth: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -104,14 +108,33 @@ internal fun ColumnScope.LoginGridSelectorField(
                 color = cs.onSurfaceVariant,
             )
             Spacer(Modifier.width(densityTokens.listSpacing))
-            Text(
-                text = grid.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 modifier = Modifier.weight(1f, fill = false),
-            )
+            ) {
+                Text(
+                    text = grid.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ThemedIconButton(
+                    onClick = onRefreshGridHealth,
+                    enabled = !working && !gridHealthRefreshing,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("login_grid_health_refresh"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Refresh,
+                        contentDescription = stringResource(R.string.shell_login_refresh_grid_health_cd),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -120,18 +143,47 @@ internal fun ColumnScope.LoginGridSelectorField(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             for (g in presetGrids) {
+                val health = gridHealthByKey[g.key]
+                val healthLabel = stringResource(gridHealthStatusLabelRes(health?.status))
+                val latencyMs = health?.latencyMs
                 ThemedChip(
                     label = g.label,
                     selected = g.key.equals(grid.key, ignoreCase = true),
                     role = Role.Tab,
                     enabled = !working,
                     onClick = { onSelectGrid(g.key) },
+                    stateDescription = if (latencyMs != null) {
+                        "$healthLabel, ${stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs)}"
+                    } else {
+                        healthLabel
+                    },
+                    leadingContent = {
+                        LoginGridHealthDot(
+                            result = health,
+                            modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
+                        )
+                    },
+                    trailingContent = if (latencyMs != null) {
+                        {
+                            Text(
+                                text = stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("login_preset_grid_${g.key}"),
                 )
             }
             for (g in customGrids) {
+                val health = gridHealthByKey[g.key]
+                val healthLabel = stringResource(gridHealthStatusLabelRes(health?.status))
+                val latencyMs = health?.latencyMs
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -141,6 +193,29 @@ internal fun ColumnScope.LoginGridSelectorField(
                         role = Role.Tab,
                         enabled = !working,
                         onClick = { onSelectGrid(g.key) },
+                        stateDescription = if (latencyMs != null) {
+                            "$healthLabel, ${stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs)}"
+                        } else {
+                            healthLabel
+                        },
+                        leadingContent = {
+                            LoginGridHealthDot(
+                                result = health,
+                                modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
+                            )
+                        },
+                        trailingContent = if (latencyMs != null) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_custom_grid_${g.key}"),

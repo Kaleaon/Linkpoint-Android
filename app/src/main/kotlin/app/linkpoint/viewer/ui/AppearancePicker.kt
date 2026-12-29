@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -414,21 +415,25 @@ fun AppearanceBottomSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 280.dp else 120.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(0.88f)
+                .then(if (!unifiedScroll) Modifier.adaptiveSheetFillHeight(0.88f) else Modifier)
                 .testTag("appearance_sheet_body"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            ) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 val isCompactStudioViewport = rememberIsCompactViewport()
@@ -461,42 +466,56 @@ fun AppearanceBottomSheet(
 
                 when (activeTab) {
                     ThemeStudioTab.CUSTOMIZE -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "custom_theme_studio_body") {
-                                CustomThemeStudioTabContent(
-                                    draftTheme = draftTheme,
-                                    fallbackColors = fallbackColors,
-                                    contrastWarnings = contrastWarnings,
-                                    errorMessage = resolvedErrorMessage,
-                                    statusMessage = statusMessage,
-                                    onDismissError = {
-                                        errorMessage = null
-                                        validationErrors = emptyList()
-                                    },
-                                    onRenameTheme = { nextName ->
-                                        val updated = draftTheme.copy(
-                                            active = true,
-                                            name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
-                                        )
-                                        draftTheme = updated
-                                        statusMessage = null
-                                        host.setCustomThemePreview(updated)
-                                    },
-                                    onSelectToken = { token ->
-                                        editingTokenPreEditDraft = draftTheme
-                                        editingTokenPreEditLiveTheme = host.customTheme.value
-                                        editingToken = token
-                                    },
-                                    useVoidBackground = useVoidBackground,
-                                    activeLayoutName = activeLayout.name,
-                                    isLightPalette = isLightPaletteDraft,
-                                )
+                        val customizeContent: @Composable () -> Unit = {
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = resolvedErrorMessage,
+                                statusMessage = statusMessage,
+                                onDismissError = {
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                },
+                                onRenameTheme = { nextName ->
+                                    val updated = draftTheme.copy(
+                                        active = true,
+                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                    )
+                                    draftTheme = updated
+                                    statusMessage = null
+                                    host.setCustomThemePreview(updated)
+                                },
+                                onSelectToken = { token ->
+                                    editingTokenPreEditDraft = draftTheme
+                                    editingTokenPreEditLiveTheme = host.customTheme.value
+                                    editingToken = token
+                                },
+                                useVoidBackground = useVoidBackground,
+                                activeLayoutName = activeLayout.name,
+                                isLightPalette = isLightPaletteDraft,
+                            )
+                        }
+                        if (unifiedScroll) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                customizeContent()
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                item(key = "custom_theme_studio_body") {
+                                    customizeContent()
+                                }
                             }
                         }
                         CustomThemeStudioFooter(
@@ -566,7 +585,8 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_palettes_two_column_row",
                             previewPaneTag = "appearance_palettes_preview_pane",
                             listTag = "appearance_palettes_list",
-                            modifier = Modifier.weight(1f),
+                            unifiedScroll = unifiedScroll,
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -616,7 +636,8 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_layouts_two_column_row",
                             previewPaneTag = "appearance_layouts_preview_pane",
                             listTag = "appearance_layouts_list",
-                            modifier = Modifier.weight(1f),
+                            unifiedScroll = unifiedScroll,
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -829,6 +850,7 @@ private fun AppearanceStudioTwoPaneTab(
     twoColumnRowTag: String,
     previewPaneTag: String,
     listTag: String,
+    unifiedScroll: Boolean = false,
     modifier: Modifier = Modifier,
     previewContent: @Composable (Modifier) -> Unit,
     packsContent: @Composable (Modifier) -> Unit,
@@ -842,7 +864,47 @@ private fun AppearanceStudioTwoPaneTab(
         secondaryContent = packsContent,
         layoutKey = twoColumn,
     ) { movablePreview, movablePacks ->
-        if (twoColumn) {
+        if (unifiedScroll) {
+            // Unified scroll: the sheet itself scrolls, so panes render
+            // non-lazily with no nested verticalScroll, weight, or fillMaxHeight.
+            if (twoColumn) {
+                Row(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = sheetPad)
+                        .testTag(twoColumnRowTag),
+                    horizontalArrangement = Arrangement.spacedBy(sheetGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    movablePreview(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = sheetPad)
+                            .testTag(previewPaneTag),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = sheetPad)
+                            .testTag(listTag),
+                        verticalArrangement = Arrangement.spacedBy(sheetGap),
+                    ) {
+                        movablePacks(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Column(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .padding(sheetPad)
+                        .testTag(listTag),
+                    verticalArrangement = Arrangement.spacedBy(sheetGap),
+                ) {
+                    movablePreview(Modifier.fillMaxWidth())
+                    movablePacks(Modifier.fillMaxWidth())
+                }
+            }
+        } else if (twoColumn) {
             Row(
                 modifier = modifier
                     .fillMaxWidth()

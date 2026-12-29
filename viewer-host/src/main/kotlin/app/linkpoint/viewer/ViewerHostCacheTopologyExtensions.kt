@@ -58,6 +58,8 @@ internal fun ViewerHost.clearAccountScopedState() {
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
+    hypergridPassportController.reset()
+    pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
     roleplayController.resetSessionState()
 }

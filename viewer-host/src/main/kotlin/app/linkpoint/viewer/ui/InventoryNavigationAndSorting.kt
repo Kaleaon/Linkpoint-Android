@@ -8,6 +8,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -266,15 +267,30 @@ private fun InventoryActionLogic.retainFilteredFolders(
     systemFoldersToTop: Boolean,
     alwaysSortFoldersByName: Boolean,
     locale: Locale,
+    filter: InventoryFilterState? = null,
+    trimmedQuery: String = "",
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): List<InventoryFolder> {
-    if (matchedItems.isEmpty()) return emptyList()
     val rootId = if (isLibrary) state.libraryRootId else state.rootId
     val trashId = if (isLibrary || includeTrash) null else state.trashFolderId()
-    val matchingFolderIds = collectMatchingAncestorFolderIds(
-        state = state,
-        matchedItems = matchedItems,
-        stopAtRootId = rootId,
-    )
+    val matchingFolderIds = HashSet<UUID>()
+    if (matchedItems.isNotEmpty()) {
+        val _ = matchingFolderIds.addAll(
+            collectMatchingAncestorFolderIds(
+                state = state,
+                matchedItems = matchedItems,
+                stopAtRootId = rootId,
+            ),
+        )
+    }
+    if (filter != null && filter.hasActiveTagOrColorFilter && itemTags.isNotEmpty()) {
+        for (folder in state.folders.values) {
+            if (folder.id == rootId) continue
+            if (!matchesFolderTagAndColorFilters(folder.id, filter, itemTags)) continue
+            if (trimmedQuery.isNotEmpty() && !folder.name.contains(trimmedQuery, ignoreCase = true)) continue
+            val _ = matchingFolderIds.add(folder.id)
+        }
+    }
     if (matchingFolderIds.isEmpty()) return emptyList()
     val retained = ArrayList<InventoryFolder>(matchingFolderIds.size)
     for (folderId in matchingFolderIds) {
@@ -456,6 +472,7 @@ internal suspend fun InventoryActionLogic.resolveVisibleEntriesOffMainThreadImpl
     loginEpochSec: Long? = null,
     systemFoldersToTop: Boolean = false,
     alwaysSortFoldersByName: Boolean = true,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): InventoryVisibleEntries = withContext(dispatcher) {
     resolveVisibleEntries(
         state = state,
@@ -474,6 +491,7 @@ internal suspend fun InventoryActionLogic.resolveVisibleEntriesOffMainThreadImpl
         loginEpochSec = loginEpochSec,
         systemFoldersToTop = systemFoldersToTop,
         alwaysSortFoldersByName = alwaysSortFoldersByName,
+        itemTags = itemTags,
     )
 }
 
@@ -852,6 +870,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesImpl(
     loginEpochSec: Long? = null,
     systemFoldersToTop: Boolean = false,
     alwaysSortFoldersByName: Boolean = true,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): InventoryVisibleEntries = resolveVisibleEntriesInternal(
     state = state,
     currentFolderId = currentFolderId,
@@ -870,6 +889,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesImpl(
     loginEpochSec = loginEpochSec,
     systemFoldersToTop = systemFoldersToTop,
     alwaysSortFoldersByName = alwaysSortFoldersByName,
+    itemTags = itemTags,
 )
 
 internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
@@ -890,6 +910,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
     loginEpochSec: Long? = null,
     systemFoldersToTop: Boolean = false,
     alwaysSortFoldersByName: Boolean = true,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): InventoryVisibleEntries {
     val preparedQuery = PreparedInventoryQuery.from(query)
     val trimmed = preparedQuery.trimmed
@@ -927,7 +948,8 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         selectedAssetTypes.isNotEmpty() ||
                         filter.permissionFilters.isNotEmpty() ||
                         filter.dateFilter.isActive ||
-                        filter.hasActiveLinkFilter
+                        filter.hasActiveLinkFilter ||
+                        filter.hasActiveTagOrColorFilter
                 val activeSortOrder = sortOrder ?: InventorySortOrder.NAME_ASC
                 val matchedItems =
                     if (preparedQuery.isNotEmpty) {
@@ -946,7 +968,8 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 filter.permissionFilters.isEmpty() &&
                                 !filter.demosOnly &&
                                 !filter.dateFilter.isActive &&
-                                filter.effectiveLinkFilter == InventoryLinkFilter.SHOW_LINKS
+                                filter.effectiveLinkFilter == InventoryLinkFilter.SHOW_LINKS &&
+                                !filter.hasActiveTagOrColorFilter
                             ) {
                                 searched
                             } else {
@@ -955,7 +978,8 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                         return@filter false
                                     }
                                     val resolved = state.resolveItem(item)
-                                    matchesPermissionFilters(resolved, filter.permissionFilters) &&
+                                    matchesTagAndColorFilters(item.id, resolved.id, filter, itemTags) &&
+                                        matchesPermissionFilters(resolved, filter.permissionFilters) &&
                                         (!filter.demosOnly || matchesDemoFilter(state, item, resolved)) &&
                                         (
                                             !filter.dateFilter.isActive ||
@@ -984,6 +1008,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                     nowEpochSec = nowEpochSec,
                                     lastLogoffEpochSec = lastLogoffEpochSec,
                                     loginEpochSec = loginEpochSec,
+                                    itemTags = itemTags,
                                 )
                             }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
@@ -1028,6 +1053,9 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             systemFoldersToTop = systemFoldersToTop,
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
                             locale = locale,
+                            filter = filter,
+                            trimmedQuery = trimmed,
+                            itemTags = itemTags,
                         )
                     }
                 InventoryVisibleEntries(
@@ -1056,6 +1084,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 nowEpochSec = nowEpochSec,
                                 lastLogoffEpochSec = lastLogoffEpochSec,
                                 loginEpochSec = loginEpochSec,
+                                itemTags = itemTags,
                             )
                     }
                     .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
@@ -1111,6 +1140,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             nowEpochSec = nowEpochSec,
                             lastLogoffEpochSec = lastLogoffEpochSec,
                             loginEpochSec = loginEpochSec,
+                            itemTags = itemTags,
                         )
                     }
                     .sortedByOrder(InventorySortOrder.NAME_ASC)
@@ -1139,7 +1169,8 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         selectedAssetTypes.isNotEmpty() ||
                         filter.permissionFilters.isNotEmpty() ||
                         filter.dateFilter.isActive ||
-                        filter.hasActiveLinkFilter
+                        filter.hasActiveLinkFilter ||
+                        filter.hasActiveTagOrColorFilter
                 val inboxFolders =
                     if (!hasNonDemoItemFilter) {
                         directChildren(
@@ -1173,6 +1204,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 nowEpochSec = nowEpochSec,
                                 lastLogoffEpochSec = lastLogoffEpochSec,
                                 loginEpochSec = loginEpochSec,
+                                itemTags = itemTags,
                             )
                         }
                     }
@@ -1190,6 +1222,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 nowEpochSec = nowEpochSec,
                                 lastLogoffEpochSec = lastLogoffEpochSec,
                                 loginEpochSec = loginEpochSec,
+                                itemTags = itemTags,
                             )
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
@@ -1214,6 +1247,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                 nowEpochSec = nowEpochSec,
                 lastLogoffEpochSec = lastLogoffEpochSec,
                 loginEpochSec = loginEpochSec,
+                itemTags = itemTags,
             )
         }
 
@@ -1259,6 +1293,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                     nowEpochSec = nowEpochSec,
                                     lastLogoffEpochSec = lastLogoffEpochSec,
                                     loginEpochSec = loginEpochSec,
+                                    itemTags = itemTags,
                                 )
                             }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
@@ -1286,6 +1321,9 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 systemFoldersToTop = systemFoldersToTop,
                                 alwaysSortFoldersByName = alwaysSortFoldersByName,
                                 locale = locale,
+                                filter = filter,
+                                trimmedQuery = trimmed,
+                                itemTags = itemTags,
                             )
                         }
                     InventoryVisibleEntries(

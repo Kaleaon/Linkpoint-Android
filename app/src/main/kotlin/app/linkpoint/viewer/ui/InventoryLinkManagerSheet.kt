@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -312,6 +313,14 @@ internal fun linkManagerSourceForFolder(
 
 /** Link row columns for the resolved sheet spec: two at studio widths, else one. */
 internal fun linkManagerColumnCount(twoColumn: Boolean): Int = if (twoColumn) 2 else 1
+
+/**
+ * Maximum item count rendered non-lazily inside a unified-scroll [Column] for dynamic inventory
+ * link lists before falling back to a bounded [LazyColumn] so large inventories stay responsive.
+ */
+internal const val LINK_MANAGER_UNIFIED_NON_LAZY_CAP: Int = 80
+internal val LINK_MANAGER_UNIFIED_BOUNDED_LIST_MIN_HEIGHT = 120.dp
+internal val LINK_MANAGER_UNIFIED_BOUNDED_LIST_MAX_HEIGHT = 320.dp
 
 /**
  * Unified modal Link Manager bottom sheet built on [ThemedBottomSheet] with Find Links, Replace,
@@ -675,6 +684,7 @@ internal fun InventoryLinkManagerSheetContent(
         }
 
         // 5. Tab Content Body
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         when (activeTab) {
             LinkManagerTab.FIND_LINKS -> {
                 val mutableMatches = remember(linkMatches) { linkMatches.filter { it.isMutableInBulk } }
@@ -683,94 +693,128 @@ internal fun InventoryLinkManagerSheetContent(
                 }
 
                 val density = LocalLinkpointLook.current.densityTokens
-                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-                LazyColumn(
-                    modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
-                        .fillMaxWidth()
-                        .padding(horizontal = density.screenPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                ) {
-                    item(key = "find_source_card") {
-                        LinkManagerItemCard(
-                            label = stringResource(R.string.link_manager_source_item),
-                            title = source?.displayName ?: stringResource(R.string.link_manager_choose_source),
-                            subtitle = source?.let { src ->
-                                if (src.isBrokenSource) {
-                                    pluralStringResource(R.plurals.link_manager_source_broken_summary, linkMatches.size, linkMatches.size)
+                val cardStackSpacing = LocalLinkpointLook.current.cardStackSpacing
+                val bottomSpacerHeight = LocalLinkpointDensity.current.itemSpacing
+                val sourceCard: @Composable () -> Unit = {
+                    LinkManagerItemCard(
+                        label = stringResource(R.string.link_manager_source_item),
+                        title = source?.displayName ?: stringResource(R.string.link_manager_choose_source),
+                        subtitle = source?.let { src ->
+                            if (src.isBrokenSource) {
+                                pluralStringResource(R.plurals.link_manager_source_broken_summary, linkMatches.size, linkMatches.size)
+                            } else {
+                                pluralStringResource(R.plurals.link_manager_source_summary, linkMatches.size, src.folderBreadcrumb, linkMatches.size)
+                            }
+                        } ?: stringResource(R.string.link_manager_empty_find_no_source),
+                        isFolder = source?.isFolder == true,
+                        isBroken = source?.isBrokenSource == true,
+                        actionLabel = stringResource(R.string.link_manager_change),
+                        onAction = { pickerMode = LinkManagerPickerMode.SOURCE },
+                        cardTestTag = "link_manager_find_source_card",
+                        actionTestTag = "link_manager_find_change_source",
+                    )
+                }
+                val renderSingleMatch: @Composable (LinkMatch, Modifier) -> Unit = { match, rowModifier ->
+                    val isSelected = match.linkItem.id in selectedFindLinkIds
+                    FindLinkRow(
+                        match = match,
+                        selected = isSelected,
+                        enabled = !isRunning,
+                        onToggleSelect = {
+                            if (match.isMutableInBulk) {
+                                selectedFindLinkIds = if (isSelected) {
+                                    selectedFindLinkIds - match.linkItem.id
                                 } else {
-                                    pluralStringResource(R.plurals.link_manager_source_summary, linkMatches.size, src.folderBreadcrumb, linkMatches.size)
+                                    selectedFindLinkIds + match.linkItem.id
                                 }
-                            } ?: stringResource(R.string.link_manager_empty_find_no_source),
-                            isFolder = source?.isFolder == true,
-                            isBroken = source?.isBrokenSource == true,
-                            actionLabel = stringResource(R.string.link_manager_change),
-                            onAction = { pickerMode = LinkManagerPickerMode.SOURCE },
-                            cardTestTag = "link_manager_find_source_card",
-                            actionTestTag = "link_manager_find_change_source",
-                        )
+                            }
+                        },
+                        onJump = { onJumpToLink(match.linkItem) },
+                        modifier = rowModifier,
+                    )
+                }
+                val renderChunkedRow: @Composable (List<LinkMatch>) -> Unit = { rowMatches ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        rowMatches.forEach { match ->
+                            renderSingleMatch(match, Modifier.weight(1f))
+                        }
+                        if (rowMatches.size < columnCount) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
-
-                    if (source == null) {
-                        item(key = "find_empty_no_source") {
+                }
+                if (unifiedScroll && linkMatches.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = density.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    ) {
+                        sourceCard()
+                        if (source == null) {
                             EmptyStateNote(text = stringResource(R.string.link_manager_empty_find_no_source))
-                        }
-                    } else if (linkMatches.isEmpty()) {
-                        item(key = "find_empty") {
+                        } else if (linkMatches.isEmpty()) {
                             EmptyStateNote(text = stringResource(R.string.link_manager_empty_find))
-                        }
-                    } else if (columnCount == 1) {
-                        items(items = linkMatches, key = { it.linkItem.id }) { match ->
-                            val isSelected = match.linkItem.id in selectedFindLinkIds
-                            FindLinkRow(
-                                match = match,
-                                selected = isSelected,
-                                enabled = !isRunning,
-                                onToggleSelect = {
-                                    if (match.isMutableInBulk) {
-                                        selectedFindLinkIds = if (isSelected) {
-                                            selectedFindLinkIds - match.linkItem.id
-                                        } else {
-                                            selectedFindLinkIds + match.linkItem.id
-                                        }
-                                    }
-                                },
-                                onJump = { onJumpToLink(match.linkItem) },
-                            )
-                        }
-                    } else {
-                        items(
-                            items = linkMatches.chunked(columnCount),
-                            key = { it.first().linkItem.id },
-                        ) { rowMatches ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                rowMatches.forEach { match ->
-                                    val isSelected = match.linkItem.id in selectedFindLinkIds
-                                    FindLinkRow(
-                                        match = match,
-                                        selected = isSelected,
-                                        enabled = !isRunning,
-                                        onToggleSelect = {
-                                            if (match.isMutableInBulk) {
-                                                selectedFindLinkIds = if (isSelected) {
-                                                    selectedFindLinkIds - match.linkItem.id
-                                                } else {
-                                                    selectedFindLinkIds + match.linkItem.id
-                                                }
-                                            }
-                                        },
-                                        onJump = { onJumpToLink(match.linkItem) },
-                                        modifier = Modifier.weight(1f),
-                                    )
+                        } else if (columnCount == 1) {
+                            for (match in linkMatches) {
+                                key(match.linkItem.id) {
+                                    renderSingleMatch(match, Modifier)
                                 }
-                                if (rowMatches.size < columnCount) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                            }
+                        } else {
+                            for (rowMatches in linkMatches.chunked(columnCount)) {
+                                key(rowMatches.first().linkItem.id) {
+                                    renderChunkedRow(rowMatches)
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.height(bottomSpacerHeight))
                     }
-                    item(key = "find_bottom_spacer") { Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing)) }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (unifiedScroll) {
+                                    Modifier.heightIn(
+                                        min = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MIN_HEIGHT,
+                                        max = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MAX_HEIGHT,
+                                    )
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
+                            )
+                            .padding(horizontal = density.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    ) {
+                        item(key = "find_source_card") {
+                            sourceCard()
+                        }
+
+                        if (source == null) {
+                            item(key = "find_empty_no_source") {
+                                EmptyStateNote(text = stringResource(R.string.link_manager_empty_find_no_source))
+                            }
+                        } else if (linkMatches.isEmpty()) {
+                            item(key = "find_empty") {
+                                EmptyStateNote(text = stringResource(R.string.link_manager_empty_find))
+                            }
+                        } else if (columnCount == 1) {
+                            items(items = linkMatches, key = { it.linkItem.id }) { match ->
+                                renderSingleMatch(match, Modifier)
+                            }
+                        } else {
+                            items(
+                                items = linkMatches.chunked(columnCount),
+                                key = { it.first().linkItem.id },
+                            ) { rowMatches ->
+                                renderChunkedRow(rowMatches)
+                            }
+                        }
+                        item(key = "find_bottom_spacer") { Spacer(modifier = Modifier.height(bottomSpacerHeight)) }
+                    }
                 }
 
                 // Sticky Footer for Find Links multi-select deletion

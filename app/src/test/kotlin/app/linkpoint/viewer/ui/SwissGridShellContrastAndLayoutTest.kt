@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DialogFooterBackgroundRole
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -12,7 +17,12 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.theme.resolveSegmentedTextActiveUnderlineWidth
 import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -273,6 +283,79 @@ class SwissGridShellContrastAndLayoutTest {
 
         assertTrue(
             "SwissGridShell High Contrast failed WCAG AA across canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun swissOverlayHeaderInsetsAndDialogFooterDividerMeetGridAndWcagContrastAcrossAll64Palettes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val mode = if (highContrast) "HC" else "STD"
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.SWISS,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                val modal = modalChromeTokens(
+                    pack = LayoutPacks.SWISS,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                assertEquals(
+                    "${palette.key} ($mode): header start padding must match 16.dp body padding",
+                    16.dp,
+                    modal.panelStyle.headerPadding.calculateStartPadding(LayoutDirection.Ltr),
+                )
+                assertEquals(
+                    "${palette.key} ($mode): body start padding must be 16.dp",
+                    16.dp,
+                    modal.panelStyle.bodyPadding.calculateStartPadding(LayoutDirection.Ltr),
+                )
+
+                val footerTokens = look.dialogFooterChrome
+                assertEquals(DialogFooterDividerKind.SWISS_HAIRLINE, footerTokens.dividerKind)
+                assertEquals(DialogFooterBackgroundRole.TRANSPARENT, footerTokens.backgroundRole)
+                assertEquals(0.dp, footerTokens.horizontalInsetOffset)
+
+                val footerChrome = resolveThemedDialogFooterChrome(footerTokens, cs)
+                assertTrue("${palette.key} ($mode): Swiss footer must show divider", footerChrome.showDivider)
+                assertEquals(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG, footerChrome.dividerTestTag)
+                assertEquals(Color.Transparent, footerChrome.backgroundColor)
+                assertEquals(0.dp, footerChrome.horizontalInsetOffset)
+
+                val divider = resolveThemedDividerStyle(
+                    look = look,
+                    style = ThemedDividerStyle.SINGLE,
+                    surfaceColor = modal.opaqueSurfaceRef,
+                    highContrast = highContrast,
+                )
+                val expectedThickness = if (highContrast) 2.dp else 1.dp
+                assertEquals("${palette.key} ($mode): footer divider thickness", expectedThickness, divider.thickness)
+
+                val minRatio = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+                val ratio = ColorContrast.contrastRatio(divider.color, modal.opaqueSurfaceRef)
+                if (ratio < minRatio - 0.01) {
+                    failures += "${palette.key} ($mode): Swiss dialog footer divider contrast ${"%.2f".format(ratio)}:1 < $minRatio:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Swiss dialog footer hairline divider failed WCAG contrast across canonical palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

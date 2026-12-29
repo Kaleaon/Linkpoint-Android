@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,214 +93,252 @@ internal fun ColumnScope.LinkManagerReplaceTab(
         (deleteLinksOnly || (!isFolderReplaceBlocked && validReplacement != null))
 
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-    LazyColumn(
-        modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
-            .testTag("link_manager_replace_list"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-    ) {
-        // Source item card
-        item(key = "replace_source_card") {
+    val replaceSourceCard: @Composable () -> Unit = {
+        LinkManagerItemCard(
+            label = stringResource(R.string.link_manager_source_item),
+            title = source?.displayName ?: stringResource(R.string.link_manager_choose_source),
+            subtitle = source?.let { src ->
+                if (src.isBrokenSource) {
+                    pluralStringResource(R.plurals.link_manager_source_broken_summary, mutableMatches.size, mutableMatches.size)
+                } else {
+                    pluralStringResource(R.plurals.link_manager_source_summary, mutableMatches.size, src.folderBreadcrumb, mutableMatches.size)
+                }
+            } ?: stringResource(R.string.link_manager_empty_find_no_source),
+            isFolder = source?.isFolder == true,
+            isBroken = source?.isBrokenSource == true,
+            actionLabel = stringResource(R.string.link_manager_change),
+            onAction = { if (!isRunning) onPickSource() },
+            cardTestTag = "link_manager_source_card",
+            actionTestTag = "link_manager_change_source",
+        )
+    }
+    val replaceTargetCard: @Composable () -> Unit = {
+        val replacementBreadcrumb = replacementItem?.let {
+            InventoryLinkScanner.folderBreadcrumb(inv, it.parentId)
+        }
+        val replacementDisabled = deleteLinksOnly || isFolderReplaceBlocked
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .themedEnabledState(!replacementDisabled),
+        ) {
             LinkManagerItemCard(
-                label = stringResource(R.string.link_manager_source_item),
-                title = source?.displayName ?: stringResource(R.string.link_manager_choose_source),
-                subtitle = source?.let { src ->
-                    if (src.isBrokenSource) {
-                        pluralStringResource(R.plurals.link_manager_source_broken_summary, mutableMatches.size, mutableMatches.size)
-                    } else {
-                        pluralStringResource(R.plurals.link_manager_source_summary, mutableMatches.size, src.folderBreadcrumb, mutableMatches.size)
-                    }
-                } ?: stringResource(R.string.link_manager_empty_find_no_source),
-                isFolder = source?.isFolder == true,
-                isBroken = source?.isBrokenSource == true,
+                label = stringResource(R.string.link_manager_replacement_item),
+                title = replacementItem?.name ?: stringResource(R.string.link_manager_choose_replacement),
+                subtitle = replacementBreadcrumb
+                    ?: stringResource(R.string.link_manager_choose_replacement_subtitle),
+                isFolder = false,
+                isBroken = false,
+                accentIcon = replacementItem != null,
                 actionLabel = stringResource(R.string.link_manager_change),
-                onAction = { if (!isRunning) onPickSource() },
-                cardTestTag = "link_manager_source_card",
-                actionTestTag = "link_manager_change_source",
+                actionEnabled = !replacementDisabled && !isRunning,
+                onAction = { if (!replacementDisabled && !isRunning) onPickReplacement() },
+                cardTestTag = "link_manager_replacement_card",
+                actionTestTag = "link_manager_change_replacement",
             )
         }
-
-        // Replacement item card (dimmed when Delete links only is active or folder replacement is blocked)
-        item(key = "replace_target_card") {
-            val replacementBreadcrumb = replacementItem?.let {
-                InventoryLinkScanner.folderBreadcrumb(inv, it.parentId)
-            }
-            val replacementDisabled = deleteLinksOnly || isFolderReplaceBlocked
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .themedEnabledState(!replacementDisabled),
-            ) {
-                LinkManagerItemCard(
-                    label = stringResource(R.string.link_manager_replacement_item),
-                    title = replacementItem?.name ?: stringResource(R.string.link_manager_choose_replacement),
-                    subtitle = replacementBreadcrumb
-                        ?: stringResource(R.string.link_manager_choose_replacement_subtitle),
-                    isFolder = false,
-                    isBroken = false,
-                    accentIcon = replacementItem != null,
-                    actionLabel = stringResource(R.string.link_manager_change),
-                    actionEnabled = !replacementDisabled && !isRunning,
-                    onAction = { if (!replacementDisabled && !isRunning) onPickReplacement() },
-                    cardTestTag = "link_manager_replacement_card",
-                    actionTestTag = "link_manager_change_replacement",
-                )
-            }
-        }
-
-        if (isFolderReplaceBlocked) {
-            item(key = "replace_folder_links_note") {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerHigh,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("link_manager_folder_replace_note"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Info,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.link_manager_folder_links_replace_blocked_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Delete links only switch (FIRE-17695)
-        item(key = "replace_delete_only_toggle") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .audioToggleable(
-                            value = deleteLinksOnly,
-                            enabled = !isRunning,
-                            role = Role.Switch,
-                            onValueChange = { onDeleteLinksOnlyChange(it) },
-                        )
-                        .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                        .testTag("link_manager_delete_only_row"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.link_manager_delete_links_only),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.link_manager_delete_links_only_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    ThemedSwitch(
-                        checked = deleteLinksOnly,
-                        onCheckedChange = null,
-                        enabled = !isRunning,
-                        modifier = Modifier.testTag("link_manager_delete_only_switch"),
-                    )
-                }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            }
-        }
-
-        // Affected outfits & folders checkable preview list
-        item(key = "replace_affected_header") {
-            Text(
-                text = stringResource(R.string.link_manager_affected_folders, mutableMatches.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointHeading(),
-            )
-        }
-
-        if (mutableMatches.isEmpty()) {
-            item(key = "replace_empty") {
-                EmptyStateNote(text = stringResource(R.string.link_manager_empty_replace))
-            }
-        } else {
-            item(key = "replace_affected_list") {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val rowChunks = mutableMatches.chunked(columnCount)
-                        rowChunks.forEachIndexed { rowIndex, rowMatches ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                rowMatches.forEach { match ->
-                                    val checked = match.linkItem.id in selectedReplaceLinkIds
-                                    ReplaceAffectedRow(
-                                        match = match,
-                                        checked = checked,
-                                        enabled = !isRunning,
-                                        onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (rowMatches.size < columnCount) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                            if (rowIndex < rowChunks.lastIndex) {
-                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Subtle COF skipped info note
-        item(key = "replace_cof_note") {
+    }
+    val folderReplaceBlockedNote: @Composable () -> Unit = {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerHigh,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .testTag("link_manager_folder_replace_note"),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = if (protectedCount > 0) {
-                        pluralStringResource(R.plurals.link_manager_cof_skipped_note_with_count, protectedCount, protectedCount)
-                    } else {
-                        stringResource(R.string.link_manager_cof_skipped_note)
-                    },
+                    text = stringResource(R.string.link_manager_folder_links_replace_blocked_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
             }
         }
+    }
+    val deleteOnlyToggle: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .audioToggleable(
+                        value = deleteLinksOnly,
+                        enabled = !isRunning,
+                        role = Role.Switch,
+                        onValueChange = { onDeleteLinksOnlyChange(it) },
+                    )
+                    .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding)
+                    .testTag("link_manager_delete_only_row"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.link_manager_delete_links_only),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.link_manager_delete_links_only_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedSwitch(
+                    checked = deleteLinksOnly,
+                    onCheckedChange = null,
+                    enabled = !isRunning,
+                    modifier = Modifier.testTag("link_manager_delete_only_switch"),
+                )
+            }
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+    }
+    val affectedHeader: @Composable () -> Unit = {
+        Text(
+            text = stringResource(R.string.link_manager_affected_folders, mutableMatches.size),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointHeading(),
+        )
+    }
+    val affectedListCard: @Composable () -> Unit = {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val rowChunks = mutableMatches.chunked(columnCount)
+                rowChunks.forEachIndexed { rowIndex, rowMatches ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        rowMatches.forEach { match ->
+                            val checked = match.linkItem.id in selectedReplaceLinkIds
+                            ReplaceAffectedRow(
+                                match = match,
+                                checked = checked,
+                                enabled = !isRunning,
+                                onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (rowMatches.size < columnCount) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (rowIndex < rowChunks.lastIndex) {
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    }
+                }
+            }
+        }
+    }
+    val cofSkippedNote: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.Info,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (protectedCount > 0) {
+                    pluralStringResource(R.plurals.link_manager_cof_skipped_note_with_count, protectedCount, protectedCount)
+                } else {
+                    stringResource(R.string.link_manager_cof_skipped_note)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
 
-        item(key = "replace_bottom_spacer") { Spacer(modifier = Modifier.height(6.dp)) }
+    val replaceBottomSpacer: @Composable () -> Unit = {
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+
+    if (unifiedScroll) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .testTag("link_manager_replace_list"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+        ) {
+            replaceSourceCard()
+            replaceTargetCard()
+            if (isFolderReplaceBlocked) {
+                folderReplaceBlockedNote()
+            }
+            deleteOnlyToggle()
+            affectedHeader()
+            if (mutableMatches.isEmpty()) {
+                EmptyStateNote(text = stringResource(R.string.link_manager_empty_replace))
+            } else {
+                affectedListCard()
+            }
+            cofSkippedNote()
+            replaceBottomSpacer()
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .testTag("link_manager_replace_list"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+        ) {
+            // Source item card
+            item(key = "replace_source_card") { replaceSourceCard() }
+
+            // Replacement item card (dimmed when Delete links only is active or folder replacement is blocked)
+            item(key = "replace_target_card") { replaceTargetCard() }
+
+            if (isFolderReplaceBlocked) {
+                item(key = "replace_folder_links_note") { folderReplaceBlockedNote() }
+            }
+
+            // Delete links only switch (FIRE-17695)
+            item(key = "replace_delete_only_toggle") { deleteOnlyToggle() }
+
+            // Affected outfits & folders checkable preview list
+            item(key = "replace_affected_header") { affectedHeader() }
+
+            if (mutableMatches.isEmpty()) {
+                item(key = "replace_empty") {
+                    EmptyStateNote(text = stringResource(R.string.link_manager_empty_replace))
+                }
+            } else {
+                item(key = "replace_affected_list") { affectedListCard() }
+            }
+
+            // Subtle COF skipped info note
+            item(key = "replace_cof_note") { cofSkippedNote() }
+
+            item(key = "replace_bottom_spacer") { replaceBottomSpacer() }
+        }
     }
 
     // Sticky Primary Action Footer
@@ -369,20 +408,52 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
             .map { it.linkItem }
     }
 
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
+    val bottomSpacerHeight = LocalLinkpointDensity.current.itemSpacing
+    val renderBrokenEntry: @Composable (BrokenLinkEntry, Modifier) -> Unit = { entry, rowModifier ->
+        val checked = entry.linkItem.id in selectedBrokenLinkIds
+        BrokenLinkRow(
+            entry = entry,
+            selected = checked,
+            enabled = !isRunning,
+            onToggleSelect = {
+                if (entry.isDeletableInBulk) {
+                    onToggleBrokenSelection(entry.linkItem.id, checked)
+                }
+            },
+            onReplaceSource = { onReplaceSource(entry.linkItem) },
+            modifier = rowModifier,
+        )
+    }
+    val renderBrokenChunkRow: @Composable (List<BrokenLinkEntry>) -> Unit = { rowEntries ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+        ) {
+            rowEntries.forEach { entry ->
+                renderBrokenEntry(entry, Modifier.weight(1f))
+            }
+            if (rowEntries.size < columnCount) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f, fill = false),
+            .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
     ) {
         // Scope filter chips: My Outfits vs All Inventory
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(horizontal = sectionSpacing)
                 .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                 .selectableGroup(),
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            horizontalSpacing = listSpacing,
+            verticalSpacing = listSpacing,
         ) {
             ThemedChip(
                 selected = brokenScope == BrokenLinkScope.MY_OUTFITS,
@@ -398,15 +469,25 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
             )
         }
 
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-        LazyColumn(
-            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (brokenLinks.isEmpty()) {
-                item(key = "broken_empty") {
+        val renderBrokenGroupHeader: @Composable (String) -> Unit = { breadcrumb ->
+            Text(
+                text = breadcrumb,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 4.dp, bottom = 2.dp)
+                    .linkpointHeading(),
+            )
+        }
+
+        if (unifiedScroll && brokenLinks.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                if (brokenLinks.isEmpty()) {
                     EmptyStateNote(
                         text = if (!isCrawlComplete) {
                             stringResource(R.string.link_manager_empty_broken_partial)
@@ -414,68 +495,76 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
                             stringResource(R.string.link_manager_empty_broken)
                         },
                     )
-                }
-            } else {
-                groupedBroken.forEach { (breadcrumb, entries) ->
-                    item(key = "broken_group_$breadcrumb") {
-                        Text(
-                            text = breadcrumb,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(top = 4.dp, bottom = 2.dp)
-                                .linkpointHeading(),
-                        )
-                    }
-                    if (columnCount == 1) {
-                        items(items = entries, key = { it.linkItem.id }) { entry ->
-                            val checked = entry.linkItem.id in selectedBrokenLinkIds
-                            BrokenLinkRow(
-                                entry = entry,
-                                selected = checked,
-                                enabled = !isRunning,
-                                onToggleSelect = {
-                                    if (entry.isDeletableInBulk) {
-                                        onToggleBrokenSelection(entry.linkItem.id, checked)
-                                    }
-                                },
-                                onReplaceSource = { onReplaceSource(entry.linkItem) },
-                            )
+                } else {
+                    groupedBroken.forEach { (breadcrumb, entries) ->
+                        key("broken_group_$breadcrumb") {
+                            renderBrokenGroupHeader(breadcrumb)
                         }
-                    } else {
-                        items(
-                            items = entries.chunked(columnCount),
-                            key = { it.first().linkItem.id },
-                        ) { rowEntries ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    LocalLinkpointLook.current.densityTokens.listSpacing,
-                                ),
-                            ) {
-                                rowEntries.forEach { entry ->
-                                    val checked = entry.linkItem.id in selectedBrokenLinkIds
-                                    BrokenLinkRow(
-                                        entry = entry,
-                                        selected = checked,
-                                        enabled = !isRunning,
-                                        onToggleSelect = {
-                                            if (entry.isDeletableInBulk) {
-                                                onToggleBrokenSelection(entry.linkItem.id, checked)
-                                            }
-                                        },
-                                        onReplaceSource = { onReplaceSource(entry.linkItem) },
-                                        modifier = Modifier.weight(1f),
-                                    )
+                        if (columnCount == 1) {
+                            for (entry in entries) {
+                                key(entry.linkItem.id) {
+                                    renderBrokenEntry(entry, Modifier)
                                 }
-                                if (rowEntries.size < columnCount) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                            }
+                        } else {
+                            for (rowEntries in entries.chunked(columnCount)) {
+                                key(rowEntries.first().linkItem.id) {
+                                    renderBrokenChunkRow(rowEntries)
                                 }
                             }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(bottomSpacerHeight))
             }
-            item(key = "broken_bottom_spacer") { Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing)) }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.heightIn(
+                                min = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MIN_HEIGHT,
+                                max = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MAX_HEIGHT,
+                            )
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
+                    )
+                    .padding(horizontal = sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                if (brokenLinks.isEmpty()) {
+                    item(key = "broken_empty") {
+                        EmptyStateNote(
+                            text = if (!isCrawlComplete) {
+                                stringResource(R.string.link_manager_empty_broken_partial)
+                            } else {
+                                stringResource(R.string.link_manager_empty_broken)
+                            },
+                        )
+                    }
+                } else {
+                    groupedBroken.forEach { (breadcrumb, entries) ->
+                        item(key = "broken_group_$breadcrumb") {
+                            renderBrokenGroupHeader(breadcrumb)
+                        }
+                        if (columnCount == 1) {
+                            items(items = entries, key = { it.linkItem.id }) { entry ->
+                                renderBrokenEntry(entry, Modifier)
+                            }
+                        } else {
+                            items(
+                                items = entries.chunked(columnCount),
+                                key = { it.first().linkItem.id },
+                            ) { rowEntries ->
+                                renderBrokenChunkRow(rowEntries)
+                            }
+                        }
+                    }
+                }
+                item(key = "broken_bottom_spacer") { Spacer(modifier = Modifier.height(bottomSpacerHeight)) }
+            }
         }
     }
 
