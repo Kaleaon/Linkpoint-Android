@@ -105,7 +105,9 @@ internal fun resolveSwissControlBorderWidth(resolved: ResolvedLook): Dp = resolv
 
 internal fun resolveEditorialRadioBorderWidth(resolved: ResolvedLook, selected: Boolean): Dp = if (selected) resolved.controlBorderWidth.coerceAtLeast(1.5.dp) else resolved.controlBorderWidth
 
-internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp
+internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 2.dp else 0.dp
+
+internal fun resolveSegmentedBlockStrokeWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
 
 internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
     trackColor = look.controlBorder,
