@@ -262,17 +262,32 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         }
     }
     // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
-    // synchronized whenever savedAccounts, favoriteLandmarks, or appLanguageTag change.
+    // and Google Assistant App Actions shortcuts synchronized whenever savedAccounts,
+    // favoriteLandmarks, allRoutines, appLanguageTag, or voiceShortcutsSyncEnabled change.
     scope.launch {
         kotlinx.coroutines.flow.combine(
             savedAccounts,
             session.favoriteLandmarks,
+            allRoutines,
             appLanguageTag,
-        ) { accounts, landmarks, _ ->
-            accounts to landmarks
-        }.collect { (accounts, landmarks) ->
+            voiceShortcutsSyncEnabled,
+        ) { accounts, landmarks, routines, _, syncEnabled ->
+            VoiceShortcutsCollectorState(
+                accounts = accounts,
+                landmarks = landmarks,
+                routines = routines,
+                syncEnabled = syncEnabled,
+            )
+        }.collect { state ->
             try {
-                LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                val summary = LauncherShortcutPublisher.publishAssistantShortcuts(
+                    context = app,
+                    favoriteLandmarks = state.landmarks,
+                    routines = state.routines,
+                    syncEnabled = state.syncEnabled,
+                )
+                voiceShortcutsSyncSummary.value = summary
+                LauncherShortcutPublisher.publish(app, state.accounts, state.landmarks)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -281,7 +296,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     title = "Launcher shortcut sync failed",
                 )
             }
-            if (accounts.isNotEmpty() || landmarks.isNotEmpty()) {
+            if (state.accounts.isNotEmpty() || state.landmarks.isNotEmpty()) {
                 val persistenceScope = connectedPersistenceScope()
                 if (persistenceScope != null && isPersistenceScopeActive(persistenceScope)) {
                     scheduleAppSearchLandmarksSync(
@@ -297,6 +312,13 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         }
     }
 }
+
+private data class VoiceShortcutsCollectorState(
+    val accounts: List<app.linkpoint.viewer.data.SavedAccountProfile>,
+    val landmarks: List<app.linkpoint.core.model.InventoryItem>,
+    val routines: List<app.linkpoint.core.mcp.QuickRoutine>,
+    val syncEnabled: Boolean,
+)
 
 internal data class PresenceCoreState(
     val connectionState: ConnectionState,

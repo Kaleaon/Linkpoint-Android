@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +78,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -409,14 +412,18 @@ internal fun NotificationHubSummaryBanner(
         }
 
         // Compact Do Not Disturb row
+        val dndInteractionSource = remember { MutableInteractionSource() }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .themedInteractiveState(interactionSource = dndInteractionSource)
                 .audioToggleable(
                     value = doNotDisturb,
+                    interactionSource = dndInteractionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     onValueChange = onToggleDoNotDisturb,
                 )

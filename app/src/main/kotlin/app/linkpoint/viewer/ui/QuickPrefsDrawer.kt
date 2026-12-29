@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -573,12 +574,7 @@ fun QuickPrefsDrawer(
                                         summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
                                         checked = renderFriendsOnly,
                                         onCheckedChange = host::setRenderFriendsOnly,
-                                        modifier = Modifier
-                                            .padding(
-                                                horizontal = LocalLinkpointDensity.current.cardPadding,
-                                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                            )
-                                            .testTag("quick_prefs_show_friends_only"),
+                                        modifier = Modifier.testTag("quick_prefs_show_friends_only"),
                                     )
                                 }
                                 val friendsSummary = if (maxComplexity > 0) {
@@ -1109,6 +1105,7 @@ private fun QuickPrefsHudLayoutSection(
     )
     ThemedClickableSurface(
         onClick = onOpenSettings,
+        role = ThemedSurfaceRole.CARD,
         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()

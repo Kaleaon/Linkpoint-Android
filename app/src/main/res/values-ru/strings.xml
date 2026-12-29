@@ -414,6 +414,7 @@
     <string name="core_notice_editable_no_modify">У вас нет прав на изменение этого предмета.</string>
     <string name="core_notice_event_queue_error">Ошибка очереди событий: %1$s</string>
     <string name="core_notice_event_queue_gone">Очередь событий региона больше недоступна</string>
+    <string name="core_notice_folder_inside_protected_ancestor">Папка %1$s находится внутри защищённой папки %2$s и не может быть изменена.</string>
     <string name="core_notice_gestures_disabled">Жесты сейчас отключены. Включите их в разделе «Жесты» для воспроизведения.</string>
     <string name="core_notice_group_ban_failed">Не удалось обновить список заблокированных участников группы.</string>
     <string name="core_notice_group_ban_failed_detail">Не удалось обновить список заблокированных участников группы: %1$s</string>
@@ -451,6 +452,7 @@
     <string name="core_notice_item_in_trash_play_gesture">Нельзя воспроизвести жест «%1$s», пока он в Корзине.</string>
     <string name="core_notice_item_in_trash_rez">Нельзя разместить «%1$s» в мире, пока предмет находится в Корзине.</string>
     <string name="core_notice_item_in_trash_wear">Нельзя надеть «%1$s», пока предмет находится в Корзине.</string>
+    <string name="core_notice_item_inside_protected_folder">Объект %1$s находится внутри защищённой папки %2$s и не может быть перемещён или удалён.</string>
     <string name="core_notice_library_folder_cannot_empty">Нельзя очистить папку Библиотеки «%1$s».</string>
     <string name="core_notice_library_folder_read_only">Папки Библиотеки доступны только для чтения.</string>
     <string name="core_notice_library_folder_read_only_named">Папка Библиотеки «%1$s» доступна только для чтения.</string>
@@ -1824,6 +1826,7 @@
     <string name="inventory_properties_title">Свойства предмета</string>
     <string name="inventory_protect_folder">Защитить папку</string>
     <string name="inventory_protected_badge">Защищённая папка</string>
+    <string name="inventory_protected_by_ancestor_badge">Защищено папкой %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Защищённая папка</string>
     <string name="inventory_protected_folders_close_cd">Закрыть защищённые папки</string>
     <plurals name="inventory_protected_folders_count">
@@ -3094,6 +3097,10 @@
     <string name="settings_local_region_entity_login_url">URL входа</string>
     <string name="shell_more_back_cd">Назад</string>
     <string name="shortcut_fallback_favorite_landmark">Избранная закладка</string>
+    <string name="shortcut_mute_voice_long">Выключить голос</string>
+    <string name="shortcut_mute_voice_short">Без голоса</string>
+    <string name="shortcut_online_friends_long">Друзья в сети</string>
+    <string name="shortcut_online_friends_short">Друзья в сети</string>
     <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>

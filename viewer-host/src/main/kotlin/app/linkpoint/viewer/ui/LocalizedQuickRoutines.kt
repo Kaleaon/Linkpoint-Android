@@ -141,6 +141,8 @@ object LocalizedQuickRoutines {
 
         TriggerSource.Nfc -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC))
 
+        TriggerSource.VoiceAssistant -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_VOICE_ASSISTANT))
+
         is TriggerSource.Qr -> {
             val cleanTitle = source.title?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanTitle != null) {

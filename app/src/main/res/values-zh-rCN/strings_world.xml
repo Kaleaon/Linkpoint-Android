@@ -844,6 +844,7 @@
     <string name="quick_routine_status_stopped_by_user">已由用户停止</string>
     <string name="quick_routine_trigger_source_nfc">NFC 标签</string>
     <string name="quick_routine_trigger_source_uri">URI 链接</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google 助理</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
@@ -4463,11 +4464,29 @@
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">影棚灯色温</string>
+    <string name="world_phototools_studio_light_distance">距离</string>
+    <string name="world_phototools_studio_light_gel_amber">琥珀色</string>
+    <string name="world_phototools_studio_light_gel_blend">色片强度</string>
+    <string name="world_phototools_studio_light_gel_cyan">青色</string>
+    <string name="world_phototools_studio_light_gel_hue">色片色相</string>
+    <string name="world_phototools_studio_light_gel_label">色片</string>
+    <string name="world_phototools_studio_light_gel_magenta">品红</string>
+    <string name="world_phototools_studio_light_gel_neutral">中性</string>
+    <string name="world_phototools_studio_light_gel_rose">玫瑰红</string>
+    <string name="world_phototools_studio_light_gel_violet">紫罗兰</string>
     <string name="world_phototools_studio_light_intensity">影棚灯强度</string>
+    <string name="world_phototools_studio_light_orbit_pad_cd">2D 影棚灯光轨道板</string>
+    <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d° · 仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">补光</string>
     <string name="world_phototools_studio_light_placement_front">正面光</string>
     <string name="world_phototools_studio_light_placement_key">主光</string>
     <string name="world_phototools_studio_light_placement_overhead">顶光</string>
+    <string name="world_phototools_studio_light_preset_butterfly">蝴蝶光</string>
+    <string name="world_phototools_studio_light_preset_neon_rim">霓虹轮廓光</string>
+    <string name="world_phototools_studio_light_preset_rembrandt">伦勃朗光</string>
+    <string name="world_phototools_studio_light_preset_soft_clamshell">柔和贝壳光</string>
+    <string name="world_phototools_studio_light_slot_enabled">启用%1$s灯</string>
+    <string name="world_phototools_studio_light_slot_rim">轮廓光</string>
     <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
     <string name="world_phototools_studio_light_thermal_cap">热保护正在将影棚灯限制为 %1$d cd。</string>
     <string name="world_phototools_studio_light_title">影棚灯</string>

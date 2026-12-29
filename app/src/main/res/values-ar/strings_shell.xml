@@ -2224,6 +2224,10 @@
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
     <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
+    <string name="shell_reader_dyslexia_label">قراءة واضحة</string>
+    <string name="shell_reader_dyslexia_state_off">وضع قراءة عسر القراءة متوقف</string>
+    <string name="shell_reader_dyslexia_state_on">وضع قراءة عسر القراءة مفعل</string>
+    <string name="shell_reader_dyslexia_toggle_cd">وضع قراءة عسر القراءة</string>
     <string name="shell_reader_typography_large">Aa كبير</string>
     <string name="shell_reader_typography_normal">Aa عادي</string>
     <string name="shell_reader_typography_state_large">نص كبير</string>
