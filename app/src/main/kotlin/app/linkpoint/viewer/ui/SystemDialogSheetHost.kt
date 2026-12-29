@@ -70,8 +70,6 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.ScriptDialog
-import app.linkpoint.core.model.ScriptDialogHistoryEntry
-import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.model.ScriptPermissionPrompt

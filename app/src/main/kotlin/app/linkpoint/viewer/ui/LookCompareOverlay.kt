@@ -531,13 +531,11 @@ private fun PressAndHoldCompareChip(
             Icon(
                 imageVector = LinkpointIcons.Action.VisibilityOn,
                 contentDescription = null,
-                tint = fgColor,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = fgColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -880,7 +878,7 @@ private fun SplitWipeDividerChrome(
                     Icon(
                         imageVector = LinkpointIcons.Action.Compare,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -908,7 +906,6 @@ private fun SplitBadgePill(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

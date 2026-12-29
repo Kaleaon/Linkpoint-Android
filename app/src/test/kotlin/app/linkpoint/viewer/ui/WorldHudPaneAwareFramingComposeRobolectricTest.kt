@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -627,6 +628,59 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
         } finally {
             host.closePlacesDrawer()
             host.auroraWeather.resetCinematicLook()
+            host.resetHudToolbarLayoutSettings()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun renderedActiveSideToolbarRailsAreDisjointFromCoreHudClusters() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        try {
+            host.resetHudToolbarLayoutSettings()
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_WORLD_MAP)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_FRIENDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_MINI_MAP)
+
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WorldScreenHudTestHost(host = host, selection = selection)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val leftRail = composeRule.onNodeWithTag("world_toolbar_rail_left").getUnclippedBoundsInRoot()
+            val rightRail = composeRule.onNodeWithTag("world_toolbar_rail_right").getUnclippedBoundsInRoot()
+
+            fun DpRect.overlapsRect(other: DpRect): Boolean = left < other.right - 1.dp &&
+                right > other.left + 1.dp &&
+                top < other.bottom - 1.dp &&
+                bottom > other.top + 1.dp
+
+            assertTrue("LEFT rail must not overlap RIGHT rail", !leftRail.overlapsRect(rightRail))
+
+            val clusterTags = listOf(
+                "world_bottom_chat_bar",
+                "world_movement_pad_cluster",
+                "world_action_cluster",
+            )
+            for (tag in clusterTags) {
+                val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+                if (nodes.isNotEmpty()) {
+                    val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                    assertTrue("$tag ($bounds) must not overlap LEFT rail ($leftRail)", !bounds.overlapsRect(leftRail))
+                    assertTrue("$tag ($bounds) must not overlap RIGHT rail ($rightRail)", !bounds.overlapsRect(rightRail))
+                }
+            }
+        } finally {
             host.resetHudToolbarLayoutSettings()
         }
     }
