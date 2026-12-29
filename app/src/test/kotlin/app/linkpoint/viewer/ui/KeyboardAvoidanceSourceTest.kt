@@ -81,8 +81,14 @@ class KeyboardAvoidanceSourceTest {
             designFrameUsages >= 3,
         )
 
-        // All 5 classic app shells in ClassicAppShells must delegate to ShellScaffoldFrame.
-        val classicShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        // All 5 classic app shells must delegate to ShellScaffoldFrame.
+        val classicShells = listOf(
+            "WinampClassicShell",
+            "Win95ClassicShell",
+            "FrutigerAeroShell",
+            "PspXmbShell",
+            "MacAquaShell",
+        ).joinToString("\n", transform = ::readUiSymbol)
         val classicFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(classicShells).count()
         assertTrue(
             "Expected all 5 ClassicAppShells to use ShellScaffoldFrame, found $classicFrameUsages",
