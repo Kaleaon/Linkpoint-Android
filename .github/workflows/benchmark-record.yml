@@ -66,6 +66,17 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
+      - name: Restore shared Gradle build cache (benchmark-record)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
       - name: Run benchmark task (diagnostic only)
         id: benchmark
         env:
@@ -107,7 +118,7 @@ jobs:
             -Plinkpoint.skipNativeBuild=true
             -Plinkpoint.skipFilamentMaterials=true
             --dependency-verification=strict
-            --no-build-cache
+            --build-cache
             --no-daemon
             --stacktrace
           )

@@ -3939,8 +3939,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks, the non-PR verification dependency cache
-        # warmup, and the non-dry-run Gradle Project Isolation verification step;
+        # app-checks runs app/library checks (with Project Isolation verification
+        # consolidated into the primary invocation) and the non-PR verification
+        # dependency cache warmup;
         # app-build reuses a single job-scoped Gradle daemon across assembleRelease and
         # the ARM64 instrumentation/benchmark task-graph --dry-run guard, then stops the
         # daemon with if: always() before cache pruning/saving;
@@ -3951,7 +3952,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 3,
+            "app-checks": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
             "wear-test-and-lint": 2,
@@ -4809,11 +4810,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             for step in checks_steps
             if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-filament-matc"
         ]
-        self.assertEqual(len(checks_matc_steps), 1)
-        self.assertEqual(
-            str(checks_matc_steps[0].get("if") or "").strip(),
-            "needs.detect-changes.outputs.filament_matc == 'true'",
-        )
+        self.assertEqual(len(checks_matc_steps), 0)
         checks_gradle = [
             str(step.get("run") or "")
             for step in checks_steps
