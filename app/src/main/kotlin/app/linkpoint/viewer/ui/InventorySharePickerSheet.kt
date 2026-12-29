@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -1566,7 +1567,7 @@ internal fun InventoryPickerBrowserContent(
                     val surfaceColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow
                     val surfaceShape = MaterialTheme.shapes.small
                     val surfaceBorder = LocalLinkpointLook.current.borderStroke(
-                        color = if (itemEval.isEligible) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.25f),
+                        color = if (itemEval.isEligible) cs.outlineVariant else cs.themedBorderTint(cs.outlineVariant, alpha = 0.25f),
                         enforceContrast = itemEval.isEligible,
                     )
                     val rowModifier = Modifier

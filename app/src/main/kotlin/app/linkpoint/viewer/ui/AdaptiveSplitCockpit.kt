@@ -59,6 +59,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedPopup
@@ -344,10 +346,10 @@ fun AdaptiveSplitCockpitPane(
                         toolsMenuExpanded = true
                     },
                     shape = look.chipShape,
-                    containerColor = headerContentTint.copy(alpha = 0.12f),
+                    containerColor = cs.themedSurfaceTint(headerContentTint, alpha = 0.12f),
                     contentColor = headerContentTint,
                     border = look.borderStroke(
-                        color = headerContentTint.copy(alpha = 0.45f),
+                        color = cs.themedBorderTint(headerContentTint, alpha = 0.45f),
                         width = look.controlBorderWidth,
                     ),
                     useDefaultBorder = false,
@@ -434,7 +436,7 @@ fun AdaptiveSplitCockpitPane(
                                             .height(IntrinsicSize.Min)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.primary.copy(alpha = 0.12f)
+                                                    cs.themedSurfaceTint(cs.primary, alpha = 0.12f)
                                                 } else {
                                                     Color.Transparent
                                                 },

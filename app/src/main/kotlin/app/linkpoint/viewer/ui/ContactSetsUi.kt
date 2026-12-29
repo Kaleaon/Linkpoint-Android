@@ -74,6 +74,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -317,8 +319,8 @@ internal fun ContactSetBatchActionBar(
         )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.55f)),
-            containerColor = swatch.copy(alpha = 0.08f),
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
+            containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1371,7 +1373,7 @@ internal fun AvatarMarkColorPickerStrip(
             .fillMaxWidth()
             .testTag("${testTagPrefix}_picker_strip"),
         role = ThemedSurfaceRole.TILE,
-        containerColor = stripSurface.copy(alpha = 0.90f),
+        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
         ThemedFlowActionRow(

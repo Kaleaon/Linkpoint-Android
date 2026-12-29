@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
 
@@ -82,7 +83,11 @@ fun SleepTimerChip(
     val performUiAudio = rememberUiAudioPerformer()
     val active = sleepTimerState.isActive
     val chipShape = look.badgeShape
-    val containerColor = if (active) cs.tertiary.copy(alpha = 0.16f) else cs.surfaceContainerHigh
+    val containerColor = if (active) {
+        cs.themedSurfaceTint(cs.tertiary, alpha = 0.16f)
+    } else {
+        cs.surfaceContainerHigh
+    }
     val borderColor = if (active) cs.tertiary else cs.outlineVariant
     val contentColor = if (active) cs.tertiary else cs.onSurfaceVariant
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)

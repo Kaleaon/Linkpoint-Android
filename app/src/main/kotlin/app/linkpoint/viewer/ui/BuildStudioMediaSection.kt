@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -512,7 +513,7 @@ private fun BuildStudioMediaSummaryCard(
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
-                        .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
+                        .themedBorder(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.World.PublicGlobe,
