@@ -13,8 +13,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.ByteArrayOutputStream
+import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.io.encoding.Base64
 
 /**
  * Options controlling how Collada (`.dae`) geometry is normalized during conversion to glTF 2.0.
@@ -85,6 +87,22 @@ object ColladaToGltfConverter {
     private const val TARGET_ARRAY_BUFFER = 34962
     private const val TARGET_ELEMENT_ARRAY_BUFFER = 34963
 
+    private const val GLTF_FILTER_LINEAR = 9729
+    private const val GLTF_FILTER_LINEAR_MIPMAP_LINEAR = 9987
+    private const val GLTF_WRAP_REPEAT = 10497
+
+    /** Maximum byte size for any single image embedded into a generated `.glb` binary chunk. */
+    const val MAX_EMBEDDED_IMAGE_BYTES: Int = 16 * 1024 * 1024
+
+    /** Maximum aggregate byte size for all images embedded into a single generated `.glb`. */
+    const val MAX_TOTAL_EMBEDDED_IMAGE_BYTES: Int = 48 * 1024 * 1024
+
+    private val ALLOWED_IMAGE_MIME_TYPES: Set<String> = setOf(
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+    )
+
     private val prettyJson = Json { prettyPrint = true }
 
     private data class PrimitiveWithMaterial(
@@ -95,11 +113,15 @@ object ColladaToGltfConverter {
     /**
      * Converts Collada `.dae` XML bytes into a glTF 2.0 `.glb` container and inspectable metadata.
      * Throws [IllegalArgumentException] when the XML is malformed or contains no triangle geometry.
+     *
+     * @param imageResolver Optional resolver for safe relative companion `<init_from>` image paths.
+     *   Inline `data:` URIs are decoded directly without invoking [imageResolver].
      */
     fun convert(
         daeBytes: ByteArray,
         fileName: String = "mesh.dae",
         options: ColladaToGltfOptions = ColladaToGltfOptions(),
+        imageResolver: ((String) -> ByteArray?)? = null,
     ): ColladaConversionResult {
         val startedNs = System.nanoTime()
         require(daeBytes.isNotEmpty()) { "Collada (.dae) payload is empty" }
@@ -162,7 +184,13 @@ object ColladaToGltfConverter {
         require(primitives.isNotEmpty()) { "Collada file contains no triangulated mesh geometry" }
 
         val modelName = fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "ColladaMesh" }
-        val (gltfJson, glbBytes) = packGlb(modelName, primitives, materials)
+        val (gltfJson, glbBytes) = packGlb(
+            modelName = modelName,
+            primitives = primitives,
+            materials = materials,
+            images = materialTable.images,
+            imageResolver = imageResolver,
+        )
         val parsedModel = MeshUploadEncoder.ParsedModel(modelName, primitives.map { it.submesh })
 
         // Run pre-flight 3D asset diagnostics (reversed normals, inverted UVs, degenerate geometry).
@@ -200,7 +228,7 @@ object ColladaToGltfConverter {
         )
     }
 
-    private data class BufferViewDef(val byteOffset: Int, val byteLength: Int, val target: Int)
+    private data class BufferViewDef(val byteOffset: Int, val byteLength: Int, val target: Int?)
     private data class AccessorDef(
         val bufferView: Int,
         val componentType: Int,
@@ -209,11 +237,19 @@ object ColladaToGltfConverter {
         val min: List<Float>? = null,
         val max: List<Float>? = null,
     )
+    private data class GltfImageDef(
+        val name: String,
+        val bufferView: Int? = null,
+        val mimeType: String? = null,
+        val uri: String? = null,
+    )
 
     private fun packGlb(
         modelName: String,
         primitives: List<PrimitiveWithMaterial>,
         materials: List<ColladaMaterialInfo>,
+        images: List<ColladaDomParser.ColladaImageInfo> = emptyList(),
+        imageResolver: ((String) -> ByteArray?)? = null,
     ): Pair<String, ByteArray> {
         val binOut = ByteArrayOutputStream()
         val bufferViews = ArrayList<BufferViewDef>()
@@ -224,6 +260,15 @@ object ColladaToGltfConverter {
             if (rem != 0) {
                 repeat(4 - rem) { binOut.write(0) }
             }
+        }
+
+        fun appendRawBytes(bytes: ByteArray): Int {
+            padBinTo4()
+            val offset = binOut.size()
+            binOut.write(bytes)
+            val bvIdx = bufferViews.size
+            bufferViews += BufferViewDef(offset, bytes.size, target = null)
+            return bvIdx
         }
 
         fun appendFloats(arr: FloatArray, target: Int): Int {
@@ -315,7 +360,15 @@ object ColladaToGltfConverter {
                 type = "VEC3",
             )
 
-            val uvBv = appendFloats(sm.uvs, TARGET_ARRAY_BUFFER)
+            // Flip V from COLLADA bottom-left origin to glTF 2.0 top-left origin.
+            val gltfUvs = FloatArray(sm.uvs.size)
+            var uvIdx = 0
+            while (uvIdx + 1 < sm.uvs.size) {
+                gltfUvs[uvIdx] = sm.uvs[uvIdx]
+                gltfUvs[uvIdx + 1] = 1f - sm.uvs[uvIdx + 1]
+                uvIdx += 2
+            }
+            val uvBv = appendFloats(gltfUvs, TARGET_ARRAY_BUFFER)
             val uvAcc = accessors.size
             accessors += AccessorDef(
                 bufferView = uvBv,
@@ -334,6 +387,63 @@ object ColladaToGltfConverter {
             )
 
             primRefs += GltfPrimRef(posAcc, normAcc, uvAcc, idxAcc, prim.materialIndex)
+        }
+
+        val gltfImages = ArrayList<GltfImageDef>()
+        val colladaImageToTextureIdx = HashMap<Int, Int>()
+        var totalEmbeddedImageBytes = 0
+        for ((colladaIdx, imgInfo) in images.withIndex()) {
+            val rawInitFrom = imgInfo.initFrom.trim()
+            if (rawInitFrom.isEmpty()) continue
+            val resolvedDef = if (rawInitFrom.startsWith("data:", ignoreCase = true)) {
+                val remainingBudget = (MAX_TOTAL_EMBEDDED_IMAGE_BYTES - totalEmbeddedImageBytes).coerceAtLeast(0)
+                val maxAllowed = minOf(MAX_EMBEDDED_IMAGE_BYTES, remainingBudget)
+                val decoded = if (maxAllowed > 0) decodeDataUriImage(rawInitFrom, maxAllowed) else null
+                if (decoded != null) {
+                    val (imgBytes, mimeType) = decoded
+                    totalEmbeddedImageBytes += imgBytes.size
+                    val bvIdx = appendRawBytes(imgBytes)
+                    GltfImageDef(name = imgInfo.name, bufferView = bvIdx, mimeType = mimeType)
+                } else {
+                    null
+                }
+            } else {
+                val safeRelative = sanitizeRelativeImagePath(rawInitFrom)
+                if (safeRelative != null) {
+                    val resolvedBytes = try {
+                        imageResolver?.invoke(safeRelative)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (resolvedBytes != null) {
+                        val mimeType = if (
+                            resolvedBytes.isNotEmpty() &&
+                            resolvedBytes.size <= MAX_EMBEDDED_IMAGE_BYTES &&
+                            totalEmbeddedImageBytes + resolvedBytes.size <= MAX_TOTAL_EMBEDDED_IMAGE_BYTES
+                        ) {
+                            detectAllowedImageMimeType(resolvedBytes)
+                        } else {
+                            null
+                        }
+                        if (mimeType != null) {
+                            totalEmbeddedImageBytes += resolvedBytes.size
+                            val bvIdx = appendRawBytes(resolvedBytes)
+                            GltfImageDef(name = imgInfo.name, bufferView = bvIdx, mimeType = mimeType)
+                        } else {
+                            null
+                        }
+                    } else {
+                        GltfImageDef(name = imgInfo.name, uri = safeRelative)
+                    }
+                } else {
+                    null
+                }
+            }
+            if (resolvedDef != null) {
+                val gltfImgIdx = gltfImages.size
+                gltfImages += resolvedDef
+                colladaImageToTextureIdx[colladaIdx] = gltfImgIdx
+            }
         }
 
         padBinTo4()
@@ -385,14 +495,54 @@ object ColladaToGltfConverter {
                                 putJsonArray("baseColorFactor") {
                                     for (c in m.baseColorFactor) add(JsonPrimitive(c))
                                 }
+                                val texIdx = colladaImageToTextureIdx[m.textureIndex]
+                                if (texIdx != null) {
+                                    putJsonObject("baseColorTexture") {
+                                        put("index", texIdx)
+                                    }
+                                }
                                 put("metallicFactor", m.metallicFactor)
                                 put("roughnessFactor", m.roughnessFactor)
+                            }
+                            if (m.baseColorFactor.getOrElse(3) { 1f } < 1f) {
+                                put("alphaMode", "BLEND")
                             }
                             if (m.emissiveFactor.any { it > 0.001f }) {
                                 putJsonArray("emissiveFactor") {
                                     for (c in m.emissiveFactor) add(JsonPrimitive(c))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            if (gltfImages.isNotEmpty()) {
+                putJsonArray("samplers") {
+                    addJsonObject {
+                        put("magFilter", GLTF_FILTER_LINEAR)
+                        put("minFilter", GLTF_FILTER_LINEAR_MIPMAP_LINEAR)
+                        put("wrapS", GLTF_WRAP_REPEAT)
+                        put("wrapT", GLTF_WRAP_REPEAT)
+                    }
+                }
+                putJsonArray("images") {
+                    for (img in gltfImages) {
+                        addJsonObject {
+                            if (img.name.isNotBlank()) put("name", img.name)
+                            if (img.bufferView != null && img.mimeType != null) {
+                                put("bufferView", img.bufferView)
+                                put("mimeType", img.mimeType)
+                            } else if (img.uri != null) {
+                                put("uri", img.uri)
+                            }
+                        }
+                    }
+                }
+                putJsonArray("textures") {
+                    for (imgIdx in gltfImages.indices) {
+                        addJsonObject {
+                            put("sampler", 0)
+                            put("source", imgIdx)
                         }
                     }
                 }
@@ -408,7 +558,7 @@ object ColladaToGltfConverter {
                         put("buffer", 0)
                         put("byteOffset", bv.byteOffset)
                         put("byteLength", bv.byteLength)
-                        put("target", bv.target)
+                        bv.target?.let { put("target", it) }
                     }
                 }
             }
@@ -453,6 +603,91 @@ object ColladaToGltfConverter {
 
         val readableJson = prettyJson.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), gltfRoot)
         return readableJson to glb.array()
+    }
+
+    /**
+     * Validate and normalize a COLLADA `<init_from>` relative image path.
+     * Rejects path traversal (`..`), absolute paths, drive letters, NUL bytes, and network/scheme URIs.
+     */
+    internal fun sanitizeRelativeImagePath(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.indexOf('\u0000') >= 0) return null
+        if (trimmed.contains("://") || trimmed.startsWith("//") || trimmed.contains(':')) return null
+        if (trimmed.startsWith("/") || trimmed.startsWith("\\")) return null
+
+        val decoded = try {
+            URLDecoder.decode(trimmed, Charsets.UTF_8.name())
+        } catch (_: Exception) {
+            return null
+        }
+        if (decoded.isEmpty() || decoded.indexOf('\u0000') >= 0) return null
+        if (decoded.contains("://") || decoded.startsWith("//") || decoded.contains(':')) return null
+        if (decoded.startsWith("/") || decoded.startsWith("\\")) return null
+
+        val normalized = decoded.replace('\\', '/')
+        val rawNormalized = trimmed.replace('\\', '/')
+        val rawSegments = rawNormalized.split('/')
+        if (rawSegments.any { it == ".." }) return null
+
+        val cleanSegments = ArrayList<String>()
+        for (segment in normalized.split('/')) {
+            if (segment.isEmpty() || segment == ".") continue
+            if (segment == "..") return null
+            cleanSegments += segment
+        }
+        if (cleanSegments.isEmpty()) return null
+        return cleanSegments.joinToString("/")
+    }
+
+    /** Detect and validate an allowed image MIME type (`image/png`, `image/jpeg`, `image/webp`) from magic bytes. */
+    internal fun detectAllowedImageMimeType(bytes: ByteArray): String? {
+        if (bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() &&
+            bytes[4] == 0x0D.toByte() && bytes[5] == 0x0A.toByte() &&
+            bytes[6] == 0x1A.toByte() && bytes[7] == 0x0A.toByte()
+        ) {
+            return "image/png"
+        }
+        if (bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+        ) {
+            return "image/jpeg"
+        }
+        if (bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        ) {
+            return "image/webp"
+        }
+        return null
+    }
+
+    private fun decodeDataUriImage(uri: String, maxBytes: Int): Pair<ByteArray, String>? {
+        if (!uri.startsWith("data:", ignoreCase = true)) return null
+        val marker = ";base64,"
+        val markerIdx = uri.indexOf(marker, ignoreCase = true)
+        if (markerIdx < 0) return null
+        val header = uri.substring(5, markerIdx).substringBefore(';').trim().lowercase()
+        if (header !in ALLOWED_IMAGE_MIME_TYPES) return null
+        val payload = buildString(uri.length - (markerIdx + marker.length)) {
+            for (i in (markerIdx + marker.length) until uri.length) {
+                val c = uri[i]
+                if (!c.isWhitespace()) append(c)
+            }
+        }
+        if (payload.isEmpty()) return null
+        if ((payload.length.toLong() * 3L) / 4L > maxBytes.toLong() + 3L) return null
+        val decoded = try {
+            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(payload)
+        } catch (_: Exception) {
+            return null
+        }
+        if (decoded.isEmpty() || decoded.size > maxBytes) return null
+        val detectedMime = detectAllowedImageMimeType(decoded) ?: return null
+        return decoded to detectedMime
     }
 
     private fun transformVec3Array(

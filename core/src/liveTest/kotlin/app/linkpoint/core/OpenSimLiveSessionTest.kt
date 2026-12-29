@@ -544,16 +544,19 @@ class OpenSimLiveSessionTest {
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         try {
-            val loginResult = recorder.measure("login", recorder.budgets.loginMs) {
-                val r = loginPatiently(delegate)
-                seedUrlRef.set(r.seedCapability)
-                s.connect(r)
-                r
+            val loginStartNs = System.nanoTime()
+            val loginResult = loginPatiently(delegate)
+            seedUrlRef.set(loginResult.seedCapability)
+            var loginNanos = 0L
+            val regionHandshakeNanos = measureConnectionArrivalNanos(
+                state = s.region,
+                arrived = { !it?.name.isNullOrEmpty() },
+            ) {
+                s.connect(loginResult)
+                loginNanos = System.nanoTime() - loginStartNs
             }
+            recorder.recordSessionConnection(loginNanos, regionHandshakeNanos)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
-            val _ = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
-                eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-            }
             val eqUrl = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "EventQueueGet capability") { s.capabilities.value["EventQueueGet"] }
             }

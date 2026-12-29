@@ -1451,7 +1451,14 @@
     <string name="shell_dest_local_grid_running">실행 중 (%1$s)</string>
     <string name="shell_dest_local_grid_starting">시작 중</string>
     <string name="shell_dest_local_grid_stopped">중지됨</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="other">상위 순환 참조 %1$d건 해제</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR 내보내기 실패: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="other">중첩 프림 %1$d개 평탄화</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">링크셋 정규화됨: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
     </plurals>

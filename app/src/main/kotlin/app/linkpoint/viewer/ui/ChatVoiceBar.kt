@@ -442,6 +442,7 @@ fun ChatVoiceBar(
     val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val horizontalBarPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+    val verticalBarPadding = LocalLinkpointDensity.current.microSpacing
 
     val modeControl: @Composable () -> Unit = {
         ThemedSurface(
@@ -536,10 +537,7 @@ fun ChatVoiceBar(
                     contentDescription = channelCd
                     stateDescription = channelStateDesc
                 }
-                .padding(
-                    horizontal = LocalLinkpointDensity.current.listSpacing,
-                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                )
+                .padding(compactSpacing)
                 .testTag("chat_voice_channel_button"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(compactSpacing, alignment),
@@ -696,10 +694,7 @@ fun ChatVoiceBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = horizontalBarPadding,
-                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                    ),
+                    .padding(horizontal = horizontalBarPadding, vertical = verticalBarPadding),
             ) {
                 val isCompact = isCompactActionBarSpace(
                     maxWidth = maxWidth,
@@ -735,10 +730,7 @@ fun ChatVoiceBar(
             }
             LinkpointInlineStatusBanner(
                 feedback = channelActionState.feedback,
-                modifier = Modifier.padding(
-                    horizontal = horizontalBarPadding,
-                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                ),
+                modifier = Modifier.padding(horizontal = horizontalBarPadding, vertical = verticalBarPadding),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
                 testTag = "chat_voice_bar_feedback_banner",
             )

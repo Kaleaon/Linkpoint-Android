@@ -65,14 +65,15 @@ internal fun resolveParticleSceneDepthPlan(
     redrawSceneDepthThisFrame: Boolean = true,
     hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
     hasActiveGodRays: Boolean = false,
+    hasActiveVisionSphere: Boolean = false,
 ): ParticleSceneDepthDecision {
-    val policyAllowed = shouldEnableParticleSoftDepthFade(
+    val policyAllowed = hasActiveVisionSphere || shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
         batterySaverEnabled = batterySaverEnabled,
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
     )
-    if ((!hasActiveParticles && !hasActiveGodRays) || !policyAllowed) {
+    if ((!hasActiveParticles && !hasActiveGodRays && !hasActiveVisionSphere) || !policyAllowed) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.NONE,
             shouldRunSceneDepthPass = false,
@@ -139,13 +140,16 @@ internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
     hasActiveParticles: Boolean,
     hasBoundGodRaysSceneDepthTexture: Boolean = false,
     hasActiveGodRays: Boolean = false,
+    hasBoundVisionSphereSceneDepthTexture: Boolean = false,
+    hasActiveVisionSphere: Boolean = false,
 ): Boolean {
     if (redrawRefraction) return true
     val anySecondarySceneRedraw =
         redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection
     val particlesNeedUnbind = hasBoundParticleSceneDepthTexture && hasActiveParticles
     val godRaysNeedUnbind = hasBoundGodRaysSceneDepthTexture && hasActiveGodRays
-    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind)
+    val visionSphereNeedsUnbind = hasBoundVisionSphereSceneDepthTexture && hasActiveVisionSphere
+    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind || visionSphereNeedsUnbind)
 }
 
 /**

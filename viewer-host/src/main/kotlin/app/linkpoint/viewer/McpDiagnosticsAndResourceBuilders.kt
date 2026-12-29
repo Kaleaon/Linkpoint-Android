@@ -214,7 +214,7 @@ internal fun McpSessionBridgeImpl.buildSocialSummaryJson(): String {
         put("unreadGroupChatCount", session.unreadGroupCounts.value.values.sum())
         put("unreadLocalChatCount", session.unreadLocalChat.value)
         put("unreadNoticeCount", session.unreadNoticeCount.value)
-        put("nearbyAvatarCount", session.nearby.value.size)
+        put("nearbyAvatarCount", host.visibleNearby.value.size)
     }.toString()
 }
 
@@ -588,7 +588,7 @@ internal fun McpSessionBridgeImpl.buildRegionJson(): String {
 
 internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
     val s = host.session
-    val list = s.nearby.value
+    val list = host.visibleNearby.value
     val myZ = s.agentPosition.value?.z ?: 0f
     return buildJsonObject {
         put("count", list.size)
@@ -634,9 +634,14 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
             val dz = wt.z - myZ
             val dist = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
             if (maxDist != null && dist > maxDist) return@mapNotNull null
+            val canShowHoverText = s.rlva.canShowHoverTextForObject(obj.fullId, isHud = false)
             val name = obj.fullId?.let { propsMap[it]?.name }
                 ?.takeIf { it.isNotBlank() }
-                ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
+                ?: if (canShowHoverText) {
+                    obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
                 ?: "Object #${obj.localId}"
             if (query.isNotEmpty() && !name.contains(query, ignoreCase = true)) return@mapNotNull null
             Triple(obj, name, Triple(wt, dist, obj.fullId?.toString().orEmpty()))

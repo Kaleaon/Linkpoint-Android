@@ -1451,7 +1451,14 @@
     <string name="shell_dest_local_grid_running">実行中 (%1$s)</string>
     <string name="shell_dest_local_grid_starting">起動中</string>
     <string name="shell_dest_local_grid_stopped">停止</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="other">%1$d件の親参照循環を解除</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OARエクスポートに失敗しました: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="other">%1$d個の入れ子プリムを平坦化</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">リンクセットを正規化しました: %1$s。</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">%1$d個のプリムをエクスポートしました（%2$s）。</item>
     </plurals>

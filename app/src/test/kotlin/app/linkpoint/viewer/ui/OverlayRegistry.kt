@@ -4,11 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -176,8 +181,21 @@ data class OverlayMatrixConfig(
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val imeBottomDp: Float = 0f,
+    val statusBarTopDp: Float = 0f,
+    val navigationBarBottomDp: Float = 0f,
+    val displayCutoutTopDp: Float = 0f,
+    val displayCutoutStartDp: Float = 0f,
+    val displayCutoutEndDp: Float = 0f,
     val keypadActive: Boolean = false,
-)
+) {
+    val hasDispatchedWindowInsets: Boolean
+        get() = imeBottomDp > 0f ||
+            statusBarTopDp > 0f ||
+            navigationBarBottomDp > 0f ||
+            displayCutoutTopDp > 0f ||
+            displayCutoutStartDp > 0f ||
+            displayCutoutEndDp > 0f
+}
 
 private val ACTIVE_OVERLAY_KEYPAD_MODE = KeypadModeState(
     hasNoTouchscreen = true,
@@ -214,18 +232,51 @@ fun OverlayMatrixHost(
             posture = postureState,
         )
     }
+    // Observe status bar, navigation bar, display cutout, and IME insets so Compose attaches its
+    // OnApplyWindowInsetsListener to hostView before synthetic insets are dispatched.
+    val _ = WindowInsets.statusBars
+    val _ = WindowInsets.navigationBars
+    val _ = WindowInsets.displayCutout
+    val _ = WindowInsets.ime
+
     val hostView = LocalView.current
+    val statusBarTopPx = with(baseDensity) { config.statusBarTopDp.dp.roundToPx() }
+    val navBarBottomPx = with(baseDensity) { config.navigationBarBottomDp.dp.roundToPx() }
+    val cutoutTopPx = with(baseDensity) { config.displayCutoutTopDp.dp.roundToPx() }
+    val cutoutStartPx = with(baseDensity) { config.displayCutoutStartDp.dp.roundToPx() }
+    val cutoutEndPx = with(baseDensity) { config.displayCutoutEndDp.dp.roundToPx() }
     val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
-    DisposableEffect(hostView, imeBottomPx) {
-        if (imeBottomPx > 0) {
+    val hasInsets = config.hasDispatchedWindowInsets
+    DisposableEffect(
+        hostView,
+        statusBarTopPx,
+        navBarBottomPx,
+        cutoutTopPx,
+        cutoutStartPx,
+        cutoutEndPx,
+        imeBottomPx,
+        config.layoutDirection,
+    ) {
+        if (hasInsets) {
+            val cutoutLeftPx = if (config.layoutDirection == LayoutDirection.Rtl) cutoutEndPx else cutoutStartPx
+            val cutoutRightPx = if (config.layoutDirection == LayoutDirection.Rtl) cutoutStartPx else cutoutEndPx
             val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, cutoutTopPx, cutoutRightPx, 0),
+                )
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
                 .build()
             val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
         }
         onDispose {
-            if (imeBottomPx > 0) {
+            if (hasInsets) {
                 val cleared = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
                     .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                     .build()
                 val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)

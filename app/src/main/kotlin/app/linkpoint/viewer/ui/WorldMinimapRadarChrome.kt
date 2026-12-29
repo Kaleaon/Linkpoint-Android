@@ -94,6 +94,7 @@ internal data class MinimapRadarChromeTokens(
     val cyberpunkRadarColors: CyberpunkRadarColors?,
     val artDecoRadarColors: ArtDecoRadarColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
+    val orbitalDualRingColors: OrbitalDualRingColors?,
 )
 
 /**
@@ -174,6 +175,17 @@ internal fun resolveMinimapRadarChromeTokens(
     } else {
         null
     }
+    val orbitalDualRingColors = if (radarProfile.perimeterStyle == RadarPerimeterStyle.ORBITAL_DUAL_RING) {
+        resolveOrbitalDualRingColors(
+            primary = colorScheme.primary,
+            secondary = colorScheme.secondary,
+            reticleHalo = extra.reticleHalo,
+            radarSurfaceColor = radarSurfaceColor,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     return MinimapRadarChromeTokens(
         navChrome = navChrome,
         radarProfile = radarProfile,
@@ -187,6 +199,7 @@ internal fun resolveMinimapRadarChromeTokens(
         cyberpunkRadarColors = cyberpunkRadarColors,
         artDecoRadarColors = artDecoRadarColors,
         pipBoyTokens = pipBoyTokens,
+        orbitalDualRingColors = orbitalDualRingColors,
     )
 }
 
@@ -300,6 +313,7 @@ internal fun DrawScope.drawMinimapRadarChrome(
             pipBoyTokens = tokens.pipBoyTokens,
             artDecoRadarColors = tokens.artDecoRadarColors,
             stargateTickColors = tokens.stargateTickColors,
+            orbitalDualRingColors = tokens.orbitalDualRingColors,
         )
     }
 }

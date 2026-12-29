@@ -73,6 +73,8 @@ internal fun WorldScreenActiveContent(
     desktopFloaterFocused: Boolean = false,
     desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
+    onOpenDesktopFloater: ((String) -> Unit)? = null,
+    onToggleDesktopFloater: ((String) -> Unit)? = null,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
     desktopCameraHudVisible: Boolean,
@@ -80,6 +82,8 @@ internal fun WorldScreenActiveContent(
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
     desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
+    desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null,
+    onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -177,6 +181,8 @@ internal fun WorldScreenActiveContent(
     state.desktopFloaterFocused = desktopFloaterFocused
     state.desktopModalOverlayOpen = desktopModalOverlayOpen
     state.onOpenDockedPane = onOpenDockedPane
+    state.onOpenDesktopFloater = onOpenDesktopFloater
+    state.onToggleDesktopFloater = onToggleDesktopFloater
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible
@@ -186,6 +192,8 @@ internal fun WorldScreenActiveContent(
         host.setDesktopCameraHudVisible(false)
     }
     state.desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge
+    state.desktopDockedToolOverlayBridge = desktopDockedToolOverlayBridge
+    state.onHud2dEditLayoutModeChanged = onHud2dEditLayoutModeChanged
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi

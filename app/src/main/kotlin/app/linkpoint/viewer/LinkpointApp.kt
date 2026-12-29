@@ -129,6 +129,9 @@ open class LinkpointApp : Application() {
         deviceTierDefaults = tierDefaults
         val prefs = createPrefs(tierDefaults)
         appPrefs = prefs
+        val _ = appIoScope.launch(Dispatchers.IO) {
+            val _ = runCatching { prefs.migrateLegacyBlobsToFiles() }
+        }
         val initialLocaleTag = AppLocaleController.readInitialTag(this, prefs)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && initialLocaleTag.isNotEmpty()) {
             Locale.setDefault(AppLanguages.toLocale(initialLocaleTag))
@@ -298,8 +301,13 @@ open class LinkpointApp : Application() {
         val initializedHost = hostOrNull
         if (initializedHost != null) {
             initializedHost.trimMemory(tier)
-        } else if (::bugReporter.isInitialized) {
-            bugReporter.trimMemory(tier)
+        } else {
+            if (::appPrefs.isInitialized) {
+                appPrefs.evictBlobMemoryCache()
+            }
+            if (::bugReporter.isInitialized) {
+                bugReporter.trimMemory(tier)
+            }
         }
         LocalGridRuntime.trimMemory(tier)
     }
@@ -309,8 +317,13 @@ open class LinkpointApp : Application() {
         val initializedHost = hostOrNull
         if (initializedHost != null) {
             initializedHost.trimMemory(MemoryTrimTier.AGGRESSIVE)
-        } else if (::bugReporter.isInitialized) {
-            bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        } else {
+            if (::appPrefs.isInitialized) {
+                appPrefs.evictBlobMemoryCache()
+            }
+            if (::bugReporter.isInitialized) {
+                bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            }
         }
         LocalGridRuntime.trimMemory(MemoryTrimTier.AGGRESSIVE)
     }

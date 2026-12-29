@@ -53,7 +53,11 @@ internal fun lagMeterAccentHeight(
     navChrome: NavChrome,
     clampedScale: Float,
     compactBudget: Boolean,
-): Dp = if (navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.PIP_BOY) {
+): Dp = if (
+    navChrome == NavChrome.STARGATE_COMMAND ||
+    navChrome == NavChrome.PIP_BOY ||
+    navChrome == NavChrome.CYBERPUNK
+) {
     if (compactBudget) 5.dp else (10f * clampedScale).dp
 } else {
     0.dp

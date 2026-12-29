@@ -338,6 +338,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         _releaseParkedWorldSignal.value += 1L
     }
     evictAllHttpIdleConnections()
+    prefs.evictBlobMemoryCache()
     streamingCache.trimMemory(tier)
     mapTileLoader.clearMemoryCache()
     textures.trimMemory()
@@ -397,6 +398,13 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         updatesDelegate.value.trimMemory(tier)
     }
     companionSessionManager.trimMemory(tier)
+    lindenLedger.trimMemory(tier)
+    performanceDeckController.trimMemory(tier)
+    hopItineraryController.trimMemory(tier)
+    shoppingWishlistControllerIfCreated()?.trimMemory(tier)
+    landWatchdog.trimMemory(tier)
+    trimRecentPeopleMemory(tier)
+    appearanceBomPreview.trimMemory(tier)
     uiSounds.trimMemory(aggressive = aggressive)
     meshes.clearPhysicsGeometryCache()
     val _ = scope.launch(Dispatchers.IO) {
@@ -420,14 +428,16 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
     }
+    if (tier != MemoryTrimTier.MODERATE) {
+        meshes.trimMemory(tier)
+        materials.trimMemory(tier)
+        legacyMaterials.trimMemory(tier)
+        sounds.trimMemory(tier)
+        session.settingsAssets.trimMemory(tier)
+        session.scene.trimRecentAvatarAnimations()
+    }
     if (aggressive) {
         terrainTilePipeline.clear()
-        meshes.trimMemory()
-        materials.trimMemory()
-        legacyMaterials.trimMemory()
-        sounds.trimMemory()
-        session.settingsAssets.trimMemory()
-        session.scene.trimRecentAvatarAnimations()
         cancelAppSearchFriendsSync(resetCache = false)
         scope.launch(Dispatchers.IO) {
             appSearchIndexManager.close()

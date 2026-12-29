@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.UploadQuoteState
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -791,6 +793,7 @@ class LiveUpdateNotificationRobolectricTest {
         )
 
         assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, notification)
         val shortText = NotificationCompat.getShortCriticalText(notification)
         assertEquals(LiveUpdateNotificationSupport.SHORT_TEXT_VOICE_MUTED, shortText)
         assertTrue(shortText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
@@ -821,6 +824,7 @@ class LiveUpdateNotificationRobolectricTest {
         )
 
         assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, notification)
         assertEquals(LiveUpdateNotificationSupport.SHORT_TEXT_TELEPORT, NotificationCompat.getShortCriticalText(notification))
         assertEquals(NotificationCompat.CATEGORY_PROGRESS, notification.category)
         assertEquals(50, notification.extras.getInt(NotificationCompat.EXTRA_PROGRESS))
@@ -828,6 +832,183 @@ class LiveUpdateNotificationRobolectricTest {
         val contentText = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         assertTrue("Expected handshaking stage label in '$contentText'", contentText.contains("Handshaking"))
         assertTrue("Expected destination region in '$contentText'", contentText.contains("Ahern"))
+    }
+
+    @Test
+    fun `ensureNotificationChannel registers silent IMPORTANCE_DEFAULT Live Updates channel while preserving existing IMPORTANCE_LOW channels on upgrade`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = context.getSystemService(NotificationManager::class.java)
+
+        // Simulate an upgraded device with pre-existing IMPORTANCE_LOW channels.
+        nm.createNotificationChannel(
+            NotificationChannel("connection", "Connection", NotificationManager.IMPORTANCE_LOW),
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.CHANNEL_ACTIVE_CALL,
+                "Active Voice Call",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+
+        ViewerService.ensureNotificationChannel(context)
+
+        val liveUpdatesChannel = nm.getNotificationChannel(ViewerService.LIVE_UPDATES_CHANNEL)
+        assertNotNull("Expected LIVE_UPDATES_CHANNEL to be registered", liveUpdatesChannel)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, liveUpdatesChannel!!.importance)
+        assertNull("Expected LIVE_UPDATES_CHANNEL sound to be null", liveUpdatesChannel.sound)
+        assertFalse("Expected LIVE_UPDATES_CHANNEL vibration to be disabled", liveUpdatesChannel.shouldVibrate())
+        assertEquals(Notification.VISIBILITY_PUBLIC, liveUpdatesChannel.lockscreenVisibility)
+        assertEquals(context.getString(R.string.service_live_updates_channel), liveUpdatesChannel.name.toString())
+
+        val connectionChannel = nm.getNotificationChannel("connection")
+        assertNotNull(connectionChannel)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, connectionChannel!!.importance)
+
+        val activeCallChannel = nm.getNotificationChannel(VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
+        assertNotNull(activeCallChannel)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, activeCallChannel!!.importance)
+    }
+
+    @Test
+    fun `createSessionNotification routes all six promoted Live Update payloads to silent IMPORTANCE_DEFAULT channel`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nowMs = 1_700_000_000_000L
+
+        val voiceNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            voiceCallLabel = "Parcel Voice",
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, voiceNotification)
+
+        val regionRestartNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            regionRestartState = RegionRestartLiveUpdateState(
+                regionName = "Ahern",
+                restartAtMs = nowMs + 180_000L,
+                notificationId = "restart_channel_test",
+            ),
+            nowMs = nowMs,
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, regionRestartNotification)
+
+        val teleportNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            teleportState = TeleportLiveUpdateState(
+                destination = "Ahern",
+                stage = TeleportLiveUpdateStage.HANDSHAKING,
+                progressPercent = 50,
+            ),
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, teleportNotification)
+
+        val teleportRallyNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            teleportRallyState = TeleportRallyLiveUpdateState(
+                rallyLabel = "Club Staff",
+                regionName = "Ahern",
+                arrivedCount = 2,
+                totalOnlineCount = 5,
+            ),
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, teleportRallyNotification)
+
+        val backgroundTaskNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            backgroundTaskState = BackgroundTaskLiveUpdateState.BoxUnpack(
+                itemName = "Starter Box",
+                stage = UnpackLiveUpdateStage.COPY,
+                progressPercent = 60,
+            ),
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, backgroundTaskNotification)
+
+        val eventCountdownNotification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            eventCountdownState = EventCountdownLiveUpdateState(
+                reminderId = "evt_channel_1",
+                title = "Live Acoustic Set",
+                regionName = "Acoustic Cove",
+                slurl = "secondlife://Acoustic%20Cove/128/128/25",
+                startTimeUtcMs = nowMs + 300_000L,
+            ),
+            nowMs = nowMs,
+            canPostPromoted = true,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, eventCountdownNotification)
+    }
+
+    @Test
+    fun `createSessionNotification preserves PrivacyShieldPolicy redaction on promoted Live Updates`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val privatePolicy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
+
+        val promotedVoice = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            voiceCallLabel = "Secret Caller",
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+            privacyPolicy = privatePolicy,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, promotedVoice)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, promotedVoice.visibility)
+
+        val promotedTeleport = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DEFAULT_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            teleportState = TeleportLiveUpdateState(
+                destination = "Secret Region",
+                stage = TeleportLiveUpdateStage.HANDSHAKING,
+                progressPercent = 50,
+            ),
+            canPostPromoted = true,
+            privacyPolicy = privatePolicy,
+        )
+        assertPromotedLiveUpdateChannelAndCharacteristics(context, promotedTeleport)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, promotedTeleport.visibility)
     }
 
     @Test
@@ -850,8 +1031,7 @@ class LiveUpdateNotificationRobolectricTest {
             teleportState = teleport,
             canPostPromoted = true,
         )
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(preApi36))
-        assertNull(NotificationCompat.getShortCriticalText(preApi36))
+        assertNonPromotedLowImportanceChannel(context, preApi36, "connection")
         assertEquals(NotificationCompat.CATEGORY_SERVICE, preApi36.category)
 
         // API 36+ with user-disabled promoted notifications fallback (voice)
@@ -864,8 +1044,7 @@ class LiveUpdateNotificationRobolectricTest {
             sdkInt = Build.VERSION_CODES.BAKLAVA,
             canPostPromoted = false,
         )
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(disabledVoice))
-        assertNull(NotificationCompat.getShortCriticalText(disabledVoice))
+        assertNonPromotedLowImportanceChannel(context, disabledVoice, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
         assertEquals(NotificationCompat.CATEGORY_CALL, disabledVoice.category)
 
         // Idle background presence on API 36+ with promoted enabled must NOT promote.
@@ -879,8 +1058,7 @@ class LiveUpdateNotificationRobolectricTest {
             teleportState = null,
             canPostPromoted = true,
         )
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(idle))
-        assertNull(NotificationCompat.getShortCriticalText(idle))
+        assertNonPromotedLowImportanceChannel(context, idle, "connection")
         assertEquals(NotificationCompat.CATEGORY_SERVICE, idle.category)
     }
 
@@ -924,14 +1102,13 @@ class LiveUpdateNotificationRobolectricTest {
         )
 
         assertEquals(3, service.postedNotifications.size)
-        assertTrue(NotificationCompat.isRequestPromotedOngoing(service.postedNotifications[0]))
+        assertPromotedLiveUpdateChannelAndCharacteristics(app, service.postedNotifications[0])
         assertEquals(15, service.postedNotifications[0].extras.getInt(NotificationCompat.EXTRA_PROGRESS))
-        assertTrue(NotificationCompat.isRequestPromotedOngoing(service.postedNotifications[1]))
+        assertPromotedLiveUpdateChannelAndCharacteristics(app, service.postedNotifications[1])
         assertEquals(90, service.postedNotifications[1].extras.getInt(NotificationCompat.EXTRA_PROGRESS))
 
         // On completion, Live Update promotion collapses cleanly back to standard ongoing notification.
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(service.postedNotifications[2]))
-        assertNull(NotificationCompat.getShortCriticalText(service.postedNotifications[2]))
+        assertNonPromotedLowImportanceChannel(app, service.postedNotifications[2], "connection")
         assertEquals(NotificationCompat.CATEGORY_SERVICE, service.postedNotifications[2].category)
         assertNull(service.lastTeleportState)
     }
@@ -1263,6 +1440,7 @@ class LiveUpdateNotificationRobolectricTest {
             teleportRallyState = rallyState,
         )
         assertTrue(NotificationCompat.isRequestPromotedOngoing(promoted))
+        assertPromotedLiveUpdateChannelAndCharacteristics(app, promoted)
         assertEquals("2/5", NotificationCompat.getShortCriticalText(promoted))
         assertEquals(NotificationCompat.CATEGORY_PROGRESS, promoted.category)
         val contentText = promoted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
@@ -1419,6 +1597,55 @@ class LiveUpdateNotificationRobolectricTest {
 
         assertTrue(ViewerService.syncEventReminderCountdown(app, reminder))
         assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+    }
+
+    private fun assertPromotedLiveUpdateChannelAndCharacteristics(
+        context: Context,
+        notification: Notification,
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertEquals(ViewerService.LIVE_UPDATES_CHANNEL, notification.channelId)
+        val channel = nm.getNotificationChannel(notification.channelId)
+        assertNotNull("Expected registered channel for ${notification.channelId}", channel)
+        assertTrue(
+            "Expected promoted channel importance >= IMPORTANCE_DEFAULT, got ${channel!!.importance}",
+            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        assertNull("Expected promoted Live Updates channel sound to be null", channel.sound)
+        assertFalse("Expected promoted Live Updates channel vibration to be disabled", channel.shouldVibrate())
+        assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
+        assertTrue(
+            "Expected FLAG_ONGOING_EVENT on promoted notification",
+            (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0,
+        )
+        assertTrue(
+            "Expected FLAG_ONLY_ALERT_ONCE on promoted notification",
+            (notification.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0,
+        )
+        assertFalse(
+            "Expected non-blank title on promoted notification",
+            notification.extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrBlank(),
+        )
+        val shortText = NotificationCompat.getShortCriticalText(notification)
+        assertFalse("Expected non-blank shortCriticalText on promoted notification", shortText.isNullOrBlank())
+        assertTrue(shortText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
+        }
+    }
+
+    private fun assertNonPromotedLowImportanceChannel(
+        context: Context,
+        notification: Notification,
+        expectedChannelId: String,
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertEquals(expectedChannelId, notification.channelId)
+        val channel = nm.getNotificationChannel(expectedChannelId)
+        assertNotNull("Expected registered channel for $expectedChannelId", channel)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, channel!!.importance)
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(notification))
+        assertNull(NotificationCompat.getShortCriticalText(notification))
     }
 
     private fun attachBase(service: ViewerService, app: Context) {

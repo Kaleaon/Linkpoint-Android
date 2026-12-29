@@ -111,6 +111,33 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
         )
     }
 
+    private fun assertInsetInsideTopBar(
+        tag: String,
+        topBarBounds: DpRect,
+        paletteKey: String,
+        minInset: Dp = 3.dp,
+    ) {
+        val node = composeRule.onNodeWithTag(tag)
+        node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        assertTrue(
+            "[$paletteKey] Expected $tag left (${bounds.left}) >= topBar left + $minInset (${topBarBounds.left + minInset})",
+            bounds.left >= topBarBounds.left + minInset - 0.5.dp,
+        )
+        assertTrue(
+            "[$paletteKey] Expected $tag right (${bounds.right}) <= topBar right - $minInset (${topBarBounds.right - minInset})",
+            bounds.right <= topBarBounds.right - minInset + 0.5.dp,
+        )
+        assertTrue(
+            "[$paletteKey] Expected $tag top (${bounds.top}) >= topBar top + $minInset (${topBarBounds.top + minInset})",
+            bounds.top >= topBarBounds.top + minInset - 0.5.dp,
+        )
+        assertTrue(
+            "[$paletteKey] Expected $tag bottom (${bounds.bottom}) <= topBar bottom - $minInset (${topBarBounds.bottom - minInset})",
+            bounds.bottom <= topBarBounds.bottom - minInset + 0.5.dp,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun compactLandscapeCollapseSecondary_rendersRaisedTrayWith48dpTargetsAndNonClippedTitle() {
@@ -141,6 +168,11 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
         for (paletteKey in paletteKeys) {
             activePaletteKey = paletteKey
             composeRule.waitForIdle()
+
+            val topBarBounds = composeRule.onNodeWithTag("shell_win95_top_bar").getUnclippedBoundsInRoot()
+            assertInsetInsideTopBar("shell_win95_titlebar_icon", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_header_title_slot", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_win95_compact_action_tray", topBarBounds, paletteKey)
 
             val trayNode = composeRule.onNodeWithTag("shell_win95_compact_action_tray")
             trayNode.assertIsDisplayed()
@@ -200,6 +232,11 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             activePaletteKey = paletteKey
             composeRule.waitForIdle()
 
+            val topBarBounds = composeRule.onNodeWithTag("shell_win95_top_bar").getUnclippedBoundsInRoot()
+            assertInsetInsideTopBar("shell_win95_titlebar_icon", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_header_title_slot", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_win95_compact_action_tray", topBarBounds, paletteKey)
+
             val trayNode = composeRule.onNodeWithTag("shell_win95_compact_action_tray")
             trayNode.assertIsDisplayed()
             val trayBounds = trayNode.getUnclippedBoundsInRoot()
@@ -234,9 +271,11 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
         runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
 
         val win95Pack = LayoutPacks.byKey("win95")
-        val palette = Palettes.byKey("win95_classic")
+        val paletteKeys = listOf("win95_classic", "retro_os")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
 
         composeRule.setContent {
+            val palette = Palettes.byKey(activePaletteKey)
             LinkpointTheme(palette = palette, layout = win95Pack) {
                 Box(Modifier.size(width = 360.dp, height = 360.dp)) {
                     Win95ClassicShell(
@@ -253,27 +292,37 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             }
         }
 
-        val trayNode = composeRule.onNodeWithTag("shell_win95_compact_action_tray")
-        trayNode.assertIsDisplayed()
-        val trayBounds = trayNode.getUnclippedBoundsInRoot()
-        assertTrue(
-            "Expected ultra-compact tray height (${trayBounds.height}) <= $SHELL_COMPACT_HEADER_MAX_HEIGHT",
-            trayBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
-        )
+        for (paletteKey in paletteKeys) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
 
-        assertContainedInTray("topbar_sound_button", trayBounds, "win95_classic")
-        assertContainedInTray("topbar_more_actions_button", trayBounds, "win95_classic")
-        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val topBarBounds = composeRule.onNodeWithTag("shell_win95_top_bar").getUnclippedBoundsInRoot()
+            assertInsetInsideTopBar("shell_win95_titlebar_icon", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_header_title_slot", topBarBounds, paletteKey)
+            assertInsetInsideTopBar("shell_win95_compact_action_tray", topBarBounds, paletteKey)
 
-        val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-        assertTrue(
-            "Expected ultra-compact title slot width (${titleBounds.width}) >= 80.dp",
-            titleBounds.width >= 80.dp,
-        )
-        assertTrue(
-            "Expected title slot right (${titleBounds.right}) <= tray left (${trayBounds.left})",
-            titleBounds.right <= trayBounds.left + 0.5.dp,
-        )
+            val trayNode = composeRule.onNodeWithTag("shell_win95_compact_action_tray")
+            trayNode.assertIsDisplayed()
+            val trayBounds = trayNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$paletteKey] Expected ultra-compact tray height (${trayBounds.height}) <= $SHELL_COMPACT_HEADER_MAX_HEIGHT",
+                trayBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
+            )
+
+            assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
+            assertContainedInTray("topbar_more_actions_button", trayBounds, paletteKey)
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$paletteKey] Expected ultra-compact title slot width (${titleBounds.width}) >= 80.dp",
+                titleBounds.width >= 80.dp,
+            )
+            assertTrue(
+                "[$paletteKey] Expected title slot right (${titleBounds.right}) <= tray left (${trayBounds.left})",
+                titleBounds.right <= trayBounds.left + 0.5.dp,
+            )
+        }
     }
 
     @Test
