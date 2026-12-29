@@ -166,16 +166,28 @@ internal fun previewCardUsesHairlineInnerFrame(
 internal fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
     colorScheme: ColorScheme,
-): Color = if (useEditorialInkRules) Color.Transparent else colorScheme.surfaceBright.copy(alpha = 0.85f)
+    previewCardChrome: PreviewCardChrome = PreviewCardChrome.STANDARD,
+): Color = when {
+    useEditorialInkRules -> Color.Transparent
+    previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
+}
 
 internal fun previewCardInnerBorder(
     useEditorialInkRules: Boolean,
     previewLook: ResolvedLook,
     colorScheme: ColorScheme,
-): BorderStroke? = if (useEditorialInkRules) {
-    null
-} else {
-    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
+): BorderStroke? = when {
+    useEditorialInkRules -> null
+
+    previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke(
+        color = colorScheme.outlineVariant,
+        width = previewLook.controlBorderWidth,
+        containerColor = colorScheme.surfaceContainer,
+        enforceMinWidth = true,
+    )
+
+    else -> previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
 }
 
 internal fun previewCardTitleStyle(
@@ -186,27 +198,6 @@ internal fun previewCardTitleStyle(
     LayoutPacks.editorialMastheadTitleStyle(activeLayout, typography)
 } else {
     typography.labelLarge
-}
-
-@Composable
-internal fun LiveDesignPreviewCardForTest(
-    activeLayout: LayoutPack,
-    activePalette: PaletteDef,
-    crtEffectsEnabled: Boolean,
-    glassEffectsEnabled: Boolean,
-    crtPausedByPowerPolicy: Boolean = false,
-    glassPausedByPowerPolicy: Boolean = false,
-    largeTypeEnabled: Boolean = false,
-) {
-    LiveDesignPreviewCard(
-        activeLayout = activeLayout,
-        activePalette = activePalette,
-        crtEffectsEnabled = crtEffectsEnabled,
-        glassEffectsEnabled = glassEffectsEnabled,
-        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
-        glassPausedByPowerPolicy = glassPausedByPowerPolicy,
-        largeTypeEnabled = largeTypeEnabled,
-    )
 }
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
@@ -443,7 +434,11 @@ internal fun LiveDesignPreviewCard(
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.CARD,
                                     shape = previewLook.cardShape,
-                                    containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
+                                    containerColor = previewCardInnerContainerColor(
+                                        useEditorialInkRules = useHairlineInnerFrame,
+                                        colorScheme = cs,
+                                        previewCardChrome = previewLook.previewCardChrome,
+                                    ),
                                     contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
                                     border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                     useDefaultBorder = false,
@@ -451,12 +446,15 @@ internal fun LiveDesignPreviewCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .then(
-                                            if (useEditorialInkRules) {
-                                                Modifier.testTag("appearance_live_preview_editorial_frame")
-                                            } else if (useHairlineInnerFrame) {
-                                                Modifier.testTag("appearance_live_preview_swiss_frame")
-                                            } else {
-                                                Modifier
+                                            when {
+                                                useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
+
+                                                useHairlineInnerFrame -> Modifier.testTag("appearance_live_preview_swiss_frame")
+
+                                                previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
+                                                    Modifier.testTag("appearance_live_preview_brutalist_frame")
+
+                                                else -> Modifier
                                             },
                                         ),
                                 ) {

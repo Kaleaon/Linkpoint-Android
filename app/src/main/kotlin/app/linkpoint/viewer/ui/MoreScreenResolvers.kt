@@ -35,8 +35,16 @@ internal fun resolveMoreHubTileSubtitleColor(
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    navChrome: NavChrome = NavChrome.BOTTOM_DOCK,
+    macAquaPinstripeSecondaryForeground: Color = preferredSubtitleColor,
 ): Color {
-    if (!isFrosted) return preferredSubtitleColor
+    if (!isFrosted) {
+        return if (navChrome == NavChrome.MAC_AQUA) {
+            macAquaPinstripeSecondaryForeground
+        } else {
+            preferredSubtitleColor
+        }
+    }
     val opaqueSectionBase = sectionBaseColor.copy(alpha = 1f)
     val overlaidSectionBase = applyLiquidGlassOverlayTint(
         tint = opaqueSectionBase,
@@ -66,6 +74,16 @@ internal fun resolveMoreHubTileSubtitleColor(
         backgrounds = compositedBackgrounds,
         minRatio = minTextContrast,
     )
+}
+
+internal fun resolveMoreProfileSecondaryInk(
+    isFrostedProfile: Boolean,
+    look: ResolvedLook,
+    fallback: Color,
+): Color = when {
+    isFrostedProfile -> look.liquidGlassSecondaryForeground
+    look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE -> look.macAquaPinstripeSecondaryForeground
+    else -> fallback
 }
 
 internal fun resolveMoreProfileAvatarBorder(

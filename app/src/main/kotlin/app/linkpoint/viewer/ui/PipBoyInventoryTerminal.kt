@@ -22,8 +22,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -176,6 +174,7 @@ internal fun PipBoyInventoryInspectorPane(
     isOpenSimGrid: Boolean = false,
     onEditGesture: (InventoryItem) -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
+    onAttachConflict: ((AttachConflictPreview) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -215,7 +214,7 @@ internal fun PipBoyInventoryInspectorPane(
 
     Column(modifier = containerModifier) {
         if (!isWidePane) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.85f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
             val toggleCd = stringResource(
                 if (expanded) {
                     R.string.inventory_pipboy_inspector_collapse_cd
@@ -294,7 +293,7 @@ internal fun PipBoyInventoryInspectorPane(
                     )
                 }
             }
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
 
         if (isWidePane || expanded) {
@@ -603,11 +602,10 @@ internal fun PipBoyInventoryInspectorPane(
                                             enabled = canMutateOutfit,
                                             primary = !isAttached,
                                             onClick = {
-                                                val isLibraryItem = inv.isLibraryItem(resolved)
-                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                                routeOutcome(res, attachFailedMsg) { ok ->
-                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
-                                                }
+                                                performPipBoyInlineAttach(
+                                                    host, inv, ctx, item, resolved, add = false, attachFailedMsg,
+                                                    R.string.social_info_notice_attached_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_wear"),
                                         )
@@ -615,11 +613,10 @@ internal fun PipBoyInventoryInspectorPane(
                                             label = stringResource(R.string.inventory_pipboy_action_add),
                                             enabled = canMutateOutfit,
                                             onClick = {
-                                                val isLibraryItem = inv.isLibraryItem(resolved)
-                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                                routeOutcome(res, attachFailedMsg) { ok ->
-                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
-                                                }
+                                                performPipBoyInlineAttach(
+                                                    host, inv, ctx, item, resolved, add = true, attachFailedMsg,
+                                                    R.string.social_info_notice_added_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_add"),
                                         )
@@ -729,18 +726,6 @@ internal fun PipBoyInventoryInspectorPane(
     }
 }
 
-private fun formatPipBoyOutfitDetail(
-    context: android.content.Context,
-    detail: String?,
-    isLibraryItem: Boolean,
-    fallbackResId: Int,
-    itemName: String,
-): String = if (isLibraryItem && !detail.isNullOrBlank()) {
-    detail
-} else {
-    context.getString(fallbackResId, itemName)
-}
-
 /**
  * Returns true when [PipBoyInventoryTerminalBody] should dock [PipBoyInventoryThumbTabs] in the
  * bottom thumb zone above `shell_pipboy_bottom_dock`. Returns false whenever the shell renders a
@@ -781,7 +766,7 @@ internal fun PipBoyInventoryThumbTabs(
             .testTag("inventory_pipboy_thumb_tabs"),
     ) {
         if (!dockedAtTop) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
         Row(
             modifier = Modifier
@@ -882,7 +867,7 @@ internal fun PipBoyInventoryThumbTabs(
             }
         }
         if (dockedAtTop) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+            ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
     }
 }
@@ -1627,7 +1612,11 @@ internal fun PipBoyInventoryTerminalBody(
                                     onOpenFolder = ::openFolderFromTerminal,
                                     onOpenItem = handlePrimaryItemTap,
                                     onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                    onAttachPicker = { item -> attachPickerItem = item },
+                                    onAttachPicker = { item ->
+                                        attachPickerInitialFilter = AttachmentPointFilter.ALL
+                                        attachPickerItem = item
+                                    },
+                                    onAttachConflict = { preview -> pendingAttachConflict = preview },
                                     onWearFolderOutfit = ::wearFolderOutfitFromInspector,
                                     onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
                                     onOpenMoreSheet = { target -> activeSheetTarget = target },
@@ -1649,7 +1638,7 @@ internal fun PipBoyInventoryTerminalBody(
                                             .weight(1.15f)
                                             .fillMaxHeight(),
                                     )
-                                    ThemedVerticalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                    ThemedVerticalDivider(color = rememberPipBoySectionDividerColor())
                                     movableInspectorPane(
                                         Modifier
                                             .weight(0.85f)
@@ -1842,7 +1831,7 @@ internal fun InventoryUtilityChipRow(
                         imageVector = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
                             LinkpointIcons.Nav.ArrowDownward
                         } else {
-                            Icons.Filled.SortByAlpha
+                            LinkpointIcons.Action.SortAlpha
                         },
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),

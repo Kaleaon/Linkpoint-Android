@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -493,6 +490,7 @@ fun AreaSearchPanel(
     val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
     }
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowWorldHoverText = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextWorld())
     }
@@ -1022,7 +1020,7 @@ fun AreaSearchPanel(
                             onClick = { showFilterSheet = true },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.FilterList,
+                                    imageVector = LinkpointIcons.Action.FilterList,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1064,7 +1062,7 @@ fun AreaSearchPanel(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Checklist,
+                                    imageVector = LinkpointIcons.Action.Checklist,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1469,7 +1467,7 @@ fun AreaSearchPanel(
             host = host,
             initialDraft = filterDraft,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
