@@ -253,6 +253,7 @@ fun VoiceControlsSheet(
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
     embeddedInFloater: Boolean = false,
+    includePanelChrome: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -371,16 +372,7 @@ fun VoiceControlsSheet(
         }
     }
 
-    ThemedToolPanel(
-        title = stringResource(R.string.social_voice_title),
-        subtitle = statusSubtitle,
-        accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
-        onClose = onClose,
-        scrollableBody = true,
-        embeddedInSheet = embeddedInSheet,
-        embeddedInFloater = embeddedInFloater,
-        modifier = modifier.testTag("voice_controls_sheet"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
@@ -871,5 +863,27 @@ fun VoiceControlsSheet(
                 }
             }
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title = stringResource(R.string.social_voice_title),
+            subtitle = statusSubtitle,
+            accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
+            onClose = onClose,
+            scrollableBody = true,
+            embeddedInSheet = embeddedInSheet,
+            embeddedInFloater = embeddedInFloater,
+            modifier = modifier.testTag("voice_controls_sheet"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("voice_controls_sheet"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 }

@@ -920,6 +920,7 @@ fun ThemedToolPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
@@ -1088,6 +1089,7 @@ fun ThemedToolPanel(
                     expanded = expanded,
                     onToggleExpanded = onToggleExpanded,
                     collapseToggleTestTag = collapseToggleTestTag,
+                    leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
                 )
             }
@@ -1888,7 +1890,10 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_double_editorial_divider"),
+                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                )
             }
 
             SectionTitleDividerKind.SINGLE -> {

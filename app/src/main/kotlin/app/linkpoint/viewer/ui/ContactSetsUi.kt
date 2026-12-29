@@ -720,8 +720,10 @@ internal fun ContactSetsManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.social_contact_sets_title),
+        title = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        onClose = onDismiss,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -733,6 +735,7 @@ internal fun ContactSetsManagerSheet(
             onDeleteSet = onDeleteSet,
             onSetMembers = onSetMembers,
             onClose = onDismiss,
+            showTitleHeader = false,
         )
     }
 }
@@ -747,6 +750,7 @@ internal fun ContactSetsManagerContent(
     onSetMembers: (setId: String, memberIds: Collection<UUID>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var mode by remember { mutableStateOf<ContactSetManagerMode>(ContactSetManagerMode.ListSets) }
@@ -796,13 +800,15 @@ internal fun ContactSetsManagerContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = if (showTitleHeader) Arrangement.SpaceBetween else Arrangement.End,
                 ) {
-                    Text(
-                        text = stringResource(R.string.social_contact_sets_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (showTitleHeader) {
+                        Text(
+                            text = stringResource(R.string.social_contact_sets_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
                         enabled = sets.size < ContactSets.MAX_SETS,
@@ -815,7 +821,9 @@ internal fun ContactSetsManagerContent(
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
                 }
-                ThemedHorizontalDivider()
+                if (showTitleHeader) {
+                    ThemedHorizontalDivider()
+                }
                 if (sets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_empty),
@@ -1678,10 +1686,14 @@ internal fun TeleportRallyDetailSheet(
     onCloseSheet: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
     ThemedBottomSheet(
         onDismissRequest = onCloseSheet,
-        paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
+        title = heading,
         sheetState = sheetState,
+        onClose = onCloseSheet,
+        closeTestTag = "teleport_rally_sheet_close_btn",
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1695,6 +1707,7 @@ internal fun TeleportRallyDetailSheet(
                 onCloseSheet()
             },
             onCloseSheet = onCloseSheet,
+            showTitleHeader = false,
             modifier = Modifier.weight(1f, fill = false),
         )
     }
@@ -1709,6 +1722,7 @@ internal fun TeleportRallyDetailContent(
     onDismissRally: () -> Unit,
     onCloseSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1737,29 +1751,31 @@ internal fun TeleportRallyDetailContent(
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Text(
-                text = heading,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedIconButton(
-                onClick = {
-                    emitModalCloseAudio?.invoke()
-                    onCloseSheet()
-                },
-                modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
-                playInteractionSound = false,
+        if (showTitleHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                ThemedIconButton(
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onCloseSheet()
+                    },
+                    modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                    )
+                }
             }
         }
 

@@ -51,7 +51,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
@@ -65,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -243,10 +247,14 @@ internal fun AutoReplaceSettingsScreen(
                             contentDescription = stringResource(R.string.settings_auto_replace_back_cd),
                         )
                     }
+                    val topBarTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+                        LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                    } else {
+                        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    }
                     Text(
                         text = stringResource(R.string.settings_auto_replace_screen_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = topBarTitleStyle,
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -409,11 +417,8 @@ internal fun AutoReplaceSettingsScreen(
                             },
                         ),
                     title = {
-                        Text(
-                            text = stringResource(R.string.settings_auto_replace_lists_header),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.semantics { heading() },
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.settings_auto_replace_lists_header),
                         )
                     },
                     trailing = {
@@ -473,18 +478,12 @@ internal fun AutoReplaceSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = stringResource(
+                        ThemedSectionTitle(
+                            title = stringResource(
                                 R.string.settings_auto_replace_entries_in_list,
                                 selectedList.name,
                             ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics { heading() },
+                            modifier = Modifier.weight(1f),
                         )
                         ThemedButton(
                             onClick = {

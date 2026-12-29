@@ -371,6 +371,7 @@ internal fun WornHudPanel(
     onDeleteMacro: (String) -> Unit = {},
     onDetachAllHuds: () -> Unit = {},
     macroNameFieldModifier: Modifier = Modifier,
+    includePanelChrome: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
@@ -383,18 +384,7 @@ internal fun WornHudPanel(
             pendingDeleteMacro = null
         }
     }
-    ThemedToolPanel(
-        title = stringResource(R.string.world_hud_panel_title),
-        accentColor = cs.primary,
-        onClose = onClose,
-        closeTestTag = "world_hud_panel_close",
-        closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
-        scrollableBody = true,
-        embeddedInSheet = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("world_worn_hud_panel"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (!rlvaRestrictionNotice.isNullOrBlank()) {
             Text(
                 text = rlvaRestrictionNotice,
@@ -948,6 +938,30 @@ internal fun WornHudPanel(
                 }
             }
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title = stringResource(R.string.world_hud_panel_title),
+            accentColor = cs.primary,
+            onClose = onClose,
+            closeTestTag = "world_hud_panel_close",
+            closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
+            scrollableBody = true,
+            embeddedInSheet = true,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 
     if (pendingDetachAllHuds) {

@@ -482,6 +482,7 @@ fun BuildStudioSheet(
     onStartFaceDropper: (() -> Unit)? = null,
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
+    includePanelChrome: Boolean = true,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1132,57 +1133,10 @@ fun BuildStudioSheet(
     }
     RegisterDockedToolDismissGuard(canDismissNow)
 
-    ThemedToolPanel(
-        title =
-        if (selectedObject ==
-            null
-        ) {
-            stringResource(R.string.world_build_studio_title)
-        } else {
-            inspectInfo?.name?.ifBlank { null }
-                ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
-        },
-        subtitle =
-        if (liveSelectedObject == null) {
-            stringResource(R.string.world_build_studio_create_rez_subtitle)
-        } else {
-            val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
-            val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
-            val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
-            if (isChildPrim) {
-                stringResource(
-                    R.string.world_build_studio_local_offset_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            } else {
-                stringResource(
-                    R.string.world_build_studio_region_pos_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            }
-        },
-        accentColor = cs.primary,
-        onClose = requestClose,
-        showBody = !collapsed,
-        headerActions = {
-            if (hasUnsavedEdits) {
-                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
-            }
-            ThemedToolPanelCollapseButton(
-                collapsed = collapsed,
-                onToggle = toggleCollapsed,
-                testTag = "build_studio_collapse_toggle",
-            )
-        },
-        scrollableBody = false,
-        embeddedInSheet = embeddedInSheet,
-        applyReadingMeasure = false,
-        modifier = modifier.testTag("build_studio_sheet"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (!includePanelChrome && hasUnsavedEdits) {
+            StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+        }
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
@@ -1683,6 +1637,69 @@ fun BuildStudioSheet(
         status?.let { currentStatus ->
             BuildStudioStatusBanner(status = currentStatus)
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title =
+            if (selectedObject ==
+                null
+            ) {
+                stringResource(R.string.world_build_studio_title)
+            } else {
+                inspectInfo?.name?.ifBlank { null }
+                    ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
+            },
+            subtitle =
+            if (liveSelectedObject == null) {
+                stringResource(R.string.world_build_studio_create_rez_subtitle)
+            } else {
+                val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
+                val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
+                val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
+                if (isChildPrim) {
+                    stringResource(
+                        R.string.world_build_studio_local_offset_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                } else {
+                    stringResource(
+                        R.string.world_build_studio_region_pos_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                }
+            },
+            accentColor = cs.primary,
+            onClose = requestClose,
+            showBody = !collapsed,
+            headerActions = {
+                if (hasUnsavedEdits) {
+                    StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+                }
+                ThemedToolPanelCollapseButton(
+                    collapsed = collapsed,
+                    onToggle = toggleCollapsed,
+                    testTag = "build_studio_collapse_toggle",
+                )
+            },
+            scrollableBody = false,
+            embeddedInSheet = embeddedInSheet,
+            applyReadingMeasure = false,
+            modifier = modifier.testTag("build_studio_sheet"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("build_studio_sheet"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 
     if (showDeleteConfirm && selectedObject != null) {
