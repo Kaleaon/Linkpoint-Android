@@ -565,6 +565,7 @@
     <string name="hud_layout_cluster_perf_lag">Производительность и задержки</string>
     <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
     <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Боковые панели инструментов</string>
     <string name="hud_layout_cluster_sound_radar_label">Звуковой радар</string>
     <string name="hud_layout_cluster_top_essentials">Верхняя панель</string>
     <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>

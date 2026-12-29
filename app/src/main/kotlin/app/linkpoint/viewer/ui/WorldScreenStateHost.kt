@@ -195,6 +195,9 @@ internal data class WorldHudLayoutMetrics(
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
+    val sideToolbarStartClearance: Dp = 0.dp,
+    val sideToolbarEndClearance: Dp = 0.dp,
+    val sideToolbarReserves: WorldSideToolbarEdgeBandReserves = WorldSideToolbarEdgeBandReserves(),
     val active2dOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = maxWidth.value,
         viewportHeightDp = maxHeight.value,
@@ -606,6 +609,10 @@ internal class WorldScreenState(
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarHeightPx by mutableIntStateOf(0)
+    var leftToolbarRailWidthPx by mutableIntStateOf(0)
+    var leftToolbarRailHeightPx by mutableIntStateOf(0)
+    var rightToolbarRailWidthPx by mutableIntStateOf(0)
+    var rightToolbarRailHeightPx by mutableIntStateOf(0)
     var hudTouchRestoreNonce by mutableIntStateOf(0)
     var wasImeVisible by mutableStateOf(false)
     var stepFwd by mutableIntStateOf(0)

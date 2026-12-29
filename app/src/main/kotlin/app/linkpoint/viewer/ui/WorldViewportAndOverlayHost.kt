@@ -293,6 +293,8 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     largeTypeEnabled: Boolean,
     densityTokens: ResolvedDensityTokens,
     topStripHeightDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
     defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
     if (!isDesktopViewport || zenMode || imeVisible || showArPassthroughHud) {
@@ -398,6 +400,8 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
         topStripHeightDp = topStripHeightDp,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         movementPadScale = hudOverlayLayout.movementPadScale,
         actionClusterScale = hudOverlayLayout.actionClusterScale,
         isSeated = isSeated,
@@ -416,6 +420,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {
         null
@@ -465,6 +470,8 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         hasDesktopTaskbar = hasDesktopTaskbar,
         minimapBounds = minimapBounds,
         topBannerBounds = topBannerBounds,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
     val obstacles = computeDesktopCameraHudObstacleRects(
         viewportWidthDp = maxWidth,
@@ -505,6 +512,8 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     horizontalEdgePaddingDp: Dp = 8.dp + extraHudPadH,
     compactSpacing: Dp = 4.dp,
     microSpacing: Dp = 2.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
     defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
 ): Triple<Dp, Dp, VoiceCaptionsBottomLayout> {
     val chatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(chatBarVisible)
@@ -553,8 +562,8 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     )
     val leftClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth
     val rightClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth
-    val startEdgePad = 12.dp + extraHudPadH
-    val endEdgePad = maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+    val startEdgePad = maxOf(12.dp + extraHudPadH, sideToolbarStartClearanceDp)
+    val endEdgePad = maxOf(12.dp + extraHudPadH, trailingDrawerClearance, sideToolbarEndClearanceDp)
     val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
