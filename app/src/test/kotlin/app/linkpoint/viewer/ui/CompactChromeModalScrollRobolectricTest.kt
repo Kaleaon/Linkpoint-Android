@@ -7,14 +7,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryFolder
@@ -255,5 +263,78 @@ class CompactChromeModalScrollRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Outfits Archive").assertIsDisplayed().performClick()
         assertEquals(targetId, selectedFolderId)
+    }
+
+    @Test
+    fun themedDialog_dynamicHeightShrinkAcrossCompactThreshold_preservesTextFieldFocusAndIdentity() {
+        var dialogMaxHeight by mutableStateOf(640.dp)
+        var observedUnifiedScroll by mutableStateOf(false)
+        var mountCount = 0
+        var disposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedDialog(
+                    title = "Edit Note",
+                    subtitle = "IME shrink should keep input focused",
+                    onDismissRequest = {},
+                    maxHeight = dialogMaxHeight,
+                    scrollableBody = true,
+                    confirmButton = {
+                        ThemedButton(onClick = {}) { Text("Save") }
+                    },
+                    dismissButton = {
+                        ThemedButton(onClick = {}) { Text("Cancel") }
+                    },
+                ) {
+                    observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    DisposableEffect(Unit) {
+                        mountCount += 1
+                        onDispose { disposeCount += 1 }
+                    }
+                    var value by remember { mutableStateOf("draft") }
+                    latestText = value
+                    TextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_focus_input"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned chrome at 640dp maxHeight", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+
+        val input = composeRule.onNodeWithTag("dialog_focus_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput(" note")
+        composeRule.waitForIdle()
+        assertEquals("draft note", latestText)
+
+        composeRule.runOnIdle { dialogMaxHeight = 190.dp }
+        composeRule.waitForIdle()
+        assertTrue("Expected unified scroll when dialog maxHeight shrinks to 190dp", observedUnifiedScroll)
+        assertEquals("Dialog body must not remount when switching to unified scroll", 1, mountCount)
+        assertEquals("Dialog body must not dispose when switching to unified scroll", 0, disposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("!")
+        composeRule.waitForIdle()
+        assertEquals("draft note!", latestText)
+
+        composeRule.runOnIdle { dialogMaxHeight = 640.dp }
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned chrome after dialog expands back to 640dp", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = input.assertIsFocused()
+        assertEquals("draft note!", latestText)
     }
 }

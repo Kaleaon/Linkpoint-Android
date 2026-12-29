@@ -23,4 +23,4 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 1
