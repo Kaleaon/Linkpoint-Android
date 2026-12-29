@@ -643,6 +643,7 @@ internal suspend fun McpSessionBridgeImpl.wearOrDetachInventory(arguments: JsonO
     return McpSessionBridgeImpl.executeWearOrDetachInventory(
         arguments = arguments,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
+        canOpenInventory = { !host.rlvaEnabled.value || session.rlva.canOpenInventory() },
         inventory = { session.inventory.value },
         myOutfitsFolderId = { session.myOutfitsFolderId() },
         wornItemIds = {

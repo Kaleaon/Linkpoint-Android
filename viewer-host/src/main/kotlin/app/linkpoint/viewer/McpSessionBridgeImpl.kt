@@ -434,6 +434,7 @@ class McpSessionBridgeImpl(
         suspend fun executeWearOrDetachInventory(
             arguments: JsonObject,
             isConnected: () -> Boolean,
+            canOpenInventory: () -> Boolean = { true },
             inventory: () -> InventoryState,
             myOutfitsFolderId: () -> UUID?,
             wornItemIds: () -> Set<UUID>,
@@ -446,6 +447,7 @@ class McpSessionBridgeImpl(
         ): McpExecutionResult = executeMcpWearOrDetachInventory(
             arguments = arguments,
             isConnected = isConnected,
+            canOpenInventory = canOpenInventory,
             inventory = inventory,
             myOutfitsFolderId = myOutfitsFolderId,
             wornItemIds = wornItemIds,
