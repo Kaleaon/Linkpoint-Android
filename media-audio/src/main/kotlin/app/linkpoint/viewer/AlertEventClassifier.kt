@@ -337,5 +337,16 @@ object AlertEventClassifier {
         -> null
     }
 
+    /** Classifies a companion alt disconnect (auto-reconnect stopped) alert. */
+    fun classifyCompanionDisconnect(): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        bypassSystemDnd = false,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
+    )
+
     private fun parseUuidOrNull(raw: String?): UUID? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }

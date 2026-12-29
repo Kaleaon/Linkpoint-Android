@@ -623,4 +623,17 @@ class AlertEventClassifierTest {
         assertTrue(conferenceIm.respectDoNotDisturb)
         assertFalse(conferenceIm.bypassSystemDnd)
     }
+
+    @Test
+    fun `companion disconnect classifies as high priority WORLD_ALERTS alert respecting DND`() {
+        val classification = AlertEventClassifier.classifyCompanionDisconnect()
+        assertEquals(UiSoundEffect.ALERT, classification.soundEffect)
+        assertEquals(UiSoundCategory.WORLD_EVENTS, classification.soundCategory)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, classification.backgroundChannel)
+        assertNull(classification.senderId)
+        assertTrue(classification.respectDoNotDisturb)
+        assertFalse(classification.bypassSystemDnd)
+        assertEquals(AlertPriority.HIGH, classification.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, classification.cooldownBucket)
+    }
 }

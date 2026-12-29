@@ -2744,10 +2744,13 @@ class AppAudioFocusCoordinatorTest {
         }
         coordinator.registerUiChimeStopCallback(stopCallback)
 
-        // Idle UI_CHIME lane must not invoke stop callback on higher-lane request.
+        // Idle UI_CHIME lane still invokes stop callback outside the lock to halt lease-free interaction cues.
         val idleVoiceOwner = Any()
         assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(idleVoiceOwner) {})
-        assertEquals(0, stopCount)
+        assertEquals(1, stopCount)
+        assertTrue(sawClearedStateInsideCallback)
+        assertTrue(crossThreadQuerySucceeded)
+        assertEquals(0, bridge.uiChimeAbandonCount)
         coordinator.abandonVoiceFocus(idleVoiceOwner)
 
         fun verifyPreemptedBy(
@@ -2862,7 +2865,7 @@ class AppAudioFocusCoordinatorTest {
         assertTrue(lease != null)
         val voiceOwner = Any()
         assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
-        assertEquals(14, stopCount)
+        assertEquals(15, stopCount)
         coordinator.abandonVoiceFocus(voiceOwner)
         coordinator.releaseUiChimeLease(lease!!)
     }
@@ -3887,5 +3890,159 @@ class AppAudioFocusCoordinatorTest {
         assertFalse(coordinator.isMediaFocusHeld)
         assertEquals(0, coordinator.activeUiChimeLeases)
         assertEquals(0, bridge.uiChimeAbandonCount)
+    }
+
+    @Test
+    fun leaseFreeUiInteractionPreemptionInvokesStopCallbackOutsideLockAcrossVoiceAndTransientLanes() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        var sawClearedStateInsideCallback = false
+        var crossThreadQuerySucceeded = false
+        coordinator.registerUiChimeStopCallback {
+            stopCount++
+            sawClearedStateInsideCallback = !coordinator.isUiChimeFocusHeld &&
+                !coordinator.isUiChimeExternalFocusHeld &&
+                coordinator.activeUiChimeLeases == 0
+            var queried = false
+            val t = Thread {
+                val _ = coordinator.isUiChimeFocusHeld
+                queried = true
+            }
+            t.start()
+            t.join(2_000L)
+            crossThreadQuerySucceeded = queried && !t.isAlive
+        }
+
+        fun verifyLeaseFreePreemption(
+            label: String,
+            preempt: () -> Unit,
+            release: () -> Unit,
+        ) {
+            assertEquals(0, coordinator.activeUiChimeLeases)
+            assertFalse(coordinator.isUiChimeExternalFocusHeld)
+            val beforeStops = stopCount
+            sawClearedStateInsideCallback = false
+            crossThreadQuerySucceeded = false
+
+            preempt()
+
+            assertEquals("Expected lease-free stop callback for $label", beforeStops + 1, stopCount)
+            assertTrue("Expected cleared UI chime state in callback for $label", sawClearedStateInsideCallback)
+            assertTrue("Expected callback invoked outside lock for $label", crossThreadQuerySucceeded)
+            assertEquals("Unexpected OS chime abandon for $label", 0, bridge.uiChimeAbandonCount)
+            assertEquals(0, coordinator.activeUiChimeLeases)
+            assertFalse(coordinator.isUiChimeExternalFocusHeld)
+
+            release()
+        }
+
+        val voiceOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "VOICE",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+            },
+            release = { coordinator.abandonVoiceFocus(voiceOwner) },
+        )
+
+        verifyLeaseFreePreemption(
+            label = "TELECOM_VOICE",
+            preempt = { coordinator.setTelecomVoiceActive(true) },
+            release = { coordinator.setTelecomVoiceActive(false) },
+        )
+
+        val ringtoneOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "RINGTONE",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestRingtoneFocus(ringtoneOwner) {})
+            },
+            release = { coordinator.abandonRingtoneFocus(ringtoneOwner) },
+        )
+
+        val micOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "MIC_CAPTURE",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestMicCaptureFocus(micOwner) {})
+            },
+            release = { coordinator.abandonMicCaptureFocus(micOwner) },
+        )
+
+        val dictationOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "DICTATION",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestDictationFocus(dictationOwner) {})
+            },
+            release = { coordinator.abandonDictationFocus(dictationOwner) },
+        )
+
+        val tonePreviewOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "TONE_PREVIEW",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestTonePreviewFocus(tonePreviewOwner) {})
+            },
+            release = { coordinator.abandonTonePreviewFocus(tonePreviewOwner) },
+        )
+
+        val spokenOwner = Any()
+        verifyLeaseFreePreemption(
+            label = "SPOKEN_READOUT",
+            preempt = {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestSpokenReadoutFocus(spokenOwner) {})
+            },
+            release = { coordinator.abandonSpokenReadoutFocus(spokenOwner) },
+        )
+
+        assertEquals(7, stopCount)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+    }
+
+    @Test
+    fun audioBecomingNoisyStopsLeaseFreeUiInteractionsWithoutAbandoningExternalChimeFocus() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        var crossThreadQuerySucceeded = false
+        coordinator.registerUiChimeStopCallback {
+            stopCount++
+            var queried = false
+            val t = Thread {
+                val _ = coordinator.isUiChimeFocusHeld
+                queried = true
+            }
+            t.start()
+            t.join(2_000L)
+            crossThreadQuerySucceeded = queried && !t.isAlive
+        }
+
+        // Idle audio lanes must not permanently register the becoming-noisy receiver.
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        // Media focus failure with zero chime leases must not stop lease-free UI cues.
+        bridge.nextMediaResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(0, stopCount)
+        val _ = coordinator.setMediaPlaybackWanted(false)
+        bridge.nextMediaResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        // World audio registers the becoming-noisy receiver with zero UI chime leases.
+        assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(1, stopCount)
+        assertTrue(crossThreadQuerySucceeded)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.worldAudioFocusState.value)
+        val _ = coordinator.setWorldAudioWanted(false)
+        assertFalse(bridge.isNoisyReceiverRegistered)
     }
 }

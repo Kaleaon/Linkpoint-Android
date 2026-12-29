@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -13,7 +12,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
-import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +20,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
-import java.util.WeakHashMap
 
 /**
  * Selective channel mask controlling which material layers from a [MaterialSwatch] are written
@@ -62,7 +59,7 @@ data class MaterialSwatch(
             ) || pbrOverride != null
 
     val hasLegacyMaterial: Boolean
-        get() = legacyMaterial != null && !BuildStudioTextureLogic.isDefaultLegacyMaterial(legacyMaterial)
+        get() = legacyMaterial != null && !BuildStudioTextureContracts.isDefaultLegacyMaterial(legacyMaterial)
 
     /** Primary preview RGBA color used to render the swatch preview sphere. */
     fun previewRgba(): FloatArray {
@@ -257,19 +254,6 @@ class BuildStudioSwatchSessionRegistry {
     }
 }
 
-private val liveBuildStudioSwatchRegistries = WeakHashMap<ViewerHost, BuildStudioSwatchSessionRegistry>()
-
-fun ViewerHost.liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession {
-    val registry = synchronized(liveBuildStudioSwatchRegistries) {
-        liveBuildStudioSwatchRegistries.getOrPut(this) { BuildStudioSwatchSessionRegistry() }
-    }
-    return registry.bind(
-        activeDirectReplySessionScope().takeIf {
-            session.state.value == ConnectionState.CONNECTED && session.selfId != null
-        },
-    )
-}
-
 object BuildStudioMaterialSwatchLogic {
     const val MAX_SWATCHES = BuildStudioMaterialSwatchSession.MAX_SWATCHES
 
@@ -303,7 +287,7 @@ object BuildStudioMaterialSwatchLogic {
             emptyMap(),
         )
         val face = te.face(safeFace)
-        val copiedFace = BuildStudioTextureLogic.copyFaceParameters(face)
+        val copiedFace = BuildStudioTextureContracts.copyFaceParameters(face)
 
         val localLegacy = scene.localLegacyMaterialsFor(obj.localId)?.get(safeFace)
         val fetchedLegacy = if (localLegacy == null && face.materialId != FaceAppearance.NULL_ID) {
@@ -312,9 +296,9 @@ object BuildStudioMaterialSwatchLogic {
             null
         }
         val resolvedLegacy = (localLegacy ?: fetchedLegacy)
-            ?.takeUnless { BuildStudioTextureLogic.isDefaultLegacyMaterial(it) }
+            ?.takeUnless { BuildStudioTextureContracts.isDefaultLegacyMaterial(it) }
 
-        val rawPbrBaseId = BuildStudioTextureLogic.resolveFaceMaterialId(obj.materialIds, safeFace)
+        val rawPbrBaseId = BuildStudioTextureContracts.resolveFaceMaterialId(obj.materialIds, safeFace)
         val pbrBaseId = rawPbrBaseId?.takeUnless { it == Llsd.NIL_UUID || it == BLANK_MATERIAL_ASSET_ID }
         val faceOverride = scene.overridesFor(obj.localId)?.get(safeFace)
         val resolvedPbrOverride = faceOverride?.let { override ->
@@ -484,12 +468,12 @@ object BuildStudioMaterialSwatchLogic {
         if (!isLiveSession) return SwatchCapabilityCheck.Allowed
         val missing = ArrayList<String>(2)
         val needsPbr = channels.pbrMaterial && swatch.hasPbr
-        if (needsPbr && !BuildStudioTextureLogic.hasModifyMaterialCapability(capabilities)) {
-            val _ = missing.add(BuildStudioTextureLogic.MODIFY_MATERIAL_PARAMS_CAP)
+        if (needsPbr && !BuildStudioTextureContracts.hasModifyMaterialCapability(capabilities)) {
+            val _ = missing.add(BuildStudioTextureContracts.MODIFY_MATERIAL_PARAMS_CAP)
         }
         val needsRenderMaterials = channels.blinnPhong && swatch.hasLegacyMaterial
-        if (needsRenderMaterials && !BuildStudioTextureLogic.hasRenderMaterialsCapability(capabilities)) {
-            val _ = missing.add(BuildStudioTextureLogic.RENDER_MATERIALS_CAP)
+        if (needsRenderMaterials && !BuildStudioTextureContracts.hasRenderMaterialsCapability(capabilities)) {
+            val _ = missing.add(BuildStudioTextureContracts.RENDER_MATERIALS_CAP)
         }
         return if (missing.isEmpty()) {
             SwatchCapabilityCheck.Allowed
@@ -533,7 +517,7 @@ object BuildStudioMaterialSwatchLogic {
         if (channels.pbrMaterial && swatch.hasPbr && pbrObjectId == null) {
             return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
         }
-        val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
+        val targetFaces = BuildStudioTextureContracts.resolveTargetFaces(faceIdx, faceCount)
         val currentTe = currentTextureSnapshot.toTextureEntry()
         var nextTexSnap = currentTextureSnapshot
         var nextLegacySnap = currentLegacyMaterialSnapshot
