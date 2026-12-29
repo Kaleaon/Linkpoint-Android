@@ -3207,6 +3207,72 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "border = look.borderStroke(\n"
+                    "    color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),\n"
+                    "    width = 1.dp,\n"
+                    ")\n",
+                    "PipBoyInventoryParityHelpers.kt",
+                    rel_ui="PipBoyInventoryParityHelpers.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedVerticalDivider(color = cs.primary.copy(alpha = if (selected) 1f else 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 1f))\n",
+                "PipBoyInventoryTerminal.kt",
+                rel_ui="PipBoyInventoryTerminal.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)\n",
+                "DesignPackShells.kt",
+                rel_ui="DesignPackShells.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(\n"
+                    "    color = cs.primary.copy(alpha = 0.7f),\n"
+                    ")\n",
+                    "components/ThemedHudChrome.kt",
+                    rel_ui="components/ThemedHudChrome.kt",
+                )
+            ),
+            1,
+        )
+        import json
+
+        manifest_path = Path(__file__).resolve().parent / "ui_token_exemption_manifest.json"
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertIn("components/ThemedHudChrome.kt", manifest_data["pip_boy_audited_shared_files"])
+        self.assertEqual(
+            len(
                 find_root_panel_surface_override_violations(
                     "ThemedSurface(role = ThemedSurfaceRole.PANEL, shape = look.cardShape) {}\n",
                     "WardrobeHygieneDrawer.kt",
@@ -4034,6 +4100,20 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             default_ui_token_exemption_manifest,
         )
 
+        def _locate_anchor_lines(source: str, anchors: tuple[str, ...], label: str) -> set[int]:
+            source_lines = source.splitlines()
+            expected_lines: set[int] = set()
+            for anchor in anchors:
+                matched = {
+                    idx for idx, line in enumerate(source_lines, start=1) if anchor in line
+                }
+                self.assertTrue(
+                    matched,
+                    msg=f"Expected anchor {anchor!r} in {label}",
+                )
+                expected_lines.update(matched)
+            return expected_lines
+
         repo_root = Path(__file__).resolve().parents[2]
         settings_src = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt"
@@ -4041,9 +4121,21 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         settings_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
         }
+        expected_settings_lines = _locate_anchor_lines(
+            settings_src,
+            (
+                "PresetGroupHeaderIndicator.LCARS_PILL_CAP",
+                "LcarsPillCap(",
+                "shape = lcars.pillShape",
+            ),
+            "SettingsThemeStyle.kt",
+        )
         self.assertTrue(
-            settings_lines.issuperset({376, 378, 384}),
-            msg=f"Expected LCARS_PILL_CAP/LcarsPillCap lines in SettingsThemeStyle.kt, got: {sorted(settings_lines)}",
+            settings_lines.issuperset(expected_settings_lines),
+            msg=(
+                f"Expected LCARS_PILL_CAP/LcarsPillCap lines {sorted(expected_settings_lines)} "
+                f"in SettingsThemeStyle.kt, got: {sorted(settings_lines)}"
+            ),
         )
 
         palettes_src = (
@@ -4052,9 +4144,21 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         palettes_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
         }
+        expected_palettes_lines = _locate_anchor_lines(
+            palettes_src,
+            (
+                "data class LcarsCheckboxColors",
+                "fun resolveLcarsCheckboxColors",
+            ),
+            "SkinNativeControlPalettes.kt",
+        )
         self.assertTrue(
-            palettes_lines.issuperset({266, 271, 283}),
-            msg=f"Expected LcarsCheckboxColors/resolveLcarsCheckboxColors lines in SkinNativeControlPalettes.kt, got: {sorted(palettes_lines)}",
+            palettes_lines.issuperset(expected_palettes_lines),
+            msg=(
+                f"Expected LcarsCheckboxColors/resolveLcarsCheckboxColors lines "
+                f"{sorted(expected_palettes_lines)} in SkinNativeControlPalettes.kt, "
+                f"got: {sorted(palettes_lines)}"
+            ),
         )
 
         self.assertIsNotNone(

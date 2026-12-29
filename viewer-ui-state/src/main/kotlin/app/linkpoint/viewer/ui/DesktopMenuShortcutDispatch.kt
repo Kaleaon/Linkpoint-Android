@@ -224,12 +224,9 @@ fun resolveDesktopMenuActionSound(
     isDesktopFloatersMode: Boolean,
 ): UiInteractionSound? = when (action) {
     is DesktopMenuAction.ToggleFloater -> {
-        val isCurrentlyOpen = floaters
-            .firstOrNull { it.id == action.floaterId }
-            ?.isVisibleInViewMenu
-            ?: false
-        if (isCurrentlyOpen) {
-            UiInteractionSound.TOGGLE_OFF
+        val target = floaters.firstOrNull { it.id == action.floaterId }
+        if (target != null && target.isVisibleInViewMenu) {
+            if (target.canDismiss) UiInteractionSound.TOGGLE_OFF else null
         } else if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
             null
         } else {
