@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">请先连接到网格再上传并穿戴透明遮罩。</string>
     <string name="alpha_body_map_mirror_lr">左右对称</string>
     <string name="alpha_body_map_no_channels">未隐藏区域</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">无法加载已穿戴的 Alpha 图层。请重试或另存为新副本。</string>
     <string name="alpha_body_map_preset_clear_all">全部清除</string>
     <string name="alpha_body_map_preset_hide_arms">隐藏手臂</string>
     <string name="alpha_body_map_preset_hide_feet">隐藏脚部</string>
@@ -37,8 +38,10 @@
     <string name="alpha_body_map_saved_status">已保存并穿戴“%1$s”</string>
     <string name="alpha_body_map_title">透明遮罩身体图</string>
     <string name="alpha_body_map_undo_cd">撤销</string>
+    <string name="alpha_body_map_upload_cached_channels">已上传（复用）：%1$s</string>
     <string name="alpha_body_map_upload_channels_label">待上传通道：%1$s</string>
     <string name="alpha_body_map_upload_cost_loading">正在查询上传费用…</string>
+    <string name="alpha_body_map_upload_cost_reused">上传费用：L$0（所有通道均已上传）</string>
     <string name="alpha_body_map_upload_cost_summary">上传费用：L$%1$d（%2$s）</string>
     <string name="alpha_body_map_uploading_status">正在上传透明遮罩…</string>
     <string name="alpha_body_map_view_back">背面</string>
@@ -4914,6 +4917,7 @@
     <string name="world_sound_custom_stream_url_override_optional">自定义流 URL 覆盖( 可选)</string>
     <string name="world_sound_disk_caches_panel_subtitle">总预算：%1$s（可在设置中调至 100 GB）</string>
     <string name="world_sound_disk_caches_panel_title">音频与流媒体磁盘缓存</string>
+    <string name="world_sound_doppler_factor">多普勒频移</string>
     <string name="world_sound_ears_avatar_summary">3D 声像跟随化身位置与朝向</string>
     <string name="world_sound_ears_camera_summary">3D 声像跟随镜头位置与视线方向</string>
     <string name="world_sound_enter_an_http_or_https">输入 http:// 或 https:// stream URL。</string>
@@ -4997,6 +5001,7 @@
     <string name="world_sound_recent_tracks_title">最近播放的曲目</string>
     <string name="world_sound_region_command">区域命令: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"在%1$.0f s\" (美国英语).</string>
+    <string name="world_sound_rolloff_factor">距离衰减</string>
     <string name="world_sound_save_bookmark">保存收藏</string>
     <string name="world_sound_spatial_status_active">已启用 · 已连接头部追踪耳机（5.1 系统空间化器）。</string>
     <string name="world_sound_spatial_status_disabled">已关闭 · 正在使用恒定功率立体声声像。</string>
@@ -5036,6 +5041,7 @@
     <string name="world_sound_track_share">分享曲目</string>
     <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
+    <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
     <string name="world_sound_uuid_clip_label">声音 UUID</string>

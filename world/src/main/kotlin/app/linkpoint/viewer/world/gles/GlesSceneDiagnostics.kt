@@ -684,6 +684,9 @@ fun buildGles1HzWorldStats(
     skipFrameSpuriousCount: Long = 0L,
     skipFrameDisplayStuffedCount: Long = 0L,
     skipFrameReclaimMemoryCount: Long = 0L,
+    pboStagingBytes: Long = 0L,
+    pboUploadCount: Long = 0L,
+    pboCpuFallbackCount: Long = 0L,
 ): WorldStats {
     val snap = frameTelemetry.snapshot(nowNanos)
     val sim = session.simTelemetry.value
@@ -761,5 +764,8 @@ fun buildGles1HzWorldStats(
         skipFrameSpuriousCount = skipFrameSpuriousCount,
         skipFrameDisplayStuffedCount = skipFrameDisplayStuffedCount,
         skipFrameReclaimMemoryCount = skipFrameReclaimMemoryCount,
+        pboStagingBytes = pboStagingBytes.coerceAtLeast(0L),
+        pboUploadCount = pboUploadCount.coerceAtLeast(0L),
+        pboCpuFallbackCount = pboCpuFallbackCount.coerceAtLeast(0L),
     )
 }

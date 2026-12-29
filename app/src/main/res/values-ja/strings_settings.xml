@@ -849,6 +849,7 @@
     <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">スクリプトダイアログのショートカット</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">ショッピングほしい物リスト</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
@@ -2181,6 +2182,7 @@
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
+    <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
     <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
