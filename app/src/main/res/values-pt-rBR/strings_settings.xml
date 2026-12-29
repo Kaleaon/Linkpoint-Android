@@ -2288,6 +2288,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Espaços da barra compacta</string>
     <string name="settings_nav_layout_description">Reordene, troque ou oculte destinos de navegação. Mundo 3D e Mais (Configurações) permanecem acessíveis para recuperação.</string>
+    <string name="settings_nav_layout_desktop_notice_body">O modo janelas flutuantes de desktop usa a barra de menus e a barra de tarefas. As alterações aqui são salvas para os layouts móvel e de trilho.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Espaço de trabalho de desktop ativo</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Mover %1$s para baixo</string>
@@ -2309,6 +2311,7 @@
     <string name="settings_nav_layout_reset_action">Restaurar padrão</string>
     <string name="settings_nav_layout_reset_undo">Layout de navegação restaurado para o padrão</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Prévia do layout salvo não desktop</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
@@ -2317,6 +2320,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Salvo · compacto e trilho</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>

@@ -773,6 +773,86 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     }
 
     @Test
+    fun desktopWorkspaceModeShowsNoticeSavedPreviewAndSavedRowStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            chromeMode = RenderedNavChromeMode.DESKTOP_WORKSPACE,
+        )
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_desktop_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_desktop_notice_title))
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_desktop_notice_body))
+            .assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_saved_preview_title))
+            .assertIsDisplayed()
+        assertEquals(
+            "Desktop Workspace must not display active Wide Rail Preview title",
+            0,
+            composeRule.onAllNodes(
+                hasText(app.getString(R.string.settings_nav_layout_wide_rail_preview_title)),
+            ).fetchSemanticsNodes().size,
+        )
+
+        assertEquals(
+            "Compact slot chips must stay editable in DESKTOP_WORKSPACE for saved non-desktop layouts",
+            1,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
+        )
+
+        val defaultCompactKeys = host.navigationLayoutSettings.value.toProjection().compactItems
+            .map { NavigationLayoutSettings.normalizeKey(it.name) }
+            .toSet()
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in defaultCompactKeys) 1 else 0
+            assertEquals(
+                "Saved preview presence mismatch for $key in DESKTOP_WORKSPACE",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val savedCompactStatus = app.getString(R.string.settings_nav_layout_status_saved_compact_bar)
+        val savedWideRailStatus = app.getString(R.string.settings_nav_layout_status_saved_wide_rail)
+        val savedMoreHubStatus = app.getString(R.string.settings_nav_layout_status_saved_more_hub)
+        val activeWideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(savedCompactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(savedCompactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(savedMoreHubStatus)
+        assertEquals(
+            "DESKTOP_WORKSPACE must not display active Wide rail row badges",
+            0,
+            composeRule.onAllNodes(hasText(activeWideRailStatus)).fetchSemanticsNodes().size,
+        )
+
+        // Switching saved compact slots to 4 moves Map from saved compact & rail to saved wide rail.
+        val fourSlotsChip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_4")
+        val _ = fourSlotsChip.performScrollTo()
+        val _ = fourSlotsChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(savedWideRailStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(savedMoreHubStatus)
+    }
+
+    @Test
     fun renderedNavChromeModeAlignsPreviewCompactSlotsAndRowStatusAcrossAllFourModes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

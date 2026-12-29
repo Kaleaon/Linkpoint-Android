@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -563,5 +566,70 @@ class NavigationRecoveryComposeRobolectricTest {
         )
         assertEquals(RenderedNavChromeMode.COMPACT_BAR, keypadMode)
         assertEquals(navLayout.compactItems, resolveVisibleNavDestinations(navLayout, keypadMode))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun desktopWorkspace_moreModalAndFallbackMoreScreenSurfaceSameRecoveryTiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetNavigationLayoutSettings()
+        val navLayout = NavigationLayoutSettings.DEFAULT.toProjection()
+
+        val desktopChromeMode = resolveRenderedNavChromeMode(
+            effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+            useStartRail = true,
+            isUltraCompact = false,
+            suppressPspPivotStrip = false,
+            isDesktopShellActive = true,
+        )
+        assertEquals(RenderedNavChromeMode.DESKTOP_WORKSPACE, desktopChromeMode)
+        assertEquals(
+            emptyList<NavDestination>(),
+            resolveVisibleNavDestinations(navLayout, desktopChromeMode),
+        )
+
+        val expectedRecoveryTags = listOf(
+            "more_item_inventory",
+            "more_item_nav_map",
+            "more_item_nav_chat",
+            "more_item_nav_people",
+        )
+
+        var showFallbackMore by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalRenderedNavChromeMode provides desktopChromeMode) {
+                    if (showFallbackMore) {
+                        DesktopFloaterPanelContent(
+                            host = app.host,
+                            panelId = "more",
+                        )
+                    } else {
+                        DesktopMoreModalContent(
+                            host = app.host,
+                            visibleNavDestinations = resolveCurrentVisibleNavDestinations(navLayout),
+                            onDismiss = {},
+                            onSelectNavDestination = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in expectedRecoveryTags) {
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+
+        composeRule.runOnUiThread {
+            showFallbackMore = true
+        }
+        composeRule.waitForIdle()
+
+        for (tag in expectedRecoveryTags) {
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
     }
 }

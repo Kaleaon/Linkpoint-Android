@@ -149,10 +149,14 @@ internal fun NavigationLayoutEditorContent(
         normalized.toProjection(compactGroupsSlot = compactGroupsSlot)
     }
     val previewDestinations = remember(projection, chromeMode) {
-        resolveVisibleNavDestinations(
-            navLayout = projection,
-            chromeMode = chromeMode,
-        )
+        if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
+            projection.compactItems
+        } else {
+            resolveVisibleNavDestinations(
+                navLayout = projection,
+                chromeMode = chromeMode,
+            )
+        }
     }
     val activePreviewKeys = remember(previewDestinations) {
         previewDestinations.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
@@ -174,6 +178,34 @@ internal fun NavigationLayoutEditorContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_nav_layout_desktop_notice"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_nav_layout_desktop_notice_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_nav_layout_desktop_notice_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
         if (chromeMode != RenderedNavChromeMode.START_RAIL) {
             ThemedSectionTitle(stringResource(R.string.settings_nav_layout_compact_slots_title))
@@ -221,6 +253,8 @@ internal fun NavigationLayoutEditorContent(
             -> R.string.settings_nav_layout_pivot_preview_title
 
             RenderedNavChromeMode.COMPACT_BAR -> R.string.settings_nav_layout_compact_preview_title
+
+            RenderedNavChromeMode.DESKTOP_WORKSPACE -> R.string.settings_nav_layout_saved_preview_title
         }
         ThemedSectionTitle(stringResource(previewTitleRes))
 
@@ -258,7 +292,9 @@ internal fun NavigationLayoutEditorContent(
                     RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
                     -> 56.dp
 
-                    RenderedNavChromeMode.COMPACT_BAR -> 48.dp
+                    RenderedNavChromeMode.COMPACT_BAR,
+                    RenderedNavChromeMode.DESKTOP_WORKSPACE,
+                    -> 48.dp
                 }
                 val exceedsSlotBudget = previewDestinations.isNotEmpty() && slotWidthDp < minSlotWidthDp
                 val isScrollable = measuredOverflow ||
@@ -619,6 +655,12 @@ private fun NavigationLayoutDestinationRow(
                 isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
                 isInWideRail -> stringResource(R.string.settings_nav_layout_status_rail_only)
                 else -> stringResource(R.string.settings_nav_layout_status_more_hub)
+            }
+
+            RenderedNavChromeMode.DESKTOP_WORKSPACE -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_saved_compact_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_saved_wide_rail)
+                else -> stringResource(R.string.settings_nav_layout_status_saved_more_hub)
             }
         }
     }

@@ -1679,15 +1679,16 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
+                    val isDesktopShellActive = isWide &&
+                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+                        desktopChrome.enabled
                     val renderedNavChromeMode = resolveRenderedNavChromeMode(
                         effectiveNavChrome = effectiveNavChrome,
                         useStartRail = compactPolicy.useStartRail,
                         isUltraCompact = isUltraCompactWidth || isCompactHeight,
                         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+                        isDesktopShellActive = isDesktopShellActive,
                     )
-                    val isDesktopShellActive = isWide &&
-                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-                        desktopChrome.enabled
                     SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,

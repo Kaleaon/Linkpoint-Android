@@ -2174,6 +2174,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">コンパクトバーのスロット数</string>
     <string name="settings_nav_layout_description">ナビゲーション項目の並べ替え、入れ替え、非表示を設定します。3Dワールドとその他（設定）は復旧のため常にアクセス可能です。</string>
+    <string name="settings_nav_layout_desktop_notice_body">デスクトップフローターモードではデスクトップのメニューバーとタスクバーを使用します。ここでの変更はモバイルおよびレールレイアウト用に保存されます。</string>
+    <string name="settings_nav_layout_desktop_notice_title">デスクトップワークスペースが有効</string>
     <string name="settings_nav_layout_destinations_title">移動先</string>
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
     <string name="settings_nav_layout_move_down_cd">%1$sを下に移動</string>
@@ -2193,6 +2195,7 @@
     <string name="settings_nav_layout_reset_action">デフォルトにリセット</string>
     <string name="settings_nav_layout_reset_undo">ナビゲーションレイアウトをデフォルトにリセットしました</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">保存済みの非デスクトップレイアウトプレビュー</string>
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
@@ -2201,6 +2204,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>

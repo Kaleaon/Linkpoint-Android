@@ -366,17 +366,24 @@ enum class RenderedNavChromeMode {
 
     /** Both top pivot strip (`pivotItems`) and compact bottom bar (`compactItems`) rendered together. */
     DUAL_PIVOT_AND_COMPACT,
+
+    /** Desktop floaters workspace rendering the desktop menu bar and taskbar instead of rail or bottom chrome. */
+    DESKTOP_WORKSPACE,
 }
 
 /**
- * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, and posture state.
+ * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, posture, and desktop
+ * workspace state.
  */
 fun resolveRenderedNavChromeMode(
     effectiveNavChrome: NavChrome,
     useStartRail: Boolean,
     isUltraCompact: Boolean,
     suppressPspPivotStrip: Boolean,
+    isDesktopShellActive: Boolean = false,
 ): RenderedNavChromeMode = when {
+    isDesktopShellActive -> RenderedNavChromeMode.DESKTOP_WORKSPACE
+
     useStartRail -> RenderedNavChromeMode.START_RAIL
 
     effectiveNavChrome == NavChrome.TOP_PIVOT ->
@@ -400,6 +407,7 @@ fun resolveVisibleNavDestinations(
     RenderedNavChromeMode.COMPACT_BAR -> navLayout.compactItems
     RenderedNavChromeMode.PIVOT_ONLY -> navLayout.pivotItems
     RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT -> (navLayout.pivotItems + navLayout.compactItems).distinct()
+    RenderedNavChromeMode.DESKTOP_WORKSPACE -> emptyList()
 }
 
 private fun enforceRequiredDestinations(
