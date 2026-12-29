@@ -601,6 +601,8 @@ class StudioPlanRezCoordinator(
             // Phase 3: Sequential prim rez / in-place reconciliation.
             val pendingMaterials = PendingMaterialBatches()
             val deferredSyncHashTargets = LinkedHashMap<Long, String>()
+            val failedMaterialPrimIds = LinkedHashSet<Long>()
+            val failedMediaPrimIds = LinkedHashSet<Long>()
             val phase3Items = linksetReconciler.orderPhase3Items(
                 items = reconcilePlan.items,
                 conflictResolution = conflictResolution,
@@ -682,6 +684,12 @@ class StudioPlanRezCoordinator(
                         pendingMaterials = pendingMaterials,
                         bundledSculptIds = bundledSculptIds,
                     )
+                    if (applyResult.pbrBaseFetchFailed) {
+                        val _ = failedMaterialPrimIds.add(prim.localId)
+                    }
+                    if (applyResult.mediaUpdateFailed) {
+                        val _ = failedMediaPrimIds.add(prim.localId)
+                    }
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {
                         deferredFlagFinalizations += existingLocalId to flags
@@ -837,6 +845,12 @@ class StudioPlanRezCoordinator(
                         pendingMaterials = pendingMaterials,
                         bundledSculptIds = bundledSculptIds,
                     )
+                    if (applyResult.pbrBaseFetchFailed) {
+                        val _ = failedMaterialPrimIds.add(prim.localId)
+                    }
+                    if (applyResult.mediaUpdateFailed) {
+                        val _ = failedMediaPrimIds.add(prim.localId)
+                    }
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {
                         deferredFlagFinalizations += assignedLocalId to flags
@@ -928,6 +942,7 @@ class StudioPlanRezCoordinator(
                     }
 
                     is MaterialBatchFlushResult.Flushed -> {
+                        val _ = failedMaterialPrimIds.addAll(flushResult.failedMaterialPrimIds)
                         for ((projectPrimId, targetHash) in deferredSyncHashTargets) {
                             if (projectPrimId in flushResult.failedMaterialPrimIds) continue
                             val existingRecord = manifestPrims[projectPrimId] ?: continue
@@ -1286,6 +1301,8 @@ class StudioPlanRezCoordinator(
                 unconfirmedDelinkCount = unconfirmedDelinkLocalIds.size,
                 unconfirmedLinksetCount = unconfirmedLinksetCount,
                 skippedLinksetCount = skippedLinksetCount,
+                failedMaterialPrimCount = failedMaterialPrimIds.size,
+                failedMediaPrimCount = failedMediaPrimIds.size,
             )
         } catch (e: PhaseDisconnectedException) {
             StudioPlanRezOutcome.Interrupted(

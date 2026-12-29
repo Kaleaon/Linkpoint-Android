@@ -2360,6 +2360,23 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="zero">فشلت تحديثات المواد على %1$d كائن.</item>
+        <item quantity="one">فشلت تحديثات المواد على كائن واحد (%1$d).</item>
+        <item quantity="two">فشلت تحديثات المواد على كائنين (%1$d).</item>
+        <item quantity="few">فشلت تحديثات المواد على %1$d كائنات.</item>
+        <item quantity="many">فشلت تحديثات المواد على %1$d كائنًا.</item>
+        <item quantity="other">فشلت تحديثات المواد على %1$d كائن.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="zero">فشلت تحديثات الوسائط على %1$d كائن.</item>
+        <item quantity="one">فشلت تحديثات الوسائط على كائن واحد (%1$d).</item>
+        <item quantity="two">فشلت تحديثات الوسائط على كائنين (%1$d).</item>
+        <item quantity="few">فشلت تحديثات الوسائط على %1$d كائنات.</item>
+        <item quantity="many">فشلت تحديثات الوسائط على %1$d كائنًا.</item>
+        <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
