@@ -54,9 +54,9 @@ class LoginImeFocusStabilityComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val emulatorDpadKeypadMode = detectKeypadHardware(
-        touchscreen = Configuration.TOUCHSCREEN_FINGER,
+        touchscreen = Configuration.TOUCHSCREEN_NOTOUCH,
         navigation = Configuration.NAVIGATION_DPAD,
-        keyboard = Configuration.KEYBOARD_NOKEYS,
+        keyboard = Configuration.KEYBOARD_12KEY,
     )
 
     @Composable
@@ -98,7 +98,7 @@ class LoginImeFocusStabilityComposeRobolectricTest {
     @Test
     fun nonShellSoftKeyBarHostWithEmulatorDpadPreservesLoginFieldFocusAndTypingAcrossImeTransitions() {
         assertTrue(
-            "Expected emulator hw.dPad=yes configuration to activate keypad mode",
+            "Expected non-touch 12-key keypad configuration to activate keypad mode",
             emulatorDpadKeypadMode.isKeypadActive,
         )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
