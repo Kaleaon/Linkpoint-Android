@@ -1834,9 +1834,15 @@
     <string name="world_build_array_align_tangent">Align to Tangent</string>
     <string name="world_build_array_auto_link_title">Auto-link generated prims</string>
     <string name="world_build_array_blocker_invalid_count">Array must contain at least 1 prim.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Requested %1$d prims exceeds the %2$d remaining parcel prims.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">Requested %1$d prim exceeds the %2$d remaining parcel prims.</item>
+        <item quantity="other">Requested %1$d prims exceeds the %2$d remaining parcel prims.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">This parcel does not allow creating objects.</string>
-    <string name="world_build_array_blocker_too_many_prims">Requested %1$d prims exceeds the %2$d prim limit.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">Requested %1$d prim exceeds the %2$d prim limit.</item>
+        <item quantity="other">Requested %1$d prims exceeds the %2$d prim limit.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Cancel</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">Delete %1$d Partial Prim</item>
@@ -1870,14 +1876,20 @@
     <string name="world_build_array_param_steps">Steps</string>
     <string name="world_build_array_param_total_sweep">Total Sweep</string>
     <string name="world_build_array_param_voussoirs">Segments</string>
-    <string name="world_build_array_parcel_capacity">Parcel capacity remaining: %1$d prims</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Parcel capacity remaining: %1$d prim</item>
+        <item quantity="other">Parcel capacity remaining: %1$d prims</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">Generation stopped after %1$d prim was created.</item>
         <item quantity="other">Generation stopped after %1$d prims were created.</item>
     </plurals>
     <string name="world_build_array_preflight_blocked">Blocked</string>
     <string name="world_build_array_preflight_ready">Ready</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · %3$s m max span · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d prim · %3$s m max span · %4$s</item>
+        <item quantity="other">%1$d / %2$d prims · %3$s m max span · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Unlinked</string>
     <string name="world_build_array_progress_creating">Generating %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Linking generated prims…</string>
