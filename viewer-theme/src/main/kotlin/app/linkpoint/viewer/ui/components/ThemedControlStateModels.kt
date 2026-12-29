@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
@@ -1344,34 +1345,27 @@ fun resolveThemedSurfaceBackdropPolicy(
     )
 }
 
-fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.background.copy(alpha = 1f)
-
-private fun isSemanticContainerRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.errorContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.primaryContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.secondaryContainer.copy(alpha = 1f) ||
-    opaqueColor == colorScheme.tertiaryContainer.copy(alpha = 1f)
-
 fun resolveThemedSurfaceContainerColor(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     role: ThemedSurfaceRole,
     containerColor: Color?,
     allowNeutralCardFillNormalization: Boolean = true,
+    parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): Color {
     val defaultContainer = when (role) {
-        ThemedSurfaceRole.CARD -> look.cardSurface
+        ThemedSurfaceRole.CARD -> if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            resolveSteppedTonalCardContainerColor(look, colorScheme, parentTonalTier)
+        } else {
+            look.cardSurface
+        }
+
         ThemedSurfaceRole.TILE -> look.tileSurface
+
         ThemedSurfaceRole.BADGE -> look.sectionSurface
+
         ThemedSurfaceRole.PANEL -> look.panelSurface
+
         ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
     }
     if (containerColor == null) return defaultContainer
@@ -1537,6 +1531,7 @@ fun resolveThemedCardSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
     allowNeutralCardFillNormalization: Boolean = true,
+    parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): ThemedCardSurfacePolicy {
     val resolvedContainerColor = resolveThemedSurfaceContainerColor(
         look = look,
@@ -1544,6 +1539,7 @@ fun resolveThemedCardSurfacePolicy(
         role = ThemedSurfaceRole.CARD,
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val hasExplicitContainerColor = containerColor != null && resolvedContainerColor == containerColor
     val suppressCallerBorder = shouldRouteCardBorderColorToRule(
@@ -1626,6 +1622,7 @@ fun resolveThemedSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
     allowNeutralCardFillNormalization: Boolean = true,
+    parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
     val resolvedContainerColor = resolveThemedSurfaceContainerColor(
         look = look,
@@ -1633,6 +1630,7 @@ fun resolveThemedSurfacePolicy(
         role = role,
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val hasExplicitContainerColor = containerColor != null && resolvedContainerColor == containerColor
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
@@ -1669,6 +1667,7 @@ fun resolveThemedSurfacePolicy(
         allowSurfaceTreatment = allowSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder

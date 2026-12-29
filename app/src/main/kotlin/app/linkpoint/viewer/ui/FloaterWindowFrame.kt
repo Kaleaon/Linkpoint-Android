@@ -103,6 +103,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -1458,6 +1460,11 @@ internal fun FloaterWindowFrame(
                             ) {
                                 CompositionLocalProvider(
                                     LocalCompactNavBarAvailableWidth provides floaterBodyWidthDp,
+                                    LocalTonalContainerTier provides resolveTonalSurfaceTier(
+                                        containerColor = chrome.windowSurface,
+                                        colorScheme = cs,
+                                        fallback = LocalTonalContainerTier.current,
+                                    ),
                                 ) {
                                     content()
                                 }

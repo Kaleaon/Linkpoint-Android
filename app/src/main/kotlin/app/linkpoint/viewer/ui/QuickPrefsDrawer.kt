@@ -565,7 +565,6 @@ fun QuickPrefsDrawer(
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
                                 ThemedCard(
-                                    containerColor = cs.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     ThemedSwitchRow(
