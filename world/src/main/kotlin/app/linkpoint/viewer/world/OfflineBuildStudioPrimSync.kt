@@ -5,15 +5,14 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimGeometryNormalizer
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.composeTrsMatrix
 import java.util.UUID
-import kotlin.math.abs
 
 /**
  * Builds mirrored (and optionally rest-pose flexible-deformed) CPU [MeshFace] geometry for a
@@ -52,47 +51,20 @@ internal fun buildOfflineStudioUnprojectedPrimFaces(
         }
     }
     if (baseFaces.isEmpty()) return baseFaces
-    val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
-    val mirroredFaces = if (mirrorMask == 0) {
-        baseFaces
-    } else {
-        baseFaces.map { Geometry.mirrorFace(it, mirrorMask) }
-    }
-    val flex = obj.flexible ?: return mirroredFaces
-    return mirroredFaces.map { face ->
-        val vertexCount = face.vertexCount
-        if (vertexCount == 0) {
-            face
-        } else {
-            val outPos = FloatArray(vertexCount * 3)
-            val outNormals = FloatArray(vertexCount * 3)
-            val _ = flex.deformFaceInto(
-                face = face,
-                timeSeconds = 0f,
-                outPositions = outPos,
-                outNormals = outNormals,
-                worldRot = worldRot,
-            )
-            MeshFace(
-                faceIndex = face.faceIndex,
-                positions = outPos,
-                normals = outNormals,
-                uvs = face.uvs,
-                indices = face.indices,
-                skinJoints = face.skinJoints,
-                skinWeights = face.skinWeights,
-            )
-        }
-    }
+    return PrimGeometryNormalizer.prepareUnprojectedUnitSpaceFaces(
+        faces = baseFaces,
+        scale = obj.scale,
+        flexible = obj.flexible,
+        worldRot = worldRot,
+    )
 }
 
 /**
  * Builds CPU [MeshFace] geometry for a single offline Build Studio prim using pre-resolved
  * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), or
- * fallback [PrimVolume.build]. Applies negative-scale mirroring via [Geometry.mirrorFace],
- * optional static rest-pose flexible deformation at `timeSeconds = 0f` via
- * [app.linkpoint.core.scene.FlexibleParams.deformFaceInto], and planar UV projection via
- * [PlanarUvProjector.applyIfNeeded].
+ * fallback [PrimVolume.build]. Applies negative-scale mirroring, optional static rest-pose
+ * flexible deformation at `timeSeconds = 0f`, and planar UV projection via
+ * [PrimGeometryNormalizer] and [PlanarUvProjector.applyIfNeeded].
  */
 internal fun buildOfflineStudioPrimFaces(
     obj: SimObject,
@@ -114,19 +86,13 @@ internal fun buildOfflineStudioPrimFaces(
 /**
  * Composes the Filament world TRS matrix for an Offline Build Studio prim using absolute scale
  * magnitudes. Negative-scale mirroring is baked into unit-space CPU geometry via
- * [Geometry.mirrorFace] so the entity transform determinant stays positive.
+ * [PrimGeometryNormalizer] so the entity transform determinant stays positive.
  */
 internal fun composeOfflineStudioPrimTransform(
     worldPos: Vec3,
     worldRot: Quat,
     scale: Vec3,
-): FloatArray = composeTrsMatrix(
-    worldPos,
-    worldRot,
-    abs(scale.x),
-    abs(scale.y),
-    abs(scale.z),
-)
+): FloatArray = PrimGeometryNormalizer.composePositiveScaleTrsMatrix(worldPos, worldRot, scale)
 
 /**
  * Tracks a single uploaded Filament face for an Offline Build Studio prim.
@@ -216,7 +182,7 @@ internal fun <F> syncUploadedStudioPrimsInPlace(
         val entry = uploadedPrimsByLocalId[localId] ?: continue
         val obj = getObject(localId) ?: continue
         val (worldPos, worldRot) = worldTransformOf(obj)
-        val nextMirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
+        val nextMirrorMask = PrimGeometryNormalizer.mirrorMask(obj.scale)
         val nextPlanarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
         when (
             classifyStudioPrimTransformSync(

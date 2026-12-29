@@ -872,6 +872,91 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun desktopMenuBar_hoverSwitchesOpenMenusSyncsItemFocusAndTabDismissesDropdown() {
+        val invokedActions = mutableListOf<DesktopMenuAction>()
+        var releaseMenuFocusCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                canUndoBuild = false,
+                                canRedoBuild = true,
+                                onMenuAction = { invokedActions += it },
+                                onReleaseMenuFocus = { releaseMenuFocusCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Hovering a header while closed does not open its dropdown.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+            exit()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+
+        // 2. Open File menu, hover Snapshot item, verify Compose focus syncs and Enter activates it.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.TakeSnapshot), invokedActions)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        // 3. Re-open File menu and hover Edit header to switch open dropdowns.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+
+        // 4. Disabled Edit -> Undo item does not steal focus from Redo when hovered.
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+
+        // 5. Pressing Tab closes the open dropdown and releases menu focus.
+        val releaseCountBeforeTab = releaseMenuFocusCount
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").performKeyInput {
+            pressKey(Key.Tab)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(releaseCountBeforeTab + 1, releaseMenuFocusCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun desktopTaskbar_chatInputRetainsLabelAndFocusRingAndControlsExposeStatesAndDescriptions() {
         val sentMessages = mutableListOf<String>()
         var camHudActive by mutableStateOf(false)

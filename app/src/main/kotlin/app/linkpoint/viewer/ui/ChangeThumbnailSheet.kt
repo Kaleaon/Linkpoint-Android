@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -859,7 +857,7 @@ internal fun ChangeThumbnailSheet(
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 ChangeThumbnailActionRow(
-                    icon = Icons.Filled.Smartphone,
+                    icon = LinkpointIcons.System.Smartphone,
                     title = stringResource(R.string.thumbnail_sheet_save_local_title),
                     subtitle = stringResource(R.string.thumbnail_sheet_save_local_subtitle),
                     enabled = !busy && !quotingUpload,

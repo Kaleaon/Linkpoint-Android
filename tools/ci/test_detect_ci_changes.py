@@ -2222,7 +2222,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
                 self.assertEqual(outputs["sensitive_categories"], expected_categories)
                 self.assertEqual(outputs["automerge_eligible"], expected_automerge)
 
-    def test_zero_file_pr_merge_commit_skips_code_jobs_and_passes_sensitive_gate(self) -> None:
+    def test_zero_file_pr_merge_commit_skips_code_jobs_and_fails_closed_on_sensitive_gate(self) -> None:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         origin = base / "origin"
         origin.mkdir()
@@ -2259,9 +2259,25 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertIn("Empty diff (0 changed files)", reason)
 
         sensitive_result, _ = detector.detect_sensitive_classification("pull_request", repo_root=str(shallow))
-        self.assertFalse(sensitive_result["sensitive"])
-        self.assertEqual(sensitive_result["sensitive_categories"], [])
-        self.assertTrue(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["sensitive"])
+        self.assertEqual(sensitive_result["sensitive_categories"], ["empty_diff"])
+        self.assertFalse(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["empty_diff"])
+
+        # evaluate_sensitive_gate fails closed on empty_diff even with an approving code-owner review.
+        gate_passed, gate_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="empty_diff",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="999",
+            head_sha="abc123",
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": "abc123", "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(gate_passed)
+        self.assertIn("0 changed files", gate_msg)
 
         out_file = shallow / "github_output.txt"
         rc = detector.main([
@@ -2276,16 +2292,17 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
         gate_passed, _ = detector.evaluate_sensitive_gate(
             event_name="pull_request",
             sensitive=outputs["sensitive"] != "false",
             sensitive_categories=outputs["sensitive_categories"],
         )
-        self.assertTrue(gate_passed)
+        self.assertFalse(gate_passed)
 
 
 class SensitivePathClassificationTest(unittest.TestCase):
@@ -2773,6 +2790,14 @@ class SensitivePathGateTest(unittest.TestCase):
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
             reusable_gate_text,
         )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')",
+            reusable_gate_text,
+        )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && steps.changes.outputs.empty_diff == 'true'",
+            reusable_gate_text,
+        )
         self.assertIn("if: steps.changes.outputs.sensitive == 'false'", reusable_gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
@@ -3094,9 +3119,10 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
     def test_fetch_pr_changed_files_from_api_returns_none_on_error_or_missing_args(self) -> None:
         self.assertIsNone(detector.fetch_pr_changed_files_from_api("", "42"))
