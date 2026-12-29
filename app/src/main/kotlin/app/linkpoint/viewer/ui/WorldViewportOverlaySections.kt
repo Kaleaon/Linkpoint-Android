@@ -1136,6 +1136,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
             mcpKillSwitchVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
             zenMode = zenMode,
             showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+            releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls),
             systemTopInsetDp = hudTopClearance.value,
             systemBottomInsetDp = 0f,
         )
@@ -1537,29 +1538,6 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     } else {
         null
     }
-    val radarOneHandedGeometry = if (base.effectiveOneHandedMode.isActive) {
-        WorldHudSlotLayout.solveOneHandedSlots(
-            viewportWidthDp = base.maxWidth.value,
-            viewportHeightDp = base.maxHeight.value,
-            layoutSettings = hudOverlayLayout,
-            hud2dEditLayoutMode = hud2dEditLayoutMode,
-            useDpad = movementControlStyle == MovementControlStyle.DPAD,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = hasWornHud,
-            hudAdjustActive = hudEditLayoutMode,
-            chatBarVisible = base.chatBarVisible,
-            bannerActive = base.activeTopBanner != null,
-            bannerHeightDp = maxOf(
-                with(density) { topBannerHeightPx.toDp().value },
-                HUD_MIN_TOP_BANNER_HEIGHT.value,
-            ),
-            zenMode = zenMode,
-        )
-    } else {
-        null
-    }
     val perfLagMeasured = hud2dClusterSizesDp[Hud2dClusterId.PERF_LAG]
     val hingeObstacleBounds = resolveSoundRadarHingeObstacleRect(
         posture = windowPosture,
@@ -1587,7 +1565,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         actionClusterSizeDp = effectiveActionW to effectiveActionH,
         perfLagVisible = hudVisibility.showPerformanceOverlays && (perfMonitorEnabled || showRenderStats || showLagMeter),
         perfLagSizeDp = perfLagMeasured ?: (0f to 0f),
-        oneHandedGeometry = radarOneHandedGeometry,
+        oneHandedGeometry = state.metrics.oneHandedLayout,
         macroStripBounds = macroDesktop.macroStripObstacleBounds,
         desktopCameraHudObstacles = macroDesktop.desktopCameraHudObstacles,
         topStartEndPaddingDp = topStartEndPadding.value,
