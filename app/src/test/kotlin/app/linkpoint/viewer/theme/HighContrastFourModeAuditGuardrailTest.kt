@@ -2,14 +2,20 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveTerminalBannerColors
+import app.linkpoint.viewer.ui.resolveAdaptiveNavOverflowChevronTint
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveSettingsAccentBadgeColors
+import app.linkpoint.viewer.ui.resolveShellTabBadgeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
+import app.linkpoint.viewer.ui.resolveTerminalBarHeaderRuleStrokeWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -40,6 +46,11 @@ class HighContrastFourModeAuditGuardrailTest {
             AuditDisplayMode("void", LayoutPacks.LCARS, highContrast = false),
             AuditDisplayMode("hc", LayoutPacks.CYBERPUNK, highContrast = true),
             AuditDisplayMode("void-hc", LayoutPacks.LCARS, highContrast = true),
+        )
+
+        val TERMINAL_CHROME_MODES = FOUR_MODES + listOf(
+            AuditDisplayMode("terminal-std", LayoutPacks.TERMINAL, highContrast = false),
+            AuditDisplayMode("terminal-hc", LayoutPacks.TERMINAL, highContrast = true),
         )
     }
 
@@ -320,6 +331,209 @@ class HighContrastFourModeAuditGuardrailTest {
 
         assertTrue(
             "4-mode × 64-palette WCAG 2.1 contrast audit failed (${failures.size} failures):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun terminalChromeHelpersMeetWcagContrastFloorsAcrossAll64PalettesAndModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (mode in TERMINAL_CHROME_MODES) {
+                val cs = buildLinkpointColorScheme(palette, mode.layout, highContrast = mode.highContrast)
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = mode.layout,
+                    scheme = cs,
+                    highContrast = mode.highContrast,
+                )
+                val look = LookResolver.resolve(mode.layout, cs, extra, highContrast = mode.highContrast)
+                val textFloor = ColorContrast.textFloor(mode.highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(mode.highContrast)
+                val tag = "${palette.key}[${mode.label}]"
+
+                // 1. resolveShellTabBadgeColors (inactive + active across tab containers)
+                val inactiveBadge = resolveShellTabBadgeColors(
+                    colorScheme = cs,
+                    active = false,
+                    highContrast = mode.highContrast,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag ShellTabBadge(inactive) text",
+                    inactiveBadge.content,
+                    inactiveBadge.container,
+                    textFloor,
+                )
+                val tabContainers = listOf(
+                    "primaryContainer" to cs.primaryContainer,
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                )
+                for ((containerName, tabContainer) in tabContainers) {
+                    val activeBadge = resolveShellTabBadgeColors(
+                        colorScheme = cs,
+                        active = true,
+                        activeTabContainerColor = tabContainer,
+                        highContrast = mode.highContrast,
+                    )
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag ShellTabBadge(active,$containerName) container",
+                        activeBadge.container,
+                        tabContainer,
+                        chromeFloor,
+                    )
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag ShellTabBadge(active,$containerName) text",
+                        activeBadge.content,
+                        activeBadge.container,
+                        textFloor,
+                    )
+                }
+
+                // 2. resolveAdaptiveNavOverflowChevronTint
+                val navFadeSurfaces = listOf(
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "surface" to cs.surface,
+                )
+                for ((surfaceName, fadeColor) in navFadeSurfaces) {
+                    val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                        colorScheme = cs,
+                        look = look,
+                        surfaceTreatment = look.surfaceTreatment,
+                        fadeColor = fadeColor,
+                        glassEnabled = false,
+                    )
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag AdaptiveNavOverflowChevron($surfaceName)",
+                        chevronTint,
+                        fadeColor,
+                        chromeFloor,
+                    )
+                }
+
+                // 3. resolveTerminalBannerColors
+                val banner = resolveTerminalBannerColors(
+                    layout = mode.layout,
+                    colorScheme = cs,
+                    look = look,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag ThemedTerminalBanner promptText",
+                    banner.promptTextColor,
+                    banner.containerColor,
+                    textFloor,
+                )
+                checkOpaqueContrast(
+                    failures,
+                    "$tag ThemedTerminalBanner borderColor",
+                    banner.borderColor,
+                    banner.containerColor,
+                    chromeFloor,
+                )
+                val bannerStrokeColor = (banner.border.brush as SolidColor).value
+                assertEquals("$tag ThemedTerminalBanner border brush color mismatch", banner.borderColor, bannerStrokeColor)
+                if (mode.highContrast && banner.border.width < 2.dp) {
+                    failures += "$tag ThemedTerminalBanner border width ${banner.border.width} < 2.dp in High Contrast"
+                }
+
+                // 4. Taskbar look.borderStroke forwarding containerColor + extraBackgrounds = listOf(taskbarBackdrop)
+                val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                    colorScheme = cs,
+                    surfaceTreatment = look.surfaceTreatment,
+                    isSharpBevel = LookResolver.isSharpBevel(mode.layout),
+                    glassEnabled = false,
+                )
+                val taskbarCases = listOf(
+                    Triple("focusedPill", cs.primaryContainer, true to false),
+                    Triple("openPill", cs.surfaceContainerHigh, false to false),
+                    Triple("minimizedPill", cs.surfaceContainerLow, false to true),
+                    Triple("activeToggle", cs.primaryContainer, true to false),
+                    Triple("inactiveToggle", cs.surfaceContainerHigh, false to false),
+                )
+                for ((caseName, rawContainerColor, flags) in taskbarCases) {
+                    val chrome = resolveDesktopTaskbarControlBorderColors(
+                        colorScheme = cs,
+                        containerColor = rawContainerColor,
+                        taskbarBackdrop = taskbarBackdrop,
+                        isActive = flags.first,
+                        isMinimized = flags.second,
+                        highContrast = mode.highContrast,
+                    )
+                    val borderWidth = resolveDesktopTaskbarControlBorderWidth(
+                        look = look,
+                        isActive = flags.first,
+                    )
+                    if (borderWidth > 0.dp) {
+                        val stroke = look.borderStroke(
+                            color = chrome.borderColor,
+                            width = borderWidth,
+                            containerColor = chrome.containerColor,
+                            extraBackgrounds = listOf(taskbarBackdrop),
+                        )
+                        val strokeColor = (stroke.brush as SolidColor).value
+                        checkOpaqueContrast(
+                            failures,
+                            "$tag taskbar.$caseName borderStrokeVsInner",
+                            strokeColor,
+                            chrome.containerColor,
+                            chromeFloor,
+                        )
+                        checkOpaqueContrast(
+                            failures,
+                            "$tag taskbar.$caseName borderStrokeVsBackdrop",
+                            strokeColor,
+                            taskbarBackdrop,
+                            chromeFloor,
+                        )
+                    }
+                }
+
+                // 5. resolveTerminalBarHeaderRuleStrokeWidth for TERMINAL_BAR packs
+                if (mode.layout == LayoutPacks.TERMINAL) {
+                    val expandedChrome = resolveFloaterChromeInternal(
+                        layout = mode.layout,
+                        colorScheme = cs,
+                        isActive = true,
+                        isShaded = false,
+                        highContrast = mode.highContrast,
+                    )
+                    val shadedChrome = resolveFloaterChromeInternal(
+                        layout = mode.layout,
+                        colorScheme = cs,
+                        isActive = true,
+                        isShaded = true,
+                        highContrast = mode.highContrast,
+                    )
+                    val expandedRuleWidth = resolveTerminalBarHeaderRuleStrokeWidth(
+                        chrome = expandedChrome,
+                        shaded = false,
+                    )
+                    val shadedRuleWidth = resolveTerminalBarHeaderRuleStrokeWidth(
+                        chrome = shadedChrome,
+                        shaded = true,
+                    )
+                    if (expandedRuleWidth != expandedChrome.borderWidth.coerceAtLeast(1.dp)) {
+                        failures += "$tag TERMINAL_BAR expanded rule width $expandedRuleWidth != ${expandedChrome.borderWidth.coerceAtLeast(1.dp)}"
+                    }
+                    if (mode.highContrast && expandedRuleWidth < 2.dp) {
+                        failures += "$tag TERMINAL_BAR expanded rule width $expandedRuleWidth < 2.dp in High Contrast"
+                    }
+                    if (shadedRuleWidth != 0.dp) {
+                        failures += "$tag TERMINAL_BAR shaded rule width $shadedRuleWidth != 0.dp"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Terminal chrome 6-mode × 64-palette WCAG 2.1 contrast audit failed (${failures.size} failures):\n" +
                 failures.take(30).joinToString("\n"),
             failures.isEmpty(),
         )

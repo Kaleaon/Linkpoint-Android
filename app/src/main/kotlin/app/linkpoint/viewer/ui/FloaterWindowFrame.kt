@@ -918,14 +918,24 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.TERMINAL_BAR -> Modifier.drawBehind {
-                                val stroke = 1.dp.toPx()
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
+                            DesktopHeaderStyle.TERMINAL_BAR -> {
+                                val ruleStrokeWidth = resolveTerminalBarHeaderRuleStrokeWidth(
+                                    chrome = chrome,
+                                    shaded = shaded,
                                 )
+                                if (ruleStrokeWidth > 0.dp) {
+                                    Modifier.drawBehind {
+                                        val stroke = ruleStrokeWidth.toPx()
+                                        drawLine(
+                                            color = chrome.headerAccentRuleColor,
+                                            start = Offset(0f, size.height - stroke / 2f),
+                                            end = Offset(size.width, size.height - stroke / 2f),
+                                            strokeWidth = stroke,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
                             }
 
                             DesktopHeaderStyle.GEOMETRIC_STEPPED,
@@ -1859,3 +1869,18 @@ internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Bo
     headerStyle != DesktopHeaderStyle.RULE &&
     headerStyle != DesktopHeaderStyle.EDITORIAL &&
     headerStyle != DesktopHeaderStyle.TERMINAL_BAR
+
+/**
+ * Resolves the bottom rule stroke width for [DesktopHeaderStyle.TERMINAL_BAR] floater titlebars.
+ * Returns `0.dp` when [shaded] is `true` so the titlebar rule does not overlap the outer bottom
+ * frame border, and matches [ResolvedFloaterChrome.borderWidth] (at least `1.dp`, scaling to
+ * `2.dp` in High Contrast) when expanded.
+ */
+internal fun resolveTerminalBarHeaderRuleStrokeWidth(
+    chrome: ResolvedFloaterChrome,
+    shaded: Boolean,
+): Dp = if (shaded) {
+    0.dp
+} else {
+    chrome.borderWidth.coerceAtLeast(1.dp)
+}
