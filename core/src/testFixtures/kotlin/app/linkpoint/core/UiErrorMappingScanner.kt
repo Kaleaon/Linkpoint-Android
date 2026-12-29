@@ -111,7 +111,7 @@ object UiErrorMappingScanner {
         "PlacesDrawer.kt" to 2,
         "PlanetScreen.kt" to 1,
         "PoserDrawer.kt" to 1,
-        "PresenceAndLogsUi.kt" to 2,
+        "ChatLogHistorySheet.kt" to 2,
         "ProfileSocialSheets.kt" to 3,
         "ReportAbuseDialog.kt" to 1,
         "SavedOutfitContentsList.kt" to 1,
