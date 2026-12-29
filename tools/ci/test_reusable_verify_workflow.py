@@ -2209,6 +2209,129 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertFalse(any("compliant-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
 
+    def test_non_shader_jobs_skip_filament_materials_and_matc_setup(self) -> None:
+        all_workflows = {
+            wf_path.name: _load_workflow(wf_path)
+            for wf_path in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        }
+
+        def arrays_with_flag(run_script: str, flag: str) -> set[str]:
+            arrays: set[str] = set()
+            for var_name, op, body in _BASH_ARRAY_ASSIGN_RE.findall(run_script):
+                if op == "=":
+                    arrays.discard(var_name)
+                if flag in body:
+                    arrays.add(var_name)
+            return arrays
+
+        skip_materials_jobs = (
+            ("reusable-verify.yml", "app-roborazzi", True),
+            ("reusable-verify.yml", "benchmarks", True),
+            ("roborazzi-record.yml", "record", False),
+            ("benchmark-baseline-refresh.yml", "refresh-baseline", True),
+            ("benchmark-record.yml", "record-benchmark", False),
+        )
+        for wf_name, job_id, has_config_cache in skip_materials_jobs:
+            with self.subTest(skip_materials_job=f"{wf_name}:{job_id}"):
+                job = all_workflows[wf_name]["jobs"][job_id]
+                steps = job["steps"]
+                uses_list = [str(s.get("uses") or "") for s in steps if isinstance(s, dict)]
+                self.assertNotIn(
+                    "./.github/actions/setup-filament-matc",
+                    uses_list,
+                    f"{wf_name}:{job_id} must not invoke setup-filament-matc",
+                )
+                if has_config_cache:
+                    config_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+                    ]
+                    self.assertEqual(len(config_steps), 1)
+                    task_sig = str((config_steps[0].get("with") or {}).get("task-signature") or "")
+                    self.assertIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        task_sig,
+                        f"{wf_name}:{job_id} config cache task-signature must include -Plinkpoint.skipFilamentMaterials=true",
+                    )
+
+                gradlew_lines_checked = 0
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    run_script = str(step.get("run") or "")
+                    if "./gradlew" not in run_script:
+                        continue
+                    flagged_arrays = arrays_with_flag(run_script, "-Plinkpoint.skipFilamentMaterials=true")
+                    for line in _extract_gradlew_build_lines(run_script):
+                        gradlew_lines_checked += 1
+                        has_flag = "-Plinkpoint.skipFilamentMaterials=true" in line or any(
+                            var_name in flagged_arrays
+                            for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
+                        )
+                        self.assertTrue(
+                            has_flag,
+                            f"{wf_name}:{job_id}: ./gradlew invocation must pass "
+                            f"-Plinkpoint.skipFilamentMaterials=true: {line}",
+                        )
+                self.assertGreaterEqual(gradlew_lines_checked, 1)
+
+        # app-unit-tests drops setup-filament-matc (relying on warmed app-compile-debug build cache + PR delta)
+        # while keeping material staging enabled for the 4 shader contract unit tests.
+        unit_job = self._jobs["app-unit-tests"]
+        unit_steps = unit_job["steps"]
+        unit_uses = [str(s.get("uses") or "") for s in unit_steps if isinstance(s, dict)]
+        self.assertNotIn(
+            "./.github/actions/setup-filament-matc",
+            unit_uses,
+            "app-unit-tests must not invoke setup-filament-matc",
+        )
+        for step in unit_steps:
+            if not isinstance(step, dict):
+                continue
+            self.assertNotIn(
+                "-Plinkpoint.skipFilamentMaterials=true",
+                str(step.get("run") or ""),
+                "app-unit-tests must keep Filament material staging enabled for shader contract tests",
+            )
+            task_sig = str((step.get("with") or {}).get("task-signature") or "")
+            self.assertNotIn(
+                "-Plinkpoint.skipFilamentMaterials=true",
+                task_sig,
+                "app-unit-tests task-signature must not skip Filament materials",
+            )
+
+        # Packaging, compile, release lint, and device-test jobs must never skip Filament materials.
+        protected_material_jobs = [
+            ("reusable-verify.yml", job_id, self._jobs[job_id])
+            for job_id in (
+                "app-compile-debug",
+                "app-build",
+                "app-lint-release",
+                "app-instrumentation",
+                "app-macrobenchmark",
+                "import-build-compile",
+            )
+        ] + [
+            ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
+        ]
+        for wf_name, job_id, job in protected_material_jobs:
+            with self.subTest(protected_material_job=f"{wf_name}:{job_id}"):
+                for step in job["steps"]:
+                    if not isinstance(step, dict):
+                        continue
+                    self.assertNotIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        str(step.get("run") or ""),
+                        f"{wf_name}:{job_id}: protected job must not pass -Plinkpoint.skipFilamentMaterials=true",
+                    )
+                    self.assertNotIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        str((step.get("with") or {}).get("task-signature") or ""),
+                        f"{wf_name}:{job_id}: protected job task-signature must not skip Filament materials",
+                    )
+
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:
         publish = _load_workflow(PUBLISH_YML)

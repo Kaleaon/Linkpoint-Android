@@ -60,9 +60,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -119,6 +116,7 @@ jobs:
             "-Plinkpoint.benchmark.reportDir=${report_dir}"
             -Plinkpoint.enableSpotless=false
             -Plinkpoint.skipNativeBuild=true
+            -Plinkpoint.skipFilamentMaterials=true
             --dependency-verification=strict
             --build-cache
             --no-daemon
