@@ -505,6 +505,16 @@ class Prefs(
         get() = sp.getBoolean(KEY_LOOKAT_SHOW_LINES, false)
         set(v) = editPrefs { putBoolean(KEY_LOOKAT_SHOW_LINES, v) }
 
+    /** Suppress outgoing `ViewerEffect` `EffectPointAt` selection target hints (`PrivatePointAtTarget`). */
+    var privatePointAtTarget: Boolean
+        get() = sp.getBoolean(KEY_POINTAT_PRIVATE_TARGET, false)
+        set(v) = editPrefs { putBoolean(KEY_POINTAT_PRIVATE_TARGET, v) }
+
+    /** Render projected selection beams when editing or grabbing objects (`ShowSelectionBeam`). */
+    var showSelectionBeam: Boolean
+        get() = sp.getBoolean(KEY_SHOW_SELECTION_BEAM, true)
+        set(v) = editPrefs { putBoolean(KEY_SHOW_SELECTION_BEAM, v) }
+
     /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
     var systemSearchIndexingEnabled: Boolean
         get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
@@ -669,6 +679,8 @@ class Prefs(
         const val KEY_LOOKAT_SHOW_NAMES = "lookat_show_names"
         const val KEY_LOOKAT_HIDE_OWN = "lookat_hide_own"
         const val KEY_LOOKAT_SHOW_LINES = "lookat_show_lines"
+        const val KEY_POINTAT_PRIVATE_TARGET = "pointat_private_target"
+        const val KEY_SHOW_SELECTION_BEAM = "show_selection_beam"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_VOICE_SHORTCUTS_SYNC_ENABLED = "voice_shortcuts_sync_enabled"
         const val KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES = "voice_shortcuts_confirm_routines"

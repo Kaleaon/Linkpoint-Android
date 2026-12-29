@@ -1046,6 +1046,7 @@ internal class ViewerHostRuntime(
                     dontSendAnyLookAt = dontSendAnyLookAt.value,
                 ),
             )
+            session.setPrivatePointAtTarget(privatePointAtTarget.value)
         }
     }
 

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.LookAtTargetState
+import app.linkpoint.core.PointAtTargetState
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
@@ -8,6 +9,7 @@ import app.linkpoint.core.model.OverheadChatBuffer
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.net.ChatType
+import app.linkpoint.core.net.PointAtTargetType
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
@@ -142,6 +144,23 @@ data class ProjectedLookAtCrosshair(
 )
 
 /**
+ * Screen-space projection of an avatar's active `ViewerEffect` `EffectPointAt` selection beam,
+ * rendered by `ProjectedPointAtBeamOverlay` as a glowing segmented beam and concentric target ring.
+ */
+data class ProjectedPointAtBeam(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val colorArgb: Int,
+    val sourceScreenX: Float,
+    val sourceScreenY: Float,
+    val targetScreenX: Float,
+    val targetScreenY: Float,
+    val distanceMeters: Float,
+    val pointAtType: Int,
+    val isSelf: Boolean = false,
+)
+
+/**
  * Shared pure-Kotlin 3D-to-2D world-label projection helper used alongside
  * [SharedSceneDiagnostics.buildVirtualAccessibilityNodes] by both Filament and OpenGL ES.
  */
@@ -154,7 +173,9 @@ object WorldLabelProjector {
     const val DEFAULT_VOICE_CAPTION_FADE_DURATION_MS: Long = 6_000L
     const val MAX_VISIBLE_SCRIPT_ERROR_BADGES: Int = 16
     const val MAX_VISIBLE_LOOKAT_CROSSHAIRS: Int = 24
+    const val MAX_VISIBLE_POINTAT_BEAMS: Int = 16
     const val MIN_UPDATE_INTERVAL_NANOS: Long = 33_000_000L
+    private const val SELF_POINTAT_BEAM_COLOR_ARGB: Int = 0xFF4CD7F6.toInt()
     private val ZERO_UUID: UUID = UUID(0L, 0L)
     private val LOOKAT_PALETTE_ARGB: IntArray = intArrayOf(
         0xFF57F1DB.toInt(), // Primary cyan (matches Stitch mockup)
@@ -1591,6 +1612,183 @@ object WorldLabelProjector {
         }
         val idx = ((sourceId.leastSignificantBits xor sourceId.mostSignificantBits).toInt() and Int.MAX_VALUE) % LOOKAT_PALETTE_ARGB.size
         return LOOKAT_PALETTE_ARGB[idx]
+    }
+
+    /**
+     * Project active `EffectPointAt` [targets] into a bounded list of closest in-frustum
+     * [ProjectedPointAtBeam] segments. Uses the source avatar's hand/torso anchor when visible
+     * and falls back to a lower-center viewport anchor for self when the local avatar is behind
+     * the camera (e.g. mouselook or close-up Build Studio editing).
+     */
+    fun projectPointAtBeams(
+        scene: SceneStore,
+        targets: List<PointAtTargetState>,
+        selfAvatarId: UUID?,
+        regionHandle: Long,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        nowNanos: Long = System.nanoTime(),
+        maxBeams: Int = MAX_VISIBLE_POINTAT_BEAMS,
+        maxDistanceMeters: Float = MAX_DISTANCE_METERS,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+    ): List<ProjectedPointAtBeam> {
+        if (targets.isEmpty() || maxBeams <= 0) return emptyList()
+        val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
+        if (width <= 0 || height <= 0 || vpWidth <= 0) return emptyList()
+
+        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(0f, 1f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
+        val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
+        val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
+        val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
+        val regionOriginX = if (regionHandle != 0L) ((regionHandle ushr 32) and 0xFFFFFFFFL).toDouble() else 0.0
+        val regionOriginY = if (regionHandle != 0L) (regionHandle and 0xFFFFFFFFL).toDouble() else 0.0
+
+        val candidates = ArrayList<ProjectedPointAtBeam>(targets.size.coerceAtMost(maxBeams))
+        for (target in targets) {
+            if (target.pointAtType == PointAtTargetType.CLEAR || target.pointAtType == PointAtTargetType.NONE) continue
+            val isSelf = selfAvatarId != null && target.sourceId == selfAvatarId
+
+            val targetWorld = if (target.targetId != ZERO_UUID) {
+                val targetObj = scene.findByFullId(target.targetId) ?: continue
+                val (objPos, objRot) = scene.interpolatedWorldTransform(targetObj, nowNanos) ?: continue
+                val offset = Vec3(
+                    target.targetOffsetX.toFloat(),
+                    target.targetOffsetY.toFloat(),
+                    target.targetOffsetZ.toFloat(),
+                )
+                objPos + objRot.rotate(offset)
+            } else {
+                val lx = (target.targetOffsetX - regionOriginX).toFloat()
+                val ly = (target.targetOffsetY - regionOriginY).toFloat()
+                val lz = target.targetOffsetZ.toFloat()
+                if (!lx.isFinite() || !ly.isFinite() || !lz.isFinite()) continue
+                Vec3(lx, ly, lz)
+            }
+
+            val dx = targetWorld.x - pose.eye.x
+            val dy = targetWorld.y - pose.eye.y
+            val dz = targetWorld.z - pose.eye.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq > maxDistSq) continue
+
+            val targetProjected = projectPointWithBasis(
+                worldPoint = targetWorld,
+                eye = pose.eye,
+                fwd = fwd,
+                right = right,
+                camUp = camUp,
+                tanHalfFov = tanHalfFov,
+                safeAspect = safeAspect,
+                nearPlane = nearPlane,
+                farPlane = effectiveFar,
+                viewportOffsetX = viewportOffsetX,
+                vpWidth = vpWidth,
+                height = height,
+            ) ?: continue
+
+            var sourceScreenX: Float? = null
+            var sourceScreenY: Float? = null
+            val sourceAv = scene.findByFullId(target.sourceId)
+            val sourceWt = if (sourceAv != null) scene.interpolatedWorldTransform(sourceAv, nowNanos) else null
+            if (sourceAv != null && sourceWt != null) {
+                val avatarHeight = sourceAv.scale.z.coerceIn(0.6f, 4.0f)
+                val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(sourceAv.fullId))
+                val handAnchor = Vec3(
+                    sourceWt.first.x,
+                    sourceWt.first.y,
+                    sourceWt.first.z + hoverZ + avatarHeight * 0.15f,
+                )
+                val srcProjected = projectPointWithBasis(
+                    worldPoint = handAnchor,
+                    eye = pose.eye,
+                    fwd = fwd,
+                    right = right,
+                    camUp = camUp,
+                    tanHalfFov = tanHalfFov,
+                    safeAspect = safeAspect,
+                    nearPlane = nearPlane,
+                    farPlane = effectiveFar,
+                    viewportOffsetX = viewportOffsetX,
+                    vpWidth = vpWidth,
+                    height = height,
+                )
+                if (srcProjected != null) {
+                    sourceScreenX = srcProjected.x
+                    sourceScreenY = srcProjected.y
+                }
+            }
+            if (sourceScreenX == null || sourceScreenY == null) {
+                if (isSelf) {
+                    sourceScreenX = viewportOffsetX + vpWidth * 0.5f
+                    sourceScreenY = height * 0.92f
+                } else {
+                    continue
+                }
+            }
+
+            val resolvedColor = if (isSelf && (target.colorArgb and 0x00FFFFFF) == 0x00FFFFFF) {
+                SELF_POINTAT_BEAM_COLOR_ARGB
+            } else {
+                resolveLookAtColorArgb(target.sourceId, target.colorArgb)
+            }
+
+            candidates += ProjectedPointAtBeam(
+                sourceId = target.sourceId,
+                targetId = target.targetId,
+                colorArgb = resolvedColor,
+                sourceScreenX = sourceScreenX,
+                sourceScreenY = sourceScreenY,
+                targetScreenX = targetProjected.x,
+                targetScreenY = targetProjected.y,
+                distanceMeters = sqrt(distSq),
+                pointAtType = target.pointAtType,
+                isSelf = isSelf,
+            )
+        }
+
+        if (candidates.size <= 1) return candidates
+        candidates.sortBy { it.distanceMeters }
+        return if (candidates.size > maxBeams) {
+            ArrayList(candidates.subList(0, maxBeams))
+        } else {
+            candidates
+        }
+    }
+
+    /** Returns true when [next] differs visually from [previous] PointAt selection beams. */
+    fun pointAtBeamsChanged(
+        previous: List<ProjectedPointAtBeam>,
+        next: List<ProjectedPointAtBeam>,
+    ): Boolean {
+        if (previous.size != next.size) return true
+        for (i in previous.indices) {
+            val a = previous[i]
+            val b = next[i]
+            if (a.sourceId != b.sourceId ||
+                a.targetId != b.targetId ||
+                a.colorArgb != b.colorArgb ||
+                a.pointAtType != b.pointAtType ||
+                a.isSelf != b.isSelf
+            ) {
+                return true
+            }
+            if (abs(a.sourceScreenX - b.sourceScreenX) >= POSITION_CHANGE_THRESHOLD_PX ||
+                abs(a.sourceScreenY - b.sourceScreenY) >= POSITION_CHANGE_THRESHOLD_PX ||
+                abs(a.targetScreenX - b.targetScreenX) >= POSITION_CHANGE_THRESHOLD_PX ||
+                abs(a.targetScreenY - b.targetScreenY) >= POSITION_CHANGE_THRESHOLD_PX
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
