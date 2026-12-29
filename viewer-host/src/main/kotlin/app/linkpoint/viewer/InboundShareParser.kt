@@ -119,6 +119,14 @@ sealed class PendingShortcutAction {
         val agentId: UUID,
         val friendName: String,
     ) : PendingShortcutAction()
+
+    data object ToggleVoiceMute : PendingShortcutAction()
+
+    data object OpenOnlineFriends : PendingShortcutAction()
+
+    data class GetThing(
+        val query: String,
+    ) : PendingShortcutAction()
 }
 
 /** Parsed outcome of an inbound Android `ACTION_SEND` or `ACTION_SEND_MULTIPLE` share intent. */

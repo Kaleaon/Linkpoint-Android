@@ -153,6 +153,8 @@ object PrefsKeyRegistry {
         "mcp_enabled",
         "mcp_app_functions_enabled",
         "external_routine_intent_enabled",
+        Prefs.KEY_VOICE_SHORTCUTS_SYNC_ENABLED,
+        Prefs.KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES,
         "mcp_lan_enabled",
         "mcp_access_scope",
         "mcp_public_endpoint_url",

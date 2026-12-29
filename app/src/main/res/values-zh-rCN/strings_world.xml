@@ -844,6 +844,7 @@
     <string name="quick_routine_status_stopped_by_user">已由用户停止</string>
     <string name="quick_routine_trigger_source_nfc">NFC 标签</string>
     <string name="quick_routine_trigger_source_uri">URI 链接</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google 助理</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>

@@ -44,6 +44,12 @@ import java.util.UUID
 interface ViewerHostWorldNavigationDomain {
     val systemSearchIndexingEnabled: MutableStateFlow<Boolean>
     fun setSystemSearchIndexingEnabled(enabled: Boolean)
+    val voiceShortcutsSyncEnabled: MutableStateFlow<Boolean>
+    val voiceShortcutsConfirmRoutines: MutableStateFlow<Boolean>
+    val voiceShortcutsSyncSummary: MutableStateFlow<VoiceShortcutsSyncSummary>
+    fun setVoiceShortcutsSyncEnabled(enabled: Boolean)
+    fun setVoiceShortcutsConfirmRoutines(enabled: Boolean)
+    fun syncVoiceShortcutsNow(): VoiceShortcutsSyncSummary
     val placesDrawerOpen: MutableStateFlow<Boolean>
     val placesDrawerTab: MutableStateFlow<PlacesTab>
     val pendingMapRegionQuery: MutableStateFlow<String?>
@@ -303,6 +309,9 @@ internal class ViewerHostWorldNavigationDomainImpl(
     private val systemAudioPolicyGate get() = runtime.systemAudioPolicyGate
     private val tryOnSandboxController get() = runtime.tryOnSandboxController
     override val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+    override val voiceShortcutsSyncEnabled = MutableStateFlow(prefs.voiceShortcutsSyncEnabled)
+    override val voiceShortcutsConfirmRoutines = MutableStateFlow(prefs.voiceShortcutsConfirmRoutines)
+    override val voiceShortcutsSyncSummary = MutableStateFlow(VoiceShortcutsSyncSummary())
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     override val spatialPinAccountEpoch = MutableStateFlow(0L)
@@ -324,6 +333,40 @@ internal class ViewerHostWorldNavigationDomainImpl(
                 scheduleAppSearchFullAccountSync()
             }
         }
+    }
+
+    override fun setVoiceShortcutsSyncEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.voiceShortcutsSyncEnabled = enabled
+            voiceShortcutsSyncEnabled.value = enabled
+            val _ = syncVoiceShortcutsNow()
+        }
+    }
+
+    override fun setVoiceShortcutsConfirmRoutines(enabled: Boolean) {
+        with(host) {
+            prefs.voiceShortcutsConfirmRoutines = enabled
+            voiceShortcutsConfirmRoutines.value = enabled
+        }
+    }
+
+    override fun syncVoiceShortcutsNow(): VoiceShortcutsSyncSummary = with(host) {
+        val syncEnabled = voiceShortcutsSyncEnabled.value
+        val summary = LauncherShortcutPublisher.publishAssistantShortcuts(
+            context = app,
+            favoriteLandmarks = session.favoriteLandmarks.value,
+            routines = allRoutinesState.value,
+            syncEnabled = syncEnabled,
+        )
+        // Re-publish primary launcher slots (ranks 0..1) so they stay at the front of the
+        // 4-slot Android launcher long-press menu after Assistant dynamic shortcuts are pushed.
+        LauncherShortcutPublisher.publish(
+            context = app,
+            savedAccounts = savedAccounts.value,
+            favoriteLandmarks = session.favoriteLandmarks.value,
+        )
+        voiceShortcutsSyncSummary.value = summary
+        summary
     }
 
     /** Controls the unified Places modal drawer (Favorites, Landmarks, History, Destinations). */

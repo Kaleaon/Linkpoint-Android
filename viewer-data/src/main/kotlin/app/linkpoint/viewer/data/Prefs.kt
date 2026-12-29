@@ -510,6 +510,16 @@ class Prefs(
         get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
         set(v) = editPrefs { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
 
+    /** Whether dynamic landmarks and eligible Quick Routines are synced to Google Assistant. */
+    var voiceShortcutsSyncEnabled: Boolean
+        get() = sp.getBoolean(KEY_VOICE_SHORTCUTS_SYNC_ENABLED, true)
+        set(v) = editPrefs { putBoolean(KEY_VOICE_SHORTCUTS_SYNC_ENABLED, v) }
+
+    /** Whether voice-triggered Quick Routines open a confirmation dialog before running. */
+    var voiceShortcutsConfirmRoutines: Boolean
+        get() = sp.getBoolean(KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES, true)
+        set(v) = editPrefs { putBoolean(KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES, v) }
+
     /**
      * Privacy toggle controlling whether allowlisted non-secret viewer settings are staged for
      * Android Auto Backup and Device-to-Device Transfer. Manual SAF export/restore is unaffected.
@@ -660,6 +670,8 @@ class Prefs(
         const val KEY_LOOKAT_HIDE_OWN = "lookat_hide_own"
         const val KEY_LOOKAT_SHOW_LINES = "lookat_show_lines"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
+        const val KEY_VOICE_SHORTCUTS_SYNC_ENABLED = "voice_shortcuts_sync_enabled"
+        const val KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES = "voice_shortcuts_confirm_routines"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
         const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
         const val KEY_COMPACT_DENSITY_ENABLED = "compact_density_enabled"

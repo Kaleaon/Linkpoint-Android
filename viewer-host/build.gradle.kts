@@ -31,6 +31,7 @@ dependencies {
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(libs.androidx.core)
+    implementation(libs.androidx.core.google.shortcuts)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)

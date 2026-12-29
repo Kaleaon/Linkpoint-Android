@@ -92,6 +92,13 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_audio_voice_subtitle_spatial_off, 0),
             stringResource(R.string.settings_audio_voice_subtitle_muted),
         ).joinToString(" "),
+        SETTINGS_VOICE_SHORTCUTS_PANEL_KEY to listOf(
+            stringResource(R.string.settings_voice_shortcuts_subtitle_synced, 0),
+            stringResource(R.string.settings_voice_shortcuts_subtitle_ready),
+            stringResource(R.string.settings_voice_shortcuts_subtitle_paused),
+            stringResource(R.string.settings_voice_shortcuts_sync_dynamic_title),
+            stringResource(R.string.settings_voice_shortcuts_confirm_routines_title),
+        ).joinToString(" "),
         SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
         SETTINGS_CONTROLS_PANEL_KEY to listOf(
             stringResource(R.string.settings_controls_subtitle_gamepad, "", ""),

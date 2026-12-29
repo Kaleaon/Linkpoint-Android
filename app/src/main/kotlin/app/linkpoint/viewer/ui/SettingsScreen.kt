@@ -275,6 +275,25 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
+        titleRes = R.string.settings_voice_shortcuts_panel_title,
+        keywordsRes = R.string.settings_search_keywords_voice_shortcuts,
+        keywords = listOf(
+            "voice",
+            "shortcuts",
+            "assistant",
+            "google",
+            "gemini",
+            "app actions",
+            "hands-free",
+            "routine",
+            "landmark",
+            "mute",
+        ),
+        category = SettingsPanelCategory.AUDIO_AND_VOICE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
         titleRes = R.string.settings_graphics_panel_title,
         keywordsRes = R.string.settings_search_keywords_graphics,
@@ -1005,6 +1024,17 @@ internal fun SettingsScreen(
                                         host = host,
                                         presetGroup = activeGroup,
                                         onOpenSoundMixer = onOpenSoundMixer,
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
+                                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY -> item(key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY) {
+                                    VoiceShortcutsSettingsPanel(
+                                        host = host,
+                                        presetGroup = activeGroup,
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,

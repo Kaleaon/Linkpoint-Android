@@ -864,6 +864,7 @@
     <string name="quick_routine_status_stopped_by_user">Arrêté par l\'utilisateur</string>
     <string name="quick_routine_trigger_source_nfc">Étiquette NFC</string>
     <string name="quick_routine_trigger_source_uri">Lien URI</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Assistant Google</string>
     <string name="quick_routines_cancelled_banner">%1$s arrêtée (%2$s)</string>
     <string name="quick_routines_dismiss_button">Fermer</string>
     <string name="quick_routines_failed_banner">%1$s a échoué à l\'étape %2$d (%3$s) : %4$s</string>

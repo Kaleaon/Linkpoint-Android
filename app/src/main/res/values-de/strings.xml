@@ -2850,6 +2850,10 @@
     <string name="settings_local_region_entity_login_url">Login-URL</string>
     <string name="shell_more_back_cd">Zurück</string>
     <string name="shortcut_fallback_favorite_landmark">Favoriten-Landmarke</string>
+    <string name="shortcut_mute_voice_long">Sprache stummschalten</string>
+    <string name="shortcut_mute_voice_short">Sprache stumm</string>
+    <string name="shortcut_online_friends_long">Freunde online</string>
+    <string name="shortcut_online_friends_short">Freunde online</string>
     <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
