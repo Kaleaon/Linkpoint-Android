@@ -21,6 +21,7 @@ import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.DesktopAccentBand
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -3710,6 +3711,94 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun buildDesktopFloatersAndToggleGuardsRespectDismissibilityFlags() {
+        val defaultFloaters = buildDesktopFloatersFromLayout()
+        val chatEntry = defaultFloaters.first { it.id == "chat" }
+        assertFalse("Chat must remain non-closable permanent chrome", chatEntry.canClose)
+        assertTrue("Chat must remain minimisable", chatEntry.canMinimise)
+        assertTrue("Chat must be dismissible via minimise", chatEntry.canDismiss)
+
+        val inventoryEntry = defaultFloaters.first { it.id == "inventory" }
+        assertTrue(inventoryEntry.canClose)
+        assertTrue(inventoryEntry.canMinimise)
+        assertTrue(inventoryEntry.canDismiss)
+
+        val allClosed = defaultFloaters.map { it.copy(isOpen = false, isMinimized = false) }
+        val onlyChatOpen = allClosed.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+        val chatAndInventoryOpen = onlyChatOpen.map { if (it.id == "inventory") it.copy(isOpen = true) else it }
+        val onlyChatMinimised = allClosed.map { if (it.id == "chat") it.copy(isOpen = true, isMinimized = true) else it }
+        val undismissibleChatOpen = onlyChatOpen.map {
+            if (it.id == "chat") it.copy(canClose = false, canMinimise = false) else it
+        }
+        val undismissibleChatWithInventoryOpen = chatAndInventoryOpen.map {
+            if (it.id == "chat") it.copy(canClose = false, canMinimise = false) else it
+        }
+
+        // Chat (canClose = false, canMinimise = true) hands off focus and emits TOGGLE_OFF when visible.
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ToggleFloater("chat"), onlyChatOpen, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                chatAndInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                onlyChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                onlyChatMinimised,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Non-closable, non-minimisable panel suppresses focus handoff and TOGGLE_OFF audio.
+        assertFalse(undismissibleChatOpen.first { it.id == "chat" }.canDismiss)
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatWithInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = false,
+            ),
+        )
+    }
+
+    @Test
     fun resolveDesktopFloaterBadgeCountAndLayoutBuilderMapCommunicationBadgesAndClampNegatives() {
         val badges = mapOf(
             NavDestination.CHAT to 7,
@@ -3813,5 +3902,86 @@ class DesktopChromeModelTest {
         // MoveHome skips disabled Teleport Home and focuses Map.
         nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isConnected = false).state
         assertEquals("world_map", offlineWorldItems[nav.activeItemIndex].id)
+    }
+
+    @Test
+    fun resolveDesktopTaskbarLeadingControlReserve_accountsForLcarsCapAndPreventsOverflow() {
+        val lcarsCapWidth = 24.dp
+        val reserve = resolveDesktopTaskbarLeadingControlReserve(
+            hasCustomLeadingContent = false,
+            isFrutigerAero = false,
+            isWin95Classic = false,
+            fontScale = 1.5f,
+            itemSpacing = 8.dp,
+            lcarsLeadingCapWidth = lcarsCapWidth,
+        )
+        assertEquals(32.dp, reserve)
+
+        // Custom leading content takes precedence over LCARS cap
+        assertEquals(
+            56.dp,
+            resolveDesktopTaskbarLeadingControlReserve(
+                hasCustomLeadingContent = true,
+                isFrutigerAero = false,
+                isWin95Classic = false,
+                fontScale = 1.0f,
+                itemSpacing = 8.dp,
+                lcarsLeadingCapWidth = lcarsCapWidth,
+            ),
+        )
+
+        // Compact desktop width (840.dp) at 2.0x font scale still preserves floor widths for chat & dock
+        val compactCaps = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 840.dp,
+            fontScale = 2.0f,
+            leadingControlReserve = reserve,
+        )
+        assertTrue(compactCaps.chatMinWidth >= 140.dp)
+        assertTrue(compactCaps.chatMaxWidth >= 140.dp)
+        assertTrue(compactCaps.dockMaxWidth >= 160.dp)
+
+        // Standard 1024.dp desktop width at 1.0x retains full chat and dock budgets
+        val standardCaps = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 1024.dp,
+            fontScale = 1.0f,
+            leadingControlReserve = reserve,
+        )
+        assertEquals(260.dp, standardCaps.chatMinWidth)
+        assertTrue(standardCaps.dockMaxWidth >= 160.dp)
+    }
+
+    @Test
+    fun resolveLcarsDesktopSweepColors_meetsWcagChromeContrastAcrossPalettesAndHighContrast() {
+        for (paletteKey in listOf("lcars_tng", "lcars", "lcars_blue", "lcars_picard", "classic_light")) {
+            val palette = Palettes.byKey(paletteKey)
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                for (band in DesktopAccentBand.entries) {
+                    val sweepColors = resolveLcarsDesktopSweepColors(
+                        colorScheme = cs,
+                        surfaceBackground = cs.background,
+                        accentBand = band,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "$paletteKey/$band hc=$highContrast cap contrast",
+                        ColorContrast.contrastRatio(sweepColors.capColor, cs.background) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$paletteKey/$band hc=$highContrast primary sweep contrast",
+                        ColorContrast.contrastRatio(sweepColors.primarySweepColor, cs.background) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$paletteKey/$band hc=$highContrast secondary sweep contrast",
+                        ColorContrast.contrastRatio(sweepColors.secondarySweepColor, cs.background) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$paletteKey/$band hc=$highContrast tertiary sweep contrast",
+                        ColorContrast.contrastRatio(sweepColors.tertiarySweepColor, cs.background) >= chromeFloor,
+                    )
+                }
+            }
+        }
     }
 }

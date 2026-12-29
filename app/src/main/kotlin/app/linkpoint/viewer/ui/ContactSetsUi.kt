@@ -94,7 +94,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -211,12 +210,12 @@ internal fun ContactSetFilterBar(
             val swatch = Color(set.colorArgb)
             val chipColors = if (selected) {
                 cs.resolveTintedSurfaceText(
+                    look = look,
                     tintColor = swatch,
                     tintAlpha = 0.24f,
                     preferredContentColor = cs.onSurface,
                     preferredSecondaryContentColor = cs.onSurfaceVariant,
                     preferredBorderColor = swatch,
-                    extraBackdrops = listOf(look.cardContrastSurface),
                     highContrast = highContrast,
                 )
             } else {

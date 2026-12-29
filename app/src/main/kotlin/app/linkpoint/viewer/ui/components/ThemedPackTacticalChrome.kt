@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -1345,13 +1346,13 @@ internal fun resolveArtDecoSteppedFrameTopStyle(
     topSurfaceBackground: Color?,
 ): ArtDecoMetallicStyle? {
     val specifiedTop = topSurfaceBackground?.takeIf { it != Color.Unspecified } ?: return null
-    val opaqueBody = surfaceBackground.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
-    val effectiveTop = if (opaqueBody != null) {
-        ColorContrast.compositeOver(foreground = specifiedTop, background = opaqueBody)
+    val specifiedBody = surfaceBackground.takeIf { it != Color.Unspecified }
+    val effectiveTop = if (specifiedBody != null) {
+        specifiedTop.compositeOver(specifiedBody)
     } else {
-        specifiedTop.copy(alpha = 1f)
+        specifiedTop
     }
-    if (effectiveTop == opaqueBody) return null
+    if (effectiveTop == specifiedBody) return null
     return resolveArtDecoMetallicStyle(
         metallic = metallic,
         fallbackAccent = fallbackAccent,

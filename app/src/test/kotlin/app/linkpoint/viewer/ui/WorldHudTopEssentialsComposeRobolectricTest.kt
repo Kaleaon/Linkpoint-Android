@@ -50,11 +50,13 @@ import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.ParcelVenueLocation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -133,6 +135,26 @@ class WorldHudTopEssentialsComposeRobolectricTest {
 
     @Test
     fun idleTopEssentialsBarStaysSingleRow48dpWithExactRegistryChipsAcrossPhoneAndTabletViewports() {
+        host.parcelVenueProfileController.onLocationChanged(
+            ParcelVenueLocation(
+                gridScope = host.activeGridCacheKey.value,
+                regionHandle = 123_456L,
+                regionName = "Sandbox Island",
+                parcel = ParcelInfo(
+                    localId = 7,
+                    name = "Unprofiled Landing",
+                    description = "",
+                    areaSqm = 2048,
+                    ownerId = null,
+                    maxPrims = 1000,
+                    totalPrims = 250,
+                    musicUrl = "",
+                    mediaUrl = "",
+                    parcelId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                ),
+                isConnected = true,
+            ),
+        )
         val viewports = listOf(
             ViewportSpec(360f, 800f, isTablet = false),
             ViewportSpec(390f, 844f, isTablet = false),
@@ -196,6 +218,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         }
 
         val activeOnlyTags = listOf(
+            "world_venue_profile_chip",
             "world_command_palette_chip",
             "world_target_picker_chip",
             "world_complexity_xray_chip",
@@ -1487,5 +1510,97 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             "Distance suffix (${distanceBounds.right}) must fit inside bounded beacon chip (${chipBounds.right})",
             distanceBounds.right <= chipBounds.right + 1.dp,
         )
+    }
+
+    @Test
+    fun venueProfileChipHiddenOnUnprofiledParcelAndShownForSavedPausedOrActiveTool() {
+        host.parcelVenueProfileController.onLocationChanged(
+            ParcelVenueLocation(
+                gridScope = host.activeGridCacheKey.value,
+                regionHandle = 654_321L,
+                regionName = "Mainstage",
+                parcel = ParcelInfo(
+                    localId = 12,
+                    name = "Neon Pulse Club",
+                    description = "",
+                    areaSqm = 4096,
+                    ownerId = null,
+                    maxPrims = 1200,
+                    totalPrims = 500,
+                    musicUrl = "https://stream.example.com/club",
+                    mediaUrl = "",
+                    parcelId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+                ),
+                isConnected = true,
+            ),
+        )
+        lateinit var worldState: WorldScreenState
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val metrics = remember {
+                    createTestMetrics(
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = 366.dp,
+                    )
+                }
+                Box(modifier = Modifier.width(366.dp)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hidden on a connected unprofiled parcel.
+        composeRule.onNodeWithTag("world_venue_profile_chip").assertDoesNotExist()
+
+        // Saving a profile shows the chip in active/checked state.
+        composeRule.runOnIdle {
+            val saved = host.saveCurrentParcelVenueProfile(autoRevertOnExit = true)
+            assertTrue("Expected saved venue profile", saved != null)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_venue_profile_chip")
+            .assertIsDisplayed()
+            .assertIsOn()
+
+        // Pausing the saved profile keeps the chip visible (unchecked) so users can inspect or resume it.
+        composeRule.runOnIdle {
+            host.setCurrentParcelVenueProfilePaused(true)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_venue_profile_chip")
+            .assertIsDisplayed()
+            .assertIsOff()
+
+        // Opening the Venue Profile sheet and deleting the saved profile keeps the chip visible while open.
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.VENUE_PROFILE
+            host.deleteCurrentParcelVenueProfile()
+        }
+        composeRule.waitForIdle()
+        assertNull(host.parcelVenueProfileState.value.savedProfile)
+        val _ = composeRule.onNodeWithTag("world_venue_profile_chip")
+            .assertIsDisplayed()
+            .assertIsOn()
+
+        // Closing the sheet hides the chip again on the now-unprofiled parcel.
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.NONE
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_venue_profile_chip").assertDoesNotExist()
     }
 }

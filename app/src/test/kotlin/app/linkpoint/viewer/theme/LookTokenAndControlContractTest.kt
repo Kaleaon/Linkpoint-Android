@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
+import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
@@ -52,6 +53,8 @@ import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedActiveChipBorderColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
@@ -65,6 +68,8 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
+import app.linkpoint.viewer.ui.components.resolveThemedChipFrostedRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -76,6 +81,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolic
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
@@ -7028,7 +7034,13 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                // Selected ThemedChip: derives polarity from primary active container, calibrates foreground >= 4.5:1,
+                // and routes enabled active frosted rim through frostedChipSurface.rimBorderColor >= look.chromeFloor
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    highContrast = false,
+                )
                 val selectedChipSpec = resolveFrostedControlSurface(
                     baseContainer = look.chipActiveContainer,
                     alpha = 0.88f,
@@ -7043,9 +7055,119 @@ class LookTokenAndControlContractTest {
                     ColorContrast.isLightSurface(look.chipActiveContainer),
                     selectedChipSpec.isLight,
                 )
+                val selectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = selectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                assertEquals(
+                    "$tag enabled active frosted chip must use calibrated rimBorderColor",
+                    selectedChipSpec.rimBorderColor,
+                    selectedChipRim,
+                )
+                assertEquals(
+                    "$tag disabled active frosted chip must preserve chipDisabledSelectedBorderColor",
+                    stateTokens.chipDisabledSelectedBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = selectedChipSpec,
+                        enabled = false,
+                        isActiveVisual = true,
+                        stateTokens = stateTokens,
+                    ),
+                )
                 val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
                 for (bg in selectedChipSpec.compositeEnvelope) {
                     assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag selectedChip rimBorder", selectedChipRim, bg, look.chromeFloor)
+                }
+
+                // Nested active frosted chip border meets look.chromeFloor against the nested inset envelope
+                val nestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                )
+                val nestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in nestedActiveEnvelope) {
+                    assertMinContrast("$tag nestedActiveChip border", nestedActiveBorder, bg, look.chromeFloor)
+                }
+
+                // Custom accent active frosted chip via resolveThemedChipAccentLook also meets look.chromeFloor
+                val accentLook = resolveThemedChipAccentLook(
+                    look = look,
+                    colorScheme = cs,
+                    accent = cs.tertiary,
+                )
+                val accentChipSpec = resolveFrostedControlSurface(
+                    baseContainer = accentLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = accentLook.chipBorderColor,
+                    look = accentLook,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val accentChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = accentChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                for (bg in accentChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag accent selectedChip rimBorder", accentChipRim, bg, accentLook.chromeFloor)
+                }
+
+                // High Contrast mode: active standalone & nested frosted chip rims honor look.chromeFloor (4.5:1)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+                val hcStateTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    highContrast = true,
+                )
+                val hcSelectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = hcLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = hcLook.chipBorderColor,
+                    look = hcLook,
+                    highlight = hcExtra.specularHighlight,
+                    isLight = hcExtra.isLight,
+                )
+                val hcSelectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = hcSelectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = hcStateTokens,
+                )
+                assertEquals(
+                    "$tag HC enabled active frosted chip must use calibrated rimBorderColor",
+                    hcSelectedChipSpec.rimBorderColor,
+                    hcSelectedChipRim,
+                )
+                for (bg in hcSelectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag HC selectedChip rimBorder", hcSelectedChipRim, bg, hcLook.chromeFloor)
+                }
+                val hcNestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                )
+                val hcNestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                    insetColor = hcLook.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in hcNestedActiveEnvelope) {
+                    assertMinContrast("$tag HC nestedActiveChip border", hcNestedActiveBorder, bg, hcLook.chromeFloor)
                 }
 
                 // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
@@ -7057,6 +7179,16 @@ class LookTokenAndControlContractTest {
                     look = look,
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag disabled inactive frosted chip must preserve chipDisabledBorderColor",
+                    stateTokens.chipDisabledBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = inactiveChipSpec,
+                        enabled = false,
+                        isActiveVisual = false,
+                        stateTokens = stateTokens,
+                    ),
                 )
                 val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
                 for (bg in inactiveChipSpec.compositeEnvelope) {
@@ -9078,14 +9210,14 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR joins FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
-        assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
     }
 
@@ -9531,5 +9663,238 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun resolveThemedSurfaceStyleHonorsLookTextFloorAcrossAll64PalettesInStandardAndHighContrast() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val packs = listOf(LayoutPacks.DEFAULT, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO)
+        val nonCardRoles = listOf(
+            ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            ThemedSurfaceRole.PANEL,
+            ThemedSurfaceRole.TILE,
+            ThemedSurfaceRole.BADGE,
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in packs) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val expectedFloor = look.textFloor
+                    val tag = "${palette.key}×${pack.key}(hc=$highContrast)"
+
+                    for (role in nonCardRoles) {
+                        val style = resolveThemedSurfaceStyle(look = look, colorScheme = cs, role = role)
+                        val contrastBg = when {
+                            style.containerColor == Color.Transparent -> cs.surface
+                            style.containerColor.alpha < 1f -> style.containerColor.compositeOver(cs.surface)
+                            else -> style.containerColor
+                        }
+                        val ratio = ColorContrast.contrastRatio(style.contentColor, contrastBg)
+                        if (ratio < expectedFloor - epsilon) {
+                            failures += "$tag role=$role ratio=${"%.2f".format(ratio)}:1 < $expectedFloor:1"
+                        }
+                    }
+
+                    // Custom containerColor CARD (e.g., primaryContainer, surfaceContainerHigh)
+                    for ((label, customContainer) in listOf(
+                        "primaryContainer" to cs.primaryContainer,
+                        "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                    )) {
+                        val style = resolveThemedSurfaceStyle(
+                            look = look,
+                            colorScheme = cs,
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = customContainer,
+                            allowNeutralCardFillNormalization = false,
+                        )
+                        val contrastBg = if (style.containerColor.alpha < 1f) {
+                            style.containerColor.compositeOver(cs.surface)
+                        } else {
+                            style.containerColor
+                        }
+                        val ratio = ColorContrast.contrastRatio(style.contentColor, contrastBg)
+                        if (ratio < expectedFloor - epsilon) {
+                            failures += "$tag customCard($label) ratio=${"%.2f".format(ratio)}:1 < $expectedFloor:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "resolveThemedSurfaceStyle look.textFloor failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedTabColorsCalibratesSelectedAndCustomUnselectedAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val packs = listOf(LayoutPacks.DEFAULT, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS, LayoutPacks.MAC_AQUA)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in packs) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val rowStyle = resolveThemedTabRowStyle(look = look, colorScheme = cs)
+                    val tabColors = resolveThemedTabColors(
+                        look = look,
+                        colorScheme = cs,
+                        selectedContentColor = cs.onSurface,
+                        unselectedContentColor = cs.onSurfaceVariant,
+                        tabRowContainerColor = rowStyle.containerColor,
+                        selectedContainerColor = cs.primaryContainer,
+                        inAeroGlossHost = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+                        specularHighlight = ColorContrast.specularHighlightFor(cs, extra),
+                        selected = true,
+                        enabled = true,
+                    )
+                    val expectedFloor = look.textFloor
+                    val tag = "${palette.key}×${pack.key}(hc=$highContrast)"
+                    val rowBg = when {
+                        rowStyle.containerColor == Color.Transparent -> cs.surface
+                        rowStyle.containerColor.alpha < 1f -> rowStyle.containerColor.compositeOver(cs.surface)
+                        else -> rowStyle.containerColor
+                    }
+                    val selBg = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) cs.primaryContainer else rowBg
+                    val selRatio = ColorContrast.contrastRatio(tabColors.selectedContentColor, selBg)
+                    val unselRatio = ColorContrast.contrastRatio(tabColors.unselectedContentColor, rowBg)
+                    if (selRatio < expectedFloor - epsilon) {
+                        failures += "$tag selected ratio=${"%.2f".format(selRatio)}:1 < $expectedFloor:1"
+                    }
+                    if (unselRatio < expectedFloor - epsilon) {
+                        failures += "$tag custom unselected ratio=${"%.2f".format(unselRatio)}:1 < $expectedFloor:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "resolveThemedTabColors contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun calibrateFrostedControlLookHonorsLookTextAndChromeFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val pack = LayoutPacks.LIQUID_GLASS
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val frostedSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = cs.surfaceContainerHigh,
+                    isLight = extra.isLight,
+                    colorScheme = cs,
+                    frostedRimBorderColor = cs.outlineVariant,
+                    rawContentColor = look.cardContentColor,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    minTextContrast = look.textFloor,
+                    minChromeContrast = look.chromeFloor,
+                )
+                val calibrated = calibrateFrostedControlLook(
+                    look = look,
+                    frostedSpec = frostedSpec,
+                    colorScheme = cs,
+                )
+                val tag = "${palette.key}(hc=$highContrast)"
+                val thumbRatio = ColorContrast.contrastRatio(calibrated.controlThumbOn, calibrated.controlTrackOn)
+                if (thumbRatio < look.textFloor - epsilon) {
+                    failures += "$tag controlThumbOn ratio=${"%.2f".format(thumbRatio)}:1 < ${look.textFloor}:1"
+                }
+                for ((idx, bg) in frostedSpec.compositeEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(calibrated.controlBorder, bg)
+                    if (borderRatio < look.chromeFloor - epsilon) {
+                        failures += "$tag controlBorder vs envelope[$idx] ratio=${"%.2f".format(borderRatio)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "calibrateFrostedControlLook contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lookAwareContrastResolversDoNotHardcodeWcagAaLiterals() {
+        val repoRoot = resolveRepoRoot()
+        val guardedBlocks = listOf(
+            "resolveThemedSurfaceStyle" to extractFunctionBody(
+                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceStyleModels.kt").readText(),
+                "fun resolveThemedSurfaceStyle(",
+            ),
+            "resolveThemedTabColors" to extractFunctionBody(
+                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt").readText(),
+                "fun resolveThemedTabColors(",
+            ),
+            "calibrateFrostedControlLook" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
+                "internal fun calibrateFrostedControlLook(",
+            ),
+            "ThemedTab" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
+                "fun ThemedTab(",
+            ),
+            "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
+                "internal fun resolveDesktopTaskbarControlContentColor(",
+            ),
+        )
+
+        val violations = mutableListOf<String>()
+        for ((name, body) in guardedBlocks) {
+            if ("WCAG_AA_TEXT" in body) {
+                violations += "$name body must not hardcode WCAG_AA_TEXT; use look.textFloor or minRatio parameter"
+            }
+            if ("WCAG_AA_CHROME" in body) {
+                violations += "$name body must not hardcode WCAG_AA_CHROME; use look.chromeFloor or minRatio parameter"
+            }
+        }
+        assertTrue(
+            "Hardcoded WCAG AA contrast literal violations:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun extractFunctionBody(source: String, signaturePrefix: String): String {
+        val sigStart = source.indexOf(signaturePrefix)
+        assertTrue("Could not find $signaturePrefix in source", sigStart >= 0)
+        val openBrace = source.indexOf('{', sigStart)
+        assertTrue("Could not find opening brace for $signaturePrefix", openBrace >= 0)
+        var depth = 0
+        var i = openBrace
+        while (i < source.length) {
+            when (source[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) return source.substring(openBrace, i + 1)
+                }
+            }
+            i++
+        }
+        error("Unbalanced braces for $signaturePrefix")
     }
 }

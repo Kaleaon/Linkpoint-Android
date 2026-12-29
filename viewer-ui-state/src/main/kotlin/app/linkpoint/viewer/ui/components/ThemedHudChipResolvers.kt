@@ -232,10 +232,10 @@ fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipCh
 
 /**
  * Resolved border colors for [ThemedHudChip]. When [separatorColor] is non-null (for example
- * on active LCARS `ACCENT_ALWAYS` chips where a single color cannot meet contrast against both
- * the bright active fill and the `#000000` backdrop), [ThemedHudChip] draws a dual-ring border:
- * an outer [borderColor] ring painted over a wider inner [separatorColor] ring so every adjacent
- * color boundary meets the active WCAG chrome floor.
+ * on active LCARS `ACCENT_ALWAYS` chips where a single color cannot meet contrast against the
+ * bright active fill, `#000000` backdrop, and `#FFFFFF` bright 3D scenes), [ThemedHudChip] draws
+ * a dual-ring border: an outer [borderColor] ring painted over a wider inner [separatorColor]
+ * ring so every adjacent color boundary meets the active WCAG chrome floor.
  */
 @Immutable
 data class HudChipBorderColors(
@@ -250,10 +250,10 @@ data class HudChipBorderColors(
  *
  * For active [HudChipBorderColorRole.ACCENT_ALWAYS] chips (LCARS), follows the dark-gap dual-ring
  * pattern from `LcarsChromeColors`: when [highContrast] is enabled or no single color can meet
- * `chromeFloor` against both `referenceBg` and `colorScheme.background`, returns a dark-gap
- * [HudChipBorderColors.separatorColor] calibrated against `referenceBg` and an outer
- * [HudChipBorderColors.borderColor] calibrated against both `colorScheme.background` and
- * `separatorColor`. Inactive LCARS chips and non-LCARS layouts preserve single-ring borders
+ * `chromeFloor` against `referenceBg`, `colorScheme.background`, and [Color.White], returns a
+ * dark-gap [HudChipBorderColors.separatorColor] calibrated against `referenceBg` and an outer
+ * [HudChipBorderColors.borderColor] calibrated against `colorScheme.background`, [Color.White],
+ * and `separatorColor`. Inactive LCARS chips and non-LCARS layouts preserve single-ring borders
  * (`separatorColor == null`).
  */
 fun hudChipBorderColors(
@@ -297,14 +297,14 @@ fun hudChipBorderColors(
         val opaqueAccent = accent.copy(alpha = 1f)
         val opaqueRefBg = referenceBg.copy(alpha = 1f)
         val backdrop = colorScheme.background.copy(alpha = 1f)
-        val singleBandBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        val singleBandBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = opaqueAccent,
-            bg1 = opaqueRefBg,
-            bg2 = backdrop,
+            backgrounds = listOf(opaqueRefBg, backdrop, Color.White),
             minRatio = chromeFloor,
         )
         val singleBandPasses = ColorContrast.contrastRatio(singleBandBorder, opaqueRefBg) >= chromeFloor &&
-            ColorContrast.contrastRatio(singleBandBorder, backdrop) >= chromeFloor
+            ColorContrast.contrastRatio(singleBandBorder, backdrop) >= chromeFloor &&
+            ColorContrast.contrastRatio(singleBandBorder, Color.White) >= chromeFloor
         if (!highContrast && singleBandPasses) {
             return HudChipBorderColors(borderColor = singleBandBorder)
         }
@@ -313,14 +313,14 @@ fun hudChipBorderColors(
             bg = opaqueRefBg,
             minRatio = chromeFloor,
         )
-        val outerBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        val outerBorderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = opaqueAccent,
-            bg1 = backdrop,
-            bg2 = separatorColor,
+            backgrounds = listOf(backdrop, Color.White, separatorColor),
             minRatio = chromeFloor,
         )
         val dualRingPasses = ColorContrast.contrastRatio(separatorColor, opaqueRefBg) >= chromeFloor &&
             ColorContrast.contrastRatio(outerBorderColor, backdrop) >= chromeFloor &&
+            ColorContrast.contrastRatio(outerBorderColor, Color.White) >= chromeFloor &&
             ColorContrast.contrastRatio(outerBorderColor, separatorColor) >= chromeFloor
         return if (dualRingPasses || !singleBandPasses) {
             HudChipBorderColors(
@@ -621,10 +621,16 @@ fun hudChipBorder(
 ) {
     null
 } else if (showStatefulActiveCue) {
-    if (navChrome == NavChrome.TOP_PIVOT) {
-        resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
-    } else {
-        resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
+    when (navChrome) {
+        NavChrome.TOP_PIVOT -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
+
+        NavChrome.LCARS_SPLIT_FRAME -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.hudChipActiveBorderWidth,
+            enforceContrast = false,
+        )
+
+        else -> resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
     }
 } else {
     when {

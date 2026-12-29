@@ -241,12 +241,12 @@ internal fun calibrateFrostedControlLook(
         container = calibratedControlTrackOn,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.background,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val calibratedControlBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.outline,
         backgrounds = frostedSpec.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return if (
         calibratedControlTrackOn != look.controlTrackOn ||
