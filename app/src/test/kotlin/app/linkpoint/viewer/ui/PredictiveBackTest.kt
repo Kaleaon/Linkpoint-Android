@@ -11,13 +11,14 @@ import java.io.File
 
 class PredictiveBackTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+    private fun resolveRepoRoot(): File {
+        val cwd = File(".").absoluteFile.normalize()
+        val candidates = listOf(cwd, cwd.parentFile)
+        return candidates.firstOrNull { dir ->
+            dir != null &&
+                File(dir, "app/src/main/AndroidManifest.xml").exists() &&
+                File(dir, "wear/src/main/AndroidManifest.xml").exists()
+        } ?: error("Could not locate repository root from ${cwd.absolutePath}")
     }
 
     @Test
@@ -135,11 +136,50 @@ class PredictiveBackTest {
     }
 
     @Test
-    fun manifestEnablesOnBackInvokedCallbackAndAllNineUiFilesMigrateOffDiscreteBackHandler() {
-        val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
+    fun manifestsEnableOnBackInvokedCallbackAndAllProductionSourcesMigrateOffDiscreteBackHandler() {
+        val repoRoot = resolveRepoRoot()
+
+        val manifestPaths = listOf(
+            "app/src/main/AndroidManifest.xml",
+            "wear/src/main/AndroidManifest.xml",
+        )
+        for (manifestPath in manifestPaths) {
+            val manifest = File(repoRoot, manifestPath).readText()
+            assertTrue(
+                "$manifestPath must declare android:enableOnBackInvokedCallback=\"true\" on <application>",
+                manifest.contains("android:enableOnBackInvokedCallback=\"true\""),
+            )
+        }
+
+        val discreteImport = Regex("""import\s+androidx\.activity\.compose\.BackHandler\b""")
+        val discreteCall = Regex("""(?<!Predictive)BackHandler\s*\(""")
+
+        val sourceRoots = listOf(
+            "app/src/main/kotlin",
+            "wear/src/main/kotlin",
+        )
+        val violations = mutableListOf<String>()
+        for (rootRelPath in sourceRoots) {
+            val rootDir = File(repoRoot, rootRelPath)
+            val ktFiles = rootDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            assertTrue("Expected production Kotlin files under $rootRelPath", ktFiles.isNotEmpty())
+            for (file in ktFiles) {
+                val src = file.readText()
+                val relPath = file.relativeTo(repoRoot).path
+                if (discreteImport.containsMatchIn(src)) {
+                    violations += "$relPath imports discrete BackHandler"
+                }
+                if (discreteCall.containsMatchIn(src)) {
+                    violations += "$relPath invokes discrete BackHandler("
+                }
+            }
+        }
         assertTrue(
-            "AndroidManifest.xml must declare android:enableOnBackInvokedCallback=\"true\" on <application>",
-            manifest.contains("android:enableOnBackInvokedCallback=\"true\""),
+            "Production sources in app/wear must not import or call discrete BackHandler:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
         )
 
         val migratedSymbols = listOf(
@@ -152,10 +192,10 @@ class PredictiveBackTest {
             "ChatScreen",
             "AssetUploadScreen",
             "LoginStartupOverlay",
+            "AutoReplaceSettingsScreen",
+            "WardrobeHygieneDrawer",
+            "BackHandlerWithSoftKey",
         )
-
-        val discreteImport = Regex("""import\s+androidx\.activity\.compose\.BackHandler\b""")
-        val discreteCall = Regex("""(?<!Predictive)BackHandler\s*\(""")
 
         for (symbol in migratedSymbols) {
             val src = KotlinPackageSourceLookup.readPackageSource(
