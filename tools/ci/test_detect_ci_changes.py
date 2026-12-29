@@ -3901,8 +3901,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks plus the non-dry-run Gradle Project Isolation
-        # and Android module Spotless verification step;
+        # app-checks runs app/library checks, the non-PR verification dependency cache
+        # warmup, and the non-dry-run Gradle Project Isolation verification step;
         # app-build assembles the release APK and runs an ARM64 instrumentation/benchmark APK
         # task-graph --dry-run guard;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
@@ -3912,7 +3912,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 2,
+            "app-checks": 3,
             "app-build": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
