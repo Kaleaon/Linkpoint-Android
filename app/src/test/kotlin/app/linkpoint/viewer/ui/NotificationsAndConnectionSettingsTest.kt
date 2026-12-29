@@ -15,7 +15,12 @@ class NotificationsAndConnectionSettingsTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-    private fun readAppSource(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+    private fun readAppSource(relPath: String): String = listOf(
+        File(relPath),
+        File("app", relPath),
+        File("feature-settings", relPath),
+        File("../feature-settings", relPath),
+    ).first { it.exists() }.readText()
 
     @Test
     fun notificationsAndConnectionPanelsPreserveAllTagsAndUseThemedComponents() {

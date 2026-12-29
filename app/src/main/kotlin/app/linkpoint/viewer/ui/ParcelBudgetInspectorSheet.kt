@@ -548,9 +548,9 @@ internal fun ParcelBudgetInspectorSheet(
 
     Column(
         modifier = if (LocalCompactChromeUnifiedScroll.current) {
-            modifier
+            modifier.fillMaxWidth()
         } else {
-            modifier.verticalScroll(rememberScrollState())
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
         },
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

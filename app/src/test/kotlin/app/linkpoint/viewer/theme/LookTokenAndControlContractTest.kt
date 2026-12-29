@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSegmentedBlockStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -1736,7 +1737,7 @@ class LookTokenAndControlContractTest {
         )
 
         // Terminal: canonical 1.dp borders, 4.dp track/checkbox/radio corners, 2.dp slider thumb
-        // corners, 4.dp segmented slider block corners, and 9.dp look.gap list spacing.
+        // corners, 2.dp segmented slider block corners, and 9.dp look.gap list spacing.
         assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
@@ -1747,7 +1748,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
         assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedTerminal.sliderTrackStyle)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
         assertEquals(9.dp, LookResolver.densityTokensFor(terminal).listSpacing)
         assertEquals(9.dp, resolvedTerminal.listSpacing)
         assertEquals(
@@ -1770,6 +1771,58 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
         assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
         assertEquals(10.dp, resolvedPipBoy.listSpacing)
+    }
+
+    @Test
+    fun terminalAndPipBoySegmentedBlockStrokeScalesWithControlBorderWidth() {
+        val palette = Palettes.ALL.first()
+        val terminal = LayoutPacks.TERMINAL
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedTerminal = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = false),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = false,
+        )
+        val resolvedTerminalHighContrast = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = true),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = true,
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = false),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = false,
+        )
+        val resolvedPipBoyHighContrast = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = true),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = true,
+        )
+
+        assertEquals(1.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(resolvedTerminal.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast))
+        assertEquals(
+            resolvedTerminalHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast),
+        )
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminalHighContrast))
+
+        assertEquals(1.5.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(resolvedPipBoy.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast))
+        assertEquals(
+            resolvedPipBoyHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast),
+        )
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoyHighContrast))
     }
 
     @Test
@@ -2401,12 +2454,25 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
+                if (layout.key == LayoutPacks.BRUTALIST.key) {
+                    assertEquals("$tag Brutalist SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
+                    assertEquals("$tag Brutalist SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
+                } else {
+                    val expectedSubtle = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
+                    assertEquals("$tag non-Brutalist SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
+                }
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
                 assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
+
+        assertEquals(
+            "Brutalist section titles must resolve SectionTitleDividerKind.SINGLE",
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
     }
 
     @Test
@@ -3360,7 +3426,7 @@ class LookTokenAndControlContractTest {
                     } else {
                         val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
-                        val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                        val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look)
@@ -3391,7 +3457,7 @@ class LookTokenAndControlContractTest {
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
-                    val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                    val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look)
@@ -4268,7 +4334,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(4.dp), resolved.radioShape)
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolved))
         assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
         assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
         assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
@@ -4537,7 +4603,43 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag ThemedSurface(CARD) with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutSurfacePolicy.surfaceBorder)
                 assertEquals("$tag ThemedCard with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutCardPolicy.surfaceBorder)
 
-                for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
+                val tileRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = ThemedSurfaceRole.TILE,
+                    useDefaultBorder = true,
+                    border = null,
+                    borderColor = null,
+                    colorScheme = scheme,
+                )
+                assertEquals("$tag TILE topRuleWidth", expectedTop, tileRule.topRuleWidth)
+                assertEquals("$tag TILE bottomRuleWidth", expectedBottom, tileRule.bottomRuleWidth)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertEquals("$tag CardStyle.RULE tileSurface must be transparent", Color.Transparent, look.tileSurface)
+                    val highContrastLook = LookResolver.resolve(pack, scheme, extra, highContrast = true)
+                    assertEquals(
+                        "$tag CardStyle.RULE highContrast tileSurface must be opaque surface",
+                        scheme.surface.copy(alpha = 1f),
+                        highContrastLook.tileSurface,
+                    )
+                }
+
+                val (tileStyle, tilePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.TILE,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided borderColor stroke", tileStyle.border)
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided surfaceBorder", tilePolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag TILE must preserve 4-sided borderColor stroke", expectedTintedStroke, tileStyle.border)
+                    assertEquals("$tag TILE must preserve 4-sided surfaceBorder", expectedTintedStroke, tilePolicy.surfaceBorder)
+                }
+
+                for (nonCardRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
                         look = look,
                         role = nonCardRole,
@@ -4557,7 +4659,7 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || (nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    if ((nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided borderColor stroke", nonCardStyle.border)
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {
@@ -9431,9 +9533,41 @@ class LookTokenAndControlContractTest {
                     assertEquals(color, semanticBackdropPolicy.surfaceColor)
                 }
 
-                // Non-CARD roles keep explicit neutral containerColor
+                // TILE normalizes non-semantic neutral fills to Color.Transparent in CardStyle.RULE and preserves them in CardStyle.QUIET
+                val semanticContainerSet = setOf(
+                    scheme.primaryContainer,
+                    scheme.secondaryContainer,
+                    scheme.tertiaryContainer,
+                    scheme.errorContainer,
+                )
+                val expectedTileNeutral = if (look.tileSurface == Color.Transparent && scheme.surfaceContainerLow !in semanticContainerSet) {
+                    Color.Transparent
+                } else {
+                    scheme.surfaceContainerLow
+                }
+                val tileNeutralStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(
+                    "$tag role=TILE neutral containerColor",
+                    expectedTileNeutral,
+                    tileNeutralStyle.containerColor,
+                )
+                val (tilePolicyStyle, tileBackdropPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(expectedTileNeutral, tilePolicyStyle.containerColor)
+                assertEquals(expectedTileNeutral, tileBackdropPolicy.surfaceColor)
+
+                // Non-CARD/TILE roles keep explicit neutral containerColor
                 val nonCardRoles = listOf(
-                    ThemedSurfaceRole.TILE,
                     ThemedSurfaceRole.BADGE,
                     ThemedSurfaceRole.PANEL,
                     ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -9864,15 +9998,15 @@ class LookTokenAndControlContractTest {
                 "fun resolveThemedTabColors(",
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
                 "internal fun calibrateFrostedControlLook(",
             ),
             "ThemedTab" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
             "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
                 "internal fun resolveDesktopTaskbarControlContentColor(",
             ),
         )

@@ -206,7 +206,7 @@ class ReconnectBackoffAndBatteryControlsTest {
 
         val settingsSrc = File(
             rootDir,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
         ).readText()
         assertTrue(settingsSrc.contains("host.keepWifiOn"))
         assertTrue(settingsSrc.contains("host.setKeepWifiOn"))
@@ -222,7 +222,7 @@ class ReconnectBackoffAndBatteryControlsTest {
 
         val graphicsSrc = File(
             rootDir,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
         ).readText()
         assertFalse(
             "GraphicsSettingsSection must not contain Wi-Fi keep-awake toggle",

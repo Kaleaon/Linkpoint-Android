@@ -1116,6 +1116,122 @@ fun resolveToolPanelChrome(navChrome: NavChrome): ToolPanelChromeTokens = when (
     )
 }
 
+/** Exhaustively resolves [OverlayHeaderPaddingTokens] for a [NavChrome] pack. */
+fun resolveOverlayHeaderPadding(
+    navChrome: NavChrome,
+    lcars: LcarsChromeTokens = LcarsChromeTokens(),
+): OverlayHeaderPaddingTokens = when (navChrome) {
+    NavChrome.WIN95_CLASSIC -> OverlayHeaderPaddingTokens(
+        start = 8.dp,
+        end = 4.dp,
+        top = 4.dp,
+        bottom = 4.dp,
+    )
+
+    NavChrome.WINAMP_CLASSIC -> OverlayHeaderPaddingTokens(
+        start = 8.dp,
+        end = 8.dp,
+        top = 5.dp,
+        bottom = 5.dp,
+    )
+
+    NavChrome.COMPACT_DOCK -> OverlayHeaderPaddingTokens(
+        start = 10.dp,
+        end = 4.dp,
+        top = 4.dp,
+        bottom = 4.dp,
+    )
+
+    NavChrome.LCARS_SPLIT_FRAME -> OverlayHeaderPaddingTokens(
+        start = lcars.toolHeaderHorizontalPadding,
+        end = lcars.toolHeaderHorizontalPadding,
+        top = lcars.toolHeaderVerticalPadding,
+        bottom = lcars.toolHeaderVerticalPadding,
+    )
+
+    NavChrome.SWISS_GRID -> OverlayHeaderPaddingTokens(
+        start = 16.dp,
+        end = 6.dp,
+        top = 8.dp,
+        bottom = 6.dp,
+    )
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.SKEUOMORPH,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    -> OverlayHeaderPaddingTokens(
+        start = 16.dp,
+        end = 8.dp,
+        top = 12.dp,
+        bottom = 8.dp,
+    )
+
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    NavChrome.BRUTALIST,
+    NavChrome.TOP_PIVOT,
+    NavChrome.LEFT_RAIL,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.CYBERPUNK,
+    NavChrome.STARGATE_COMMAND,
+    -> OverlayHeaderPaddingTokens(
+        start = 12.dp,
+        end = 6.dp,
+        top = 8.dp,
+        bottom = 6.dp,
+    )
+}
+
+/** Exhaustively resolves [DialogFooterChromeTokens] for a [NavChrome] pack. */
+fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = when (navChrome) {
+    NavChrome.BOTTOM_EDITORIAL -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.EDITORIAL,
+        backgroundRole = DialogFooterBackgroundRole.SURFACE_DIM_TINT,
+        horizontalInsetOffset = 2.dp,
+    )
+
+    NavChrome.BRUTALIST -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.BRUTALIST,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
+    NavChrome.SWISS_GRID -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.SWISS_HAIRLINE,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 0.dp,
+    )
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PIP_BOY,
+    NavChrome.PSP_XMB,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.NONE,
+        backgroundRole = DialogFooterBackgroundRole.SURFACE_DIM_TINT,
+        horizontalInsetOffset = 2.dp,
+    )
+}
+
 /** Exhaustively resolves [HudChipChromeTokens] for a [NavChrome] pack. */
 fun resolveHudChipChrome(navChrome: NavChrome): HudChipChromeTokens = when (navChrome) {
     NavChrome.LCARS_SPLIT_FRAME -> HudChipChromeTokens(
@@ -1276,6 +1392,7 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
 
     NavChrome.WIN95_CLASSIC,
     NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.SINGLE,
         typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
@@ -1288,7 +1405,6 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
     NavChrome.LIQUID_GLASS,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
-    NavChrome.BRUTALIST,
     NavChrome.SKEUOMORPH,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.NONE,

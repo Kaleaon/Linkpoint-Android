@@ -368,7 +368,7 @@ fun NotificationsSettingsPanel(
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSwitchRow(
                 title = viewerStringResource("settings_notify_incoming_voice_calls_title", "Incoming Voice Call Alerts"),
@@ -391,7 +391,7 @@ fun NotificationsSettingsPanel(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     viewerStringResource("settings_notification_channel_shortcut", "Android channel settings (%1\$s)",
                         viewerStringResource("voice_incoming_channel", "Incoming Voice Calls"),

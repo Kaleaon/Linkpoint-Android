@@ -54,7 +54,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
-    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.common)
+    implementation(libs.media3.database)
+    implementation(libs.media3.datasource)
     implementation(libs.media3.datasource.okhttp)
     if (hasAnyViewerDataUnitTestSources) {
         testImplementation(libs.junit)

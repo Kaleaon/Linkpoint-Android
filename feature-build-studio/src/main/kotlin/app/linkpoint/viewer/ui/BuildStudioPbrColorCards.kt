@@ -167,6 +167,7 @@ fun PbrColorCard(
                         containerColor = swatchColor,
                         shape = swatchShape,
                         borderColor = cs.outlineVariant,
+                        allowRuleBorderRouting = false,
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(
@@ -297,6 +298,7 @@ private fun PbrColorEyedropperActionRow(
                             containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
                             shape = LocalLinkpointLook.current.badgeShape,
                             borderColor = cs.outline,
+                            allowRuleBorderRouting = false,
                             modifier = Modifier.size(30.dp),
                         ) {}
                     }

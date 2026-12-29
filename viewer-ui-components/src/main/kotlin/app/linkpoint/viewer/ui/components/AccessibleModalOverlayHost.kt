@@ -15,11 +15,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -145,10 +148,12 @@ fun AccessibleModalOverlayHost(
         ).toTypedArray()
         CompositionLocalProvider(*providedLocals) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 val imeVisible = rememberImeVisible()
@@ -157,6 +162,7 @@ fun AccessibleModalOverlayHost(
                 Box(
                     modifier = modifier
                         .fillMaxSize()
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss

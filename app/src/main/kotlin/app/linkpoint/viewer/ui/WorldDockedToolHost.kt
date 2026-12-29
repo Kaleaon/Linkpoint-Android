@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.CompactDockedScrollableBody
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -716,7 +717,7 @@ internal fun WorldDockedViewportHostFrame(
                                             if (detent == dockedDetent) {
                                                 cs.primary
                                             } else {
-                                                cs.outline.copy(alpha = 0.4f)
+                                                cs.themedSurfaceTint(cs.outline, alpha = 0.4f, opaqueFallback = cs.outlineVariant)
                                             },
                                             look.badgeShape,
                                         ),

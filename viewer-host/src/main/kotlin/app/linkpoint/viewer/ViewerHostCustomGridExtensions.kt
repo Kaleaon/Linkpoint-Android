@@ -1,7 +1,10 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridHealthProbeCache
+import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -9,6 +12,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.HopItineraryStore
+import app.linkpoint.viewer.data.HypergridPassportStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
@@ -26,6 +30,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,6 +44,41 @@ internal suspend fun ViewerHost.fetchGridLiveInfoImpl(grid: Grid): GridLiveInfo 
             proxyConfigProvider = { _proxyConfig.value },
         )
         GridInfoClient.fetchLiveInfo(gridHttp, grid)
+    }
+}
+
+internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
+    forceRefresh: Boolean,
+    cache: GridHealthProbeCache,
+    snapshotsFlow: MutableStateFlow<Map<String, GridHealthProbeResult>>,
+    refreshingFlow: MutableStateFlow<Boolean>,
+): Map<String, GridHealthProbeResult> {
+    val onlineGrids = buildList {
+        addAll(Grid.ONLINE_PRESETS)
+        addAll(customGrids.value.filter { it.kind == DestinationKind.LINDEN_GRID })
+    }
+    refreshingFlow.value = true
+    return try {
+        val results = gridHealthProberOverride?.let { override ->
+            if (forceRefresh) cache.invalidateAll()
+            override(onlineGrids).also { cache.putAll(onlineGrids, it) }
+        } ?: withContext(Dispatchers.IO) {
+            GridInfoClient.probeBatch(
+                grids = onlineGrids,
+                httpForGrid = { targetGrid ->
+                    OkHttpViewerHttp(
+                        endpointPolicy = endpointPolicyForGrid(targetGrid),
+                        proxyConfigProvider = { _proxyConfig.value },
+                    )
+                },
+                cache = cache,
+                forceRefresh = forceRefresh,
+            )
+        }
+        snapshotsFlow.value = results
+        results
+    } finally {
+        refreshingFlow.value = false
     }
 }
 
@@ -334,6 +374,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             hopItineraryController.clearAccountAndAwait(accountScope)
         }
     }
+    hypergridPassportController.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!HypergridPassportStore.matchesGrid(accountScope, gridCacheKey)) {
+            hypergridPassportController.clearAccountAndAwait(accountScope)
+        }
+    }
     shoppingWishlistController.clearGridAndAwait(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!ShoppingWishlistStore.matchesGrid(accountScope, gridCacheKey)) {
@@ -468,6 +514,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
+                                hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
                                 cancelPendingInventorySnapshotWritesForAccount(accountScope)

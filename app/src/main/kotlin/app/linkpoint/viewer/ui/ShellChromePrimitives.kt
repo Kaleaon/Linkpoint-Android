@@ -629,6 +629,9 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowTabHorizontalPadding: Dp = 2.dp,
     overflowActivePrefix: String = "",
     leadingReservedWidthDp: Dp = 0.dp,
+    overflowInlineIconReservedWidthDp: Dp = 0.dp,
+    overflowInlineBadgeReservedWidthDp: Dp = 0.dp,
+    overflowPerTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
     preferNonScrollWhenLabelsFit: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
@@ -647,6 +650,9 @@ internal fun <T> AdaptiveCompactNavBar(
             activePrefix = overflowActivePrefix,
             availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
             leadingReservedWidthDp = leadingReservedWidthDp,
+            inlineIconReservedWidthDp = overflowInlineIconReservedWidthDp,
+            inlineBadgeReservedWidthDp = overflowInlineBadgeReservedWidthDp,
+            perTabInlineReservedWidthDp = overflowPerTabInlineReservedWidthDp,
         )
     } else {
         false
@@ -1338,4 +1344,44 @@ internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDest
             pendingOffersCount = pendingOffers.size,
         )
     }
+}
+
+@Immutable
+internal data class TerminalShellChromeTokens(
+    val ruleWidth: Dp,
+    val railDividerColor: Color,
+    val barDividerColor: Color,
+)
+
+private fun blendSrgbOpaque(
+    background: Color,
+    foreground: Color,
+    alpha: Float,
+): Color = Color(
+    red = background.red + (foreground.red - background.red) * alpha,
+    green = background.green + (foreground.green - background.green) * alpha,
+    blue = background.blue + (foreground.blue - background.blue) * alpha,
+    alpha = 1f,
+)
+
+internal fun resolveTerminalShellChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): TerminalShellChromeTokens {
+    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
+    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
+        backgrounds = surfaceBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val barDividerColor = ColorContrast.ensureMinContrast(
+        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
+        bg = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
+    return TerminalShellChromeTokens(
+        ruleWidth = look.controlBorderWidth,
+        railDividerColor = railDividerColor,
+        barDividerColor = barDividerColor,
+    )
 }

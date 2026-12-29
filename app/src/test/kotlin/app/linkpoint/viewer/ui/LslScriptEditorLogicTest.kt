@@ -458,7 +458,7 @@ class LslScriptEditorLogicTest {
         )
         assertTrue(
             "LslScriptEditorDialog must style error status banners with error tokens and polite live region",
-            src.contains("cs.errorContainer.copy(alpha = 0.4f)") &&
+            src.contains("cs.themedSubtleContainerTint(ContainerTone.ERROR)") &&
                 src.contains("if (hasErrorStatus) cs.error else cs.primary") &&
                 src.contains(".linkpointPoliteStatus()"),
         )

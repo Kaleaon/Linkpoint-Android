@@ -480,4 +480,216 @@ class TintedSurfaceTextContrastTest {
             }
         }
     }
+
+    @Test
+    fun brutalistTintedSurfaceTextEnforcesOpaqueBoxAndBorderAcrossAll64Palettes() {
+        val extremeSwatches = listOf(
+            "swatch_black" to Color(0xFF000000),
+            "swatch_white" to Color(0xFFFFFFFF),
+            "swatch_mid_gray" to Color(0xFF808080),
+            "swatch_transparent" to Color.Transparent,
+        )
+        val alphas = listOf(0.14f, 0.15f, 0.16f, 0.24f)
+
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    LayoutPacks.BRUTALIST,
+                    cs,
+                    extra,
+                    palette.effects,
+                    highContrast = highContrast,
+                )
+                assertEquals(ChromeProfile.BRUTALIST, look.chromeProfile)
+                val expectedContainer = cs.surfaceContainerLowest.copy(alpha = 1f)
+                val expectedBorderBackdrops = buildList {
+                    add(expectedContainer)
+                    add(cs.surface)
+                    add(cs.surfaceContainerLow)
+                    add(cs.surfaceContainerHigh)
+                    addAll(look.cardContrastBackdrops)
+                }
+                    .filter { it != Color.Unspecified && it != Color.Transparent }
+                    .map { it.copy(alpha = 1f) }
+                    .distinct()
+
+                val semanticTints = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "error" to cs.error,
+                    "onSurfaceVariant" to cs.onSurfaceVariant,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                )
+
+                for ((toneName, tint) in semanticTints + extremeSwatches) {
+                    val isUserSwatch = toneName.startsWith("swatch_")
+                    val preferredFg = if (isUserSwatch) cs.onSurface else tint
+                    val preferredSecondaryFg = if (isUserSwatch) cs.onSurfaceVariant else tint
+
+                    for (alpha in alphas) {
+                        for (explicitBorder in listOf(null, tint)) {
+                            val resolved = cs.resolveTintedSurfaceText(
+                                look = look,
+                                tintColor = tint,
+                                tintAlpha = alpha,
+                                preferredContentColor = preferredFg,
+                                preferredSecondaryContentColor = preferredSecondaryFg,
+                                preferredBorderColor = explicitBorder,
+                                highContrast = highContrast,
+                            )
+                            val tag = "${palette.key}[brutalist,hc=$highContrast]/$toneName@${"%.2f".format(alpha)}/border=${explicitBorder != null}"
+                            assertEquals("$tag: containerColor must be opaque", 1.0f, resolved.containerColor.alpha, 0.0001f)
+                            assertEquals("$tag: containerColor must match surfaceContainerLowest", expectedContainer, resolved.containerColor)
+                            assertEquals("$tag: contentColor must be opaque", 1.0f, resolved.contentColor.alpha, 0.0001f)
+                            assertEquals("$tag: secondaryContentColor must be opaque", 1.0f, resolved.secondaryContentColor.alpha, 0.0001f)
+                            val borderColor = assertNotNull("$tag: borderColor must be non-null", resolved.borderColor)
+                                .let { resolved.borderColor!! }
+                            assertEquals("$tag: borderColor must be opaque", 1.0f, borderColor.alpha, 0.0001f)
+
+                            assertMinContrast("$tag contentColor", resolved.contentColor, resolved.containerColor, textFloor)
+                            assertMinContrast("$tag secondaryContentColor", resolved.secondaryContentColor, resolved.containerColor, textFloor)
+                            for (bg in expectedBorderBackdrops) {
+                                assertMinContrast("$tag borderColor", borderColor, bg, chromeFloor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun brutalistFeatureCallSitesAndNonBrutalistPackPreservationAcrossAll64Palettes() {
+        val nonBrutalistPacks = LayoutPacks.ALL.filter { LookResolver.chromeProfileFor(it) != ChromeProfile.BRUTALIST }
+        assertEquals(20, nonBrutalistPacks.size)
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    LayoutPacks.BRUTALIST,
+                    cs,
+                    extra,
+                    palette.effects,
+                    highContrast = highContrast,
+                )
+                val expectedContainer = cs.surfaceContainerLowest.copy(alpha = 1f)
+                val expectedBorderBackdrops = (listOf(expectedContainer, cs.surface, cs.surfaceContainerLow, cs.surfaceContainerHigh) + look.cardContrastBackdrops)
+                    .map { it.copy(alpha = 1f) }
+                    .distinct()
+
+                // 1. BomLayerCards (0.16f, no explicit preferredBorderColor)
+                for (accent in listOf(cs.primary, cs.secondary, cs.tertiary)) {
+                    val bom = cs.resolveTintedSurfaceText(
+                        look = look,
+                        tintColor = accent,
+                        tintAlpha = 0.16f,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(expectedContainer, bom.containerColor)
+                    val border = assertNotNull(bom.borderColor).let { bom.borderColor!! }
+                    assertEquals(1.0f, border.alpha, 0.0001f)
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/BomLayerCards", bom.contentColor, bom.containerColor, textFloor)
+                    for (bg in expectedBorderBackdrops) {
+                        assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/BomLayerCards border", border, bg, chromeFloor)
+                    }
+                }
+
+                // 2. AssetUploadPreviewCards (0.14f + border)
+                for (tint in listOf(cs.onSurfaceVariant, cs.primary, extra.ok, cs.error)) {
+                    val upload = cs.resolveTintedSurfaceText(
+                        look = look,
+                        tintColor = tint,
+                        tintAlpha = 0.14f,
+                        preferredBorderColor = tint,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(expectedContainer, upload.containerColor)
+                    val border = assertNotNull(upload.borderColor).let { upload.borderColor!! }
+                    assertEquals(1.0f, border.alpha, 0.0001f)
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/AssetUploadPreviewCards", upload.contentColor, upload.containerColor, textFloor)
+                    for (bg in expectedBorderBackdrops) {
+                        assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/AssetUploadPreviewCards border", border, bg, chromeFloor)
+                    }
+                }
+
+                // 3. InventoryHygieneSheet (0.15f secondary lock badges)
+                val hygiene = cs.resolveTintedSurfaceText(
+                    look = look,
+                    tintColor = cs.secondary,
+                    tintAlpha = 0.15f,
+                    highContrast = highContrast,
+                )
+                assertEquals(expectedContainer, hygiene.containerColor)
+                val hygieneBorder = assertNotNull(hygiene.borderColor).let { hygiene.borderColor!! }
+                assertEquals(1.0f, hygieneBorder.alpha, 0.0001f)
+                assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/InventoryHygieneSheet", hygiene.contentColor, hygiene.containerColor, textFloor)
+                for (bg in expectedBorderBackdrops) {
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/InventoryHygieneSheet border", hygieneBorder, bg, chromeFloor)
+                }
+
+                // 4. ContactSetBadge (0.16f) & ContactSetFilterBar (0.24f + secondary icon + border)
+                for (swatch in listOf(Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF808080), Color(0xFF00FF00), Color(0xFFFF00FF))) {
+                    val badge = cs.resolveTintedSurfaceText(
+                        look = look,
+                        tintColor = swatch,
+                        tintAlpha = 0.16f,
+                        preferredContentColor = cs.onSurface,
+                        preferredBorderColor = swatch,
+                        highContrast = highContrast,
+                    )
+                    val filter = cs.resolveTintedSurfaceText(
+                        look = look,
+                        tintColor = swatch,
+                        tintAlpha = 0.24f,
+                        preferredContentColor = cs.onSurface,
+                        preferredSecondaryContentColor = cs.onSurfaceVariant,
+                        preferredBorderColor = swatch,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(expectedContainer, badge.containerColor)
+                    assertEquals(expectedContainer, filter.containerColor)
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/ContactSetBadge", badge.contentColor, badge.containerColor, textFloor)
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/ContactSetFilterBar label", filter.contentColor, filter.containerColor, textFloor)
+                    assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/ContactSetFilterBar icon", filter.secondaryContentColor, filter.containerColor, textFloor)
+                    for (bg in expectedBorderBackdrops) {
+                        assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/ContactSetBadge border", badge.borderColor!!, bg, chromeFloor)
+                        assertMinContrast("${palette.key}[brutalist,hc=$highContrast]/ContactSetFilterBar border", filter.borderColor!!, bg, chromeFloor)
+                    }
+                }
+            }
+        }
+
+        // Non-Brutalist packs keep translucent fills and null border when preferredBorderColor == null.
+        val samplePalette = Palettes.ALL.first()
+        for (pack in nonBrutalistPacks) {
+            val cs = buildLinkpointColorScheme(samplePalette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(samplePalette, pack, cs, highContrast = false)
+            val look = LookResolver.resolve(pack, cs, extra, samplePalette.effects, highContrast = false)
+            val resolved = cs.resolveTintedSurfaceText(
+                look = look,
+                tintColor = cs.primary,
+                tintAlpha = 0.16f,
+                preferredBorderColor = null,
+                highContrast = false,
+            )
+            assertTrue(
+                "${pack.key}: non-Brutalist badge must remain translucent (alpha=${resolved.containerColor.alpha})",
+                resolved.containerColor.alpha > 0f && resolved.containerColor.alpha < 1f,
+            )
+            assertEquals("${pack.key}: non-Brutalist borderColor must remain null when omitted", null, resolved.borderColor)
+        }
+    }
 }

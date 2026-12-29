@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.launch
 import java.net.URI
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Sanitized, non-PII session & viewer summary suitable for support tickets and bug reports. */
@@ -170,18 +173,39 @@ fun HelpAndGridStatusScreen(
     val connState by session.state.collectAsStateWithLifecycle()
     val region by session.region.collectAsStateWithLifecycle()
     val caps by session.capabilities.collectAsStateWithLifecycle()
+    val gridCapabilityProfile by session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridHealthByKey by host.gridHealthSnapshots.collectAsStateWithLifecycle()
+    val gridHealthRefreshing by host.gridHealthRefreshing.collectAsStateWithLifecycle()
+    val passportSnapshot by host.hypergridPassportController.state.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
+    }
+    val savedOnlineGrids = remember(customGrids) {
+        Grid.ONLINE_PRESETS + customGrids.filter { it.kind == DestinationKind.LINDEN_GRID }
+    }
+    val showHypergridPassport = remember(activeGrid, gridCapabilityProfile.platform) {
+        isHypergridPassportEligible(activeGrid, gridCapabilityProfile.platform)
+    }
+    LaunchedEffect(savedOnlineGrids) {
+        val _ = host.probeAllSavedOnlineGrids(forceRefresh = false)
+    }
+    LaunchedEffect(showHypergridPassport) {
+        if (showHypergridPassport) {
+            host.hypergridPassportController.ensureHydrated()
+        }
     }
     val liveState = rememberGridLiveInfoState(host = host, grid = activeGrid)
     val appVersion = remember(context) { AppVersion.read(context) }
 
     var copiedNotice by remember { mutableStateOf<String?>(null) }
+    var passportCopiedNotice by remember { mutableStateOf<String?>(null) }
     val copiedMessage = viewerStringResource("shell_help_system_info_copied", "System info copied to clipboard.")
     val systemInfoClipLabel =
         viewerStringResource("shell_bug_report_system_info_clipboard_label", "Linkpoint System Info")
+    val passportClipLabel =
+        viewerStringResource("shell_help_hypergrid_passport_clip_label", "Hypergrid URI")
 
     val resolvedLinks = remember(activeGrid, liveState.info) {
         resolveHelpAndGridStatusLinks(grid = activeGrid, liveInfo = liveState.info)
@@ -303,6 +327,46 @@ fun HelpAndGridStatusScreen(
                         onRefresh = liveState.onRefresh,
                         showSectionTitle = false,
                         showEndpoints = false,
+                    )
+                }
+            }
+
+            item(key = "multi_grid_health") {
+                MultiGridHealthPanel(
+                    grids = savedOnlineGrids,
+                    healthByKey = gridHealthByKey,
+                    refreshing = gridHealthRefreshing,
+                    onRefreshAll = {
+                        scope.launch {
+                            val _ = host.probeAllSavedOnlineGrids(forceRefresh = true)
+                        }
+                    },
+                )
+            }
+
+            if (showHypergridPassport) {
+                item(key = "hypergrid_passport") {
+                    HypergridPassportPanel(
+                        entries = passportSnapshot.entries,
+                        onHopBack = { entry -> host.requestHypergridPassportHopBack(entry) },
+                        onCopyHopUri = { entry ->
+                            val hopUri = entry.toHopUri()
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText(passportClipLabel, hopUri).toClipEntry(),
+                                )
+                                passportCopiedNotice = ViewerResourceBridge.getStringByName(
+                                    context,
+                                    "shell_help_hypergrid_passport_copied_notice",
+                                    "Copied %1\$s to clipboard.",
+                                    hopUri,
+                                )
+                            }
+                        },
+                        onTogglePin = { id -> host.hypergridPassportController.togglePin(id) },
+                        onRemoveEntry = { id -> host.hypergridPassportController.removeEntry(id) },
+                        onClearAll = { host.hypergridPassportController.clearAll() },
+                        copiedNotice = passportCopiedNotice,
                     )
                 }
             }

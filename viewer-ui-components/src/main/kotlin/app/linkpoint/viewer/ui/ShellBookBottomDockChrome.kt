@@ -84,11 +84,15 @@ fun resolveFloatingChromeCoveredSafeAreaSides(
 }
 
 /**
- * Resolves the maximum width in [Dp] available to top canopy chrome inside the leading BOOK pane.
+ * Resolves the maximum width in [Dp] available to top canopy chrome inside a horizontal-split
+ * leading pane (`BOOK` foldable posture or flat `WIDE_HORIZONTAL` tablet split).
  *
- * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not in BOOK posture with valid split
- * geometry). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
- * [horizontalPadding]) so the canopy fits strictly between the start rail and the vertical hinge.
+ * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not clamped to a horizontal-split
+ * leading pane). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
+ * [horizontalPadding]) so the canopy fits strictly between the floating start rail and the split
+ * seam or vertical hinge. Callers measuring a post-rail container width (such as a docked start
+ * rail shell in `WIDE_HORIZONTAL`) pass `useStartRail = false` so rail width is never subtracted
+ * twice.
  */
 fun resolveBookLeadingPaneCanopyMaxWidth(
     bookLeadingPaneWidthDp: Dp?,

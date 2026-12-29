@@ -223,6 +223,121 @@ class BookChromePolicyUnitTest {
     }
 
     @Test
+    fun resolveHorizontalSplitLeadingPaneWidthDp_bookHingeTakesPrecedenceEvenWhenClosed() {
+        assertEquals(
+            412.dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.NONE,
+                isSplitCockpitOpen = false,
+                containerWidthDp = 840.dp,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+        assertEquals(
+            412.dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.BOOK,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 840.dp,
+                bookLeadingPaneWidthDp = 412.dp,
+                dividerWidthDp = 1.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHorizontalSplitLeadingPaneWidthDp_wideHorizontalUses56PercentOfContainerMinusDivider() {
+        assertEquals(
+            (1024f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1024.dp,
+            ),
+        )
+        assertEquals(
+            (1023f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1024.dp,
+                dividerWidthDp = 1.dp,
+            ),
+        )
+        assertEquals(
+            (1279f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1280.dp,
+                dividerWidthDp = 1.dp,
+            ),
+        )
+        assertEquals(
+            (1439f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1440.dp,
+                dividerWidthDp = 1.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHorizontalSplitLeadingPaneWidthDp_bookFallbackUsesHalfWidthWhenNoHinge() {
+        assertEquals(
+            420.dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.BOOK,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 840.dp,
+                bookLeadingPaneWidthDp = null,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHorizontalSplitLeadingPaneWidthDp_closedOrNonHorizontalModesReturnNull() {
+        assertNull(
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = false,
+                containerWidthDp = 1024.dp,
+            ),
+        )
+        for (mode in listOf(
+            SplitCockpitMode.NONE,
+            SplitCockpitMode.TABLETOP,
+            SplitCockpitMode.PORTRAIT_STACKED,
+            SplitCockpitMode.DESKTOP_FLOATERS,
+        )) {
+            assertNull(
+                "Expected null for $mode",
+                resolveHorizontalSplitLeadingPaneWidthDp(
+                    splitMode = mode,
+                    isSplitCockpitOpen = true,
+                    containerWidthDp = 1280.dp,
+                ),
+            )
+        }
+        assertNull(
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = null,
+            ),
+        )
+        assertNull(
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 0.dp,
+            ),
+        )
+    }
+
+    @Test
     fun segmentedSubViewBar_clampedBookWidthExceedingBudget_enablesHorizontalScroll() {
         assertTrue(
             shouldScrollSegmentedSubViewBar(

@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -832,6 +833,10 @@ private fun ArInspectorMetricCallouts(
         modifier = modifier.padding(horizontal = density.cardPadding),
         contentAlignment = Alignment.Center,
     ) {
+        val minCalloutHeight = 28.dp * currentEffectiveFontScale().coerceAtLeast(1f)
+        if (constraints.hasBoundedHeight && maxHeight < minCalloutHeight) {
+            return@BoxWithConstraints
+        }
         val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = shouldUseCompactInspectorCalloutRow(
             isCompactHeight = isCompactHeight,

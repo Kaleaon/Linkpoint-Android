@@ -556,29 +556,7 @@ fun panelChromeStyle(
         leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
-        headerPadding = when {
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-
-            pack.navChrome == NavChrome.WINAMP_CLASSIC -> PaddingValues(horizontal = 8.dp, vertical = 5.dp)
-
-            pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-
-            look.card == CardStyle.CAP -> PaddingValues(
-                horizontal = resolved.lcars.toolHeaderHorizontalPadding,
-                vertical = resolved.lcars.toolHeaderVerticalPadding,
-            )
-
-            look.card in setOf(
-                CardStyle.SOFT,
-                CardStyle.BEVEL,
-                CardStyle.GLOSS,
-                CardStyle.FROSTED,
-                CardStyle.TONAL,
-            ) || pack.navChrome == NavChrome.BOTTOM_DOCK ->
-                PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)
-
-            else -> PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)
-        },
+        headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),
         headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,
         titleStyle = titleStyle,
         titleColor = titleColor,
@@ -1983,7 +1961,10 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.SINGLE -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_single_divider"),
+                    style = ThemedDividerStyle.SINGLE,
+                )
             }
 
             SectionTitleDividerKind.NONE -> Unit

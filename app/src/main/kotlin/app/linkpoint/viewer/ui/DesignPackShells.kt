@@ -38,7 +38,9 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
@@ -112,6 +114,18 @@ internal fun LiquidGlassShell(
         keypadActive = keypadActive,
     )
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val splitDividerThicknessDp = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        highContrast = look.highContrast,
+    ).thickness
+    val horizontalSplitLeadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
+        splitMode = state.splitMode,
+        isSplitCockpitOpen = state.isSplitCockpitOpen,
+        containerWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+        dividerWidthDp = splitDividerThicknessDp,
+    )
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
@@ -190,7 +204,7 @@ internal fun LiquidGlassShell(
 
     val isHorizontalSplit = state.isSplitCockpitOpen &&
         (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
-    val topCoversLeadingPaneOnly = bookLeadingPaneWidthDp != null ||
+    val topCoversLeadingPaneOnly = horizontalSplitLeadingPaneWidthDp != null ||
         (isHorizontalSplit && useStartRail)
     val bottomCoversLeadingPaneOnly = bookDockWidthDp != null
     val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
@@ -385,11 +399,11 @@ internal fun LiquidGlassShell(
 
         // Floating top canopy capsule (omitted when merged into the start rail on wide compact-height viewports)
         if (compactPolicy.mergeHeaderIntoRail) {
-            val mergedBannerMaxWidthDp = if (bookLeadingPaneWidthDp != null && useStartRail) {
-                (bookLeadingPaneWidthDp - startOverlayInsetDp).coerceAtLeast(0.dp)
-            } else {
-                bookLeadingPaneWidthDp
-            }
+            val mergedBannerMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                bookLeadingPaneWidthDp = horizontalSplitLeadingPaneWidthDp,
+                useStartRail = useStartRail,
+                startRailWidthDp = startOverlayInsetDp,
+            )
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
@@ -397,7 +411,7 @@ internal fun LiquidGlassShell(
                 availableWidthDpOverride = mergedBannerMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
-                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookLeadingPaneWidthDp = horizontalSplitLeadingPaneWidthDp,
                     bookAlignment = Alignment.TopStart,
                     defaultAlignment = Alignment.TopCenter,
                     startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
@@ -408,25 +422,30 @@ internal fun LiquidGlassShell(
                 ),
             ) {}
         } else {
-            val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
-            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && useStartRail) {
-                (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
+            val useLeadingPaneTopChrome = horizontalSplitLeadingPaneWidthDp != null
+            val leadingRailCanopyMaxWidth = if (useLeadingPaneTopChrome && useStartRail) {
+                resolveBookLeadingPaneCanopyMaxWidth(
+                    bookLeadingPaneWidthDp = horizontalSplitLeadingPaneWidthDp,
+                    useStartRail = true,
+                    startRailWidthDp = startOverlayInsetDp,
+                    horizontalPadding = panelGap * 2,
+                )
             } else {
                 null
             }
-            val resolvedBookCanopyMaxWidthDp = when {
-                bookRailCanopyMaxWidth != null && state.isWide -> minOf(400.dp, bookRailCanopyMaxWidth)
-                bookRailCanopyMaxWidth != null -> bookRailCanopyMaxWidth
-                else -> bookLeadingPaneWidthDp
+            val resolvedLeadingCanopyMaxWidthDp = when {
+                leadingRailCanopyMaxWidth != null && state.isWide -> minOf(400.dp, leadingRailCanopyMaxWidth)
+                leadingRailCanopyMaxWidth != null -> leadingRailCanopyMaxWidth
+                else -> horizontalSplitLeadingPaneWidthDp
             }
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
                 clampToBookLeadingPane = false,
-                availableWidthDpOverride = resolvedBookCanopyMaxWidthDp,
+                availableWidthDpOverride = resolvedLeadingCanopyMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
-                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookLeadingPaneWidthDp = horizontalSplitLeadingPaneWidthDp,
                     bookAlignment = Alignment.TopStart,
                     defaultAlignment = Alignment.TopCenter,
                     startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
@@ -443,17 +462,17 @@ internal fun LiquidGlassShell(
                             horizontal = panelGap,
                             vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
-                    contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
+                    contentAlignment = if (useLeadingPaneTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
                                 when {
-                                    bookRailCanopyMaxWidth != null -> {
+                                    leadingRailCanopyMaxWidth != null -> {
                                         val maxCanopyWidth = if (state.isWide) {
-                                            minOf(400.dp, bookRailCanopyMaxWidth)
+                                            minOf(400.dp, leadingRailCanopyMaxWidth)
                                         } else {
-                                            bookRailCanopyMaxWidth
+                                            leadingRailCanopyMaxWidth
                                         }
                                         Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
                                     }
@@ -534,6 +553,7 @@ internal fun LiquidGlassShell(
                 startOffsetDp = startOverlayInsetDp,
             ),
             windowInsets = snackbarWindowInsets,
+            applyWorldBottomClearance = true,
         )
 
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)

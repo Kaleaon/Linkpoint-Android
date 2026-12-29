@@ -5,10 +5,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.core.content.FileProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu

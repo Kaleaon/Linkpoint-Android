@@ -20,6 +20,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -152,12 +153,19 @@ internal fun ClassicInventoryBody(
     onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
 ) {
-    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID
+    val isMarketplaceTab = filterState.tab == InventoryTab.MARKETPLACE
+    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID && !isMarketplaceTab
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         widthPolicy = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
-        maxWidth = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
+        maxWidth = when {
+            isGridLayout -> PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth
+            isMarketplaceTab -> PanelContentWidthPolicy.READING.defaultMaxWidth
+            else -> 840.dp
+        },
         respectLookMeasure = !isGridLayout,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
@@ -273,6 +281,17 @@ internal fun ClassicInventoryBody(
                                 wornAttachmentIds = wornAttachmentIds,
                                 horizontalPadding = headerHorizontalPadding,
                             )
+                            if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
+                                InventorySmartCollectionsStrip(
+                                    presets = uiState.smartCollections,
+                                    activePresetId = uiState.activeSmartCollectionId,
+                                    enabled = !uiState.mutationBusy,
+                                    horizontalPadding = headerHorizontalPadding,
+                                    onTogglePreset = onToggleSmartCollection,
+                                    onManagePreset = onManageSmartCollection,
+                                    modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
+                                )
+                            }
                             if (!hasStatusBanners && quickRecentItems.isEmpty()) {
                                 ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                             }

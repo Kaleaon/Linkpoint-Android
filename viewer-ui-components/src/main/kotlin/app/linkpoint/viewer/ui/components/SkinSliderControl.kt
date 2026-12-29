@@ -543,6 +543,8 @@ fun SkinSlider(
                             val cornerRadiusPx = resolveSegmentedBlockCornerRadius(resolved)
                                 .toPx()
                                 .coerceAtMost(blockH / 2f)
+                            val blockStrokePx = resolveSegmentedBlockStrokeWidth(resolved).toPx()
+                            val insetStroke = blockStrokePx.coerceAtMost(minOf(blockW, blockH))
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                             for (i in 0 until blocks) {
                                 val x = resolveSliderSegmentStartX(
@@ -552,7 +554,8 @@ fun SkinSlider(
                                     gapPx = gap,
                                     isRtl = isRtl,
                                 )
-                                val topLeft = Offset(x, centerY - blockH / 2f)
+                                val top = centerY - blockH / 2f
+                                val topLeft = Offset(x, top)
                                 val blockSize = Size(blockW, blockH)
                                 val fillColor = if (i < filled) cs.primary else lp.trackFill
                                 val outlineColor = if (i < filled) cs.primary else lp.trackOutline
@@ -564,25 +567,38 @@ fun SkinSlider(
                                         size = blockSize,
                                         cornerRadius = cornerRadius,
                                     )
-                                    drawRoundRect(
-                                        color = outlineColor,
-                                        topLeft = topLeft,
-                                        size = blockSize,
-                                        cornerRadius = cornerRadius,
-                                        style = Stroke(width = strokePx),
-                                    )
+                                    if (insetStroke > 0f) {
+                                        drawRoundRect(
+                                            color = outlineColor,
+                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                            size = Size(
+                                                (blockW - insetStroke).coerceAtLeast(0f),
+                                                (blockH - insetStroke).coerceAtLeast(0f),
+                                            ),
+                                            cornerRadius = CornerRadius(
+                                                (cornerRadiusPx - insetStroke / 2f).coerceAtLeast(0f),
+                                                (cornerRadiusPx - insetStroke / 2f).coerceAtLeast(0f),
+                                            ),
+                                            style = Stroke(width = insetStroke),
+                                        )
+                                    }
                                 } else {
                                     drawRect(
                                         color = fillColor,
                                         topLeft = topLeft,
                                         size = blockSize,
                                     )
-                                    drawRect(
-                                        color = outlineColor,
-                                        topLeft = topLeft,
-                                        size = blockSize,
-                                        style = Stroke(width = strokePx),
-                                    )
+                                    if (insetStroke > 0f) {
+                                        drawRect(
+                                            color = outlineColor,
+                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                            size = Size(
+                                                (blockW - insetStroke).coerceAtLeast(0f),
+                                                (blockH - insetStroke).coerceAtLeast(0f),
+                                            ),
+                                            style = Stroke(width = insetStroke),
+                                        )
+                                    }
                                 }
                             }
                         }

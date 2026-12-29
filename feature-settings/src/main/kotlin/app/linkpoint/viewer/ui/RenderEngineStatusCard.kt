@@ -18,6 +18,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -48,7 +49,7 @@ fun RenderEngineStatusCard(
         containerColor = if (hasRendererExplanation) {
             fallbackColors.container
         } else {
-            cs.surfaceVariant.copy(alpha = 0.55f)
+            cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.55f)
         },
         contentColor = if (hasRendererExplanation) {
             fallbackColors.content

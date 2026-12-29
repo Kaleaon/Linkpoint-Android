@@ -42,9 +42,12 @@ import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -249,7 +252,7 @@ internal fun ColumnScope.InventoryContentListSection(
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             ResponsiveLazyTileGrid(
-                minColumnWidth = 136.dp,
+                minColumnWidth = adaptiveGridMinCellSize(136.dp),
                 maxColumns = 4,
                 state = gridState,
                 contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
@@ -365,6 +368,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = f.id == highlightedEntryId,
                         isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
+                        tagEntry = itemTags[f.id],
                         onOpen = {
                             clearActiveSelection()
                             if (filterState.tab == InventoryTab.LIBRARY) {
@@ -396,6 +400,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
                 items(items, key = { "item_${it.id}" }) { i ->
                     ItemRow(
@@ -414,6 +419,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = i.id == highlightedEntryId,
                         isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
+                        tagEntry = itemTags[i.id],
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
@@ -424,6 +430,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
