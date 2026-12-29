@@ -54,6 +54,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
@@ -328,7 +329,9 @@ fun ParcelAudioBar(
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
+    val sleepTimerState by host.sleepTimer.state.collectAsStateWithLifecycle()
     val compact = compactOverride ?: rememberShouldScrollCompactNavBar()
+    var sleepTimerSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     ParcelAudioBarContent(
         audioState = audioState,
@@ -360,9 +363,30 @@ fun ParcelAudioBar(
         onToggleBeatHaptics = {
             host.haptics.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
         },
+        sleepTimerState = sleepTimerState,
+        onOpenSleepTimer = { sleepTimerSheetOpen = true },
         floatingOverlay = floatingOverlay,
         modifier = modifier,
     )
+
+    if (sleepTimerSheetOpen) {
+        BedtimeWindDownSheet(
+            sleepTimerState = sleepTimerState,
+            audioSettings = audioSettings,
+            onStartPreset = { minutes ->
+                host.startSleepTimer(
+                    durationMinutes = minutes,
+                    fadeSeconds = audioSettings.effectiveSleepTimerFadeSeconds,
+                    postFadeAction = audioSettings.sleepTimerPostFadeAction,
+                )
+            },
+            onFadeSecondsChange = host::updateSleepTimerFadeSeconds,
+            onPostFadeActionChange = host::updateSleepTimerPostFadeAction,
+            onExtend15m = { val _ = host.extendSleepTimer() },
+            onCancelTimer = host::cancelSleepTimer,
+            onDismiss = { sleepTimerSheetOpen = false },
+        )
+    }
 }
 
 /**
@@ -382,6 +406,8 @@ fun ParcelAudioBarContent(
     packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
     beatHapticsEnabled: Boolean = false,
     onToggleBeatHaptics: (() -> Unit)? = null,
+    sleepTimerState: SleepTimerState = SleepTimerState(),
+    onOpenSleepTimer: (() -> Unit)? = null,
     floatingOverlay: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -677,6 +703,16 @@ fun ParcelAudioBarContent(
                         tone = badgeTone,
                         modifier = Modifier.testTag("parcel_audio_bar_badge"),
                     )
+                    if (onOpenSleepTimer != null) {
+                        SleepTimerChip(
+                            sleepTimerState = sleepTimerState,
+                            onClick = onOpenSleepTimer,
+                            minTouchTarget = minTouchTarget,
+                            borderWidth = ruleWidth,
+                            compactInactive = true,
+                            modifier = Modifier.testTag("parcel_audio_bar_sleep_timer_chip"),
+                        )
+                    }
                     ParcelAudioBarActionButton(
                         icon = primaryIcon,
                         contentDescriptionText = primaryContentDescription,

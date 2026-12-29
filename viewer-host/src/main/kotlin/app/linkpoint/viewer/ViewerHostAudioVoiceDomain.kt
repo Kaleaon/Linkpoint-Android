@@ -13,6 +13,8 @@ import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
@@ -22,6 +24,8 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
+import app.linkpoint.viewer.audio.SleepTimerController
+import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -65,7 +70,17 @@ interface ViewerHostAudioVoiceDomain {
     val worldAudioPcmTapProvider: VideoAudioPcmTapProvider
     val trackJournalStore: app.linkpoint.viewer.data.TrackJournalStore
     val mediaDomainFilter: StateFlow<MediaFilterSnapshot>
+    val sleepTimer: SleepTimerController
     val parcelAudio: ParcelAudioPlayer
+    fun startSleepTimer(
+        durationMinutes: Int = audioSettings.value.effectiveSleepTimerDefaultMinutes,
+        fadeSeconds: Int = audioSettings.value.effectiveSleepTimerFadeSeconds,
+        postFadeAction: SleepTimerPostFadeAction = audioSettings.value.sleepTimerPostFadeAction,
+    )
+    fun extendSleepTimer(additionalMinutes: Int = SleepTimerController.DEFAULT_EXTEND_MINUTES): Boolean
+    fun cancelSleepTimer()
+    fun updateSleepTimerFadeSeconds(fadeSeconds: Int)
+    fun updateSleepTimerPostFadeAction(action: SleepTimerPostFadeAction)
     val uiSounds: LocalUiSounds
     val uiSoundPolicy: UiSoundPolicy
     fun playUiSound(
@@ -366,6 +381,16 @@ internal class ViewerHostAudioVoiceDomainImpl(
     /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
     override val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
+    /** Coordinates bedtime wind-down countdowns, smooth fade-out, and post-fade session actions. */
+    override val sleepTimer: SleepTimerController = SleepTimerController(
+        scope = scope,
+        onExpired = { action ->
+            with(host) {
+                handleSleepTimerExpired(action)
+            }
+        },
+    )
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     override val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -386,7 +411,80 @@ internal class ViewerHostAudioVoiceDomainImpl(
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
         castCoordinator = castCoordinator,
+        sleepTimerVolumeMultiplier = sleepTimer.volumeMultiplier,
+        onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
     ).also { parcelAudioRef = it }
+
+    override fun startSleepTimer(
+        durationMinutes: Int,
+        fadeSeconds: Int,
+        postFadeAction: SleepTimerPostFadeAction,
+    ) {
+        val clampedMinutes = durationMinutes.coerceIn(
+            AudioSettings.MIN_SLEEP_TIMER_MINUTES,
+            AudioSettings.MAX_SLEEP_TIMER_MINUTES,
+        )
+        val clampedFadeSeconds = fadeSeconds.coerceIn(
+            AudioSettings.MIN_SLEEP_TIMER_FADE_SECONDS,
+            AudioSettings.MAX_SLEEP_TIMER_FADE_SECONDS,
+        )
+        setAudio {
+            it.copy(
+                sleepTimerDefaultMinutes = clampedMinutes,
+                sleepTimerFadeSeconds = clampedFadeSeconds,
+                sleepTimerPostFadeAction = postFadeAction,
+            )
+        }
+        sleepTimer.start(
+            durationMinutes = clampedMinutes,
+            fadeSeconds = clampedFadeSeconds,
+            postFadeAction = postFadeAction,
+        )
+    }
+
+    override fun extendSleepTimer(additionalMinutes: Int): Boolean = sleepTimer.extend(additionalMinutes)
+
+    override fun cancelSleepTimer() {
+        sleepTimer.cancel()
+    }
+
+    override fun updateSleepTimerFadeSeconds(fadeSeconds: Int) {
+        val clampedFadeSeconds = fadeSeconds.coerceIn(
+            AudioSettings.MIN_SLEEP_TIMER_FADE_SECONDS,
+            AudioSettings.MAX_SLEEP_TIMER_FADE_SECONDS,
+        )
+        setAudio { it.copy(sleepTimerFadeSeconds = clampedFadeSeconds) }
+        sleepTimer.updateFadeSeconds(clampedFadeSeconds)
+    }
+
+    override fun updateSleepTimerPostFadeAction(action: SleepTimerPostFadeAction) {
+        setAudio { it.copy(sleepTimerPostFadeAction = action) }
+        sleepTimer.updatePostFadeAction(action)
+    }
+
+    internal fun handleSleepTimerExpired(action: SleepTimerPostFadeAction) {
+        with(host) {
+            val _ = scope.launch(Dispatchers.Main) {
+                parcelAudio.stopForSleepTimer()
+            }
+            when (action) {
+                SleepTimerPostFadeAction.PAUSE_STREAM -> Unit
+
+                SleepTimerPostFadeAction.PAUSE_AND_AWAY -> {
+                    if (session.state.value == ConnectionState.CONNECTED) {
+                        setPresenceStatus(PresenceStatus.AWAY)
+                    }
+                }
+
+                SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT -> {
+                    val state = session.state.value
+                    if (state != ConnectionState.DISCONNECTED && state != ConnectionState.LOGGING_OUT) {
+                        logout()
+                    }
+                }
+            }
+        }
+    }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     override val uiSounds = LocalUiSounds(
