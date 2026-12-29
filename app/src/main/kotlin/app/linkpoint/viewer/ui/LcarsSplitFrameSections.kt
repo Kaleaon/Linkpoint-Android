@@ -325,7 +325,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                     vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
                                 )
                                 .testTag("shell_lcars_elbow_header"),
-                        ) {
+                        ) { reservedLeadingWidth ->
                             ShellHeaderRow(
                                 state = state,
                                 modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
@@ -338,10 +338,9 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                 subtitleColor = cs.secondary,
                                 collapseToSingleLine = collapseHeaderToSingleLine,
                                 trailingActions = {
-                                    val wideElbowReservedWidth = spineWidth + wideElbowInnerRadius + panelGap
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = wideElbowReservedWidth,
+                                        reservedLeadingWidthDp = reservedLeadingWidth,
                                     )
                                 },
                             )
@@ -350,23 +349,17 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                         val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
                         val showLeadingWorldBadge = isWorldMode && !state.isUltraCompactWidth
                         val lcarsBadgeLabel = stringResource(R.string.shell_root_lcars_47)
-                        val lcarsLeadingReservedWidth = when {
-                            showLeadingElbow -> {
-                                lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
-                            }
-
-                            showLeadingWorldBadge -> {
-                                rememberLcarsWorldBadgeReservedWidth(
-                                    label = lcarsBadgeLabel,
-                                    panelGap = panelGap,
-                                    effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
-                                    tokens = lcars,
-                                )
-                            }
-
-                            else -> 0.dp
+                        val worldBadgeReservedWidth = if (showLeadingWorldBadge) {
+                            rememberLcarsWorldBadgeReservedWidth(
+                                label = lcarsBadgeLabel,
+                                panelGap = panelGap,
+                                effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+                                tokens = lcars,
+                            )
+                        } else {
+                            0.dp
                         }
-                        val compactHeaderContent: @Composable () -> Unit = {
+                        val compactHeaderContent: @Composable (Dp) -> Unit = { reservedLeadingWidth ->
                             ShellHeaderRow(
                                 state = state,
                                 modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else LocalLinkpointDensity.current.microSpacing),
@@ -395,7 +388,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = lcarsLeadingReservedWidth,
+                                        reservedLeadingWidthDp = reservedLeadingWidth,
                                     )
                                 },
                             )
@@ -407,7 +400,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                     .padding(horizontal = frameHorizontalPadding, vertical = 0.dp)
                                     .testTag("shell_lcars_world_header"),
                             ) {
-                                compactHeaderContent()
+                                compactHeaderContent(worldBadgeReservedWidth)
                             }
                         } else {
                             // Compact LCARS concave elbow header + sweep bar (no side rail on phones)

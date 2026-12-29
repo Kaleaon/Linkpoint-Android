@@ -585,6 +585,23 @@ internal fun resolveLcarsElbowSpineWidth(
 }
 
 /**
+ * Pure helper resolving the total horizontal leading width reserved by [LcarsElbowHeader]
+ * (`effectiveSpineWidth + effectiveOverhang + gap`) when [showLeadingElbow] is `true`, or `0.dp`
+ * when the leading elbow is omitted. Negative inputs are clamped to `0.dp`.
+ */
+internal fun resolveLcarsElbowReservedLeadingWidth(
+    showLeadingElbow: Boolean,
+    effectiveSpineWidth: Dp,
+    effectiveOverhang: Dp,
+    gap: Dp,
+): Dp {
+    if (!showLeadingElbow) return 0.dp
+    return effectiveSpineWidth.coerceAtLeast(0.dp) +
+        effectiveOverhang.coerceAtLeast(0.dp) +
+        gap.coerceAtLeast(0.dp)
+}
+
+/**
  * Shared LCARS concave-elbow header combining a [buildLcarsElbowPath] spine/elbow canvas,
  * optional spine code label, tokenized [LcarsSweepBar], and optional header content slot.
  */
@@ -611,7 +628,7 @@ fun LcarsElbowHeader(
     showLeadingElbow: Boolean = true,
     elbowLabelTestTag: String? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
-    headerContent: (@Composable () -> Unit)? = null,
+    headerContent: (@Composable (Dp) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale()
@@ -674,6 +691,16 @@ fun LcarsElbowHeader(
         } else {
             boundedLabelStyle
         }
+        val effectiveOverhang = resolveLcarsElbowOverhang(
+            showSweepBar = showSweepBar,
+            elbowOverhang = elbowOverhang,
+        )
+        val reservedLeadingWidth = resolveLcarsElbowReservedLeadingWidth(
+            showLeadingElbow = showLeadingElbow,
+            effectiveSpineWidth = effectiveSpineWidth,
+            effectiveOverhang = effectiveOverhang,
+            gap = gap,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -682,10 +709,6 @@ fun LcarsElbowHeader(
             verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
         ) {
             if (showLeadingElbow) {
-                val effectiveOverhang = resolveLcarsElbowOverhang(
-                    showSweepBar = showSweepBar,
-                    elbowOverhang = elbowOverhang,
-                )
                 val effectiveInnerRadius = if (showSweepBar) innerRadius else 0.dp
                 Box(
                     modifier = Modifier
@@ -746,7 +769,7 @@ fun LcarsElbowHeader(
                     )
                 }
                 if (headerContent != null) {
-                    headerContent()
+                    headerContent(reservedLeadingWidth)
                 }
             }
         }
