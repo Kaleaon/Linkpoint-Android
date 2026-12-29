@@ -125,8 +125,10 @@ internal fun WorldHudRestoreControls(
     quickPrefsTriggerFocusRequester: FocusRequester,
     onToggleQuickPrefs: () -> Unit,
     onRestoreAllHud: () -> Unit,
+    minSize: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
+    val effectiveMinSize = minSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
     val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
     ThemedHudIconButton(
@@ -134,6 +136,7 @@ internal fun WorldHudRestoreControls(
         active = quickPrefsOpen,
         accent = cs.primary,
         modifier = Modifier
+            .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
             .focusRequester(quickPrefsTriggerFocusRequester)
             .semantics { contentDescription = quickPrefsRestoreCd }
             .testTag("world_hud_quick_prefs_restore_button"),
@@ -150,7 +153,7 @@ internal fun WorldHudRestoreControls(
         accent = cs.primary,
         onClick = onRestoreAllHud,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
             .semantics { contentDescription = restoreHudCd }
             .testTag("world_hud_restore_chip"),
     )
@@ -1236,6 +1239,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     onOpenMoreDestination("MCP_AGENT")
                                 },
                                 modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showZenControls) {
@@ -1243,6 +1247,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 muted = audioSettings.masterMuted,
                                 onToggle = host::toggleMasterMute,
                                 tonalFloating = true,
+                                minSize = railButtonSize,
                                 modifier = Modifier.testTag("world_zen_master_mute_button"),
                             )
                             NotificationBellButton(
@@ -1250,6 +1255,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 onClick = host::openNotificationDrawer,
                                 tonalFloating = true,
                                 testTagName = "world_zen_notifications_button",
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showRestoreControls) {
@@ -1264,6 +1270,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.showAllHudClusters()
                                 },
+                                minSize = railButtonSize,
                             )
                         }
                         if (railSpec.showZenToggle) {
@@ -1452,14 +1459,14 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         clusterId = Hud2dClusterId.MINIMAP,
                         defaultAlignment = Alignment.TopEnd,
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val endPad = LocalLinkpointDensity.current.listSpacing + extraHudPadH
-                            val startPad = if (
-                                overlayMetrics.isConstrained &&
+                            val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
-                            ) {
-                                endPad
+                            val baseEndPad = LocalLinkpointDensity.current.listSpacing + extraHudPadH
+                            val endPad = maxOf(baseEndPad, sideToolbarEndClearance)
+                            val startPad = if (isBookConstrained) {
+                                baseEndPad
                             } else {
-                                0.dp
+                                sideToolbarStartClearance
                             }
                             Modifier.padding(
                                 top = minimapTopClearance,
@@ -1487,6 +1494,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     fontScale = minimapFontScale,
                                     largeTypeEnabled = minimapLargeTypeEnabled,
                                     densityTokens = minimapDensityTokens,
+                                    sideToolbarStartClearanceDp = if (overlayMetrics.postureKind == DevicePostureKind.BOOK) 0.dp else sideToolbarStartClearance,
+                                    sideToolbarEndClearanceDp = sideToolbarEndClearance,
                                 )
                             } else {
                                 minimapBudget

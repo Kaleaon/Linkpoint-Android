@@ -34,7 +34,6 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
 internal fun resolveThemedChipFrostedRimColor(
@@ -204,7 +203,7 @@ fun ThemedChip(
             Text(
                 text = displayLabel,
                 style = LocalTextStyle.current.copy(
-                    fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                    fontWeight = if (isActive) {
                         FontWeight.Bold
                     } else {
                         FontWeight.Medium

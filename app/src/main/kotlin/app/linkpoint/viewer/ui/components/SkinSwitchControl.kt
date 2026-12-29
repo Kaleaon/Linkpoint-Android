@@ -673,7 +673,7 @@ private fun SkinSwitchIndicatorContent(
                         modifier = Modifier
                             .size(geometry.thumbSide)
                             .rotate(45f)
-                            .clip(resolved.controlThumbShape)
+                            .clip(RectangleShape)
                             .background(thumbBg),
                     )
                 }

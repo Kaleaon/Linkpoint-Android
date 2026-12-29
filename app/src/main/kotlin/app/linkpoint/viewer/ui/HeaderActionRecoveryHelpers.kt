@@ -15,24 +15,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
-
-/**
- * Builds the direct Settings recovery action for the compact header overflow menu.
- * Uses `playInteractionSound = false` to match modal/navigation overflow actions.
- */
-@Composable
-internal fun buildHeaderOverflowSettingsAction(
-    onOpenSettings: () -> Unit,
-): OverflowMenuAction = OverflowMenuAction(
-    label = stringResource(R.string.shell_login_settings),
-    icon = LinkpointIcons.Nav.Settings,
-    onClick = onOpenSettings,
-    testTag = "topbar_settings_menu_item",
-    playInteractionSound = false,
-)
 
 /**
  * Direct Settings recovery list item rendered inside the Account Hub sheet.

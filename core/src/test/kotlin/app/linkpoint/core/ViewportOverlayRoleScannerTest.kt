@@ -1,0 +1,76 @@
+package app.linkpoint.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewportOverlayRoleScannerTest {
+
+    @Test
+    fun monitoredViewportOverlayFilesHaveNoOuterColorCaptures() {
+        val uiRoot = ViewportOverlayRoleScanner.resolveAppUiRoot()
+        val violations = ViewportOverlayRoleScanner.scanDirectoryForOuterColorCaptures(uiRoot)
+        assertTrue(
+            "Found outer color-token captures inside frosted viewport overlay lambdas:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun monitoredViewportOverlayFilesHaveNoUnallowlistedNonOverlayThemedSurfaceCalls() {
+        val uiRoot = ViewportOverlayRoleScanner.resolveAppUiRoot()
+        val violations = ViewportOverlayRoleScanner.scanDirectory(uiRoot)
+        assertTrue(
+            "Found unallowlisted raw ThemedSurface(...) calls omitting ThemedSurfaceRole.VIEWPORT_OVERLAY:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun outerColorCaptureScannerRejectsSimulatedViolationsAndAllowsInnerCalibratedReads() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+
+            @Composable
+            fun Sample() {
+                val cs = MaterialTheme.colorScheme
+                val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+                val fgColor = cs.onPrimaryContainer
+
+                val badHelper: @Composable () -> Unit = {
+                    Text("Bad helper", color = cs.error)
+                }
+
+                ThemedViewportOverlay(containerColor = cs.surfaceContainerHigh, contentColor = fgColor) {
+                    val innerCs = MaterialTheme.colorScheme
+                    Text("OK", color = innerCs.primary)
+                }
+
+                ThemedViewportOverlay(containerColor = cs.primaryContainer, contentColor = fgColor) {
+                    Text("Bad primary", color = cs.primary)
+                    Text("Bad fg", color = fgColor)
+                }
+
+                ThemedSurface(
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = bannerColors.container,
+                    contentColor = bannerColors.content,
+                ) {
+                    Text("Bad banner", color = bannerColors.content)
+                    badHelper()
+                }
+            }
+            """.trimIndent()
+
+        val violations = ViewportOverlayRoleScanner.scanSourceForOuterColorCaptures("Simulated.kt", sample)
+        val tokens = violations.map { it.token }
+        assertEquals("Expected exactly 4 violations, got: $violations", 4, violations.size)
+        assertTrue("cs.error" in tokens)
+        assertTrue("cs.primary" in tokens)
+        assertTrue("fgColor" in tokens)
+        assertTrue("bannerColors.content" in tokens)
+    }
+}
