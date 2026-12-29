@@ -18,12 +18,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
@@ -92,6 +89,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
@@ -768,127 +766,46 @@ internal fun CommandPaletteSheetContent(
                     )
                 }
             } else {
-                val listState = rememberLazyListState()
-                LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
-                    listState.scrollToItem(0)
-                }
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-                LazyColumn(
-                    state = listState,
-                    modifier = listModifier
-                        .then(if (unifiedScroll) Modifier.heightIn(max = 620.dp) else Modifier)
-                        .testTag("command_palette_results_list"),
-                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    // Best Match section
-                    if (bestMatch != null) {
-                        item(key = "best_match_${bestMatch.entry.id}") {
-                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_best_match),
-                                    color = cs.primary,
-                                )
-                                BestMatchCard(
-                                    match = bestMatch,
-                                    slotValues = resolvedSlotsFor(bestMatch),
-                                    permission = effectivePermission(bestMatch.entry),
-                                    disabled = isEntryDisabled(bestMatch.entry),
-                                    isExecuting = isToolExecutionBlocked(bestMatch.entry),
-                                    onSlotValueChange = { key, value ->
-                                        val existing = slotOverrides[bestMatch.entry.id].orEmpty()
-                                        slotOverrides[bestMatch.entry.id] = existing + (key to value)
-                                    },
-                                    onRun = { executeMatch(bestMatch) },
-                                )
-                            }
-                        }
+                val renderBestMatchSection: @Composable (CommandPaletteMatch) -> Unit = { topMatch ->
+                    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_best_match),
+                            color = cs.primary,
+                        )
+                        BestMatchCard(
+                            match = topMatch,
+                            slotValues = resolvedSlotsFor(topMatch),
+                            permission = effectivePermission(topMatch.entry),
+                            disabled = isEntryDisabled(topMatch.entry),
+                            isExecuting = isToolExecutionBlocked(topMatch.entry),
+                            onSlotValueChange = { key, value ->
+                                val existing = slotOverrides[topMatch.entry.id].orEmpty()
+                                slotOverrides[topMatch.entry.id] = existing + (key to value)
+                            },
+                            onRun = { executeMatch(topMatch) },
+                        )
                     }
-
-                    // Recent section (up to 5 recent commands)
-                    if (recentMatches.isNotEmpty()) {
-                        item(key = "recent_section") {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                modifier = Modifier.testTag("command_palette_recent_section"),
-                            ) {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_recent),
-                                    color = cs.onSurfaceVariant,
-                                )
-                                GroupedCommandContainer {
-                                    recentMatches.forEachIndexed { idx, match ->
-                                        if (idx > 0) {
-                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                        }
-                                        CommandActionRow(
-                                            match = match,
-                                            permission = effectivePermission(match.entry),
-                                            disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
-                                            leadingIconOverride = LinkpointIcons.Nav.History,
-                                            onSelectOrRun = {
-                                                if (match.entry.slots.isNotEmpty()) {
-                                                    selectedEntryId = match.entry.id
-                                                } else {
-                                                    executeMatch(match)
-                                                }
-                                            },
-                                        )
-                                    }
+                }
+                val renderRecentSection: @Composable () -> Unit = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        modifier = Modifier.testTag("command_palette_recent_section"),
+                    ) {
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_recent),
+                            color = cs.onSurfaceVariant,
+                        )
+                        GroupedCommandContainer {
+                            recentMatches.forEachIndexed { idx, match ->
+                                if (idx > 0) {
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
-                            }
-                        }
-                    }
-
-                    // Quick Routines section
-                    if (routineMatches.isNotEmpty()) {
-                        item(key = "routines_heading") {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        item(key = "routines_group") {
-                            GroupedCommandContainer(
-                                modifier = Modifier.testTag("command_palette_routines_section"),
-                            ) {
-                                routineMatches.forEachIndexed { idx, match ->
-                                    if (idx > 0) {
-                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                    }
-                                    CommandRoutineRow(
-                                        match = match,
-                                        disabled = isEntryDisabled(match.entry),
-                                        onRun = { executeMatch(match) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // More Actions section
-                    if (actionMatches.isNotEmpty()) {
-                        item(key = "actions_heading") {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_more_actions),
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        items(
-                            items = actionMatches,
-                            key = { "action_${it.entry.id}" },
-                        ) { match ->
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.CARD,
-                                containerColor = cs.surfaceContainer,
-                                shape = look.cardShape,
-                                border = look.borderStroke(cs.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
                                 CommandActionRow(
                                     match = match,
                                     permission = effectivePermission(match.entry),
                                     disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
+                                    leadingIconOverride = LinkpointIcons.Nav.History,
                                     onSelectOrRun = {
                                         if (match.entry.slots.isNotEmpty()) {
                                             selectedEntryId = match.entry.id
@@ -901,9 +818,128 @@ internal fun CommandPaletteSheetContent(
                         }
                     }
                 }
+                val renderRoutinesGroup: @Composable () -> Unit = {
+                    GroupedCommandContainer(
+                        modifier = Modifier.testTag("command_palette_routines_section"),
+                    ) {
+                        routineMatches.forEachIndexed { idx, match ->
+                            if (idx > 0) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
+                            CommandRoutineRow(
+                                match = match,
+                                disabled = isEntryDisabled(match.entry),
+                                onRun = { executeMatch(match) },
+                            )
+                        }
+                    }
+                }
+                val renderActionCard: @Composable (CommandPaletteMatch) -> Unit = { match ->
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainer,
+                        shape = look.cardShape,
+                        border = look.borderStroke(cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        CommandActionRow(
+                            match = match,
+                            permission = effectivePermission(match.entry),
+                            disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
+                            onSelectOrRun = {
+                                if (match.entry.slots.isNotEmpty()) {
+                                    selectedEntryId = match.entry.id
+                                } else {
+                                    executeMatch(match)
+                                }
+                            },
+                        )
+                    }
+                }
+                val listState = rememberLazyListState()
+                LaunchedEffect(unifiedScroll, query, selectedCategory, bestMatch?.entry?.id) {
+                    if (!unifiedScroll) {
+                        listState.scrollToItem(0)
+                    }
+                }
+                val paletteSlots = buildList<CommandPaletteListSlot> {
+                    if (bestMatch != null) {
+                        add(CommandPaletteListSlot.BestMatch(bestMatch))
+                    }
+                    if (recentMatches.isNotEmpty()) {
+                        add(CommandPaletteListSlot.RecentSection)
+                    }
+                    if (routineMatches.isNotEmpty()) {
+                        add(CommandPaletteListSlot.RoutinesHeading)
+                        add(CommandPaletteListSlot.RoutinesGroup)
+                    }
+                    if (actionMatches.isNotEmpty()) {
+                        add(CommandPaletteListSlot.ActionsHeading)
+                        actionMatches.forEach { match ->
+                            add(CommandPaletteListSlot.ActionCard(match))
+                        }
+                    }
+                }
+                CompactChromeAdaptiveList(
+                    items = paletteSlots,
+                    state = listState,
+                    modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else listModifier)
+                        .testTag("command_palette_results_list"),
+                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    key = { it.key },
+                ) { slot ->
+                    when (slot) {
+                        is CommandPaletteListSlot.BestMatch -> renderBestMatchSection(slot.match)
+
+                        CommandPaletteListSlot.RecentSection -> renderRecentSection()
+
+                        CommandPaletteListSlot.RoutinesHeading -> SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_quick_routines),
+                            color = cs.onSurfaceVariant,
+                        )
+
+                        CommandPaletteListSlot.RoutinesGroup -> renderRoutinesGroup()
+
+                        CommandPaletteListSlot.ActionsHeading -> SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_more_actions),
+                            color = cs.onSurfaceVariant,
+                        )
+
+                        is CommandPaletteListSlot.ActionCard -> renderActionCard(slot.match)
+                    }
+                }
             }
         },
     )
+}
+
+private sealed interface CommandPaletteListSlot {
+    val key: String
+
+    data class BestMatch(val match: CommandPaletteMatch) : CommandPaletteListSlot {
+        override val key: String = "best_match_${match.entry.id}"
+    }
+
+    data object RecentSection : CommandPaletteListSlot {
+        override val key: String = "recent_section"
+    }
+
+    data object RoutinesHeading : CommandPaletteListSlot {
+        override val key: String = "routines_heading"
+    }
+
+    data object RoutinesGroup : CommandPaletteListSlot {
+        override val key: String = "routines_group"
+    }
+
+    data object ActionsHeading : CommandPaletteListSlot {
+        override val key: String = "actions_heading"
+    }
+
+    data class ActionCard(val match: CommandPaletteMatch) : CommandPaletteListSlot {
+        override val key: String = "action_${match.entry.id}"
+    }
 }
 
 internal fun resolveCommandPaletteSearchBarBorder(

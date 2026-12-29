@@ -208,4 +208,119 @@ class AdaptiveSheetHeightPolicyTest {
         )
         assertEquals(420.dp, unspecifiedHeightFallback)
     }
+
+    @Test
+    fun adaptiveSheetFillHeightExpandsToFullHeightOnCompactViewportOrVisibleIme() {
+        // Landscape 640x360dp (< COMPACT_HEIGHT_MIN_DP = 480dp): always expands to 1.0f.
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 360.dp,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeight = 479.dp,
+                isImeVisible = false,
+            ),
+        )
+
+        // Portrait phone with IME visible: expands to 1.0f so post-IME height is not shrunk.
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 891.dp,
+                isImeVisible = true,
+            ),
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeight = 891.dp,
+                isImeVisible = true,
+            ),
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 0.dp,
+                isImeVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    fun adaptiveSheetFillHeightPreservesPortraitFractionsAndTabletPresentationsWhenImeClosed() {
+        // Standard portrait phone (>= 600dp) with IME closed preserves caller fractions.
+        assertEquals(
+            0.72f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 891.dp,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(
+            0.88f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.88f,
+                windowHeight = 891.dp,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(
+            0.72f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = Dp.Unspecified,
+                isImeVisible = false,
+            ),
+        )
+
+        // Mid-compact portrait phone (480dp..599dp, e.g. 320x533dp flip phone) keeps the 0.92f floor.
+        assertEquals(
+            COMPACT_HEIGHT_SHEET_FRACTION,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 533.dp,
+                isImeVisible = false,
+            ),
+        )
+
+        // Tablet side-sheet and centered-modal always fill 1.0f.
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeight = 1280.dp,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(
+            1f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                bottomSheetFraction = 0.88f,
+                windowHeight = 800.dp,
+                isImeVisible = false,
+            ),
+        )
+    }
 }

@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -162,15 +160,43 @@ fun LanguagePickerSheet(
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("language_sheet_search"),
             )
-            LazyColumn(
-                modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
+            val languageRows = remember(showSystemDefault, filteredLanguages) {
+                buildList {
+                    if (showSystemDefault) {
+                        add(LanguagePickerEntry.SystemDefault)
+                    }
+                    for (language in filteredLanguages) {
+                        add(LanguagePickerEntry.Language(language))
+                    }
+                }
+            }
+            CompactChromeAdaptiveList(
+                items = languageRows,
+                modifier = (if (unifiedScroll) Modifier else Modifier.weight(1f))
                     .fillMaxWidth()
                     .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            ) {
-                if (showSystemDefault) {
-                    item(key = "language_option_system") {
+                key = { entry ->
+                    when (entry) {
+                        LanguagePickerEntry.SystemDefault -> "language_option_system"
+                        is LanguagePickerEntry.Language -> "language_option_${entry.language.tag}"
+                    }
+                },
+                emptyContent = {
+                    Text(
+                        text = stringResource(R.string.settings_language_no_results, query.trim()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.sectionSpacing)
+                            .testTag("language_sheet_empty"),
+                    )
+                },
+            ) { entry ->
+                when (entry) {
+                    LanguagePickerEntry.SystemDefault -> {
                         LanguagePickerRow(
                             primaryLabel = systemDefaultLabel,
                             secondaryLabel = systemNativeName,
@@ -182,38 +208,29 @@ fun LanguagePickerSheet(
                             modifier = Modifier.testTag("language_option_system"),
                         )
                     }
-                }
-                items(
-                    items = filteredLanguages,
-                    key = { "language_option_${it.tag}" },
-                ) { language ->
-                    LanguagePickerRow(
-                        primaryLabel = language.nativeName,
-                        secondaryLabel = language.localizedSubtitle(activeLocale),
-                        selected = selectedTag.equals(language.tag, ignoreCase = true),
-                        onClick = {
-                            host.setAppLanguage(language.tag)
-                            onDismiss()
-                        },
-                        modifier = Modifier.testTag("language_option_${language.tag}"),
-                    )
-                }
-                if (!showSystemDefault && filteredLanguages.isEmpty()) {
-                    item(key = "language_option_empty") {
-                        Text(
-                            text = stringResource(R.string.settings_language_no_results, query.trim()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.sectionSpacing)
-                                .testTag("language_sheet_empty"),
+
+                    is LanguagePickerEntry.Language -> {
+                        val language = entry.language
+                        LanguagePickerRow(
+                            primaryLabel = language.nativeName,
+                            secondaryLabel = language.localizedSubtitle(activeLocale),
+                            selected = selectedTag.equals(language.tag, ignoreCase = true),
+                            onClick = {
+                                host.setAppLanguage(language.tag)
+                                onDismiss()
+                            },
+                            modifier = Modifier.testTag("language_option_${language.tag}"),
                         )
                     }
                 }
             }
         }
     }
+}
+
+private sealed interface LanguagePickerEntry {
+    data object SystemDefault : LanguagePickerEntry
+    data class Language(val language: app.linkpoint.viewer.locale.AppLanguage) : LanguagePickerEntry
 }
 
 @Composable

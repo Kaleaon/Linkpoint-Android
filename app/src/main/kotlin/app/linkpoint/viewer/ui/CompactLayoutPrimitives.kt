@@ -222,33 +222,75 @@ internal fun Modifier.adaptiveSheetListHeight(
 }
 
 /**
+ * Pure height-fraction resolver for [Modifier.adaptiveSheetFillHeight].
+ *
+ * - Always returns `1f` on [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] and
+ *   [AdaptiveSheetPresentation.CENTERED_MODAL].
+ * - On [AdaptiveSheetPresentation.BOTTOM_SHEET]:
+ *   - Returns `1f` whenever [isImeVisible] is `true` or the window height is compact
+ *     (`0.dp < windowHeight < COMPACT_HEIGHT_MIN_DP.dp`), so short landscape and IME-open sheets
+ *     never multiply post-IME height by a portrait fraction.
+ *   - Floors at [COMPACT_HEIGHT_SHEET_FRACTION] (`0.92f`) on mid-short portrait viewports
+ *     (`COMPACT_HEIGHT_MIN_DP.dp <= windowHeight < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT`) with the
+ *     IME closed.
+ *   - Preserves [bottomSheetFraction] on standard portrait phones
+ *     (`windowHeight >= COMPACT_VIEWPORT_HEIGHT_BREAKPOINT`) or when [windowHeight] is non-positive
+ *     or unspecified with the IME closed.
+ */
+internal fun resolveAdaptiveSheetFillHeightFraction(
+    presentation: AdaptiveSheetPresentation,
+    bottomSheetFraction: Float = 0.88f,
+    windowHeight: Dp = Dp.Unspecified,
+    isImeVisible: Boolean = false,
+): Float {
+    val safeFraction = if (bottomSheetFraction.isFinite()) {
+        bottomSheetFraction.coerceIn(0f, 1f)
+    } else {
+        0.88f
+    }
+    return when (presentation) {
+        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+        AdaptiveSheetPresentation.CENTERED_MODAL,
+        -> 1f
+
+        AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+            val isCompactHeight = windowHeight.isSpecified &&
+                windowHeight > 0.dp &&
+                windowHeight < COMPACT_HEIGHT_MIN_DP.dp
+            val isMidCompactViewport = windowHeight.isSpecified &&
+                windowHeight >= COMPACT_HEIGHT_MIN_DP.dp &&
+                windowHeight < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT
+            when {
+                isCompactHeight || isImeVisible -> 1f
+                isMidCompactViewport -> maxOf(safeFraction, COMPACT_HEIGHT_SHEET_FRACTION)
+                else -> safeFraction
+            }
+        }
+    }
+}
+
+/**
  * Presentation-aware `fillMaxHeight` helper for full-height sheet shells (such as
- * `AppearanceBottomSheet`). Uses full height (`1f`) on [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET]
- * and [AdaptiveSheetPresentation.CENTERED_MODAL], while preserving [bottomSheetFraction] on
- * [AdaptiveSheetPresentation.BOTTOM_SHEET].
+ * `AppearanceBottomSheet` and `LanguagePickerSheet`). Uses full height (`1f`) on
+ * [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET], [AdaptiveSheetPresentation.CENTERED_MODAL],
+ * and on [AdaptiveSheetPresentation.BOTTOM_SHEET] whenever the viewport is compact
+ * (`< COMPACT_HEIGHT_MIN_DP`) or the soft keyboard is visible (`rememberImeVisible() == true`),
+ * while preserving [bottomSheetFraction] on taller non-compact bottom sheets with the IME closed.
  */
 @Composable
 internal fun Modifier.adaptiveSheetFillHeight(
     bottomSheetFraction: Float = 0.88f,
-): Modifier = when (LocalAdaptiveSheetSpec.current.presentation) {
-    AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-    AdaptiveSheetPresentation.CENTERED_MODAL,
-    -> this.fillMaxHeight()
-
-    AdaptiveSheetPresentation.BOTTOM_SHEET -> {
-        // Compact-height viewports (short landscape, flip phones) cannot spare
-        // the portrait fraction: fixed chrome above a weighted scroll list
-        // crushes the list viewport below a usable height (Overlay matrix
-        // landscape 640x360 collapsed_node). Grow toward full height there;
-        // taller viewports keep the caller's fraction unchanged.
-        val windowHeight = rememberWindowHeightDp()
-        val effectiveFraction = if (windowHeight > 0.dp && windowHeight < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT) {
-            maxOf(bottomSheetFraction, COMPACT_HEIGHT_SHEET_FRACTION)
-        } else {
-            bottomSheetFraction
-        }
-        this.fillMaxHeight(effectiveFraction)
-    }
+): Modifier {
+    val presentation = LocalAdaptiveSheetSpec.current.presentation
+    val windowHeight = rememberWindowHeightDp()
+    val isImeVisible = rememberImeVisible()
+    val effectiveFraction = resolveAdaptiveSheetFillHeightFraction(
+        presentation = presentation,
+        bottomSheetFraction = bottomSheetFraction,
+        windowHeight = windowHeight,
+        isImeVisible = isImeVisible,
+    )
+    return this.fillMaxHeight(effectiveFraction)
 }
 
 /** Bottom-sheet height fraction floor on compact-height viewports. */
@@ -473,10 +515,11 @@ internal fun ViewportBoundedSheetBody(
         maxHeight = maxHeight,
         maxViewportHeightFraction = maxViewportHeightFraction,
     )
-    val heightModifier = when (policy.mode) {
-        AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT -> Modifier.fillMaxHeight()
-        AdaptiveSheetBodyHeightMode.UNBOUNDED_MODAL -> Modifier
-        AdaptiveSheetBodyHeightMode.BOUNDED_BOTTOM_SHEET -> Modifier.heightIn(max = policy.effectiveMaxHeight)
+    val heightModifier = when {
+        unifiedScroll -> Modifier
+        policy.mode == AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT -> Modifier.fillMaxHeight()
+        policy.mode == AdaptiveSheetBodyHeightMode.UNBOUNDED_MODAL -> Modifier
+        else -> Modifier.heightIn(max = policy.effectiveMaxHeight)
     }
 
     Column(

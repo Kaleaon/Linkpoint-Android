@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -40,10 +39,12 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -414,21 +415,31 @@ fun AppearanceBottomSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 120.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(0.88f)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetFillHeight(0.88f)
+                    },
+                )
                 .testTag("appearance_sheet_body"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            ) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 val isCompactStudioViewport = rememberIsCompactViewport()
@@ -461,43 +472,42 @@ fun AppearanceBottomSheet(
 
                 when (activeTab) {
                     ThemeStudioTab.CUSTOMIZE -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                        CompactChromeAdaptiveList(
+                            items = listOf("custom_theme_studio_body"),
+                            modifier = (if (unifiedScroll) Modifier else Modifier.weight(1f))
+                                .fillMaxWidth(),
                             contentPadding = PaddingValues(sheetPad),
                             verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            key = { it },
                         ) {
-                            item(key = "custom_theme_studio_body") {
-                                CustomThemeStudioTabContent(
-                                    draftTheme = draftTheme,
-                                    fallbackColors = fallbackColors,
-                                    contrastWarnings = contrastWarnings,
-                                    errorMessage = resolvedErrorMessage,
-                                    statusMessage = statusMessage,
-                                    onDismissError = {
-                                        errorMessage = null
-                                        validationErrors = emptyList()
-                                    },
-                                    onRenameTheme = { nextName ->
-                                        val updated = draftTheme.copy(
-                                            active = true,
-                                            name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
-                                        )
-                                        draftTheme = updated
-                                        statusMessage = null
-                                        host.setCustomThemePreview(updated)
-                                    },
-                                    onSelectToken = { token ->
-                                        editingTokenPreEditDraft = draftTheme
-                                        editingTokenPreEditLiveTheme = host.customTheme.value
-                                        editingToken = token
-                                    },
-                                    useVoidBackground = useVoidBackground,
-                                    activeLayoutName = activeLayout.name,
-                                    isLightPalette = isLightPaletteDraft,
-                                )
-                            }
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = resolvedErrorMessage,
+                                statusMessage = statusMessage,
+                                onDismissError = {
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                },
+                                onRenameTheme = { nextName ->
+                                    val updated = draftTheme.copy(
+                                        active = true,
+                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                    )
+                                    draftTheme = updated
+                                    statusMessage = null
+                                    host.setCustomThemePreview(updated)
+                                },
+                                onSelectToken = { token ->
+                                    editingTokenPreEditDraft = draftTheme
+                                    editingTokenPreEditLiveTheme = host.customTheme.value
+                                    editingToken = token
+                                },
+                                useVoidBackground = useVoidBackground,
+                                activeLayoutName = activeLayout.name,
+                                isLightPalette = isLightPaletteDraft,
+                            )
                         }
                         CustomThemeStudioFooter(
                             onSave = {
@@ -566,7 +576,7 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_palettes_two_column_row",
                             previewPaneTag = "appearance_palettes_preview_pane",
                             listTag = "appearance_palettes_list",
-                            modifier = Modifier.weight(1f),
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -616,7 +626,7 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_layouts_two_column_row",
                             previewPaneTag = "appearance_layouts_preview_pane",
                             listTag = "appearance_layouts_list",
-                            modifier = Modifier.weight(1f),
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -834,15 +844,17 @@ private fun AppearanceStudioTwoPaneTab(
     packsContent: @Composable (Modifier) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     val previewScrollState = rememberScrollState()
     val packsScrollState = rememberScrollState()
     val singleColumnScrollState = rememberScrollState()
+    val effectiveTwoColumn = twoColumn && !unifiedScroll
     MovableTwoPaneLayout(
         primaryContent = previewContent,
         secondaryContent = packsContent,
-        layoutKey = twoColumn,
+        layoutKey = effectiveTwoColumn,
     ) { movablePreview, movablePacks ->
-        if (twoColumn) {
+        if (effectiveTwoColumn) {
             Row(
                 modifier = modifier
                     .fillMaxWidth()
@@ -885,17 +897,24 @@ private fun AppearanceStudioTwoPaneTab(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .verticalScroll(singleColumnScrollState)
-                    .semantics {
-                        scrollToIndex { index ->
-                            if (index == 0) {
-                                scope.launch { singleColumnScrollState.scrollTo(0) }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    }
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .verticalScroll(singleColumnScrollState)
+                                .semantics {
+                                    scrollToIndex { index ->
+                                        if (index == 0) {
+                                            scope.launch { singleColumnScrollState.scrollTo(0) }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                }
+                        },
+                    )
                     .padding(sheetPad)
                     .testTag(listTag),
                 verticalArrangement = Arrangement.spacedBy(sheetGap),

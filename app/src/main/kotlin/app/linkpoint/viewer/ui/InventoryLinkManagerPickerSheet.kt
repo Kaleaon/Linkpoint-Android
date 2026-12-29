@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -178,85 +179,112 @@ internal fun LinkManagerItemPickerSheet(
             )
 
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            LazyColumn(
-                modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
-            ) {
-                if (scanResult.items.isEmpty()) {
-                    item(key = "picker_empty") {
-                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+            val renderUnifiedNonLazy = unifiedScroll && scanResult.items.size <= LINK_MANAGER_UNIFIED_NON_LAZY_LIMIT
+            val renderCapNotice: @Composable () -> Unit = {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .linkpointPoliteStatus()
+                        .testTag("link_manager_picker_cap_notice"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.link_manager_picker_cap_notice,
+                                scanResult.totalMatchCount,
+                                scanResult.items.size,
+                                scanResult.totalMatchCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurface,
+                        )
                     }
-                } else {
-                    if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
-                        item(key = "picker_cap_notice") {
-                            ThemedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics(mergeDescendants = true) {}
-                                    .linkpointPoliteStatus()
-                                    .testTag("link_manager_picker_cap_notice"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.Info,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.link_manager_picker_cap_notice,
-                                            scanResult.totalMatchCount,
-                                            scanResult.items.size,
-                                            scanResult.totalMatchCount,
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
-                                    )
-                                }
+                }
+            }
+            val renderPickerRow: @Composable (InventoryItem, String) -> Unit = { item, breadcrumb ->
+                ThemedCard(
+                    onClick = { onSelect(item) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .testTag("link_manager_picker_item_${item.id}"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Object,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = breadcrumb,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (renderUnifiedNonLazy) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
+                ) {
+                    if (scanResult.items.isEmpty()) {
+                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                    } else {
+                        if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
+                            renderCapNotice()
+                        }
+                        scanResult.items.forEach { (item, breadcrumb) ->
+                            key(item.id) {
+                                renderPickerRow(item, breadcrumb)
                             }
                         }
                     }
-                    items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        ThemedCard(
-                            onClick = { onSelect(item) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("link_manager_picker_item_${item.id}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Inventory.Object,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = breadcrumb,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                }
+            } else {
+                LazyColumn(
+                    modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
+                ) {
+                    if (scanResult.items.isEmpty()) {
+                        item(key = "picker_empty") {
+                            EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                        }
+                    } else {
+                        if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
+                            item(key = "picker_cap_notice") {
+                                renderCapNotice()
                             }
+                        }
+                        items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
+                            renderPickerRow(item, breadcrumb)
                         }
                     }
                 }
