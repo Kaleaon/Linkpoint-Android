@@ -3126,8 +3126,10 @@
     <string name="sound_ui_copy_uuid_cd">复制音效 UUID</string>
     <string name="sound_ui_event_alert">世界提醒</string>
     <string name="sound_ui_event_chat_message">聊天消息</string>
+    <string name="sound_ui_event_conference_chat_message">会议聊天</string>
     <string name="sound_ui_event_friend_offline">好友离线</string>
     <string name="sound_ui_event_friend_online">好友上线</string>
+    <string name="sound_ui_event_group_chat_message">群组聊天</string>
     <string name="sound_ui_event_group_notice">群组通知</string>
     <string name="sound_ui_event_im_received">即时消息</string>
     <string name="sound_ui_event_inventory_unpacked">物品栏已解包</string>
@@ -3138,6 +3140,7 @@
     <string name="sound_ui_event_preview_cd">试听%1$s</string>
     <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
     <string name="sound_ui_event_teleport">传送</string>
+    <string name="sound_ui_event_vip_friend_im">VIP 好友私聊</string>
     <string name="sound_ui_filter_clear">清除筛选</string>
     <string name="sound_ui_filter_empty">没有匹配的界面音效。</string>
     <string name="sound_ui_filter_placeholder">筛选界面音效</string>

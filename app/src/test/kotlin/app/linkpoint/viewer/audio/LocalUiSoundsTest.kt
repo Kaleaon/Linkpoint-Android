@@ -1017,6 +1017,9 @@ class LocalUiSoundsTest {
     @Test
     fun `notificationChannelFor maps all notification effects and leaves non-notification effects procedural`() {
         assertEquals(BackgroundNotificationChannel.PRIVATE_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.IM_RECEIVED))
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.GROUP_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.GROUP_NOTICE))
         assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
