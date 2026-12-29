@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -216,9 +215,13 @@ internal fun resolveThemedAccordionHeaderColors(
     } else {
         baseSurfaces
     }
+    val roleColor = resolveSectionTitleColor(
+        role = look.sectionTitleChrome.titleColorRole,
+        colorScheme = colorScheme,
+    )
     return ThemedAccordionHeaderColors(
         titleColor = ColorContrast.ensureMinContrastAgainstAll(
-            fg = if (isDanger) colorScheme.error else colorScheme.onSurface,
+            fg = if (isDanger) colorScheme.error else roleColor,
             backgrounds = backgrounds,
             minRatio = textFloor,
         ),
@@ -228,7 +231,7 @@ internal fun resolveThemedAccordionHeaderColors(
             minRatio = textFloor,
         ),
         accentTint = ColorContrast.ensureMinContrastAgainstAll(
-            fg = if (isDanger) colorScheme.error else colorScheme.primary,
+            fg = if (isDanger) colorScheme.error else roleColor,
             backgrounds = backgrounds,
             minRatio = chromeFloor,
         ),
@@ -335,13 +338,19 @@ fun ThemedAccordionSection(
     )
     val accentTint = headerColors.accentTint
     val titleColor = headerColors.titleColor
-    val isLcarsPillCap = look.sectionTitleChrome.leadingIndicator == SectionTitleLeadingIndicator.LCARS_PILL_CAP
-    val titleStyle = if (isLcarsPillCap) {
-        MaterialTheme.typography.titleSmall.copy(
-            letterSpacing = look.headerLetterSpacing.sp,
-        )
+    val sectionChrome = look.sectionTitleChrome
+    val titlePresentation = resolveSectionTitlePresentation(
+        title = title,
+        sectionChrome = sectionChrome,
+        headerLetterSpacing = look.headerLetterSpacing,
+        uppercaseHeaders = look.uppercaseLabels,
+        defaultStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        metroStyle = MaterialTheme.typography.titleMedium,
+    )
+    val leadingIndicatorTestTag = if (sectionChrome.leadingIndicator == SectionTitleLeadingIndicator.LCARS_PILL_CAP) {
+        "themed_accordion_lcars_pill_cap"
     } else {
-        MaterialTheme.typography.titleSmall
+        null
     }
     val showActiveBadge = hasActiveOverride || activeCount > 0
     val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
@@ -375,16 +384,12 @@ fun ThemedAccordionSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier,
             ) {
-                if (isLcarsPillCap) {
-                    val lcars = look.lcars
-                    LcarsPillCap(
-                        color = accentTint,
-                        width = lcars.sectionCapWidth,
-                        height = lcars.sectionCapHeight,
-                        shape = lcars.pillShape,
-                        modifier = Modifier.testTag("themed_accordion_lcars_pill_cap"),
-                    )
-                }
+                SectionTitleLeadingIndicatorChrome(
+                    indicator = sectionChrome.leadingIndicator,
+                    color = accentTint,
+                    look = look,
+                    testTag = leadingIndicatorTestTag,
+                )
                 if (icon != null) {
                     Icon(
                         imageVector = icon,
@@ -398,9 +403,8 @@ fun ThemedAccordionSection(
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Text(
-                        text = title,
-                        style = titleStyle,
-                        fontWeight = FontWeight.SemiBold,
+                        text = titlePresentation.text,
+                        style = titlePresentation.textStyle,
                         color = titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
