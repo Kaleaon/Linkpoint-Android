@@ -220,6 +220,20 @@ object OffscreenHiResSnapshotPolicy {
     }
 
     /**
+     * Resolve the Depth of Field focus distance in meters to apply to an offscreen snapshot
+     * Filament `Camera`. Returns `null` when DoF is disabled or when [appliedFocusDistanceMeters]
+     * is uninitialized (`Float.NaN`), non-finite, or non-positive.
+     */
+    fun resolveOffscreenFocusDistanceMeters(
+        dofEnabled: Boolean,
+        appliedFocusDistanceMeters: Float,
+    ): Float? {
+        if (!dofEnabled) return null
+        if (!appliedFocusDistanceMeters.isFinite() || appliedFocusDistanceMeters <= 0f) return null
+        return appliedFocusDistanceMeters
+    }
+
+    /**
      * Convert tightly packed RGBA8 bytes returned by Filament `Renderer.readPixels` into Android
      * `ARGB_8888` pixel ints. Flips rows vertically when [isBottomUp] is `true` (Filament
      * `readPixels` bottom-left origin convention).

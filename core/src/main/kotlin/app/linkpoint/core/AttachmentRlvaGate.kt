@@ -305,6 +305,16 @@ internal class AttachmentRlvaGate(
         targetId: UUID,
         rawPointName: String = "",
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Decision = canDetachInventoryItems(
+        itemIds = listOf(targetId, itemId),
+        rawPointName = rawPointName,
+        origin = origin,
+    )
+
+    private fun canDetachInventoryItems(
+        itemIds: Collection<UUID>,
+        rawPointName: String = "",
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
@@ -314,18 +324,14 @@ internal class AttachmentRlvaGate(
                 typedReason = SessionNoticeReason.RlvaDetachRestricted,
             )
         }
-        val objectIds = collectObjectIdsForItem(itemId, targetId, includeNameFallback = false)
+        val objectIds = collectObjectIdsForItems(itemIds, includeNameFallback = false)
         if (rlva.isAnyObjectDetachLocked(objectIds)) {
             return Decision.Blocked(
                 reason = "Detaching this locked attachment is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaDetachLockedAttachmentRestricted,
             )
         }
-        val selfId = selfIdProvider()
-        val resolvedPointId =
-            wornAttachmentTracker.resolvePointId(targetId, scene, selfId)
-                ?: wornAttachmentTracker.resolvePointId(itemId, scene, selfId)
-                ?: findLiveAttachmentPointId(objectIds)
+        val resolvedPointId = resolveKnownPointIdForItems(itemIds, objectIds)
         val effectivePointName = rawPointName.trim().ifEmpty {
             resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
         }
@@ -436,11 +442,13 @@ internal class AttachmentRlvaGate(
 
     /**
      * Evaluate whether `#RLV` forced attach of an attachment item in [folderPath] identified by
-     * [itemIds] is permitted. Resolves any known attachment point internally before enforcing
-     * folder locks, per-point `@addattach:<point>` / `@attach:<point>`, and item/point locks on
-     * replace while allowing [RlvaMutationOrigin.SCRIPT] `#RLV` actions under manual-only locks
-     * (`@addattach=n`, `@defaultwear=n`, `@remattach=n`, `@sharedwear`, `@sharedunwear`,
-     * `@unsharedunwear=n`).
+     * [itemIds] is permitted. Resolves the item's current attachment point and worn status before
+     * evaluating destination attach rules: when the item is already worn and moves off its current
+     * point (or replaces from an unknown current point), enforces [canDetachInventoryItem] for
+     * [origin] before checking destination attach locks, while preserving same-point re-attach,
+     * additive default-point attach with no point move, and [RlvaMutationOrigin.SCRIPT] bypass of
+     * manual-only locks (`@addattach=n`, `@defaultwear=n`, `@remattach=n`, `@sharedwear`,
+     * `@sharedunwear`, `@unsharedunwear=n`).
      */
     fun canAttachSharedItem(
         folderPath: String,
@@ -457,9 +465,24 @@ internal class AttachmentRlvaGate(
             )
         }
         val objectIds = collectObjectIdsForItems(itemIds, includeNameFallback = false)
-        val folderPt = explicitAttachmentPt?.takeIf { it > 0 }
+        val currentPt = resolveKnownPointIdForItems(itemIds, objectIds)
+        val folderPt = explicitAttachmentPt?.let { it and ATTACHMENT_POINT_MASK }?.takeIf { it > 0 }
             ?: RlvaEngine.parseAttachPointFromFolderPath(folderPath)
-        val resolvedPt = folderPt ?: resolveKnownPointIdForItems(itemIds, objectIds) ?: 0
+        val resolvedPt = folderPt ?: currentPt ?: 0
+        val isWorn = isInventoryItemCurrentlyWorn(objectIds)
+        val additiveDefaultNoPointMove = !replaceExisting && folderPt == null
+        val movesFromCurrentPoint =
+            !additiveDefaultNoPointMove && (currentPt == null || resolvedPt != currentPt)
+        if (isWorn && movesFromCurrentPoint) {
+            val detachDecision = canDetachInventoryItems(
+                itemIds = itemIds,
+                rawPointName = currentPt?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty(),
+                origin = origin,
+            )
+            if (!detachDecision.isAllowed) {
+                return detachDecision
+            }
+        }
         return canAttach(
             attachmentPt = resolvedPt,
             add = !replaceExisting,
@@ -492,6 +515,66 @@ internal class AttachmentRlvaGate(
             itemId = itemId,
             targetId = targetId,
             rawPointName = "",
+            origin = origin,
+        )
+    }
+
+    /**
+     * Evaluate whether `#RLV` shared-folder wearing of a wearable in [folderPath] for [slot]
+     * (with [incomingItemIds] and optional [replacedItemIds]) is permitted for [origin] by
+     * `#RLV` folder attach locks, `@addoutfit` / `@remoutfit` layer locks, and `#RLV` folder
+     * detach locks on any replaced wearables.
+     */
+    fun canAttachSharedWearable(
+        folderPath: String,
+        slot: WearableType,
+        incomingItemIds: Collection<UUID>,
+        replacedItemIds: Collection<UUID> = emptySet(),
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.SCRIPT,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (!rlva.canAttachSharedFolder(folderPath, origin = origin)) {
+            return Decision.Blocked(
+                reason = "Attaching from #RLV/$folderPath is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaAttachSharedFolderRestricted(folderPath),
+            )
+        }
+        return canWearWearable(
+            slot = slot,
+            incomingItemIds = incomingItemIds,
+            replacedItemIds = replacedItemIds,
+            origin = origin,
+        )
+    }
+
+    /**
+     * Evaluate whether `#RLV` shared-folder removal of a wearable in [folderPath] for [slot]
+     * identified by [itemIds] is permitted for [origin] by body-part protection, `#RLV` folder
+     * detach locks (both [folderPath] and any `#RLV` folder containing [itemIds]), and
+     * `@remoutfit` layer locks.
+     */
+    fun canDetachSharedWearable(
+        folderPath: String,
+        slot: WearableType,
+        itemIds: Collection<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.SCRIPT,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (slot.isBodyPart) {
+            return Decision.Blocked(
+                reason = "Removing ${slot.label} is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot),
+            )
+        }
+        if (!rlva.canDetachSharedFolder(folderPath, origin = origin)) {
+            return Decision.Blocked(
+                reason = "Detaching from #RLV/$folderPath is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaDetachSharedFolderRestricted(folderPath),
+            )
+        }
+        return canRemoveWearable(
+            slot = slot,
+            itemIds = itemIds,
             origin = origin,
         )
     }

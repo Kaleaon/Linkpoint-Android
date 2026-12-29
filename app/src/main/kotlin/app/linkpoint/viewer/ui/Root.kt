@@ -1682,6 +1682,9 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
+                    val isDesktopShellActive = isWide &&
+                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+                        desktopChrome.enabled
                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                         viewportWidthDp = maxWidth,
                         posture = shellWindowClass.posture,
@@ -1699,6 +1702,7 @@ internal fun Main(
                         useStartRail = useStartRail,
                         isUltraCompact = isUltraCompactWidth || isCompactHeight,
                         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+                        isDesktopShellActive = isDesktopShellActive,
                     )
                     val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
                         resolveVisibleNavDestinations(
@@ -1712,9 +1716,6 @@ internal fun Main(
                             visibleNavDestinations = shellVisibleNavDestinations,
                         )
                     }
-                    val isDesktopShellActive = isWide &&
-                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-                        desktopChrome.enabled
                     SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,

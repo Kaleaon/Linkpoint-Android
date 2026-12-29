@@ -204,8 +204,9 @@ internal fun performWearFeedback(
 }
 
 /**
- * Audio-aware Wear Material 3 [Button] wrapper that emits [WearUiAudioCue.CLICK] via
- * [LocalWearUiAudioFeedback] before invoking [onClick].
+ * Audio-aware Wear Material 3 [Button] wrapper that optionally emits [audioCue] via
+ * [LocalWearUiAudioFeedback] before invoking [onClick]. Pass `audioCue = null` when the action
+ * already emits a semantic navigation, modal, or post-state cue.
  */
 @Composable
 fun WearAudioButton(
@@ -216,13 +217,16 @@ fun WearAudioButton(
     icon: (@Composable BoxScope.() -> Unit)? = null,
     secondaryLabel: (@Composable RowScope.() -> Unit)? = null,
     transformation: SurfaceTransformation? = null,
+    audioCue: WearUiAudioCue? = WearUiAudioCue.CLICK,
     label: @Composable RowScope.() -> Unit,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
     // ui-audio-primitive: WearAudioButton wraps Wear Material3 Button with click audio
     Button(
         onClick = {
-            performClickAudio(WearUiAudioCue.CLICK)
+            if (audioCue != null) {
+                performClickAudio(audioCue)
+            }
             onClick()
         },
         modifier = modifier,
@@ -236,8 +240,9 @@ fun WearAudioButton(
 }
 
 /**
- * Audio-aware Wear Material 3 [CompactButton] wrapper that emits [WearUiAudioCue.CLICK] via
- * [LocalWearUiAudioFeedback] before invoking [onClick].
+ * Audio-aware Wear Material 3 [CompactButton] wrapper that optionally emits [audioCue] via
+ * [LocalWearUiAudioFeedback] before invoking [onClick]. Pass `audioCue = null` when the action
+ * already emits a semantic navigation or modal cue.
  */
 @Composable
 fun WearAudioCompactButton(
@@ -247,13 +252,16 @@ fun WearAudioCompactButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     icon: (@Composable BoxScope.() -> Unit)? = null,
     transformation: SurfaceTransformation? = null,
+    audioCue: WearUiAudioCue? = WearUiAudioCue.CLICK,
     label: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
     // ui-audio-primitive: WearAudioCompactButton wraps Wear Material3 CompactButton with click audio
     CompactButton(
         onClick = {
-            performClickAudio(WearUiAudioCue.CLICK)
+            if (audioCue != null) {
+                performClickAudio(audioCue)
+            }
             onClick()
         },
         modifier = modifier,
@@ -266,8 +274,9 @@ fun WearAudioCompactButton(
 }
 
 /**
- * Audio-aware Wear Material 3 [TitleCard] wrapper for interactive cards that emits
- * [WearUiAudioCue.CLICK] via [LocalWearUiAudioFeedback] before invoking [onClick].
+ * Audio-aware Wear Material 3 [TitleCard] wrapper for interactive cards that optionally emits
+ * [audioCue] via [LocalWearUiAudioFeedback] before invoking [onClick]. Pass `audioCue = null`
+ * when the action already emits a semantic navigation cue.
  */
 @Composable
 fun WearAudioTitleCard(
@@ -279,13 +288,16 @@ fun WearAudioTitleCard(
     time: (@Composable () -> Unit)? = null,
     colors: CardColors = CardDefaults.cardColors(),
     transformation: SurfaceTransformation? = null,
+    audioCue: WearUiAudioCue? = WearUiAudioCue.CLICK,
     content: (@Composable () -> Unit)? = null,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
     // ui-audio-primitive: WearAudioTitleCard wraps interactive Wear Material3 TitleCard with click audio
     TitleCard(
         onClick = {
-            performClickAudio(WearUiAudioCue.CLICK)
+            if (audioCue != null) {
+                performClickAudio(audioCue)
+            }
             onClick()
         },
         title = title,

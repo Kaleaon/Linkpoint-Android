@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +57,12 @@ class OfflineBuildStudioViewportRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
-        val attachedSurfaces = ArrayList<SurfaceView>()
+        val attachedSurfaces = ArrayList<TextureView>()
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) {
-            val _ = attachedSurfaces.add(surfaceView)
+        override fun attach(textureView: TextureView) {
+            val _ = attachedSurfaces.add(textureView)
         }
 
         override fun setPaused(paused: Boolean) = Unit
@@ -346,7 +346,7 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(FilamentBackendApi.VULKAN, createdRenderers[0].first)
         assertFalse(createdRenderers[0].second.destroyCount > 0)
         assertTrue(
-            "Initial Build Studio renderer must attach to a SurfaceView",
+            "Initial Build Studio renderer must attach to a TextureView",
             createdRenderers[0].second.attachedSurfaces.isNotEmpty(),
         )
         val firstSurface = createdRenderers[0].second.attachedSurfaces.last()
@@ -360,12 +360,12 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(1, createdRenderers[0].second.destroyCount)
         assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
         assertTrue(
-            "Recreated Build Studio renderer must attach to a SurfaceView",
+            "Recreated Build Studio renderer must attach to a TextureView",
             createdRenderers[1].second.attachedSurfaces.isNotEmpty(),
         )
         val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
         assertNotSame(
-            "Toggling filamentApiPreference must attach recreated renderer to a distinct SurfaceView",
+            "Toggling filamentApiPreference must attach recreated renderer to a distinct TextureView",
             firstSurface,
             secondSurface,
         )
