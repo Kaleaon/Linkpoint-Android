@@ -27,13 +27,6 @@ import kotlinx.coroutines.flow.*
 import java.util.UUID
 import kotlin.random.Random
 
-internal fun ViewerSession.clearPendingPostRezPermissions() {
-    synchronized(worldState.pendingPostRezLock) {
-        worldState.pendingPostRezPermissions.clear()
-        worldState.appliedPostRezLocalIds.clear()
-    }
-}
-
 /**
  * Match newly arrived root prims from `ObjectUpdate` against pending [rezPrim] requests,
  * expire stale entries past [POST_REZ_PERMISSIONS_TIMEOUT_MS], and send `ObjectPermissions`

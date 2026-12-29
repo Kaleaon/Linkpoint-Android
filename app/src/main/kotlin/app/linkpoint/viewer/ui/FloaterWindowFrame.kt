@@ -446,6 +446,7 @@ internal fun FloaterWindowFrame(
     val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnResetRect by rememberUpdatedState(onResetRect)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
@@ -517,6 +518,21 @@ internal fun FloaterWindowFrame(
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
+    val onResetGeometry: () -> Unit = {
+        val resetHandler = currentOnResetRect
+        if (resetHandler != null) {
+            resetHandler()
+        } else {
+            currentOnRectChange(
+                LayoutPackStateController.enforceFloaterRect(
+                    rect = initialClampedRect,
+                    viewport = currentViewport,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
+                ),
+            )
+        }
+    }
     var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
     var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
     val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
@@ -1250,18 +1266,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1312,18 +1317,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
