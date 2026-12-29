@@ -304,7 +304,7 @@ class ForegroundAlertRouterTest {
 
         assertEquals(
             setOf(
-                SoundCall(UiSoundEffect.IM_RECEIVED, newConfSender, true),
+                SoundCall(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, newConfSender, true),
                 SoundCall(UiSoundEffect.ALERT, newDialogObject, true),
                 SoundCall(UiSoundEffect.ALERT, newPermTask, true),
             ),
@@ -467,7 +467,7 @@ class ForegroundAlertRouterTest {
         assertEquals(
             listOf(
                 SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
+                SoundCall(UiSoundEffect.GROUP_CHAT_MESSAGE, senderId, true),
                 SoundCall(UiSoundEffect.MONEY_INCREASE, senderId, true),
             ),
             fixture.played,
@@ -476,7 +476,7 @@ class ForegroundAlertRouterTest {
             listOf(
                 AlertBackgroundChannel.PRIVATE_IM,
                 AlertBackgroundChannel.GROUP_CHAT,
-                null,
+                AlertBackgroundChannel.LINDEN_SALES,
             ),
             fixture.playedChannels,
         )
@@ -691,7 +691,7 @@ class ForegroundAlertRouterTest {
         runCurrent()
 
         assertEquals(1, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played.single().effect)
+        assertEquals(UiSoundEffect.GROUP_CHAT_MESSAGE, fixture.played.single().effect)
         assertEquals(AlertBackgroundChannel.GROUP_CHAT, fixture.playedChannels.single())
 
         // Unmuting must not replay previously silenced messages, but subsequent messages must sound.
@@ -703,7 +703,7 @@ class ForegroundAlertRouterTest {
         runCurrent()
 
         assertEquals(2, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[1].effect)
+        assertEquals(UiSoundEffect.GROUP_CHAT_MESSAGE, fixture.played[1].effect)
     }
 
     private fun sampleMcpApproval(
@@ -1162,8 +1162,8 @@ class ForegroundAlertRouterTest {
         assertEquals(
             listOf(
                 SoundCall(UiSoundEffect.IM_RECEIVED, openPeerId, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
+                SoundCall(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, senderA, true),
+                SoundCall(UiSoundEffect.GROUP_CHAT_MESSAGE, senderA, true),
                 SoundCall(UiSoundEffect.GROUP_NOTICE, openGroupId, true),
             ),
             fixture.played,
@@ -1321,7 +1321,7 @@ class ForegroundAlertRouterTest {
         fixture.chat.value = fixture.chat.value + ChatEntry(4L, ChatKind.IM, vipId, "Partner VIP", "Are you there?", timestampMs = nowMs)
         runCurrent()
         assertEquals(1, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[0].effect)
+        assertEquals(UiSoundEffect.VIP_FRIEND_IM, fixture.played[0].effect)
         assertEquals(vipId, fixture.played[0].senderId)
         assertEquals(false, fixture.played[0].respectDoNotDisturb)
         assertEquals(listOf<AlertBackgroundChannel?>(AlertBackgroundChannel.VIP_FRIEND_IM), fixture.playedChannels)
@@ -1350,5 +1350,99 @@ class ForegroundAlertRouterTest {
         assertEquals(4, fixture.played.size)
         assertEquals(false, fixture.played[3].respectDoNotDisturb)
         assertEquals(AlertBackgroundChannel.VIP_FRIEND_IM, fixture.playedChannels[3])
+    }
+
+    @Test
+    fun `incoming payment routes to LINDEN_SALES while outgoing confirmed debit clears channel to null for primary and companion`() = runTest {
+        var nowMs = 10_000L
+        val policy = UiSoundPolicy(clockMs = { nowMs })
+        val payerId = UUID.randomUUID()
+        val vendorId = UUID.randomUUID()
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Primary incoming PaymentStatus.RECEIVED -> MONEY_INCREASE with LINDEN_SALES channel.
+        fixture.paymentNotices.value = listOf(
+            PaymentNotice(
+                id = 101L,
+                direction = PaymentDirection.INCOMING,
+                targetId = payerId,
+                targetName = "Buyer",
+                isResident = true,
+                amount = 25,
+                status = PaymentStatus.RECEIVED,
+                timestampMs = nowMs,
+            ),
+        )
+        runCurrent()
+
+        // Primary outgoing PaymentStatus.CONFIRMED -> MONEY_DECREASE with null channel.
+        nowMs += 5_000L
+        fixture.paymentNotices.value = fixture.paymentNotices.value + PaymentNotice(
+            id = 102L,
+            direction = PaymentDirection.OUTGOING,
+            targetId = vendorId,
+            targetName = "Vendor",
+            isResident = false,
+            amount = 25,
+            status = PaymentStatus.CONFIRMED,
+            timestampMs = nowMs,
+        )
+        runCurrent()
+
+        // Companion incoming PaymentStatus.RECEIVED -> MONEY_INCREASE with LINDEN_SALES channel.
+        nowMs += 5_000L
+        fixture.router.onCompanionPaymentNotice(
+            accountScope = "agni:alt",
+            notice = PaymentNotice(
+                id = 103L,
+                direction = PaymentDirection.INCOMING,
+                targetId = payerId,
+                targetName = "AltBuyer",
+                isResident = true,
+                amount = 50,
+                status = PaymentStatus.RECEIVED,
+                timestampMs = nowMs,
+            ),
+        )
+
+        // Companion outgoing PaymentStatus.CONFIRMED -> MONEY_DECREASE with null channel.
+        nowMs += 5_000L
+        fixture.router.onCompanionPaymentNotice(
+            accountScope = "agni:alt",
+            notice = PaymentNotice(
+                id = 104L,
+                direction = PaymentDirection.OUTGOING,
+                targetId = vendorId,
+                targetName = "AltVendor",
+                isResident = false,
+                amount = 50,
+                status = PaymentStatus.CONFIRMED,
+                timestampMs = nowMs,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                SoundCall(UiSoundEffect.MONEY_INCREASE, payerId, true),
+                SoundCall(UiSoundEffect.MONEY_DECREASE, null, false),
+                SoundCall(UiSoundEffect.MONEY_INCREASE, payerId, true),
+                SoundCall(UiSoundEffect.MONEY_DECREASE, null, false),
+            ),
+            fixture.played,
+        )
+        assertEquals(
+            listOf(
+                AlertBackgroundChannel.LINDEN_SALES,
+                null,
+                AlertBackgroundChannel.LINDEN_SALES,
+                null,
+            ),
+            fixture.playedChannels,
+        )
     }
 }

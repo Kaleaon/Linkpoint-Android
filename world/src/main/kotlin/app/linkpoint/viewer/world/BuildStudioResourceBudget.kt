@@ -81,6 +81,7 @@ internal fun shaderSupportsBuildStudioExtendedPbr(
     -> true
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
     WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
     WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
     WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,

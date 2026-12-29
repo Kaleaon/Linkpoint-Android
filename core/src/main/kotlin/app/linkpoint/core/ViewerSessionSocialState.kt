@@ -41,6 +41,8 @@ internal class ViewerSessionSocialState(
     val _serverDmHistory = MutableStateFlow<Map<UUID, List<ServerDmMessage>>>(emptyMap())
     val serverDmCursors = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     val serverDmTerminalPeers = java.util.Collections.synchronizedSet(HashSet<UUID>())
+    val serverDmRlvaSkippedPeers = java.util.Collections.synchronizedSet(HashSet<UUID>())
+    val serverDmInitialPrefetchHadRlvaSkips = AtomicBoolean(false)
     val _serverDmHasMore = MutableStateFlow<Map<UUID, Boolean>>(emptyMap())
     val _serverDmLoadingPeers = MutableStateFlow<Set<UUID>>(emptySet())
     val serverDmJobLock = Any()
@@ -262,6 +264,8 @@ internal val ViewerSession.serverDmHistoryBacking get() = socialState.serverDmHi
 internal val ViewerSession._serverDmHistory get() = socialState._serverDmHistory
 internal val ViewerSession.serverDmCursors get() = socialState.serverDmCursors
 internal val ViewerSession.serverDmTerminalPeers get() = socialState.serverDmTerminalPeers
+internal val ViewerSession.serverDmRlvaSkippedPeers get() = socialState.serverDmRlvaSkippedPeers
+internal val ViewerSession.serverDmInitialPrefetchHadRlvaSkips get() = socialState.serverDmInitialPrefetchHadRlvaSkips
 internal val ViewerSession._serverDmHasMore get() = socialState._serverDmHasMore
 internal val ViewerSession._serverDmLoadingPeers get() = socialState._serverDmLoadingPeers
 internal val ViewerSession.serverDmJobLock get() = socialState.serverDmJobLock

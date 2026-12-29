@@ -642,6 +642,7 @@ internal object MaterialBroadcastScopeLogic {
         litMasked: Iterable<MI>,
         litBlend: Iterable<MI>,
         litRefract: Iterable<MI>,
+        litRefractThin: Iterable<MI> = emptyList(),
         avatarSkinSss: Iterable<MI>,
         avatarSkinSssMask: Iterable<MI>,
         staticBatchLit: Iterable<MI>,
@@ -652,6 +653,7 @@ internal object MaterialBroadcastScopeLogic {
         for (mi in litMasked) action(mi)
         for (mi in litBlend) action(mi)
         for (mi in litRefract) action(mi)
+        for (mi in litRefractThin) action(mi)
         for (mi in avatarSkinSss) action(mi)
         for (mi in avatarSkinSssMask) action(mi)
         for (mi in staticBatchLit) {
@@ -664,6 +666,7 @@ internal object MaterialBroadcastScopeLogic {
         litMasked: Iterable<MI>,
         litBlend: Iterable<MI>,
         litRefract: Iterable<MI>,
+        litRefractThin: Iterable<MI> = emptyList(),
         avatarSkinSss: Iterable<MI>,
         avatarSkinSssMask: Iterable<MI>,
         staticBatchLit: Iterable<MI>,
@@ -676,6 +679,7 @@ internal object MaterialBroadcastScopeLogic {
             litMasked = litMasked,
             litBlend = litBlend,
             litRefract = litRefract,
+            litRefractThin = litRefractThin,
             avatarSkinSss = avatarSkinSss,
             avatarSkinSssMask = avatarSkinSssMask,
             staticBatchLit = staticBatchLit,
@@ -1261,6 +1265,7 @@ internal class MaterialVariantWarmupCoordinator {
         /** Phase 2 secondary materials drained rate-limited on [Material.CompilerPriorityQueue.LOW] during idle frames. */
         val SECONDARY_WARMUP_MATERIAL_NAMES: List<String> = listOf(
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             "underwater",
             RenderTierPolicy.MATERIAL_GOD_RAYS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
@@ -1331,6 +1336,7 @@ internal class MaterialVariantWarmupCoordinator {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
@@ -1444,6 +1450,7 @@ internal fun Materials.warmCoreVariantsImpl(
         deviceTier = activeDeviceTier,
         allowTwoPassBlend = allowTwoPassBlend,
         hasPrimLitRefract = primLitRefract != null,
+        hasPrimLitRefractThin = primLitRefractThin != null,
         hasUnderwater = worldCoreMaterials != null,
         hasGodRays = godRays != null,
         hasPrimLitExtProbe = primLitExtProbe != null,
@@ -1539,6 +1546,7 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract != null
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin != null
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss != null
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask != null
         else -> return false
@@ -1566,6 +1574,7 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract = mat
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin = mat
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss = mat
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask = mat
     }
@@ -1595,6 +1604,7 @@ internal fun Materials.missingMaterialsForTierImpl(tier: DeviceTier): List<Strin
         if (primLitExtProbeBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND)
         if (primLitExtProbeBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS)
         if (primLitRefract != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT)
+        if (primLitRefractThin != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN)
         if (avatarSkinSss != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)
         if (avatarSkinSssMask != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)
     }
@@ -1636,6 +1646,7 @@ internal fun selectSecondaryWarmupMaterialNamesImpl(
     deviceTier: DeviceTier,
     allowTwoPassBlend: Boolean,
     hasPrimLitRefract: Boolean,
+    hasPrimLitRefractThin: Boolean,
     hasUnderwater: Boolean,
     hasGodRays: Boolean,
     hasPrimLitExtProbe: Boolean,
@@ -1648,6 +1659,7 @@ internal fun selectSecondaryWarmupMaterialNamesImpl(
 ).filter { name ->
     when (name) {
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> hasPrimLitRefractThin
         "underwater" -> hasUnderwater
         RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
@@ -1745,6 +1757,10 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }
         primLitRefract = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN in disabledNames) {
+        primLitRefractThin?.let { retiredMaterials.add(it) }
+        primLitRefractThin = null
     }
     if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
         avatarSkinSss?.let { retiredMaterials.add(it) }

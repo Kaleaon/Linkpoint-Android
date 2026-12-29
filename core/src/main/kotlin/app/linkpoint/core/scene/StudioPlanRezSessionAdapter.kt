@@ -134,6 +134,7 @@ interface StudioPlanRezSession : PrimRezSession {
     )
     fun updateObjectLight(localId: Long, params: LightParams?)
     fun updateObjectLightImage(localId: Long, params: LightImageParams?)
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {}
     fun updateObjectFlexible(localId: Long, params: FlexibleParams?)
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry)
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData)
@@ -293,6 +294,8 @@ class ViewerSessionStudioPlanAdapter(
     override fun updateObjectLight(localId: Long, params: LightParams?) = session.updateObjectLight(localId, params)
 
     override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = session.updateObjectLightImage(localId, params)
+
+    override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) = session.updateObjectSculpt(localId, sculpt)
 
     override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = session.updateObjectFlexible(localId, params)
 

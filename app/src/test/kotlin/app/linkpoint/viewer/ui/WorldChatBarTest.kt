@@ -1932,6 +1932,128 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun pspXmbNearbyChatToastsFallBackToOpaqueHighContrastSurfaceAndMeet7To1AcrossAll64Palettes() {
+        val pack = LayoutPacks.PSP_XMB
+        val chrome = LookResolver.worldChatChromeFor(pack.navChrome)
+        val backdrops = listOf(Color.Black, Color.White)
+
+        for (palette in Palettes.ALL) {
+            val standardScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val standardExtra = buildLinkpointExtraColors(palette, pack, highContrast = false)
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val standardLook = LookResolver.resolve(pack, standardScheme, standardExtra, highContrast = false)
+            val highContrastLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+
+            for (glassEnabled in listOf(false, true)) {
+                for (highContrast in listOf(false, true)) {
+                    val expectedApplySurfaceTreatment = !glassEnabled || highContrast
+                    assertEquals(
+                        "${palette.key} glassEnabled=$glassEnabled highContrast=$highContrast applySurfaceTreatment",
+                        expectedApplySurfaceTreatment,
+                        resolveNearbyChatToastApplySurfaceTreatment(
+                            navChrome = pack.navChrome,
+                            toastChromeStyle = chrome.toastChromeStyle,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        ),
+                    )
+
+                    // Asymmetric case 1: explicit highContrast = true with a standard ResolvedLook (look.highContrast = false).
+                    // Asymmetric case 2: look.highContrast = true with default highContrast = false.
+                    if (highContrast) {
+                        val explicitColors = resolveNearbyChatToastColors(
+                            colorScheme = standardScheme,
+                            look = standardLook,
+                            extra = standardExtra,
+                            glassEnabled = glassEnabled,
+                            highContrast = true,
+                        )
+                        val lookHcColors = resolveNearbyChatToastColors(
+                            colorScheme = hcScheme,
+                            look = highContrastLook,
+                            extra = hcExtra,
+                            glassEnabled = glassEnabled,
+                        )
+
+                        for (age in 0..2) {
+                            val explicitAlpha = resolveNearbyChatToastSurfaceAlpha(
+                                pack = pack,
+                                look = standardLook,
+                                ageFromNewest = age,
+                                highContrast = true,
+                            )
+                            assertEquals(
+                                "${palette.key} explicit HC age=$age glass=$glassEnabled alpha",
+                                1f,
+                                explicitAlpha,
+                                0.0001f,
+                            )
+                            val explicitSurface = standardLook.panelSurface.copy(alpha = explicitAlpha)
+                            assertEquals(standardLook.panelSurface.copy(alpha = 1f), explicitSurface)
+
+                            val lookHcAlpha = resolveNearbyChatToastSurfaceAlpha(
+                                pack = pack,
+                                look = highContrastLook,
+                                ageFromNewest = age,
+                            )
+                            assertEquals(
+                                "${palette.key} look HC age=$age glass=$glassEnabled alpha",
+                                1f,
+                                lookHcAlpha,
+                                0.0001f,
+                            )
+                            val lookHcSurface = highContrastLook.panelSurface.copy(alpha = lookHcAlpha)
+                            assertEquals(highContrastLook.panelSurface.copy(alpha = 1f), lookHcSurface)
+
+                            for (backdrop in backdrops) {
+                                val explicitComposited = ColorContrast.compositeOver(explicitSurface, backdrop)
+                                val explicitBodyRatio = ColorContrast.contrastRatio(explicitColors.body, explicitComposited)
+                                val explicitSenderRatio = ColorContrast.contrastRatio(explicitColors.sender, explicitComposited)
+                                assertTrue(
+                                    "${palette.key} explicit HC glass=$glassEnabled age=$age body contrast $explicitBodyRatio < 7.0",
+                                    explicitBodyRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                                )
+                                assertTrue(
+                                    "${palette.key} explicit HC glass=$glassEnabled age=$age sender contrast $explicitSenderRatio < 7.0",
+                                    explicitSenderRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                                )
+
+                                val lookHcComposited = ColorContrast.compositeOver(lookHcSurface, backdrop)
+                                val lookHcBodyRatio = ColorContrast.contrastRatio(lookHcColors.body, lookHcComposited)
+                                val lookHcSenderRatio = ColorContrast.contrastRatio(lookHcColors.sender, lookHcComposited)
+                                assertTrue(
+                                    "${palette.key} look HC glass=$glassEnabled age=$age body contrast $lookHcBodyRatio < 7.0",
+                                    lookHcBodyRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                                )
+                                assertTrue(
+                                    "${palette.key} look HC glass=$glassEnabled age=$age sender contrast $lookHcSenderRatio < 7.0",
+                                    lookHcSenderRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                                )
+                            }
+                        }
+                    } else {
+                        val expectedStandardAlphas = listOf(0.88f, 0.80f, 0.72f)
+                        for (age in 0..2) {
+                            assertEquals(
+                                "${palette.key} standard age=$age glass=$glassEnabled alpha",
+                                expectedStandardAlphas[age],
+                                resolveNearbyChatToastSurfaceAlpha(
+                                    pack = pack,
+                                    look = standardLook,
+                                    ageFromNewest = age,
+                                    highContrast = false,
+                                ),
+                                0.0001f,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun frostedChatBarContentAndToastColorsMeetWcagContrastAcrossAll64Palettes() {
         val frostedPacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
 
@@ -2849,6 +2971,40 @@ class WorldChatBarTest {
                 glassEnabled = false,
             ),
         )
+        assertTrue(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = true,
+                highContrast = true,
+            ),
+        )
+        assertTrue(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = false,
+                highContrast = true,
+            ),
+        )
+        val highContrastLook = LookResolver.resolve(
+            layout = pspPack,
+            colorScheme = buildLinkpointColorScheme(palette, pspPack, highContrast = true),
+            extra = buildLinkpointExtraColors(palette, pspPack, highContrast = true),
+            highContrast = true,
+        )
+        for (age in 0..2) {
+            assertEquals(
+                1f,
+                resolveNearbyChatToastSurfaceAlpha(pack = pspPack, look = look, ageFromNewest = age, highContrast = true),
+                0.0001f,
+            )
+            assertEquals(
+                1f,
+                resolveNearbyChatToastSurfaceAlpha(pack = pspPack, look = highContrastLook, ageFromNewest = age),
+                0.0001f,
+            )
+        }
 
         val toastBorder = look.borderStroke(color = look.inputUnfocusedBorder)
         val activeToastPolicy = resolveThemedSurfaceBackdropPolicy(

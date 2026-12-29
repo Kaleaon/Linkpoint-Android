@@ -1086,8 +1086,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                 rlva.releaseObject(id)
             }
             if (rlva.enabled) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
+                publishRlvaRestrictionsState()
             }
         }
         for (detachTargetId in attachmentsToDetach) {
