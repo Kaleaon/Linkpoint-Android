@@ -59,7 +59,7 @@ internal fun GridSearchPlaceDetailDialog(
         ).joinToString(" · "),
         onDismissRequest = onDismiss,
         maxWidth = 520.dp,
-        scrollableBody = false,
+        scrollableBody = true,
         modifier = Modifier.testTag("grid_search_place_dialog"),
         dismissButton = {
             if (info.ownerId != Messages.NULL_UUID) {
@@ -98,9 +98,7 @@ internal fun GridSearchPlaceDetailDialog(
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .compactChromeAdaptiveVerticalScroll(columnScope = this),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(

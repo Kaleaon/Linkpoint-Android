@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -330,7 +331,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
     if (tileView) {
         LazyVerticalGrid(
             // guardrail-allow-unbounded-adaptive-grid: drawer-clamped width bounds adaptive columns
-            columns = GridCells.Adaptive(minSize = 160.dp),
+            columns = GridCells.Adaptive(minSize = adaptiveGridMinCellSize(160.dp)),
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_landmarks_grid"),

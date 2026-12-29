@@ -4298,6 +4298,8 @@
     <string name="inventory_action_share_disabled_trash">Verlassen Sie den Papierkorb vor dem Teilen</string>
     <string name="inventory_action_share_subtitle">Senden Sie an einen Freund oder einen Anwohner in der Nähe</string>
     <string name="inventory_action_sheet_close_cd">%1$s schließen</string>
+    <string name="inventory_action_tags_and_label">Tags &amp; Farblabel</string>
+    <string name="inventory_action_tags_and_label_subtitle">Lokale Tags oder Farblabel hinzufügen</string>
     <string name="inventory_action_upload_local_asset">Lokale Datei hochladen</string>
     <string name="inventory_asset_type_folder_link">Ordnerlink</string>
     <string name="inventory_asset_type_item_with_code">Objekt (%1$d)</string>
@@ -4451,6 +4453,15 @@
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">In diesen Ordner kann nicht eingefügt werden</string>
+    <string name="inventory_color_label_blue">Blau</string>
+    <string name="inventory_color_label_gray">Grau</string>
+    <string name="inventory_color_label_green">Grün</string>
+    <string name="inventory_color_label_none">Keines</string>
+    <string name="inventory_color_label_orange">Orangefarben</string>
+    <string name="inventory_color_label_pink">Rosa</string>
+    <string name="inventory_color_label_purple">Lila</string>
+    <string name="inventory_color_label_red">Rot</string>
+    <string name="inventory_color_label_yellow">Gelb</string>
     <string name="inventory_copied_to_suitcase_notice">%1$s in Mein Koffer kopiert</string>
     <string name="inventory_copy_to_suitcase">In Mein Koffer kopieren</string>
     <string name="inventory_create_bulk_upload_assets">Assets im Stapel hochladen</string>
@@ -4524,6 +4535,7 @@
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
+    <string name="inventory_filter_section_tags_and_labels">Schlagwörter &amp; Farblabels</string>
     <string name="inventory_filter_settings">Einstellungen</string>
     <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
@@ -4958,6 +4970,26 @@
     <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
     <string name="inventory_sheet_view_material">Material anzeigen</string>
     <string name="inventory_sheet_view_script">Skript anzeigen</string>
+    <string name="inventory_smart_collection_apply_action">Intelligente Sammlung anwenden oder leeren</string>
+    <string name="inventory_smart_collection_delete_button">Vorlage löschen</string>
+    <string name="inventory_smart_collection_deleted_notice">Intelligente Sammlung „%1$s“ gelöscht.</string>
+    <string name="inventory_smart_collection_limit_reached">Du kannst bis zu %1$d intelligente Sammlungen pro Konto speichern.</string>
+    <string name="inventory_smart_collection_manage_action">Vorlage umbenennen oder löschen</string>
+    <string name="inventory_smart_collection_manage_title">Intelligente Sammlung verwalten</string>
+    <string name="inventory_smart_collection_name_label">Vorlagenname</string>
+    <string name="inventory_smart_collection_name_placeholder">z. B. Rollenspiel-Outfits</string>
+    <string name="inventory_smart_collection_rename_button">Umbenennen</string>
+    <string name="inventory_smart_collection_renamed_notice">Intelligente Sammlung in „%1$s“ umbenannt.</string>
+    <string name="inventory_smart_collection_save_button">Speichern</string>
+    <string name="inventory_smart_collection_save_helper">Speichert aktuelle Filter und Sortierung lokal für dieses Konto.</string>
+    <string name="inventory_smart_collection_save_preset_button">Vorlage speichern</string>
+    <string name="inventory_smart_collection_save_title">Intelligente Sammlung speichern</string>
+    <string name="inventory_smart_collection_saved_notice">Intelligente Sammlung „%1$s“ gespeichert.</string>
+    <string name="inventory_smart_collection_starter_demos">Demos aufräumen</string>
+    <string name="inventory_smart_collection_starter_gifts">Übertragbare Geschenke</string>
+    <string name="inventory_smart_collection_starter_unpacked">Kürzlich ausgepackt</string>
+    <string name="inventory_smart_collections_helper">Tippen zum Anwenden oder Aufheben. Eigene Vorlage gedrückt halten zum Umbenennen oder Löschen.</string>
+    <string name="inventory_smart_collections_section_title">Intelligente Sammlungen</string>
     <string name="inventory_suitcase_badge">Koffer</string>
     <string name="inventory_suitcase_badge_cd">Hypergrid-Kofferordner</string>
     <string name="inventory_tab_all">alle</string>
@@ -4966,6 +4998,19 @@
     <string name="inventory_tab_marketplace">Marketplace</string>
     <string name="inventory_tab_recent">Jüngste</string>
     <string name="inventory_tab_worn">verschlissen</string>
+    <string name="inventory_tags_add_button">Hinzufügen</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="one">%1$d von %2$d Tag</item>
+        <item quantity="other">%1$d von %2$d Tags</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">Schlagwörter &amp; Label: %1$s</string>
+    <string name="inventory_tags_input_label">Neuer Tag</string>
+    <string name="inventory_tags_input_placeholder">z. B. formell, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">Tag %1$s entfernen</string>
+    <string name="inventory_tags_section_color_label">Farblabel</string>
+    <string name="inventory_tags_section_tags">Schlagwörter</string>
+    <string name="inventory_tags_suggestions_label">Vorhandene Tags</string>
     <string name="inventory_takeoff_failed">%1$s konnte nicht abgelegt werden. Bitte erneut versuchen.</string>
     <string name="inventory_target_folder_banner">Zielordner: %1$s</string>
     <plurals name="inventory_trash_empty_confirm_count">
@@ -14719,12 +14764,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_auto_link_title">Erzeugte Prims automatisch verknüpfen</string>
     <string name="world_build_array_blocker_invalid_count">Die Reihe muss mindestens 1 Prim enthalten.</string>
     <plurals name="world_build_array_blocker_parcel_capacity">
-        <item quantity="one">Angefordertes %1$d Prim überschreitet die %2$d freien Parzellen-Prims.</item>
+        <item quantity="one">Das angeforderte %1$d Prim überschreitet die %2$d freien Parzellen-Prims.</item>
         <item quantity="other">Angeforderte %1$d Prims überschreiten die %2$d freien Parzellen-Prims.</item>
     </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Auf dieser Parzelle ist das Erstellen von Objekten nicht erlaubt.</string>
     <plurals name="world_build_array_blocker_too_many_prims">
-        <item quantity="one">Angefordertes %1$d Prim überschreitet das Limit von %2$d Prims.</item>
+        <item quantity="one">Das angeforderte %1$d Prim überschreitet das Limit von %2$d Prims.</item>
         <item quantity="other">Angeforderte %1$d Prims überschreiten das Limit von %2$d Prims.</item>
     </plurals>
     <string name="world_build_array_cancel_action">Abbrechen</string>

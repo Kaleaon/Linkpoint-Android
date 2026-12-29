@@ -59,7 +59,6 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.appdistribution)
@@ -910,14 +909,6 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
-    // WorkManager is already pulled in transitively at runtime by
-    // androidx.glance:glance-appwidget; compileOnly exposes it to the app
-    // compileClasspath (ScheduledGroupNoticeWorker/Coordinator) without a
-    // forbidden main implementation dependency or unverified transitive
-    // lifecycle-service 2.1.0 POM.
-    compileOnly(libs.androidx.work.runtime) {
-        isTransitive = false
-    }
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)

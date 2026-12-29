@@ -1438,6 +1438,15 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
+        look.usesSkeuomorphTactileBevel() -> {
+            SkinSkeuomorphLinearProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+            )
+        }
+
         else -> {
             val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
             val gapSize = progressStyle.gapSize
@@ -1472,7 +1481,9 @@ fun ThemedLinearProgressIndicator(
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
  * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
- * fill. Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
+ * fill. When [ResolvedLook.usesSkeuomorphTactileBevel] is `true`, delegates to
+ * [SkinSkeuomorphLinearProgressIndicator] for a recessed tactile groove with beveled fill sheen.
+ * Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
  * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
  * gap on sharp [RectangleShape] and chamfered [CutCornerShape] tracks.
  */
@@ -1495,6 +1506,15 @@ fun ThemedLinearProgressIndicator(
 
         look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
+                progress = null,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+            )
+        }
+
+        look.usesSkeuomorphTactileBevel() -> {
+            SkinSkeuomorphLinearProgressIndicator(
                 progress = null,
                 modifier = modifier,
                 color = color,

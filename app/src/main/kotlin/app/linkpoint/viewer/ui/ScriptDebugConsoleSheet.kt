@@ -68,8 +68,9 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -297,6 +298,7 @@ fun ScriptDebugConsoleSheet(
             closeTestTag = "script_debug_close_button",
             showBody = !collapsed,
             enableReaderTypographyToggle = true,
+            compactBodyHeaderReserve = 420.dp,
             headerActions = {
                 ThemedIconButton(
                     onClick = onClearAll,
@@ -426,7 +428,7 @@ fun ScriptDebugConsoleSheet(
                             variant = ThemedButtonVariant.TONAL,
                             shape = look.buttonShape,
                             border = LocalLinkpointLook.current.borderStroke(
-                                color = if (inScene) lp.warn else cs.outlineVariant.copy(alpha = 0.35f),
+                                color = if (inScene) lp.warn else cs.themedBorderTint(cs.outlineVariant, alpha = 0.35f),
                                 enforceContrast = inScene,
                             ),
                             modifier = Modifier
@@ -658,15 +660,7 @@ fun ScriptDebugConsoleSheet(
                                 .fillMaxWidth()
                                 .then(
                                     if (isErrorKind) {
-                                        Modifier.background(
-                                            AccessibleControlsDefaults.resolveTintedSurfaceColors(
-                                                parentSurface = cs.surface,
-                                                tintSource = lp.warn,
-                                                blendFraction = 0.08f,
-                                                rawText = cs.onSurface,
-                                                highContrast = look.highContrast,
-                                            ).containerColor,
-                                        )
+                                        Modifier.background(cs.themedSurfaceTint(lp.warn, alpha = 0.08f))
                                     } else {
                                         Modifier
                                     },

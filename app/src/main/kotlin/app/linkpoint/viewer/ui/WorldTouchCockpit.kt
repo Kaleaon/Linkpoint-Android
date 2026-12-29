@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
@@ -1802,7 +1803,7 @@ private fun TouchCockpitPostureRow(
         val alwaysRunBorderModifier = if (drawExplicitBorder) {
             Modifier.themedBorder(
                 color = when {
-                    !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
+                    !runEnabled -> cs.themedBorderTint(cs.outlineVariant, alpha = 0.5f)
                     driveState.alwaysRun -> cs.primary
                     else -> cs.outlineVariant
                 },

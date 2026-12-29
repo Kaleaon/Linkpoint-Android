@@ -85,6 +85,17 @@ internal enum class ParcelAdminTab(
     EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
 }
 
+internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
+    "media" -> R.string.enum_parcel_admin_tab_media
+    "permissions" -> R.string.enum_parcel_admin_tab_permissions
+    "objects" -> R.string.enum_parcel_admin_tab_objects
+    "access" -> R.string.enum_parcel_admin_tab_access
+    "terraform" -> R.string.enum_parcel_admin_tab_terraform
+    "estate" -> R.string.enum_parcel_admin_tab_estate
+    "experiences" -> R.string.enum_parcel_admin_tab_experiences
+    else -> R.string.enum_parcel_admin_tab_general
+}
+
 internal enum class ParcelLandToolMode {
     PARCEL_BOUNDS,
     TERRAFORM_BRUSH,

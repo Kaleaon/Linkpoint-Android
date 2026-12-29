@@ -41,6 +41,12 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.fragment)
+    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget in :app)
+    // to :viewer-host without widening :app's compileClasspath or introducing unverified
+    // transitive lifecycle-service 2.1.0 POM.
+    implementation(libs.androidx.work.runtime) {
+        isTransitive = false
+    }
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.media3.session)

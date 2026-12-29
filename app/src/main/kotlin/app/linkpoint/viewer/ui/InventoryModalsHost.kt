@@ -29,6 +29,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -121,6 +122,8 @@ internal fun InventoryScreenModalsHost(
     onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
     onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
 ) {
     val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -282,6 +285,15 @@ internal fun InventoryScreenModalsHost(
             onMoveTargetToOtherPane = onMoveTargetToOtherPane,
             onCopyItemToOtherPane = onCopyItemToOtherPane,
             onPasteLinkItemToOtherPane = onPasteLinkItemToOtherPane,
+            onToggleSmartCollection = onToggleSmartCollection,
+            onManageSmartCollection = onManageSmartCollection,
+        )
+        InventorySmartCollectionAndTagModalsHost(
+            host = host,
+            ctx = ctx,
+            uiState = uiState,
+            filterState = filterState,
+            uiScope = uiScope,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(
@@ -359,6 +371,7 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
+            uiScope = uiScope,
             mutationGate = mutationGate,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
@@ -397,6 +410,7 @@ private fun InventoryOrganizeDialogsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     inv: InventoryState,
+    uiScope: CoroutineScope,
     mutationGate: InventoryMutationGateState,
     trashId: UUID?,
     lostAndFoundId: UUID?,
@@ -922,6 +936,21 @@ private fun InventoryOrganizeDialogsHost(
                                             target.folder.id,
                                         )
                                 }
+                                val removedTagIds = when (target) {
+                                    is InventoryTarget.Item -> setOf(target.item.id)
+
+                                    is InventoryTarget.Folder -> collectSubtreeEntryIds(
+                                        state = preDeleteState,
+                                        folderId = target.folder.id,
+                                        includeRootFolder = true,
+                                    )
+                                }
+                                pruneOrphanedInventoryTagsAsync(
+                                    host = host,
+                                    uiState = uiState,
+                                    uiScope = uiScope,
+                                    removedIds = removedTagIds,
+                                )
                             }
                         },
                     ) { Text(stringResource(R.string.social_info_delete_permanently_2)) }
@@ -990,6 +1019,17 @@ private fun InventoryOrganizeDialogsHost(
                             }
                             runMutation("empty Trash") {
                                 host.session.purgeInventoryFolderAsync(trashId)
+                                val removedTagIds = collectSubtreeEntryIds(
+                                    state = prePurgeState,
+                                    folderId = trashId,
+                                    includeRootFolder = false,
+                                )
+                                pruneOrphanedInventoryTagsAsync(
+                                    host = host,
+                                    uiState = uiState,
+                                    uiScope = uiScope,
+                                    removedIds = removedTagIds,
+                                )
                             }
                         },
                     ) { Text(stringResource(R.string.social_info_empty_trash_2)) }
@@ -1071,6 +1111,17 @@ private fun InventoryOrganizeDialogsHost(
                                     prePurgeState,
                                     host.inventoryClipboard.value,
                                     lostAndFoundId,
+                                )
+                                val removedTagIds = collectSubtreeEntryIds(
+                                    state = prePurgeState,
+                                    folderId = lostAndFoundId,
+                                    includeRootFolder = false,
+                                )
+                                pruneOrphanedInventoryTagsAsync(
+                                    host = host,
+                                    uiState = uiState,
+                                    uiScope = uiScope,
+                                    removedIds = removedTagIds,
                                 )
                             }
                         },

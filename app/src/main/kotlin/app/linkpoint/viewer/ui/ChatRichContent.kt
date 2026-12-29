@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
@@ -78,6 +77,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -619,8 +619,8 @@ internal fun LureCard(
         LureResponseStatus.DECLINED -> cs.outlineVariant
     }
     val iconContainerColor = when (status) {
-        LureResponseStatus.PENDING -> cs.secondary.copy(alpha = 0.16f)
-        LureResponseStatus.ACCEPTED -> cs.primary.copy(alpha = 0.16f)
+        LureResponseStatus.PENDING -> cs.themedSurfaceTint(cs.secondary, alpha = 0.16f)
+        LureResponseStatus.ACCEPTED -> cs.themedSurfaceTint(cs.primary, alpha = 0.16f)
         LureResponseStatus.DECLINED -> cs.surfaceContainerHigh
     }
     val iconTint = when (status) {
@@ -1158,7 +1158,7 @@ internal fun ImComposeResidentSheet(
         subtitle = stringResource(R.string.chat_im_compose_subtitle),
         onClose = onDismiss,
         scrollableBody = false,
-        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 190.dp,
         modifier = Modifier.testTag("im_compose_resident_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1732,6 +1732,7 @@ internal fun ConferenceParticipantPickerSheet(
         onClose = { if (!isSubmitting) onDismiss() },
         canDismiss = !isSubmitting,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = modifier.testTag("conference_participant_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
@@ -1751,10 +1752,11 @@ internal fun ConferenceParticipantPickerSheet(
             }
         },
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier)
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
@@ -1864,80 +1866,86 @@ internal fun ConferenceParticipantPickerSheet(
                         .testTag("conference_picker_empty"),
                 )
             } else {
-                LazyColumn(
+                CompactChromeAdaptiveList(
+                    items = suggestions,
+                    key = { it.agentId },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .adaptiveSheetListHeight(this, phoneMaxHeight = 320.dp, useWeightOnBottomSheet = true)
+                        .then(
+                            if (!isUnifiedScroll) {
+                                Modifier.adaptiveSheetListHeight(this, phoneMaxHeight = 320.dp, useWeightOnBottomSheet = true)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("conference_picker_list"),
-                ) {
-                    items(suggestions, key = { it.agentId }) { suggestion ->
-                        val isSelected = suggestion.agentId in eligibleSelection
-                        val rowInteractionSource = remember(suggestion.agentId) { MutableInteractionSource() }
-                        val tileShape = LocalLinkpointLook.current.tileShape
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = Color.Transparent,
-                            enabled = !isSubmitting,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 60.dp)
-                                .themedInteractiveState(
-                                    interactionSource = rowInteractionSource,
-                                    enabled = !isSubmitting,
-                                    shape = tileShape,
-                                )
-                                .audioToggleable(
-                                    value = isSelected,
-                                    interactionSource = rowInteractionSource,
-                                    indication = LocalIndication.current,
-                                    enabled = !isSubmitting,
-                                    role = Role.Checkbox,
-                                    onValueChange = { toggleResident(suggestion.agentId, suggestion.name) },
-                                )
-                                .testTagForPersonId("conference_picker_row", suggestion.agentId),
-                        ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    ThemedInitialsBadge(
-                                        text = residentMonogramInitials(suggestion.name),
-                                        baseSize = 40.dp,
-                                        containerColor = cs.surfaceContainerHighest,
-                                        contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                        shape = LocalLinkpointLook.current.chipShape,
-                                        textStyle = MaterialTheme.typography.labelLarge,
-                                    )
-                                },
-                                headlineContent = {
-                                    Text(
-                                        text = suggestion.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = suggestion.source,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingContent = {
-                                    ThemedCheckbox(
-                                        checked = isSelected,
-                                        enabled = !isSubmitting,
-                                        onCheckedChange = null,
-                                        modifier = Modifier.testTagForPersonId("conference_picker_checkbox", suggestion.agentId),
-                                    )
-                                },
+                ) { suggestion ->
+                    val isSelected = suggestion.agentId in eligibleSelection
+                    val rowInteractionSource = remember(suggestion.agentId) { MutableInteractionSource() }
+                    val tileShape = LocalLinkpointLook.current.tileShape
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = Color.Transparent,
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .themedInteractiveState(
+                                interactionSource = rowInteractionSource,
+                                enabled = !isSubmitting,
+                                shape = tileShape,
                             )
-                        }
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            .audioToggleable(
+                                value = isSelected,
+                                interactionSource = rowInteractionSource,
+                                indication = LocalIndication.current,
+                                enabled = !isSubmitting,
+                                role = Role.Checkbox,
+                                onValueChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                            )
+                            .testTagForPersonId("conference_picker_row", suggestion.agentId),
+                    ) {
+                        SafeListItem(
+                            containerColor = Color.Transparent,
+                            leadingContent = {
+                                ThemedInitialsBadge(
+                                    text = residentMonogramInitials(suggestion.name),
+                                    baseSize = 40.dp,
+                                    containerColor = cs.surfaceContainerHighest,
+                                    contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    shape = LocalLinkpointLook.current.chipShape,
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = suggestion.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = suggestion.source,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                ThemedCheckbox(
+                                    checked = isSelected,
+                                    enabled = !isSubmitting,
+                                    onCheckedChange = null,
+                                    modifier = Modifier.testTagForPersonId("conference_picker_checkbox", suggestion.agentId),
+                                )
+                            },
+                        )
                     }
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
