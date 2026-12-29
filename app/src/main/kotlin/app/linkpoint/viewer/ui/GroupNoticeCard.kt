@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,13 +37,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
@@ -494,11 +496,12 @@ internal fun GroupNoticeCard(
                 }
             }
             exportError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                ThemedInlineStatusBanner(
+                    message = err,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
                 )
             }
 

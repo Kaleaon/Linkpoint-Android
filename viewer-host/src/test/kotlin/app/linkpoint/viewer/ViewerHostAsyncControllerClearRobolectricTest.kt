@@ -13,6 +13,10 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.viewer.data.HopItinerarySnapshot
+import app.linkpoint.viewer.data.InventoryColorLabel
+import app.linkpoint.viewer.data.InventoryItemTagStore
+import app.linkpoint.viewer.data.InventorySmartCollectionFilterSpec
+import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseRecord
@@ -165,6 +169,8 @@ class ViewerHostAsyncControllerClearRobolectricTest {
         File(app.filesDir, "shopping_wishlist").deleteRecursively()
         File(app.filesDir, "linden_ledger").deleteRecursively()
         File(app.filesDir, "rent_leases").deleteRecursively()
+        File(app.filesDir, InventorySmartCollectionStore.DIRECTORY_NAME).deleteRecursively()
+        File(app.filesDir, InventoryItemTagStore.DIRECTORY_NAME).deleteRecursively()
 
         val gatedDispatcher = createGatedDispatcher()
         val host = createHost(app, "async_clear_grid_${UUID.randomUUID()}", gatedDispatcher)
@@ -235,11 +241,25 @@ class ViewerHostAsyncControllerClearRobolectricTest {
                 cycleDurationDays = 7,
             ),
         )
+        val _ = host.inventorySmartCollectionStore.addPreset(
+            accountScope = accountScope,
+            name = "Craft Preset",
+            filterSpec = InventorySmartCollectionFilterSpec(demosOnly = true),
+            id = "craft-preset",
+        )
+        val _ = host.inventoryItemTagStore.setEntry(
+            accountScope = accountScope,
+            targetId = UUID.randomUUID(),
+            tags = listOf("craft"),
+            colorLabel = InventoryColorLabel.BLUE,
+        )
 
         val beforeOverview = host.caches.overview()
         val beforeGrid = beforeOverview.gridEntries.firstOrNull { it.gridKey == gridCacheKey }
         assertNotNull("Expected custom grid entry in cache overview before deletion", beforeGrid)
         assertTrue("Expected positive bytes before deletion", beforeGrid!!.bytesUsed > 0L)
+        assertTrue(host.inventorySmartCollectionStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertTrue(host.inventoryItemTagStore.perGridBytesOnDisk().containsKey(gridCacheKey))
 
         // Block controller I/O clears while deleteCustomGrid runs, then release the gate.
         val (firstClearDispatched, releaseClearGate) = gatedDispatcher.pauseNextDispatches()
@@ -269,7 +289,11 @@ class ViewerHostAsyncControllerClearRobolectricTest {
         assertFalse(host.hopItineraryStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertFalse(host.lindenLedgerStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertFalse(host.rentLeaseStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertFalse(host.inventorySmartCollectionStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertFalse(host.inventoryItemTagStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertTrue(wishlistStore.load(accountScope).items.isEmpty())
+        assertTrue(host.inventorySmartCollectionStore.load(accountScope).userPresets.isEmpty())
+        assertTrue(host.inventoryItemTagStore.load(accountScope).entries.isEmpty())
     }
 
     @Test
@@ -279,6 +303,8 @@ class ViewerHostAsyncControllerClearRobolectricTest {
         File(app.filesDir, "shopping_wishlist").deleteRecursively()
         File(app.filesDir, "linden_ledger").deleteRecursively()
         File(app.filesDir, "rent_leases").deleteRecursively()
+        File(app.filesDir, InventorySmartCollectionStore.DIRECTORY_NAME).deleteRecursively()
+        File(app.filesDir, InventoryItemTagStore.DIRECTORY_NAME).deleteRecursively()
 
         val gatedDispatcher = createGatedDispatcher()
         val host = createHost(app, "async_clear_account_${UUID.randomUUID()}", gatedDispatcher)
@@ -338,12 +364,26 @@ class ViewerHostAsyncControllerClearRobolectricTest {
                 cycleDurationDays = 7,
             ),
         )
+        host.inventoryOrganizationController.bindAccount(accountScope)
+        val _ = host.inventoryOrganizationController.addSmartCollection(
+            name = "Bob's Presets",
+            filterSpec = InventorySmartCollectionFilterSpec(tagFilter = "bob"),
+            id = "bob-preset",
+        )
+        host.inventoryOrganizationController.setItemTags(
+            targetId = UUID.randomUUID(),
+            tags = listOf("bob"),
+            colorLabel = InventoryColorLabel.GREEN,
+        )
 
-        // Drain the single-threaded I/O executor so all four initial writes finish deterministically.
+        // Drain the single-threaded I/O executor so all initial writes finish deterministically.
+        gatedDispatcher.drain()
         gatedDispatcher.drain()
         assertTrue(host.hopItineraryStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertTrue(host.lindenLedgerStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertTrue(host.rentLeaseStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertTrue(host.inventorySmartCollectionStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertTrue(host.inventoryItemTagStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertTrue(ShoppingWishlistStore(app).load(accountScope).items.isNotEmpty())
 
         // Pause controller I/O clears before calling removeSavedAccount.
@@ -356,6 +396,8 @@ class ViewerHostAsyncControllerClearRobolectricTest {
             assertTrue(host.landWatchdog.leases.value.isEmpty())
             assertTrue(host.hopItineraryController.state.value.itineraries.isEmpty())
             assertTrue(host.shoppingWishlistController.state.value.items.isEmpty())
+            assertTrue(host.inventoryOrganizationController.smartCollections.value.all { it.isStarter })
+            assertTrue(host.inventoryOrganizationController.itemTags.value.isEmpty())
 
             val job = host.lastAccountCleanupJob
             assertNotNull(job)
@@ -387,6 +429,10 @@ class ViewerHostAsyncControllerClearRobolectricTest {
         assertFalse(host.hopItineraryStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertFalse(host.lindenLedgerStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertFalse(host.rentLeaseStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertFalse(host.inventorySmartCollectionStore.perGridBytesOnDisk().containsKey(gridCacheKey))
+        assertFalse(host.inventoryItemTagStore.perGridBytesOnDisk().containsKey(gridCacheKey))
         assertTrue(ShoppingWishlistStore(app).load(accountScope).items.isEmpty())
+        assertTrue(host.inventorySmartCollectionStore.load(accountScope).userPresets.isEmpty())
+        assertTrue(host.inventoryItemTagStore.load(accountScope).entries.isEmpty())
     }
 }
