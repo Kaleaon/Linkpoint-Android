@@ -251,6 +251,7 @@ internal fun NearbyChatOverlayStrip(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = rememberHighContrastEnabled()
+    val effectiveHighContrast = highContrast || look.highContrast
     val toastColors = resolveNearbyChatToastColors(
         colorScheme = cs,
         look = look,
@@ -300,6 +301,7 @@ internal fun NearbyChatOverlayStrip(
                 pack = pack,
                 look = look,
                 ageFromNewest = ageFromNewest,
+                highContrast = effectiveHighContrast,
             )
             val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
                 resolveNearbyChatToastGlossContainerColor(
@@ -346,7 +348,7 @@ internal fun NearbyChatOverlayStrip(
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
                     NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier
 
-                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled && !effectiveHighContrast) {
                         Modifier.themedLiquidGlass(
                             cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
                             alpha = pillContainerAlpha,
@@ -435,7 +437,8 @@ internal fun NearbyChatOverlayStrip(
             val isPspXmbFrostedToast =
                 !nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle) &&
                     look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED &&
-                    glassEnabled
+                    glassEnabled &&
+                    !effectiveHighContrast
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
@@ -449,6 +452,7 @@ internal fun NearbyChatOverlayStrip(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
                     glassEnabled = glassEnabled,
+                    highContrast = effectiveHighContrast,
                 ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
