@@ -599,7 +599,12 @@
     <string name="commerce_wishlist_teleport_cd">Телепортироваться к %1$s</string>
     <string name="commerce_wishlist_title">Список покупок</string>
     <string name="commerce_wishlist_today_spent">Сегодня: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">Пропущенные демо (%1$d) перемещены в Корзину</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">Перемещено %1$d пропущенное демо в Корзину</item>
+        <item quantity="few">Перемещены %1$d пропущенных демо в Корзину</item>
+        <item quantity="many">Перемещено %1$d пропущенных демо в Корзину</item>
+        <item quantity="other">Перемещено %1$d пропущенного демо в Корзину</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Нет не надетых пропущенных демо для переноса в Корзину.</string>
     <string name="commerce_wishlist_trash_skipped">Удалить пропущенные (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Надеть демо</string>

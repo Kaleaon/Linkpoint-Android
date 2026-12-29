@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -42,15 +42,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -65,16 +65,16 @@ import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -381,13 +381,16 @@ internal fun BodyShapeStudioContent(
         BodyShapeEditorLogic.groupedSlidersForSlot(WearableType.SHAPE, isMale)
     }
     val sexFilteredCount = remember(allGrouped) { allGrouped.values.sumOf { it.size } }
+    val configuration = LocalConfiguration.current
     val trimmedQuery = searchQuery.trim()
-    val grouped = remember(trimmedQuery, selectedCategory, isMale) {
+    val grouped = remember(trimmedQuery, selectedCategory, isMale, configuration) {
         BodyShapeEditorLogic.visibleGroupedSliders(
             slot = WearableType.SHAPE,
             selectedCategory = selectedCategory,
             query = trimmedQuery,
             isMale = isMale,
+            labelResolver = { visualParamLabel(ctx, it) },
+            categoryResolver = { appearanceCategoryLabel(ctx, it) },
         )
     }
 
@@ -619,8 +622,9 @@ internal fun BodyShapeStudioContent(
                         val value = VisualParams.readSlider(editorState.params, spec)
                         val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
                         val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                        val localizedLabel = visualParamLabel(spec)
                         ThemedLabeledSlider(
-                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${shapeCategoryLabel(spec.category)})" else spec.label,
+                            label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
                             value = value,
                             onValueChange = { nextVal ->
                                 val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
@@ -670,7 +674,7 @@ internal fun BodyShapeStudioContent(
                                     applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                                     localStatus = ctx.getString(
                                         R.string.settings_outfits_appearance_reset_slider_status,
-                                        spec.label,
+                                        localizedLabel,
                                     )
                                 }
                             } else {
@@ -747,42 +751,42 @@ internal fun BodyShapeHistoryBar(
             onClick = onUndo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canUndo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = undoStateDesc }
                 .testTag("shape_undo"),
         ) {
             Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_undo))
         }
         ThemedButton(
             onClick = onRedo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canRedo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = redoStateDesc }
                 .testTag("shape_redo"),
         ) {
             Icon(LinkpointIcons.Action.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_redo))
         }
         ThemedButton(
             onClick = onToggleCompare,
             variant = if (editorState.comparingBaseline) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
             enabled = editorState.canCompare && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = compareStateDesc }
                 .testTag("shape_compare"),
         ) {
             Icon(LinkpointIcons.Action.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_compare))
         }
     }
@@ -814,7 +818,7 @@ private fun BodyShapeActionRow(
                 onClick = onRevert,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.canRevert && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_revert"),
@@ -825,7 +829,7 @@ private fun BodyShapeActionRow(
                 onClick = onResetNeutral,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_reset_defaults"),
@@ -841,7 +845,7 @@ private fun BodyShapeActionRow(
             ThemedButton(
                 onClick = onSyncToGrid,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_sync_grid"),
@@ -855,20 +859,20 @@ private fun BodyShapeActionRow(
                 } else {
                     Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                 Text(text = stringResource(R.string.settings_outfits_appearance_sync_to_grid))
             }
             ThemedButton(
                 onClick = onSaveAsNew,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_save_as_new"),
             ) {
                 Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                 Text(text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
             }
         }
@@ -943,68 +947,31 @@ private fun BodyShapeStatusBanner(
             } else {
                 stringResource(R.string.settings_outfits_appearance_shape_baking)
             }
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_sync_progress_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                        .linkpointPoliteStatus(progressText, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = progressText,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
                         variant = CrystalLoaderVariant.Inline,
                         bounded = true,
                     )
-                    Text(
-                        text = progressText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
-            }
+                },
+                liveRegionAnnouncement = progressText,
+                modifier = Modifier.testTag("shape_sync_progress_banner"),
+            )
         }
 
         syncState is AppearanceSyncState.Failed || activeError != null -> {
             val errorText = activeError ?: failedSyncMessage.orEmpty()
             val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_sync_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = errorText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointPoliteStatus(),
-                    )
+            ThemedInlineStatusBanner(
+                message = errorText,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                modifier = Modifier.testTag("shape_sync_error_banner"),
+                trailingAction = {
                     if (requiresSaveAsNew) {
                         ThemedButton(
                             onClick = onSaveAsNew,
@@ -1028,108 +995,39 @@ private fun BodyShapeStatusBanner(
                             Text(stringResource(R.string.settings_outfits_appearance_retry))
                         }
                     }
-                }
-            }
+                },
+            )
         }
 
         !isConnected -> {
             val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_disconnected_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = disconnectedMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointPoliteStatus(),
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = disconnectedMessage,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                modifier = Modifier.testTag("shape_disconnected_banner"),
+            )
         }
 
         syncState is AppearanceSyncState.Succeeded -> {
             val successMessage = syncState.formatLocalized()
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_sync_success_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointPoliteStatus(successMessage, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        LinkpointIcons.Status.CloudSynced,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = cs.primary,
-                    )
-                    Text(
-                        text = successMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = successMessage,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.CloudSynced,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionAnnouncement = successMessage,
+                modifier = Modifier.testTag("shape_sync_success_banner"),
+            )
         }
     }
     xmlError?.let { errorText ->
-        ThemedSurface(
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-            borderColor = cs.error,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("shape_xml_error_banner"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    LinkpointIcons.Status.ErrorOutline,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = cs.error,
-                )
-                Text(
-                    text = errorText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointPoliteStatus(),
-                )
+        ThemedInlineStatusBanner(
+            message = errorText,
+            tone = StatusBadgeTone.ERROR,
+            icon = LinkpointIcons.Status.ErrorOutline,
+            modifier = Modifier.testTag("shape_xml_error_banner"),
+            trailingAction = {
                 ThemedIconButton(
                     onClick = onDismissXmlError,
                     modifier = Modifier
@@ -1139,11 +1037,11 @@ private fun BodyShapeStatusBanner(
                     Icon(
                         LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_dismiss_error_cd),
-                        tint = cs.onErrorContainer,
+                        tint = cs.error,
                     )
                 }
-            }
-        }
+            },
+        )
     }
     localStatus?.let {
         Text(
@@ -1274,23 +1172,14 @@ fun BodyShapeStudioSheet(
     }
 }
 
-/** Localized display label for a shape-editor category; the category key itself stays the stable English id. */
+/** Localized display label for an appearance category; the category key itself stays the stable English id. */
 @Composable
-internal fun shapeCategoryLabel(category: String): String = when (category) {
-    "Arms" -> stringResource(R.string.settings_outfits_appearance_shape_category_arms)
-    "Body" -> stringResource(R.string.settings_outfits_appearance_shape_category_body)
-    "Chin" -> stringResource(R.string.settings_outfits_appearance_shape_category_chin)
-    "Ears" -> stringResource(R.string.settings_outfits_appearance_shape_category_ears)
-    "Extremities" -> stringResource(R.string.settings_outfits_appearance_shape_category_extremities)
-    "Eyes" -> stringResource(R.string.settings_outfits_appearance_shape_category_eyes)
-    "Head" -> stringResource(R.string.settings_outfits_appearance_shape_category_head)
-    "Legs" -> stringResource(R.string.settings_outfits_appearance_shape_category_legs)
-    "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
-    "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
-    "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
-    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
-    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
-    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
-    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
-    else -> category
-}
+internal fun shapeCategoryLabel(category: String): String = appearanceCategoryLabelResOrNull(category)?.let { stringResource(it) } ?: category
+
+/** Localized display label for a visual parameter slider; falls back to canonical English [ShapeSliderSpec.label]. */
+@Composable
+internal fun visualParamLabel(spec: ShapeSliderSpec): String = visualParamLabelResOrNull(spec.id)?.let { stringResource(it) } ?: spec.label
+
+/** Localized display label for a wearable texture slot; falls back to canonical English [WearableTextureSlotSpec.label]. */
+@Composable
+internal fun wearableTextureSlotLabel(slot: WearableTextureSlotSpec): String = wearableTextureSlotLabelResOrNull(slot.teIndex)?.let { stringResource(it) } ?: slot.label

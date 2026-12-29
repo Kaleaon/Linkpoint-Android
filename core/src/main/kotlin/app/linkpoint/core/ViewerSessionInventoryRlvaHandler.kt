@@ -691,17 +691,16 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             },
             shouldRunCofSync = { itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty() },
             onSkippedCofSync = {
-                if (wearablesChanged) {
+                if (wearablesChanged && !appearanceBakeCoordinator.isSsaEnabled) {
                     syncAppearanceToGrid()
                 }
             },
             cofMutation = {
-                val added = cofCoordinator.syncAddItems(
+                cofCoordinator.syncAddItems(
                     itemsToLink = itemsToLink,
                     replacedItemIds = replacedItemIds,
                     wearableOrderDescriptions = stackableOrderDescriptions,
                 )
-                added && wearablesChanged
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
@@ -757,7 +756,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     }
     var wearablesChanged = false
     var rlvaReleased = false
-    val cofId = currentOutfitFolderId()
+    val detachedAttachmentIds = LinkedHashSet<UUID>()
     val detachedTargetIds = LinkedHashSet<UUID>()
     val modifiedStackableSlots = LinkedHashSet<WearableType>()
 
@@ -807,11 +806,9 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
             val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
             attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
-            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = cofId != null)
-            if (cofId == null) {
-                attachmentStateReconciler.enqueueDeferredCofRemovals(idsToClear)
-            }
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = false)
             rlvaReleased = true
+            detachedAttachmentIds += idsToClear
             detachedTargetIds += idsToClear
         } else if (wearablesReady) {
             if (inv.isUnresolvedAmbiguousWearableLink(rawItem)) {
@@ -843,7 +840,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     } else {
         emptyMap()
     }
-    val staleLinks = if (detachedTargetIds.isNotEmpty()) findStaleCofLinkIds(cofId, detachedTargetIds) else emptyList()
+    var cofLinksRemoved = false
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,
         guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
@@ -872,15 +869,27 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                 committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
             }
         },
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+        shouldRunCofSync = { detachedTargetIds.isNotEmpty() },
         onSkippedCofSync = {
-            if (wearablesChanged) {
+            if (wearablesChanged && !appearanceBakeCoordinator.isSsaEnabled) {
                 syncAppearanceToGrid()
             }
         },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        cofMutation = {
+            val removed = cofCoordinator.removeLinksMatching(detachedTargetIds)
+            if (removed) {
+                cofLinksRemoved = true
+                for (id in detachedAttachmentIds) {
+                    attachmentStateReconciler.recordOptimisticCofRemoval(id)
+                }
+            }
+            removed
+        },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
+    if (detachedAttachmentIds.isNotEmpty() && !cofLinksRemoved) {
+        attachmentStateReconciler.enqueueDeferredCofRemovals(detachedAttachmentIds)
+    }
 }
 
 private suspend fun ViewerSession.dispatchRlvaForceDetach(eff: RlvaEffect.ForceDetachAttachments) {
@@ -1061,7 +1070,6 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
     val nonCofDetachIds = LinkedHashSet<UUID>(tempSceneItemIds)
     nonCofDetachIds.addAll(optimisticSceneFullIds)
     reconcileRlvaForceDetachLocked(
-        cofId = cofId,
         detachedTargetIds = detachedTargetIds,
         nonCofDetachIds = nonCofDetachIds,
         rlvaReleaseIds = rlvaReleaseIds,
@@ -1083,8 +1091,6 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
 
     var removedItemIds: Set<UUID> = emptySet()
     var committedStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
-    var cofId: UUID? = null
-    var staleLinks: List<UUID> = emptyList()
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
         guardLayerOrder = true,
@@ -1163,18 +1169,9 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     transmit = true,
                 )
             }
-            if (removedItemIds.isNotEmpty()) {
-                cofId = currentOutfitFolderId()
-                staleLinks = findStaleCofLinkIds(cofId, removedItemIds)
-            }
         },
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
-        onSkippedCofSync = {
-            if (removedItemIds.isNotEmpty()) {
-                syncAppearanceToGrid()
-            }
-        },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        shouldRunCofSync = { removedItemIds.isNotEmpty() },
+        cofMutation = { cofCoordinator.removeLinksMatching(removedItemIds) },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
 }
@@ -1247,36 +1244,13 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
     if (!detached) return
 
     reconcileRlvaForceDetachLocked(
-        cofId = cofId,
         detachedTargetIds = detachedTargetIds,
         nonCofDetachIds = nonCofDetachIds,
         rlvaReleaseIds = releaseIds,
     )
 }
 
-private fun ViewerSession.findStaleCofLinkIds(
-    cofId: UUID?,
-    targetIds: Set<UUID>,
-): List<UUID> {
-    if (cofId == null || targetIds.isEmpty()) return emptyList()
-    return _inventory.value.items[cofId].orEmpty()
-        .filter { cofEntry ->
-            cofEntry.id in targetIds ||
-                (cofEntry.assetType == AT_LINK && cofEntry.assetId in targetIds)
-        }
-        .map { it.id }
-}
-
-private suspend fun ViewerSession.removeStaleCofLinks(
-    cofId: UUID?,
-    staleLinkIds: List<UUID>,
-): Boolean {
-    val targetCofId = cofId ?: return false
-    return cofCoordinator.removeLinksByIds(targetCofId, staleLinkIds)
-}
-
 private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
-    cofId: UUID?,
     detachedTargetIds: Set<UUID>,
     nonCofDetachIds: Set<UUID>,
     rlvaReleaseIds: Set<UUID>,
@@ -1287,7 +1261,7 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
         emptySet()
     }
     if (expandedDetachedIds.isNotEmpty()) {
-        attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
+        attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = false)
     }
     val remainingNonCofDetachIds = LinkedHashSet<UUID>(nonCofDetachIds)
     remainingNonCofDetachIds.removeAll(expandedDetachedIds)
@@ -1301,19 +1275,33 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
         publishRlvaRestrictionsState()
     }
 
-    val staleLinks = findStaleCofLinkIds(cofId, expandedDetachedIds)
+    var cofLinksRemoved = false
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
         triggerSync = true,
         timeoutMs = rlvaCofSyncTimeoutMs,
         swallowCofErrors = true,
         mutateLocalState = {},
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+        shouldRunCofSync = { expandedDetachedIds.isNotEmpty() },
         onSkippedCofSync = {
-            syncAppearanceToGrid()
+            if (!appearanceBakeCoordinator.isSsaEnabled) {
+                syncAppearanceToGrid()
+            }
         },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        cofMutation = {
+            val removed = cofCoordinator.removeLinksMatching(expandedDetachedIds)
+            if (removed) {
+                cofLinksRemoved = true
+                for (id in expandedDetachedIds) {
+                    attachmentStateReconciler.recordOptimisticCofRemoval(id)
+                }
+            }
+            removed
+        },
     )
+    if (expandedDetachedIds.isNotEmpty() && !cofLinksRemoved) {
+        attachmentStateReconciler.enqueueDeferredCofRemovals(expandedDetachedIds)
+    }
 }
 
 private suspend fun ViewerSession.dispatchRlvaQueryAttachments(

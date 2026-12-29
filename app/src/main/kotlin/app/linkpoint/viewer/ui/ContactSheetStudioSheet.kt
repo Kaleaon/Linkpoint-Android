@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -491,8 +492,9 @@ fun ContactSheetStudioSheet(
                                         thermalProtectionActive = thermalProtectionActive,
                                     )
                                     if (savedFrames.isNotEmpty()) {
-                                        val msg = ctx.getString(
-                                            R.string.contact_sheet_status_saved_frames,
+                                        val msg = ctx.resources.getQuantityString(
+                                            R.plurals.contact_sheet_status_saved_frames,
+                                            savedFrames.size,
                                             savedFrames.size,
                                         )
                                         performHaptic(HapticEffect.CONFIRM)
@@ -539,7 +541,11 @@ fun ContactSheetStudioSheet(
                             text = if (savingFrames) {
                                 stringResource(R.string.contact_sheet_action_saving_frames)
                             } else {
-                                stringResource(R.string.contact_sheet_action_save_all_frames, tiles.size)
+                                pluralStringResource(
+                                    R.plurals.contact_sheet_action_save_all_frames,
+                                    tiles.size,
+                                    tiles.size,
+                                )
                             },
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

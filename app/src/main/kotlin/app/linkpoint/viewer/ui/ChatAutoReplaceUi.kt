@@ -1,10 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -16,15 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.AutoReplaceEdit
@@ -35,12 +29,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import kotlinx.coroutines.delay
 
@@ -251,38 +244,19 @@ internal fun ChatAutoReplaceUndoBanner(
     surfaceRole: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
 ) {
     if (edit == null) return
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
     val summary = stringResource(
         R.string.social_chat_auto_replace_banner_summary,
         edit.originalKeyword,
         edit.replacementText,
     )
-    ThemedSurface(
-        role = surfaceRole,
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.secondaryContainer,
-        contentColor = cs.onSecondaryContainer,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("chat_autoreplace_undo_banner")
-            .linkpointPoliteStatus(summary),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = density.cardPadding, end = density.rowVerticalPadding / 2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+    ThemedInlineStatusBanner(
+        message = summary,
+        tone = StatusBadgeTone.NEUTRAL,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        liveRegionAnnouncement = summary,
+        modifier = modifier.testTag("chat_autoreplace_undo_banner"),
+        trailingAction = {
             ThemedButton(
                 onClick = onUndo,
                 variant = ThemedButtonVariant.TEXT,
@@ -302,6 +276,6 @@ internal fun ChatAutoReplaceUndoBanner(
                     modifier = Modifier.padding(start = 4.dp),
                 )
             }
-        }
-    }
+        },
+    )
 }

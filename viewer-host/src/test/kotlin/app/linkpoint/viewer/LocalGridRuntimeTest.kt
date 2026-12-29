@@ -470,4 +470,145 @@ class LocalGridRuntimeTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun exportOarRetainsPbrExtensionTexturesFromReferencedTextureIds() {
+        val matId = UUID.fromString("22222222-aaaa-4333-8444-000000000001")
+        val baseTexId = UUID.fromString("22222222-aaaa-4333-8444-000000000002")
+        val specTexId = UUID.fromString("22222222-aaaa-4333-8444-000000000003")
+        val specColorTexId = UUID.fromString("22222222-aaaa-4333-8444-000000000004")
+        val transTexId = UUID.fromString("22222222-aaaa-4333-8444-000000000005")
+        val thickTexId = UUID.fromString("22222222-aaaa-4333-8444-000000000006")
+
+        val prim = LocalScenePrim(
+            localId = 801L,
+            name = "Glass Prism",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 2f,
+            materialIds = listOf(matId),
+        )
+        val pbrMaterial = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+            specularFactor = 0.8f,
+            specularTextureId = specTexId,
+            specularColorTextureId = specColorTexId,
+            transmissionFactor = 0.7f,
+            transmissionTextureId = transTexId,
+            thicknessFactor = 0.35f,
+            thicknessTextureId = thickTexId,
+        )
+        val assets = mapOf(
+            baseTexId to PfsBundledAsset(baseTexId, "j2k", byteArrayOf(1, 1), PfsAssetKind.TEXTURE),
+            specTexId to PfsBundledAsset(specTexId, "j2k", byteArrayOf(2, 2), PfsAssetKind.TEXTURE),
+            specColorTexId to PfsBundledAsset(specColorTexId, "j2k", byteArrayOf(3, 3), PfsAssetKind.TEXTURE),
+            transTexId to PfsBundledAsset(transTexId, "j2k", byteArrayOf(4, 4), PfsAssetKind.TEXTURE),
+            thickTexId to PfsBundledAsset(thickTexId, "j2k", byteArrayOf(5, 5), PfsAssetKind.TEXTURE),
+        )
+        val pfsBytes = ByteArrayOutputStream().also { out ->
+            val _ = PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = "PBR Extension OAR"),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = listOf(prim),
+                    pbrMaterials = mapOf(matId to pbrMaterial),
+                    assets = assets,
+                ),
+                output = out,
+            )
+        }.toByteArray()
+
+        val dir = Files.createTempDirectory("local-grid-runtime-oar-pbr-ext").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+            val _ = LocalGridRuntime.importPfs(ByteArrayInputStream(pfsBytes))
+            val oarOut = ByteArrayOutputStream()
+            val _ = LocalGridRuntime.exportOar(output = oarOut)
+            val parsedOar = LocalGridOarCodec.importOar(ByteArrayInputStream(oarOut.toByteArray()))
+            assertTrue(matId in parsedOar.assets)
+            assertArrayEquals(byteArrayOf(1, 1), parsedOar.assets[baseTexId]?.data)
+            assertArrayEquals(byteArrayOf(2, 2), parsedOar.assets[specTexId]?.data)
+            assertArrayEquals(byteArrayOf(3, 3), parsedOar.assets[specColorTexId]?.data)
+            assertArrayEquals(byteArrayOf(4, 4), parsedOar.assets[transTexId]?.data)
+            assertArrayEquals(byteArrayOf(5, 5), parsedOar.assets[thickTexId]?.data)
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importPfsAcceptsLegacyJsonWithAndWithoutActiveServer() {
+        val sculptAssetId = UUID.fromString("33333333-aaaa-4333-8444-000000000001")
+        val matId = UUID.fromString("33333333-aaaa-4333-8444-000000000002")
+        val legacyJson = """
+            {
+              "version": 1,
+              "name": "Legacy Grid Plan",
+              "prims": [
+                {
+                  "name": "Legacy Arch",
+                  "sculpt": {"assetId": "$sculptAssetId", "type": 5},
+                  "physicsData": {
+                    "physicsShapeType": 2,
+                    "density": 850.0,
+                    "friction": 0.4,
+                    "restitution": 0.25,
+                    "gravityMultiplier": 0.9
+                  },
+                  "materialIds": ["$matId"]
+                }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        // Without active server
+        val offlineResult = LocalGridRuntime.importPfs(ByteArrayInputStream(legacyJson))
+        assertEquals("Legacy Grid Plan", offlineResult.project.manifest.projectName)
+        val offlinePrim = offlineResult.project.prims.single()
+        assertEquals("Legacy Arch", offlinePrim.name)
+        assertEquals(sculptAssetId, offlinePrim.sculpt?.assetId)
+        assertEquals(5, offlinePrim.sculpt?.type)
+        assertEquals(2, offlinePrim.physicsData?.physicsShapeType)
+        assertEquals(listOf(matId), offlinePrim.materialIds)
+        assertEquals(setOf(sculptAssetId, matId), offlineResult.missingAssetIds)
+
+        // With active server
+        val dir = Files.createTempDirectory("local-grid-runtime-legacy-pfs").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+            val onlineResult = LocalGridRuntime.importPfs(ByteArrayInputStream(legacyJson))
+            assertEquals(1, onlineResult.project.prims.size)
+            assertEquals(setOf(sculptAssetId, matId), onlineResult.missingAssetIds)
+            assertEquals("Legacy Arch", server.sceneObjectsSnapshot().single().name)
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }

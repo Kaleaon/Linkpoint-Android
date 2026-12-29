@@ -42,17 +42,19 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -136,20 +138,13 @@ fun LandExperiencesPanel(
         }
 
         if (showReadOnlyNotice && !canEdit) {
-            ThemedSurface(
-                containerColor = cs.surfaceContainerHigh,
-                contentColor = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("${scopeTag}_experiences_read_only_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_land_experiences_read_only_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_land_experiences_read_only_notice),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                liveRegionMode = null,
+                modifier = Modifier.testTag("${scopeTag}_experiences_read_only_banner"),
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
@@ -211,28 +206,13 @@ fun LandExperiencesPanel(
 
         val visibleError = actionError ?: error
         if (!visibleError.isNullOrBlank()) {
-            ThemedSurface(
-                containerColor = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointAssertiveAlert()
-                    .testTag("${scopeTag}_experiences_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Text(
-                        text = visibleError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (isConnected) {
+            ThemedInlineStatusBanner(
+                message = visibleError,
+                tone = StatusBadgeTone.ERROR,
+                icon = null,
+                modifier = Modifier.testTag("${scopeTag}_experiences_error_banner"),
+                trailingAction = if (isConnected) {
+                    {
                         ThemedButton(
                             onClick = {
                                 actionError = null
@@ -246,8 +226,10 @@ fun LandExperiencesPanel(
                             Text(stringResource(R.string.action_retry))
                         }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
         }
 
         val activeIds = listsByCategory[activeCategory].orEmpty()
@@ -305,7 +287,13 @@ fun LandExperiencesPanel(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 72.dp)
                             .testTag("${scopeTag}_experience_card_$expId"),
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -582,7 +570,13 @@ private fun AddLandExperienceDialog(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 56.dp)
                                     .testTag("${scopeTag}_experiences_search_result_${item.experienceId}"),
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                                contentPadding = PaddingValues(
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

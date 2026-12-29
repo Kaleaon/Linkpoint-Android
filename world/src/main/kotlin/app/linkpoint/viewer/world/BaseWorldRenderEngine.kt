@@ -604,15 +604,73 @@ abstract class BaseWorldRenderEngine internal constructor(
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
         sharedMediaEnabledProvider = { sharedMediaEnabled },
         isBuildModeSelectionActive = { buildModeSelectionActive },
+        isTapFocusPickMode = { tapFocusPickMode },
+        onTapFocusPickProvider = { onTapFocusPick },
     )
 
     internal val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
         session = session,
         viewportPicker = viewportPicker,
         isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode || tapFocusPickMode },
         isHapticsEnabled = { hapticsEnabled },
     )
+
+    @Volatile
+    override var tapFocusPickMode: Boolean = false
+
+    @Volatile
+    override var onTapFocusPick: ((app.linkpoint.viewer.world.shared.DofTapFocusPickResult) -> Unit)? = null
+
+    /**
+     * Resolve the live Depth of Field focal distance in meters for the current frame across
+     * active rack-focus pulls, active `CameraRail` DoF keyframes, tracked scene subjects,
+     * tapped targets, auto orbit target distance, and manual/locked fallback.
+     */
+    internal fun resolveLiveDofFocusDistanceForFrame(
+        grade: app.linkpoint.core.scene.ResolvedCinematicGrade,
+        nowNanos: Long,
+    ): Float {
+        val lookSnap = cinematicLook
+        val rackDistance = lookSnap.dofRackFocus.activePull?.sampleDistanceMeters(nowNanos)
+        val railDistance = cameraRig.currentRailDofFocusDistanceMeters
+        val tapTarget = lookSnap.dofTapFocusTarget
+        val trackedDistance = if (grade.dofFocusMode == app.linkpoint.core.scene.DofFocusMode.TRACK_SUBJECT && tapTarget != null && tapTarget.isTrackableEntity) {
+            resolveTrackedDofSubjectDistanceMeters(tapTarget, nowNanos)
+        } else {
+            null
+        }
+        val cameraTargetDistance = app.linkpoint.core.scene.CinematicLook.computeAutoFocusDistanceMeters(
+            pose = lastCameraPose,
+            fallbackMeters = grade.dofFocusDistanceMeters,
+        )
+        return app.linkpoint.core.scene.CinematicLook.resolveLiveDofFocusDistanceMeters(
+            grade = grade,
+            cameraTargetDistanceMeters = cameraTargetDistance,
+            rackFocusDistanceMeters = rackDistance,
+            railDofFocusDistanceMeters = railDistance,
+            trackedSubjectDistanceMeters = trackedDistance,
+            tappedDistanceMeters = tapTarget?.distanceMeters,
+        )
+    }
+
+    internal fun resolveTrackedDofSubjectDistanceMeters(
+        target: app.linkpoint.core.scene.DofTapFocusTarget,
+        nowNanos: Long,
+    ): Float? {
+        val obj = target.localId
+            ?.let { session.scene.get(it) }
+            ?.takeIf { candidate -> target.fullId == null || candidate.fullId == target.fullId }
+            ?: target.fullId?.let { session.scene.findByFullId(it) }
+            ?: return null
+        val objFullId = obj.fullId
+        if (objFullId != null && objFullId in assetBlacklist.objectAndAvatarIds) {
+            return null
+        }
+        val worldPos = session.scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: return null
+        val dist = (worldPos - lastCameraPose.eye).length()
+        return dist.takeIf { it.isFinite() }?.let(app.linkpoint.core.scene.CinematicLook::clampTapFocusDistance)
+    }
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
@@ -629,7 +687,10 @@ abstract class BaseWorldRenderEngine internal constructor(
     override var hudEditLayoutMode: Boolean
         get() = hudControls.hudEditLayoutMode
         set(value) {
-            hudControls.hudEditLayoutMode = value
+            if (hudControls.hudEditLayoutMode != value) {
+                hudControls.hudEditLayoutMode = value
+                attachedSurface?.invalidateVirtualNodes()
+            }
         }
 
     @Volatile

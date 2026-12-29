@@ -25,12 +25,31 @@ class ReflowAndOverflowUiTest {
             ?: error("Could not locate UI source root (cwd=${File(".").absolutePath})")
     }
 
+    private fun repoRootDir(): File {
+        var dir: File? = uiRootDir().canonicalFile
+        while (dir != null) {
+            if (File(dir, "settings.gradle.kts").isFile) return dir
+            dir = dir.parentFile
+        }
+        error("Could not locate repository root (cwd=${File(".").absolutePath})")
+    }
+
+    private fun allUiRootDirs(): List<Pair<String, File>> {
+        val repoRoot = repoRootDir()
+        return UI_KOTLIN_SOURCE_ROOTS.mapNotNull { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            if (dir.isDirectory) relRoot to dir else null
+        }
+    }
+
+    private fun readUiSource(file: File): String = file.readText()
+
     private fun uiFile(relativePath: String): String {
         val file = File(uiRootDir(), relativePath)
         if (!file.isFile) {
             error("Could not locate UI source file: $relativePath (cwd=${File(".").absolutePath})")
         }
-        return file.readText()
+        return readUiSource(file)
     }
 
     @Test
@@ -193,8 +212,8 @@ class ReflowAndOverflowUiTest {
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Build studio PBR color cards horizontal strip
             "BuildStudioPbrColorCards.kt" to 1,
-            // 1: Classic app shell navigation strip
-            "ClassicAppShells.kt" to 1,
+            // 1: Classic Win95 menu bar strip
+            "ClassicWin95Shell.kt" to 1,
             // 2: Desktop chrome menu/dock strips
             "DesktopChrome.kt" to 2,
             // 1: Monospace LSL script source code editor (lsl_source_input)
@@ -202,8 +221,9 @@ class ReflowAndOverflowUiTest {
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
             "OfflineInventoryTab.kt" to 2,
             // 3: Pip-Boy inventory terminal horizontal strips
-            "PipBoyInventoryTerminal.kt" to 2,
             "PipBoyInventoryCommandBar.kt" to 1,
+            "PipBoyInventoryInspectorPane.kt" to 1,
+            "PipBoyInventoryTerminal.kt" to 1,
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
@@ -495,28 +515,33 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun singleLineTextsSpecifyEllipsisOverflowAcrossUiTree() {
-        // Ratcheted per-file allowlist of single-line Text(..., maxLines = 1) labels without
-        // explicit ellipsis overflow under app/src/main/kotlin/app/linkpoint/viewer/ui/.
-        // Must remain empty: every maxLines = 1 Text call across buttons, chips, surfaces,
-        // banners, and rows must specify an explicit ellipsis overflow (e.g. TextOverflow.Ellipsis).
+        // Zero-allowlist check of bounded maxLines >= 1 Text/BasicText calls without explicit
+        // ellipsis overflow across all five UI Kotlin source roots.
+        // Must remain empty: every bounded maxLines Text or BasicText call across buttons, chips,
+        // surfaces, banners, sheets, and rows must specify an explicit ellipsis overflow
+        // (TextOverflow.Ellipsis, TextOverflow.StartEllipsis, or TextOverflow.MiddleEllipsis).
         val allowlist: Map<String, Int> = emptyMap()
 
-        val root = uiRootDir()
+        val roots = allUiRootDirs()
+        assertTrue("Expected at least one UI source root", roots.isNotEmpty())
         val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countUnellipsizedSingleLineTexts(uiFile(relPath))
-                if (violations > 0) {
-                    actualCounts[relPath] = violations
+        roots.forEach { (relRoot, rootDir) ->
+            rootDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.relativeTo(rootDir).invariantSeparatorsPath }
+                .forEach { file ->
+                    val relPath = "$relRoot/${file.relativeTo(rootDir).invariantSeparatorsPath}"
+                    val violations = countUnellipsizedSingleLineTexts(readUiSource(file))
+                    if (violations > 0) {
+                        actualCounts[relPath] = violations
+                    }
                 }
-            }
+        }
 
         assertEquals(
-            "Every Text(..., maxLines = 1) call under ui/ must set overflow = TextOverflow.Ellipsis " +
-                "(or StartEllipsis/MiddleEllipsis) to prevent mid-glyph clipping on compact viewports.",
+            "Every Text/BasicText(..., maxLines = <N >= 1>) call across UI source roots must set " +
+                "overflow = TextOverflow.Ellipsis (or StartEllipsis/MiddleEllipsis) to prevent " +
+                "mid-glyph clipping on compact viewports.",
             allowlist,
             actualCounts,
         )
@@ -837,10 +862,31 @@ class ReflowAndOverflowUiTest {
             })
             Text("Middle", maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         """.trimIndent()
-        val multiLine = """
+        val multiLineUnguarded = """
             ThemedButton(onClick = {}) {
                 Text("Decline", maxLines = 2)
             }
+        """.trimIndent()
+        val multiLineEllipsized = """
+            ThemedButton(onClick = {}) {
+                Text("Decline", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Unbounded", maxLines = Int.MAX_VALUE)
+            }
+        """.trimIndent()
+        val offendingBasicText = """
+            BasicText("Single", maxLines = 1)
+            androidx.compose.foundation.text.BasicText("Double", maxLines = 2)
+        """.trimIndent()
+        val ellipsizedBasicTextAndTextFields = """
+            BasicText("Safe", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TextField(value = "", onValueChange = {}, maxLines = 1)
+            OutlinedTextField(value = "", onValueChange = {}, maxLines = 2)
+            BasicTextField(value = "", onValueChange = {}, maxLines = 2)
+            Text(
+                text = ">",
+                maxLines = 1,
+                overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,
+            )
         """.trimIndent()
         val offendingQualifiedMaterial3 = """
             ThemedButton(onClick = {}) {
@@ -867,6 +913,7 @@ class ReflowAndOverflowUiTest {
         val receiverTextCalls = """
             builder.Text("Decline", maxLines = 1)
             custom.androidx.compose.material3.Text("Decline", maxLines = 1)
+            custom.androidx.compose.foundation.text.BasicText("Decline", maxLines = 2)
         """.trimIndent()
 
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingButton))
@@ -874,7 +921,10 @@ class ReflowAndOverflowUiTest {
         assertEquals(2, countUnellipsizedSingleLineTexts(offendingSurfaceAndBanner))
         assertEquals(1, countUnellipsizedSingleLineTexts(standaloneText))
         assertEquals(0, countUnellipsizedSingleLineTexts(ellipsized))
-        assertEquals(0, countUnellipsizedSingleLineTexts(multiLine))
+        assertEquals(1, countUnellipsizedSingleLineTexts(multiLineUnguarded))
+        assertEquals(0, countUnellipsizedSingleLineTexts(multiLineEllipsized))
+        assertEquals(2, countUnellipsizedSingleLineTexts(offendingBasicText))
+        assertEquals(0, countUnellipsizedSingleLineTexts(ellipsizedBasicTextAndTextFields))
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMaterial3))
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMaterial))
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMultiline))
@@ -1426,27 +1476,36 @@ class ReflowAndOverflowUiTest {
         var violations = 0
         var i = start
         while (i < endExclusive) {
-            if (isWordAt(masked, i, "Text")) {
+            val matchedName = when {
+                isWordAt(masked, i, "BasicText") -> "BasicText"
+                isWordAt(masked, i, "Text") -> "Text"
+                else -> null
+            }
+            if (matchedName != null) {
+                val isBasicText = matchedName == "BasicText"
                 var prev = i - 1
                 while (prev >= start && masked[prev].isWhitespace()) prev--
                 if (prev >= start && masked[prev] == '.') {
-                    if (!isComposeTextPackageQualifier(masked, prev, start)) {
-                        i += 4
+                    if (!isComposeTextPackageQualifier(masked, prev, start, isBasicText)) {
+                        i += matchedName.length
                         continue
                     }
+                } else if (isPrecededByDeclKeyword(masked, prev, start)) {
+                    i += matchedName.length
+                    continue
                 }
-                val parenPos = skipWhitespace(masked, i + 4)
+                val parenPos = skipWhitespace(masked, i + matchedName.length)
                 if (parenPos < endExclusive && masked[parenPos] == '(') {
                     val argEnd = skipBalanced(masked, parenPos, '(', ')')
                     if (argEnd < 0 || argEnd > endExclusive) break
-                    if (hasMaxLinesOne(masked, parenPos + 1, argEnd - 1) &&
+                    if (hasBoundedMaxLines(masked, parenPos + 1, argEnd - 1) &&
                         !hasEllipsisOverflow(masked, parenPos + 1, argEnd - 1)
                     ) {
                         violations++
                     }
-                    i = argEnd
+                    i = parenPos + 1
                 } else {
-                    i += 4
+                    i += matchedName.length
                 }
             } else {
                 i++
@@ -1455,13 +1514,31 @@ class ReflowAndOverflowUiTest {
         return violations
     }
 
+    private fun isPrecededByDeclKeyword(
+        masked: String,
+        prevEndInclusive: Int,
+        start: Int,
+    ): Boolean {
+        if (prevEndInclusive < start) return false
+        var pos = prevEndInclusive
+        while (pos >= start && isIdentChar(masked[pos])) pos--
+        val wordStart = pos + 1
+        val wordLen = prevEndInclusive - wordStart + 1
+        return (wordLen == 3 && masked.regionMatches(wordStart, "fun", 0, 3)) ||
+            (wordLen == 5 && masked.regionMatches(wordStart, "class", 0, 5)) ||
+            (wordLen == 9 && masked.regionMatches(wordStart, "interface", 0, 9)) ||
+            (wordLen == 6 && masked.regionMatches(wordStart, "object", 0, 6))
+    }
+
     private fun isComposeTextPackageQualifier(
         masked: String,
         dotIndex: Int,
         start: Int,
+        isBasicText: Boolean,
     ): Boolean {
         var pos = dotIndex - 1
         var segIndex = 0
+        val expectedSegments = if (isBasicText) 4 else 3
         while (true) {
             while (pos >= start && masked[pos].isWhitespace()) pos--
             val segEnd = pos + 1
@@ -1469,15 +1546,25 @@ class ReflowAndOverflowUiTest {
             val segStart = pos + 1
             val segLen = segEnd - segStart
             if (segLen == 0) return false
-            val matches = when (segIndex) {
-                0 -> (segLen == 9 && masked.regionMatches(segStart, "material3", 0, 9)) ||
-                    (segLen == 8 && masked.regionMatches(segStart, "material", 0, 8))
+            val matches = if (isBasicText) {
+                when (segIndex) {
+                    0 -> segLen == 4 && masked.regionMatches(segStart, "text", 0, 4)
+                    1 -> segLen == 10 && masked.regionMatches(segStart, "foundation", 0, 10)
+                    2 -> segLen == 7 && masked.regionMatches(segStart, "compose", 0, 7)
+                    3 -> segLen == 8 && masked.regionMatches(segStart, "androidx", 0, 8)
+                    else -> false
+                }
+            } else {
+                when (segIndex) {
+                    0 -> (segLen == 9 && masked.regionMatches(segStart, "material3", 0, 9)) ||
+                        (segLen == 8 && masked.regionMatches(segStart, "material", 0, 8))
 
-                1 -> segLen == 7 && masked.regionMatches(segStart, "compose", 0, 7)
+                    1 -> segLen == 7 && masked.regionMatches(segStart, "compose", 0, 7)
 
-                2 -> segLen == 8 && masked.regionMatches(segStart, "androidx", 0, 8)
+                    2 -> segLen == 8 && masked.regionMatches(segStart, "androidx", 0, 8)
 
-                else -> false
+                    else -> false
+                }
             }
             if (!matches) return false
             segIndex++
@@ -1485,25 +1572,53 @@ class ReflowAndOverflowUiTest {
             if (pos >= start && masked[pos] == '.') {
                 pos--
             } else {
-                return segIndex == 3
+                return segIndex == expectedSegments
             }
         }
     }
 
-    private fun hasMaxLinesOne(
+    private fun hasBoundedMaxLines(
         masked: String,
         start: Int,
         endExclusive: Int,
     ): Boolean {
         var i = start
+        var parenDepth = 0
+        var braceDepth = 0
         while (i < endExclusive) {
-            if (isWordAt(masked, i, "maxLines")) {
+            when (masked[i]) {
+                '(' -> {
+                    parenDepth++
+                    i++
+                    continue
+                }
+
+                ')' -> {
+                    if (parenDepth > 0) parenDepth--
+                    i++
+                    continue
+                }
+
+                '{' -> {
+                    braceDepth++
+                    i++
+                    continue
+                }
+
+                '}' -> {
+                    if (braceDepth > 0) braceDepth--
+                    i++
+                    continue
+                }
+            }
+            if (parenDepth == 0 && braceDepth == 0 && isWordAt(masked, i, "maxLines")) {
                 var pos = skipWhitespace(masked, i + "maxLines".length)
                 if (pos < endExclusive && masked[pos] == '=') {
                     pos = skipWhitespace(masked, pos + 1)
-                    if (pos < endExclusive && masked[pos] == '1') {
-                        val next = pos + 1
-                        if (next >= endExclusive || !masked[next].isDigit()) {
+                    if (pos < endExclusive && masked[pos] in '1'..'9') {
+                        var next = pos + 1
+                        while (next < endExclusive && masked[next].isDigit()) next++
+                        if (next >= endExclusive || !isIdentChar(masked[next])) {
                             return true
                         }
                     }
@@ -1522,8 +1637,22 @@ class ReflowAndOverflowUiTest {
         endExclusive: Int,
     ): Boolean {
         var i = start
+        var braceDepth = 0
         while (i < endExclusive) {
-            if (isWordAt(masked, i, "TextOverflow")) {
+            when (masked[i]) {
+                '{' -> {
+                    braceDepth++
+                    i++
+                    continue
+                }
+
+                '}' -> {
+                    if (braceDepth > 0) braceDepth--
+                    i++
+                    continue
+                }
+            }
+            if (braceDepth == 0 && isWordAt(masked, i, "TextOverflow")) {
                 var pos = skipWhitespace(masked, i + "TextOverflow".length)
                 if (pos < endExclusive && masked[pos] == '.') {
                     pos = skipWhitespace(masked, pos + 1)
@@ -1722,6 +1851,13 @@ class ReflowAndOverflowUiTest {
     }
 
     private companion object {
+        val UI_KOTLIN_SOURCE_ROOTS = listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+        )
         val ACTION_AND_CHIP_CONTROLS = listOf(
             "ThemedButton",
             "ThemedChip",

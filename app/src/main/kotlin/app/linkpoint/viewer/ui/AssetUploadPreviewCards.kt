@@ -399,6 +399,7 @@ internal fun ColladaToGltfPipelineCard(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // guardrail-allow-fixed-panel-height: bounded glTF JSON inspection preview box inside upload pipeline card
                                 .heightIn(max = 180.dp)
                                 .testTag("collada_gltf_json_preview"),
                         ) {

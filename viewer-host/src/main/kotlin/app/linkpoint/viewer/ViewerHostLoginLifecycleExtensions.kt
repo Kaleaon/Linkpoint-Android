@@ -645,6 +645,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     loginUi.value = LoginUi.Idle
     refreshActiveGrid()
     session.clearRetainedChat()
+    sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
     clearSessionTransientStateImpl(userInitiated = true)
     invalidateSessionPersistenceScope()

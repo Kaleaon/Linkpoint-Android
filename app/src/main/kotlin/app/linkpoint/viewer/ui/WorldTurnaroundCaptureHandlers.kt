@@ -163,7 +163,11 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
                     ContactSheetComposer.recycleTiles(oldTiles)
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     performHaptic(HapticEffect.CONFIRM)
-                    captureStatus = ctx.getString(R.string.phototools_turnaround_status_ready, tiles.size)
+                    captureStatus = ctx.resources.getQuantityString(
+                        R.plurals.phototools_turnaround_status_ready,
+                        tiles.size,
+                        tiles.size,
+                    )
                     succeeded = true
                 }
 

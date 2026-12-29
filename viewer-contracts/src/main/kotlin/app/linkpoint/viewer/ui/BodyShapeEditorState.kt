@@ -1955,10 +1955,15 @@ fun padVisualParams(raw: ByteArray): ByteArray = if (raw.size >= VisualParams.ST
     }
 }
 
-/** Filter [sliders] by [query] (matching label or category case-insensitively) and group by category. */
+/**
+ * Filter [sliders] by [query] (matching canonical English or resolved localized label/category
+ * case-insensitively) and group by canonical category key.
+ */
 fun filterShapeSliders(
     sliders: List<ShapeSliderSpec>,
     query: String,
+    labelResolver: (ShapeSliderSpec) -> String = { it.label },
+    categoryResolver: (String) -> String = { it },
 ): Map<String, List<ShapeSliderSpec>> {
     val trimmed = query.trim()
     val matched = if (trimmed.isEmpty()) {
@@ -1966,7 +1971,9 @@ fun filterShapeSliders(
     } else {
         sliders.filter { spec ->
             spec.label.contains(trimmed, ignoreCase = true) ||
-                spec.category.contains(trimmed, ignoreCase = true)
+                spec.category.contains(trimmed, ignoreCase = true) ||
+                labelResolver(spec).contains(trimmed, ignoreCase = true) ||
+                categoryResolver(spec.category).contains(trimmed, ignoreCase = true)
         }
     }
     return matched.groupBy { it.category }

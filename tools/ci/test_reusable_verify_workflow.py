@@ -1025,7 +1025,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
-        ci_concurrency = ci_wf.get("concurrency") or {}
+        self.assertNotIn("concurrency", ci_wf)
+        ci_concurrency = (ci_wf["jobs"]["verify"]).get("concurrency") or {}
         self.assertEqual(
             " ".join(str(ci_concurrency.get("group") or "").split()),
             (
@@ -1038,6 +1039,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ci_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
+        guardrails_conc = (ci_wf["jobs"]["main-static-guardrails"]).get("concurrency") or {}
+        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn(
             "prune-superseded-caches",
             ci_wf["jobs"],
@@ -5182,10 +5186,12 @@ fi
             "import-build-compile must still run when unrelated fast-wave jobs are skipped",
         )
 
-        # 4. ci.yml cancel-in-progress cancels superseded PR and merge-group
-        # runs; main pushes and manual workflow_dispatch finish without cancellation.
+        # 4. ci.yml verify job cancel-in-progress cancels superseded PR and merge-group
+        # runs; main pushes and manual workflow_dispatch finish without cancellation,
+        # while main-static-guardrails runs in its own per-run concurrency group.
         ci_wf = _load_workflow(CI_YML)
-        ci_cancel_expr = str((ci_wf.get("concurrency") or {}).get("cancel-in-progress") or "")
+        self.assertNotIn("concurrency", ci_wf)
+        ci_cancel_expr = str((ci_wf["jobs"]["verify"].get("concurrency") or {}).get("cancel-in-progress") or "")
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="pull_request", ref="refs/pull/42/merge"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))

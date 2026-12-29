@@ -177,9 +177,7 @@ internal fun LiveSpatialMixerSection(
                         .testTag("live_mixer_row_$sourceKey"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         Row(

@@ -239,13 +239,20 @@ class WearTileAndComplicationTest {
         assertEquals("7 friends online", friendsLong.text.getTextAt(context.resources, now).toString())
 
         // Connected with unread IMs -> unread IM count takes priority
+        val unreadSingleShort = buildLinkpointComplicationData(
+            context,
+            ComplicationType.SHORT_TEXT,
+            friendsSnapshot.copy(unreadImCount = 1),
+        ) as ShortTextComplicationData
+        assertEquals("1 IM", unreadSingleShort.text.getTextAt(context.resources, now).toString())
+
         val unreadSnapshot = friendsSnapshot.copy(unreadImCount = 4)
         val unreadShort = buildLinkpointComplicationData(
             context,
             ComplicationType.SHORT_TEXT,
             unreadSnapshot,
         ) as ShortTextComplicationData
-        assertEquals("4 IM", unreadShort.text.getTextAt(context.resources, now).toString())
+        assertEquals("4 IMs", unreadShort.text.getTextAt(context.resources, now).toString())
 
         val unreadRanged = buildLinkpointComplicationData(
             context,

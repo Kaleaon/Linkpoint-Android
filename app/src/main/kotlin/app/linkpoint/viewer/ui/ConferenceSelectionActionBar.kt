@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -55,71 +56,73 @@ internal fun ConferenceSelectionActionBar(
     } else {
         stringResource(R.string.social_conference_teleport)
     }
-    ThemedToolPanel(
-        title = stringResource(R.string.social_conference_select),
-        subtitle = stringResource(R.string.social_conference_selected_hint),
-        onClose = onCancel,
-        closeContentDescription = stringResource(R.string.social_conference_cancel),
-        modifier = modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-            .testTag(barTestTag),
-    ) {
-        LinkpointInlineStatusBanner(
-            feedback = feedback,
-            onDismiss = onDismissFeedback,
-            testTag = feedbackTestTag,
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.compactSpacing,
-            ),
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+    ResponsiveReadingChromeContainer(modifier = modifier) {
+        ThemedToolPanel(
+            title = stringResource(R.string.social_conference_select),
+            subtitle = stringResource(R.string.social_conference_selected_hint),
+            onClose = onCancel,
+            closeContentDescription = stringResource(R.string.social_conference_cancel),
+            modifier = Modifier
+                .fillMaxWidth()
+                .shellOverlayBottomPadding()
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                .testTag(barTestTag),
         ) {
-            ThemedButton(
-                onClick = onCancel,
-                variant = ThemedButtonVariant.TEXT,
+            LinkpointInlineStatusBanner(
+                feedback = feedback,
+                onDismiss = onDismissFeedback,
+                testTag = feedbackTestTag,
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
-                Text(stringResource(R.string.social_conference_cancel))
-            }
-            if (onTeleport != null) {
                 ThemedButton(
-                    onClick = onTeleport,
-                    enabled = teleportEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = if (teleportButtonTestTag != null) {
-                        Modifier.testTag(teleportButtonTestTag)
-                    } else {
-                        Modifier
-                    },
+                    onClick = onCancel,
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.social_conference_cancel))
+                }
+                if (onTeleport != null) {
+                    ThemedButton(
+                        onClick = onTeleport,
+                        enabled = teleportEnabled,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = if (teleportButtonTestTag != null) {
+                            Modifier.testTag(teleportButtonTestTag)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.LocationPlace,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(teleportLabel)
+                    }
+                }
+                ThemedButton(
+                    onClick = onStart,
+                    enabled = canStart,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier.testTag(buttonTestTag),
                 ) {
                     Icon(
-                        imageVector = LinkpointIcons.World.LocationPlace,
+                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(teleportLabel)
+                    Text(startLabel)
                 }
-            }
-            ThemedButton(
-                onClick = onStart,
-                enabled = canStart,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(startLabel)
             }
         }
     }

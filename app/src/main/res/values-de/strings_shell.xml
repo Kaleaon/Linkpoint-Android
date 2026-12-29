@@ -595,6 +595,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Für dieses Outfit ist noch kein 3D-Erscheinungs-Schnappschuss zwischengespeichert. Trage oder speichere es online, um die Offline-3D-Ansicht zu aktivieren.</string>
     <string name="offline_dressing_room_open_preview_cd">3D-Vorschau für %1$s öffnen</string>
+    <string name="offline_dressing_room_orbit_down_cd">Kamera nach unten schwenken</string>
+    <string name="offline_dressing_room_orbit_left_cd">Kamera nach links schwenken</string>
+    <string name="offline_dressing_room_orbit_right_cd">Kamera nach rechts schwenken</string>
+    <string name="offline_dressing_room_orbit_up_cd">Kamera nach oben schwenken</string>
     <string name="offline_dressing_room_partial_assets_banner">Einige zwischengespeicherte Assets fehlen (%1$s, %2$s). Verfügbare Teile werden angezeigt.</string>
     <string name="offline_dressing_room_portrait_failed">Neues Porträt-Vorschaubild konnte nicht aufgenommen werden.</string>
     <string name="offline_dressing_room_portrait_saved">Neues Lookbook-Porträt gespeichert.</string>
@@ -607,6 +611,8 @@
     <string name="offline_dressing_room_queue_next_login">Für nächsten Login vormerken</string>
     <string name="offline_dressing_room_reset_camera_cd">Kameraansicht zurücksetzen</string>
     <string name="offline_dressing_room_save_portrait">Porträt speichern</string>
+    <string name="offline_dressing_room_zoom_in_cd">Kamera heranzoomen</string>
+    <string name="offline_dressing_room_zoom_out_cd">Kamera herauszoomen</string>
     <string name="offline_grid_iar_creator">Ersteller: %1$s</string>
     <string name="offline_grid_iar_empty">Keine Ordner oder Objekte in diesem .iar-Archiv gefunden.</string>
     <string name="offline_grid_iar_import_btn">Auswahl importieren</string>
@@ -1496,6 +1502,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Build-Tools umschalten</string>
     <string name="shell_desktop_shortcut_upload_asset">Asset hochladen</string>
     <string name="shell_desktop_shortcut_world_map">Weltkarte</string>
+    <string name="shell_desktop_strip_scroll_end">Leiste vorwärts scrollen</string>
+    <string name="shell_desktop_strip_scroll_start">Leiste rückwärts scrollen</string>
     <string name="shell_desktop_theme_studio">Design-Studio</string>
     <string name="shell_desktop_window_state_active">Aktives Fenster</string>
     <string name="shell_desktop_window_state_minimized">Minimiert</string>
@@ -1936,6 +1944,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
     <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
+    <string name="shell_reader_dyslexia_label">Lesemodus</string>
+    <string name="shell_reader_dyslexia_state_off">Legasthenie-Lesemodus aus</string>
+    <string name="shell_reader_dyslexia_state_on">Legasthenie-Lesemodus ein</string>
+    <string name="shell_reader_dyslexia_toggle_cd">Legasthenie-Lesemodus</string>
     <string name="shell_reader_typography_large">Aa GROSS</string>
     <string name="shell_reader_typography_normal">Aa STANDARD</string>
     <string name="shell_reader_typography_state_large">Großer Text</string>

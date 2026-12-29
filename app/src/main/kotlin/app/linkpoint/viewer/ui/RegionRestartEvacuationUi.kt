@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -372,6 +371,7 @@ internal fun RegionRestartLandmarkPicker(
         )
         Box(modifier = Modifier.fillMaxWidth()) {
             ThemedSurface(
+                onClick = { expanded = !expanded },
                 role = ThemedSurfaceRole.TILE,
                 shape = look.inputShape,
                 modifier = Modifier
@@ -384,7 +384,6 @@ internal fun RegionRestartLandmarkPicker(
                         expanded = expanded,
                         role = Role.DropdownList,
                     )
-                    .audioClickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
                 containerColor = cs.surfaceContainerLowest,
                 border = LocalLinkpointLook.current.borderStroke(color = if (expanded) cs.primary else cs.outlineVariant),
