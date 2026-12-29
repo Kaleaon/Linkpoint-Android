@@ -270,6 +270,16 @@ internal class ViewerSessionWorldDelegate(
         ownerRoleId: UUID,
         targetIsOwner: Boolean,
     ): Boolean = with(session) { updateMemberRolesImpl(groupId, memberId, addRoleIds, removeRoleIds, ownerRoleId, targetIsOwner) }
+    override fun updateMembersRoles(
+        groupId: UUID,
+        memberIds: List<UUID>,
+        addRoleIds: Set<UUID>,
+        removeRoleIds: Set<UUID>,
+        ownerRoleId: UUID,
+        protectedOwnerIds: Set<UUID>,
+    ): app.linkpoint.core.group.GroupAdminController.BatchRoleUpdateResult = with(session) {
+        updateMembersRolesImpl(groupId, memberIds, addRoleIds, removeRoleIds, ownerRoleId, protectedOwnerIds)
+    }
     override fun requestMyLand(): UUID = with(session) { landHoldingsController.requestMyLand() }
     override fun recordMyLandError(message: String) = with(session) { landHoldingsController.recordError(message) }
     override fun dropSceneObject(localId: Long): Boolean = with(session) { dropSceneObjectImpl(localId) }

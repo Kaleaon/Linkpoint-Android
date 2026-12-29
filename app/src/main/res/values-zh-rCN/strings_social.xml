@@ -286,10 +286,72 @@
     <string name="enum_recent_time_window_last_30d">30天</string>
     <string name="enum_recent_time_window_last_7d">7天</string>
     <string name="enum_recent_time_window_since_login">自登录后</string>
+    <plurals name="group_bans_bulk_unban_action">
+        <item quantity="other">解封 %1$d 位成员</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_body">
+        <item quantity="other">从 %2$s 封禁所选的 %1$d 位成员？他们将被移出且无法重新加入。</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_title">
+        <item quantity="other">封禁 %1$d 位成员？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_body">
+        <item quantity="other">从 %2$s 移出所选的 %1$d 位成员？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_title">
+        <item quantity="other">移出 %1$d 位成员？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_partial_failure">
+        <item quantity="other">无法移出 %1$d 位成员（已成功 %2$d 位）。</item>
+    </plurals>
+    <plurals name="group_bulk_protected_skipped_warning">
+        <item quantity="other">已跳过 %1$d 位受保护成员（群主或您本人）。</item>
+    </plurals>
+    <string name="group_bulk_roles_mode_add">添加角色</string>
+    <string name="group_bulk_roles_mode_remove">移除角色</string>
+    <plurals name="group_bulk_roles_partial_failure">
+        <item quantity="other">无法更新 %1$d 位成员的角色（已成功 %2$d 位）。</item>
+    </plurals>
+    <string name="group_bulk_roles_select_required">请至少选择一个要更新的角色。</string>
+    <plurals name="group_bulk_roles_title">
+        <item quantity="other">更新 %1$d 位成员的角色</item>
+    </plurals>
+    <string name="group_member_protected_label">受保护</string>
+    <string name="group_members_bulk_action_ban">封禁</string>
+    <string name="group_members_bulk_action_eject">移出</string>
+    <string name="group_members_bulk_action_roles">角色</string>
+    <string name="group_members_bulk_clear_selection">清除</string>
+    <string name="group_members_bulk_select">选择</string>
+    <string name="group_members_bulk_select_all">全选 (%1$d)</string>
+    <string name="group_members_filter_all">全部</string>
+    <string name="group_members_filter_over_30d">超过30天</string>
+    <string name="group_members_filter_over_90d">超过90天</string>
+    <string name="group_members_filter_unknown">未知</string>
+    <plurals name="group_members_selected_count">
+        <item quantity="other">已选 %1$d 人</item>
+    </plurals>
+    <string name="group_members_sort_cd">排序成员</string>
+    <string name="group_members_sort_default">排序：默认</string>
+    <string name="group_members_sort_name">排序：名称</string>
+    <string name="group_members_sort_oldest">最早登录</string>
+    <string name="group_members_sort_recent">最近登录</string>
     <string name="group_notice_attachment_generic">附件</string>
+    <string name="group_notice_attachment_requires_copy_transfer">公告附件需要复制和转移权限。</string>
+    <string name="group_notice_clear_draft">清除草稿</string>
+    <string name="group_notice_close_save_draft">保存草稿</string>
+    <string name="group_notice_delivery_now">立即发送</string>
+    <string name="group_notice_delivery_schedule">定时发送</string>
     <string name="group_notice_hide">隐藏</string>
     <string name="group_notice_loading">正在加载通知…</string>
     <string name="group_notice_no_subject">（无主题）</string>
+    <string name="group_notice_save_template">保存模板</string>
+    <string name="group_notice_schedule_action">定时发布公告</string>
+    <string name="group_notice_schedule_must_be_future">请选择将来的日期和时间。</string>
+    <string name="group_notice_schedule_offline_hint">在线时自动发送；离线时发送本地提醒。</string>
+    <string name="group_notice_template_delete">删除模板</string>
+    <string name="group_notice_template_saved">已为该群组保存模板。</string>
+    <string name="group_notice_templates_empty">暂无已保存的模板。</string>
+    <string name="group_notice_templates_label">模板</string>
     <string name="group_notices_digest_banner_action">打开通知</string>
     <string name="group_notices_digest_banner_empty">浏览所有已加入群组的归档通知与群组礼物。</string>
     <plurals name="group_notices_digest_banner_summary">
@@ -316,6 +378,23 @@
     <string name="group_notices_sort_date_desc">最新优先</string>
     <string name="group_notices_sort_sender_asc">发送者（A–Z）</string>
     <string name="group_notices_sort_subject_asc">主题（A–Z）</string>
+    <string name="group_scheduled_notice_reminder_body">%1$s — 连接后打开 Linkpoint 即可发送。</string>
+    <string name="group_scheduled_notice_reminder_title">定时公告已到期：%1$s</string>
+    <string name="group_scheduled_notice_send_now">立即发送</string>
+    <string name="group_scheduled_notice_sent_snackbar">定时群组公告已发送。</string>
+    <string name="group_scheduled_notice_status_due_offline">离线时已到期 · 连接后点击立即发送</string>
+    <string name="group_scheduled_notice_status_failed">发送失败</string>
+    <string name="group_scheduled_notice_status_failed_detail">失败：%1$s</string>
+    <string name="group_scheduled_notice_status_pending">已预约 · %1$s</string>
+    <string name="group_scheduled_notice_status_sent">已发送</string>
+    <plurals name="group_scheduled_notices_due_offline_strip">
+        <item quantity="other">%1$d 条定时公告在离线时到期</item>
+    </plurals>
+    <string name="group_scheduled_notices_manage">管理</string>
+    <string name="group_scheduled_notices_section_title">定时公告</string>
+    <plurals name="group_scheduled_notices_strip_summary">
+        <item quantity="other">%1$d 条定时公告 · 下一次 %2$s</item>
+    </plurals>
     <string name="inventory_action_new_notecard">新建记事卡</string>
     <string name="inventory_action_sheet_close_cd">关闭 %1$s</string>
     <string name="inventory_action_upload_local_asset">上传本地资产</string>

@@ -494,6 +494,11 @@ internal fun LazyListScope.groupBansTabContent(
     onRefresh: () -> Unit,
     onAddBan: () -> Unit,
     onUnban: (GroupBanEntry) -> Unit,
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {},
+    selectedBanIds: Set<UUID> = emptySet(),
+    onToggleBanSelected: (UUID) -> Unit = {},
+    onBulkUnban: ((List<UUID>) -> Unit)? = null,
 ) {
     if (!canBanAccess) {
         item(key = "grp_bans_no_perm") {
@@ -590,6 +595,15 @@ internal fun LazyListScope.groupBansTabContent(
                     }
                 }
             }
+            if (onBulkUnban != null && banListState.entries.isNotEmpty()) {
+                GroupBansBulkSelectionRow(
+                    entries = banListState.entries,
+                    selectionMode = selectionMode,
+                    selectedBanIds = selectedBanIds,
+                    onToggleSelectionMode = onToggleSelectionMode,
+                    onBulkUnban = onBulkUnban,
+                )
+            }
         }
     }
 
@@ -626,51 +640,14 @@ internal fun LazyListScope.groupBansTabContent(
         }
     } else {
         items(banListState.entries, key = { "ban_${it.agentId}" }) { entry ->
-            val resolvedName = knownNames[entry.agentId]?.ifBlank { null } ?: "—"
-            val dateDisplay = entry.banDateIso.ifBlank { "—" }
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("group_ban_row_${entry.agentId}"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                        Text(
-                            text = resolvedName,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(R.string.group_ban_date_label, dateDisplay),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = entry.agentId.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = { onUnban(entry) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_unban_${entry.agentId}"),
-                    ) {
-                        Text(stringResource(R.string.group_action_unban))
-                    }
-                }
-            }
+            GroupBanEntryCard(
+                entry = entry,
+                resolvedName = knownNames[entry.agentId]?.ifBlank { null } ?: "—",
+                selectionMode = selectionMode,
+                isBanSelected = entry.agentId in selectedBanIds,
+                onToggleBanSelected = onToggleBanSelected,
+                onUnban = onUnban,
+            )
         }
     }
 }
@@ -2170,7 +2147,7 @@ private fun GroupInsigniaEditCard(
 }
 
 @Composable
-private fun GroupAdminSwitchRow(
+internal fun GroupAdminSwitchRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,

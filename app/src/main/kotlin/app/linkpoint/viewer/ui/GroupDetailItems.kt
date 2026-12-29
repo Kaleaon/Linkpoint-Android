@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.group.GroupMemberInactivityFilter
+import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
@@ -32,12 +34,14 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -46,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -301,6 +306,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
     host: ViewerHost,
     current: GroupInfo,
     canSendNotices: Boolean,
+    isConnected: Boolean = true,
+    scheduledNotices: List<ScheduledGroupNotice> = emptyList(),
+    onSendScheduledNoticeNow: (ScheduledGroupNotice) -> Unit = {},
+    onCancelScheduledNotice: (ScheduledGroupNotice) -> Unit = {},
     noticeSearch: String,
     onNoticeSearchChange: (String) -> Unit,
     noticeAttachmentsOnly: Boolean,
@@ -339,6 +348,17 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_post_notice))
             }
+        }
+    }
+
+    if (scheduledNotices.isNotEmpty()) {
+        item(key = "grp_scheduled_notices_queue") {
+            ScheduledNoticesQueueCard(
+                scheduledNotices = scheduledNotices,
+                isConnected = isConnected,
+                onSendNow = onSendScheduledNoticeNow,
+                onCancelNotice = onCancelScheduledNotice,
+            )
         }
     }
 
@@ -759,12 +779,27 @@ internal fun LazyListScope.groupDetailMembersItems(
     canEject: Boolean,
     canBanAccess: Boolean,
     canManageMemberRoles: Boolean,
+    scheduledNotices: List<ScheduledGroupNotice> = emptyList(),
+    onManageScheduledNotices: () -> Unit = {},
     memberSearch: String,
     onMemberSearchChange: (String) -> Unit,
     selectedRoleFilter: String?,
     onSelectedRoleFilterChange: (String?) -> Unit,
     roleFilterExpanded: Boolean,
     onRoleFilterExpandedChange: (Boolean) -> Unit,
+    inactivityFilter: GroupMemberInactivityFilter = GroupMemberInactivityFilter.ALL,
+    onInactivityFilterChange: (GroupMemberInactivityFilter) -> Unit = {},
+    memberSortMode: GroupMemberSortMode = GroupMemberSortMode.DEFAULT,
+    onMemberSortModeChange: (GroupMemberSortMode) -> Unit = {},
+    canBulkTriage: Boolean = false,
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {},
+    selectedMemberIds: Set<UUID> = emptySet(),
+    onToggleMemberSelected: (UUID) -> Unit = {},
+    eligibleVisibleCount: Int = 0,
+    allEligibleSelected: Boolean = false,
+    onToggleSelectAllVisible: () -> Unit = {},
+    skippedProtectedCount: Int = 0,
     visibleMemberLimit: Int,
     onVisibleMemberLimitChange: (Int) -> Unit,
     filteredMembers: List<GroupMember>,
@@ -775,6 +810,15 @@ internal fun LazyListScope.groupDetailMembersItems(
     ctx: android.content.Context,
     cs: ColorScheme,
 ) {
+    if (scheduledNotices.isNotEmpty()) {
+        item(key = "grp_members_scheduled_strip") {
+            ScheduledNoticesSummaryStrip(
+                scheduledNotices = scheduledNotices,
+                onManageClick = onManageScheduledNotices,
+            )
+        }
+    }
+
     item(key = "grp_members_role_card") {
         GroupActiveRoleCard(
             activeRoleTitle = activeRoleTitle,
@@ -855,6 +899,37 @@ internal fun LazyListScope.groupDetailMembersItems(
                     .weight(1f)
                     .worldTextInputFocus(host.worldInput)
                     .testTag("group_member_search_input"),
+            )
+        }
+    }
+
+    item(key = "grp_members_inactivity_filters") {
+        GroupMembersInactivityFilterRow(
+            inactivityFilter = inactivityFilter,
+            onInactivityFilterChange = onInactivityFilterChange,
+            sortMode = memberSortMode,
+            onSortModeChange = onMemberSortModeChange,
+            canBulkTriage = canBulkTriage,
+            selectionMode = selectionMode,
+            onToggleSelectionMode = onToggleSelectionMode,
+            eligibleVisibleCount = eligibleVisibleCount,
+            allEligibleSelected = allEligibleSelected,
+            onToggleSelectAllVisible = onToggleSelectAllVisible,
+        )
+    }
+
+    if (selectionMode && skippedProtectedCount > 0) {
+        item(key = "grp_members_protected_excluded_notice") {
+            ThemedInlineStatusBanner(
+                message = pluralStringResource(
+                    R.plurals.group_bulk_protected_skipped_warning,
+                    skippedProtectedCount,
+                    skippedProtectedCount,
+                ),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("group_members_protected_excluded_banner"),
             )
         }
     }
@@ -989,6 +1064,10 @@ internal fun LazyListScope.groupDetailMembersItems(
                 },
                 onEject = { modals.confirmEject = current to member },
                 onBan = { modals.confirmBanTarget = Triple(current, member.agentId, resolvedName) },
+                selectionMode = selectionMode,
+                isSelected = member.agentId in selectedMemberIds,
+                isProtected = member.isOwner || isSelfMember,
+                onToggleSelect = { onToggleMemberSelected(member.agentId) },
             )
         }
 
@@ -1028,6 +1107,11 @@ internal fun LazyListScope.groupDetailAdminTabItems(
     canBanAccess: Boolean,
     knownNames: Map<UUID, String>,
     unbanFailedMsg: String,
+    banSelectionMode: Boolean = false,
+    onToggleBanSelectionMode: () -> Unit = {},
+    selectedBanIds: Set<UUID> = emptySet(),
+    onToggleBanSelected: (UUID) -> Unit = {},
+    onClearBanSelection: () -> Unit = {},
     parcelsState: GroupParcelsState,
     accountingState: GroupAccountingState,
     totalContributedTier: Int?,
@@ -1080,6 +1164,21 @@ internal fun LazyListScope.groupDetailAdminTabItems(
                     val _ = uiScope.launch {
                         val ok = host.session.unbanGroupMembers(current.id, listOf(entry.agentId))
                         if (!ok) modals.banActionError = unbanFailedMsg
+                    }
+                },
+                selectionMode = banSelectionMode,
+                onToggleSelectionMode = onToggleBanSelectionMode,
+                selectedBanIds = selectedBanIds,
+                onToggleBanSelected = onToggleBanSelected,
+                onBulkUnban = { ids ->
+                    modals.banActionError = null
+                    val _ = uiScope.launch {
+                        val ok = host.session.unbanGroupMembers(current.id, ids)
+                        if (ok) {
+                            onClearBanSelection()
+                        } else {
+                            modals.banActionError = unbanFailedMsg
+                        }
                     }
                 },
             )
