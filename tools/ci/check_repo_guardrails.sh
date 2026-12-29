@@ -4078,7 +4078,7 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v4" if key_version.empty?
+        key_version = "v5" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
@@ -4091,6 +4091,12 @@ workflow_paths.each do |file_path|
         raw_restore_path = with_cfg["path"].to_s.strip
         unless raw_restore_path.empty?
           restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_gradle_path = restore_paths.any? do |p|
+            p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+          end
+          unless has_build_logic_gradle_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/.gradle"
+          end
           has_build_logic_path = restore_paths.any? do |p|
             p == "build-logic/build" || p.end_with?("/build-logic/build")
           end
@@ -4109,6 +4115,12 @@ workflow_paths.each do |file_path|
       end
       next unless targets_config_cache
 
+      has_build_logic_gradle_save_path = cache_paths.any? do |p|
+        p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+      end
+      unless has_build_logic_gradle_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/.gradle"
+      end
       has_build_logic_save_path = cache_paths.any? do |p|
         p == "build-logic/build" || p.end_with?("/build-logic/build")
       end
