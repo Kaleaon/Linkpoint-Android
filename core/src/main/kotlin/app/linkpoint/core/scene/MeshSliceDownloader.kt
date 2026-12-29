@@ -219,9 +219,6 @@ internal class MeshSliceDownloader(
     private val generation = AtomicLong(0L)
     private val telemetry = AssetTelemetryCounters()
 
-    internal val cacheEntryCount: Int get() = ramHeaders.size + ramOpaque.size
-    internal val failureEntryCount: Int get() = failures.size
-
     val pending: Int
         get() = inFlightHeaders.values.count { !it.deferred.isCompleted } +
             inFlightSlices.values.count { !it.deferred.isCompleted }
