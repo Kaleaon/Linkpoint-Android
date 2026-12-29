@@ -81,7 +81,7 @@ object PointerCapturePolicy {
         isInPip: Boolean = false,
         dockedPanelOpen: Boolean = false,
         theaterCockpitActive: Boolean = false,
-        desktopFloaterOpen: Boolean = false,
+        desktopFloaterFocused: Boolean = false,
     ): Boolean = isMouselook &&
         worldActive &&
         windowHasFocus &&
@@ -90,7 +90,7 @@ object PointerCapturePolicy {
         !textInputFocused &&
         !isInPip &&
         !theaterCockpitActive &&
-        !desktopFloaterOpen
+        !desktopFloaterFocused
 }
 
 /**
@@ -110,8 +110,8 @@ enum class PointerCaptureLossAction {
 
 /**
  * Pure-Kotlin state tracker distinguishing policy-driven pointer capture releases (overlays,
- * docked panels, IME/text input, window focus loss, PiP, Theater cockpit) from external OS or
- * Escape-key capture drops while `PointerCapturePolicy.shouldCapture` remains true.
+ * docked panels, focused desktop floaters, IME/text input, window focus loss, PiP, Theater cockpit)
+ * from external OS or Escape-key capture drops while `PointerCapturePolicy.shouldCapture` remains true.
  */
 class PointerCaptureStateTracker {
     var policyShouldCapture: Boolean = false

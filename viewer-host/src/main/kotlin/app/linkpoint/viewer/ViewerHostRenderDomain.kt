@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -54,6 +55,7 @@ import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -111,6 +113,7 @@ interface ViewerHostRenderDomain {
     val vsyncMode: MutableStateFlow<VSyncMode>
     val _frameRateCap: MutableStateFlow<FrameRateCap>
     val frameRateCap: StateFlow<FrameRateCap>
+    val governorDegradationPriority: MutableStateFlow<app.linkpoint.core.scene.GovernorDegradationPriority>
     val predictiveTexturePreloading: MutableStateFlow<Boolean>
     val worldTabActive: StateFlow<Boolean>
     fun setWorldTabActive(active: Boolean)
@@ -212,6 +215,7 @@ interface ViewerHostRenderDomain {
     fun setLodFactor(factor: Float)
     fun setVSyncMode(mode: VSyncMode)
     fun setFrameRateCap(cap: FrameRateCap)
+    fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority)
     fun setPredictiveTexturePreloading(enabled: Boolean)
     fun setAndroidHandoffEnabled(on: Boolean)
     fun setLocalHandoffReleaseEnabled(on: Boolean)
@@ -230,8 +234,12 @@ interface ViewerHostRenderDomain {
     fun dismissRenderFallbackNotice()
     fun dismissPersistedRenderFallbackNotice()
     fun retryFilamentOrVulkanRenderer()
+    val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot>
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot
-    fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot)
+    fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    )
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
     fun setHighlightTransparent(enabled: Boolean)
     fun setShowRenderStats(enabled: Boolean)
@@ -463,6 +471,11 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     override val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
+
+    /** Adaptive frame governor degradation priority (Balanced, Protect avatars, Protect world). */
+    override val governorDegradationPriority = MutableStateFlow(
+        GovernorDegradationPriority.byKey(prefs.governorDegradationPriorityKey),
+    )
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     override val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
@@ -1193,6 +1206,13 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
+    override fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority) {
+        with(host) {
+            prefs.governorDegradationPriorityKey = priority.key
+            governorDegradationPriority.value = priority
+        }
+    }
+
     override fun setPredictiveTexturePreloading(enabled: Boolean) {
         with(host) {
             prefs.predictiveTexturePreloading = enabled
@@ -1520,12 +1540,21 @@ internal class ViewerHostRenderDomainImpl(
         retryFilamentOrVulkanRendererImpl()
     }
 
+    override val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot> by lazy {
+        with(host) {
+            createGraphicsQualitySnapshotFlow()
+        }
+    }
+
     override fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = with(host) {
         currentGraphicsSnapshotImpl()
     }
 
-    override fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) = with(host) {
-        applyGraphicsSnapshotImpl(snapshot)
+    override fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope,
+    ) = with(host) {
+        applyGraphicsSnapshotImpl(snapshot, scope = scope)
     }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

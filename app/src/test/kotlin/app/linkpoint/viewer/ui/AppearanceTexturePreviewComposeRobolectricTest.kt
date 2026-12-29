@@ -158,7 +158,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
                 .withTexture(AvatarTextureSlots.HEAD_BODYPAINT, skinTexEntry.id)
                 .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, AvatarTextureSlots.IMG_DEFAULT_AVATAR)
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 baseSkin,
                 host.appearanceDraft.state.value.params,
@@ -269,7 +269,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             val discardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             try {
                 val reEditedSkin = editedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTexEntry.id)
-                host.appearanceDraft.onWearableEdited(
+                val _ = host.appearanceDraft.onWearableEdited(
                     WearableType.SKIN,
                     reEditedSkin,
                     host.appearanceDraft.state.value.params,
@@ -301,7 +301,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
 
             // Re-editing and resetting the draft clears the UPPER_BAKED preview override via the draft lifecycle observer.
             val resetSkin = editedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTexEntry.id)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 resetSkin,
                 host.appearanceDraft.state.value.params,
@@ -322,7 +322,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
 
             // Re-editing and disconnecting clears the UPPER_BAKED preview override.
             host.appearanceDraft.onWearableLoaded(WearableType.SKIN, editedSkin, skinItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SKIN,
                 resetSkin,
                 host.appearanceDraft.state.value.params,
@@ -394,7 +394,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
                 .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 baseShirt,
                 host.appearanceDraft.state.value.params,
@@ -498,7 +498,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             // Keep SHAPE dirty so dirtySlots stays non-empty when SHIRT becomes clean.
             val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
             host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHAPE,
                 baseShape.withParameter(33, 0.75f),
                 host.appearanceDraft.state.value.params,
@@ -728,7 +728,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
                 .withSliderNormalized(sleeveSpec, 0.85f)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, shirt1, shirt1Id, initialOrder)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, shirt2, shirt2Id, initialOrder)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 shirt1,
                 shirt1.applyToVisualParams(host.appearanceDraft.state.value.params),
@@ -834,13 +834,13 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             val initialOrder = listOf<UUID?>(shirt1Id, shirt2Id)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, redShirt, shirt1Id, initialOrder)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, blueShirt, shirt2Id, initialOrder)
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 redShirt,
                 redShirt.applyToVisualParams(host.appearanceDraft.state.value.params),
                 shirt1Id,
             )
-            host.appearanceDraft.onWearableEdited(
+            val _ = host.appearanceDraft.onWearableEdited(
                 WearableType.SHIRT,
                 blueShirt,
                 blueShirt.applyToVisualParams(host.appearanceDraft.state.value.params),

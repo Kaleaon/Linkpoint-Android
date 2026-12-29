@@ -26,7 +26,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -158,13 +157,14 @@ internal fun InventoryDestinationFolderPickerDialog(
                         modifier = if (isCurrentParent && disableCurrentParent) {
                             Modifier.fillMaxWidth()
                         } else {
-                            Modifier
-                                .fillMaxWidth()
+                            Modifier.fillMaxWidth()
                                 .themedEnabledState(enabled)
-                                .audioClickable(enabled = enabled, role = Role.Button) {
-                                    if (!enabled) return@audioClickable
-                                    onSelectFolder(dest)
-                                }
+                        },
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (!enabled) return@SafeListItem
+                            onSelectFolder(dest)
                         },
                     )
                 }

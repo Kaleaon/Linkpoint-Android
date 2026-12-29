@@ -754,43 +754,46 @@ class CompanionSessionManager(
             return CompanionStartResult.MissingSavedPassword
         }
 
-        val maxSessions = maxCompanionSessions()
-        val entry: ManagedCompanion
-        synchronized(lock) {
-            val duplicate = companions.values.firstOrNull {
-                it.accountScope == accountScope || it.canonicalAccountScope == canonicalScope
-            }
-            if (duplicate != null) {
-                return CompanionStartResult.AlreadyActive(duplicate.accountScope)
-            }
-            if (companions.size >= maxSessions) {
-                return CompanionStartResult.LimitReached
-            }
-            val sessionScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
-            val gridPolicy = endpointPolicyForGrid(grid)
-            val companionSession = sessionFactory(grid, accountScope, gridPolicy, sessionScope)
-            companionSession.setForeground(false)
-            val autoReconnectController = AutoReconnectController(
-                scope = sessionScope,
-                networkMonitor = networkMonitor,
-                maxAttempts = reconnectMaxAttempts,
-                baseDelayMs = reconnectBaseDelayMs,
-                maxDelayMs = reconnectMaxDelayMs,
-                delayCalculator = reconnectDelayCalculator,
-                monotonicClock = monotonicClock,
-            )
-            entry = ManagedCompanion(
-                accountScope = accountScope,
-                profile = profile,
-                gridLabel = grid.label,
-                boundGrid = grid,
-                canonicalAccountScope = canonicalScope,
-                sessionScope = sessionScope,
-                session = companionSession,
-                autoReconnectController = autoReconnectController,
-            ).apply {
-                gridKey = grid.key.trim().lowercase(Locale.US)
-                gridCacheKey = GridCacheKey.fromGrid(grid)
+        synchronized(eventDeliveryLock) {
+            val maxSessions = maxCompanionSessions()
+            val entry: ManagedCompanion
+            synchronized(lock) {
+                val duplicate = companions.values.firstOrNull {
+                    it.accountScope == accountScope || it.canonicalAccountScope == canonicalScope
+                }
+                if (duplicate != null) {
+                    return CompanionStartResult.AlreadyActive(duplicate.accountScope)
+                }
+                if (companions.size >= maxSessions) {
+                    return CompanionStartResult.LimitReached
+                }
+                val sessionScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+                val gridPolicy = endpointPolicyForGrid(grid)
+                val companionSession = sessionFactory(grid, accountScope, gridPolicy, sessionScope)
+                companionSession.setForeground(false)
+                val autoReconnectController = AutoReconnectController(
+                    scope = sessionScope,
+                    networkMonitor = networkMonitor,
+                    maxAttempts = reconnectMaxAttempts,
+                    baseDelayMs = reconnectBaseDelayMs,
+                    maxDelayMs = reconnectMaxDelayMs,
+                    delayCalculator = reconnectDelayCalculator,
+                    monotonicClock = monotonicClock,
+                )
+                entry = ManagedCompanion(
+                    accountScope = accountScope,
+                    profile = profile,
+                    gridLabel = grid.label,
+                    boundGrid = grid,
+                    canonicalAccountScope = canonicalScope,
+                    sessionScope = sessionScope,
+                    session = companionSession,
+                    autoReconnectController = autoReconnectController,
+                ).apply {
+                    gridKey = grid.key.trim().lowercase(Locale.US)
+                    gridCacheKey = GridCacheKey.fromGrid(grid)
+                }
+                companions[accountScope] = entry
             }
 
             publishSnapshot()

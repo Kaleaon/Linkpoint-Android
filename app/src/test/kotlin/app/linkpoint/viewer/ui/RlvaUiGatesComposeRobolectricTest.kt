@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -208,7 +207,6 @@ class RlvaUiGatesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("minimap_close_button").assertIsDisplayed()
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun worldWornHudSheetEnforcesLiveShowHudAndTouchHudRestrictions() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -331,7 +329,6 @@ class RlvaUiGatesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offer_accept_button").assertIsDisplayed().assertIsEnabled()
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun inventoryActionBottomSheetDisablesShareUnderLiveShareRestriction() {
         val app = ApplicationProvider.getApplicationContext<Application>()

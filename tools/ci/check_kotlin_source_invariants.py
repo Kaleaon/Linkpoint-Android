@@ -93,6 +93,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      (app/src/main/kotlin/) and library modules in
      NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS (preventing stale :app copies
      left behind after module extractions from colliding during DEX packaging).
+ 23. Obsolete Compose @OptIn annotations across production and test Kotlin
+     roots: rejects any @OptIn referencing stabilized ExperimentalLayoutApi,
+     flags @OptIn(ExperimentalTextApi::class) when the file references no
+     known experimental Text API symbols, and flags
+     @OptIn(ExperimentalMaterial3Api::class) when the file references no known
+     experimental Material 3 symbols.
 """
 
 from __future__ import annotations
@@ -156,6 +162,8 @@ from ui_semantic_token_invariants import (  # noqa: E402
     find_non_zero_shadow_elevation_literal_violations,
     find_non_zero_tonal_elevation_literal_violations,
     find_raw_border_stroke_violations,
+    find_raw_clickable_safe_list_item_violations,
+    find_raw_clickable_themed_surface_or_card_violations,
     find_raw_divider_violations,
     find_raw_dropdown_menu_violations,
     find_raw_font_scale_violations,
@@ -165,6 +173,7 @@ from ui_semantic_token_invariants import (  # noqa: E402
     find_raw_snackbar_host_violations,
     find_raw_surface_violations,
     find_root_panel_surface_override_violations,
+    find_shared_component_missing_themed_interactive_state_violations,
     find_sub_floor_hud_surface_fill_violations,
     find_themed_button_material_small_shape_violations,
     find_themed_button_on_container_low_alpha_text_violations,
@@ -2073,6 +2082,197 @@ def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> li
     return violations
 
 
+KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOLS = frozenset(
+    {
+        # Bottom sheets
+        "BottomSheetDefaults",
+        "BottomSheetScaffold",
+        "BottomSheetScaffoldState",
+        "ModalBottomSheet",
+        "ModalBottomSheetDefaults",
+        "ModalBottomSheetProperties",
+        "SheetState",
+        "SheetValue",
+        "rememberBottomSheetScaffoldState",
+        "rememberModalBottomSheetState",
+        "rememberStandardBottomSheetState",
+        # Exposed dropdown menus
+        "ExposedDropdownMenuBox",
+        "ExposedDropdownMenuBoxScope",
+        "ExposedDropdownMenuDefaults",
+        "MenuAnchorType",
+        # Date and time pickers
+        "DatePicker",
+        "DatePickerDefaults",
+        "DatePickerDialog",
+        "DatePickerState",
+        "DateRangePicker",
+        "DateRangePickerState",
+        "DisplayMode",
+        "SelectableDates",
+        "TimeInput",
+        "TimePicker",
+        "TimePickerDefaults",
+        "TimePickerLayoutType",
+        "TimePickerState",
+        "rememberDatePickerState",
+        "rememberDateRangePickerState",
+        "rememberTimePickerState",
+        # Top app bars
+        "CenterAlignedTopAppBar",
+        "LargeTopAppBar",
+        "MediumTopAppBar",
+        "TopAppBar",
+        "TopAppBarColors",
+        "TopAppBarDefaults",
+        "TopAppBarScrollBehavior",
+        "TopAppBarState",
+        "rememberTopAppBarState",
+        # Primary / secondary tab rows
+        "PrimaryScrollableTabRow",
+        "PrimaryTabRow",
+        "SecondaryScrollableTabRow",
+        "SecondaryTabRow",
+        "TabIndicatorScope",
+        # Tooltips
+        "PlainTooltip",
+        "PlainTooltipBox",
+        "RichTooltip",
+        "RichTooltipBox",
+        "TooltipBox",
+        "TooltipDefaults",
+        "TooltipScope",
+        "TooltipState",
+        "rememberTooltipState",
+        # Search bars
+        "DockedSearchBar",
+        "SearchBar",
+        "SearchBarColors",
+        "SearchBarDefaults",
+        # Pull-to-refresh
+        "PullToRefreshBox",
+        "PullToRefreshDefaults",
+        "PullToRefreshState",
+        "pullToRefresh",
+        "rememberPullToRefreshState",
+        # Segmented buttons
+        "MultiChoiceSegmentedButtonRow",
+        "MultiChoiceSegmentedButtonRowScope",
+        "SegmentedButton",
+        "SegmentedButtonColors",
+        "SegmentedButtonDefaults",
+        "SingleChoiceSegmentedButtonRow",
+        "SingleChoiceSegmentedButtonRowScope",
+        # Swipe-to-dismiss
+        "SwipeToDismissBox",
+        "SwipeToDismissBoxDefaults",
+        "SwipeToDismissBoxState",
+        "SwipeToDismissBoxValue",
+        "rememberSwipeToDismissBoxState",
+        # Dialogs, text field decoration boxes, sliders, carousels, ripple config
+        "BasicAlertDialog",
+        "Carousel",
+        "CarouselDefaults",
+        "CarouselState",
+        "DecorationBox",
+        "HorizontalMultiBrowseCarousel",
+        "HorizontalUncontainedCarousel",
+        "LocalRippleConfiguration",
+        "RangeSlider",
+        "RangeSliderState",
+        "RippleConfiguration",
+        "RippleDefaults",
+        "Slider",
+        "SliderDefaults",
+        "SliderState",
+        "rememberCarouselState",
+        # Internal wrappers whose parameter types expose @ExperimentalMaterial3Api
+        # (SheetState / ExposedDropdownMenuBoxScope), requiring call-site opt-in
+        "ThemedBottomSheet",
+        "ThemedBottomSheetImpl",
+        "ThemedExposedDropdownMenuBox",
+        "WorldModalToolSheet",
+    }
+)
+
+KNOWN_EXPERIMENTAL_TEXT_SYMBOLS = frozenset(
+    {
+        "UrlAnnotation",
+        "addUrlAnnotation",
+        "getUrlAnnotations",
+        "variationSettings",
+    }
+)
+
+_OPT_IN_ANNOTATION_RE = re.compile(r"@(?:[A-Za-z_][A-Za-z0-9_]*:)?OptIn\s*\(")
+_STABILIZED_LAYOUT_OPT_IN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:androidx\.compose\.foundation\.layout\.)?ExperimentalLayoutApi\s*::\s*class"
+)
+_EXPERIMENTAL_TEXT_OPT_IN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:androidx\.compose\.ui\.text\.)?ExperimentalTextApi\s*::\s*class"
+)
+_EXPERIMENTAL_MATERIAL3_OPT_IN_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:androidx\.compose\.material3\.)?ExperimentalMaterial3Api\s*::\s*class"
+)
+_KOTLIN_IMPORT_LINE_RE = re.compile(r"^[ \t]*import\s+[^\n]*$", re.MULTILINE)
+_KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE = re.compile(
+    r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_TEXT_SYMBOLS)) + r")\b"
+)
+_KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOL_RE = re.compile(
+    r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOLS)) + r")\b"
+)
+
+
+def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[str]:
+    """Flag obsolete Compose @OptIn annotations across production and test Kotlin files."""
+    if "OptIn" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    text_opt_in_lines: list[int] = []
+    material3_opt_in_lines: list[int] = []
+
+    for opt_in_match in _OPT_IN_ANNOTATION_RE.finditer(masked):
+        open_paren = opt_in_match.end() - 1
+        close_paren = _skip_balanced_parens(masked, open_paren)
+        args_start = open_paren + 1
+        args_end = close_paren - 1 if close_paren > open_paren else len(masked)
+        args_text = masked[args_start:args_end]
+
+        for layout_match in _STABILIZED_LAYOUT_OPT_IN_RE.finditer(args_text):
+            line = masked.count("\n", 0, args_start + layout_match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalLayoutApi::class) "
+                f"(API stabilized in Compose BOM 2025.06.01; remove the opt-in and unused import)"
+            )
+
+        for text_match in _EXPERIMENTAL_TEXT_OPT_IN_RE.finditer(args_text):
+            line = masked.count("\n", 0, args_start + text_match.start()) + 1
+            text_opt_in_lines.append(line)
+
+        for m3_match in _EXPERIMENTAL_MATERIAL3_OPT_IN_RE.finditer(args_text):
+            line = masked.count("\n", 0, args_start + m3_match.start()) + 1
+            material3_opt_in_lines.append(line)
+
+    if text_opt_in_lines or material3_opt_in_lines:
+        body_without_imports = _KOTLIN_IMPORT_LINE_RE.sub("", masked)
+        if text_opt_in_lines and not _KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE.search(body_without_imports):
+            for line in text_opt_in_lines:
+                violations.append(
+                    f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalTextApi::class) "
+                    f"(file references no known experimental Text API symbols; remove the opt-in and unused import)"
+                )
+        if material3_opt_in_lines and not _KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOL_RE.search(body_without_imports):
+            for line in material3_opt_in_lines:
+                violations.append(
+                    f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalMaterial3Api::class) "
+                    f"(file references no known experimental Material 3 symbols; remove the opt-in and unused import)"
+                )
+
+    return violations
+
+
 def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
     """Return True when LookResolver.kt exists under any candidate theme source path."""
     return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
@@ -2262,6 +2462,7 @@ def check_repo(
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
+        violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -2281,6 +2482,7 @@ def check_repo(
     for kt_file in test_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -2331,7 +2533,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 22 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 23 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
