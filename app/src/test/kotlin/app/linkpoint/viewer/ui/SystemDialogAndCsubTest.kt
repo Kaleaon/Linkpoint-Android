@@ -1759,7 +1759,7 @@ class SystemDialogAndCsubTest {
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",
-            "PresenceAndLogsUi.kt",
+            "ChatLogHistorySheet.kt",
             "VoiceControlsSheet.kt",
             "WorldInlineSubViewOverlay.kt",
             "WorldMapPhotoMemorySheet.kt",
