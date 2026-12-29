@@ -311,7 +311,9 @@ internal fun OfflineBuildStudioScreen(
         onApplyLocalTextureOverride = { localId, faceIdx, textureId -> state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = textureId) } != null },
         onClearLocalTextureOverride = { localId, faceIdx -> val _ = state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = FaceAppearance.BLANK_ID) } },
     )
-    var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
+    var activeAssetPicker by rememberSaveable(stateSaver = OfflineAssetPickerRequestSaver) {
+        mutableStateOf<OfflineAssetPickerRequest?>(null)
+    }
     val unsupportedOfflineAssetPickerMsg =
         stringResource(R.string.offline_build_asset_picker_textures_only)
     val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
@@ -425,18 +427,21 @@ internal fun OfflineBuildStudioScreen(
     val setStatus: (String, Boolean) -> Unit = { msg, isError ->
         statusBanner = BuildStudioStatus(message = msg, isError = isError)
     }
-    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
-        if (isOfflineAssetPickerSupported(assetType)) {
-            activeAssetPicker = OfflineAssetPickerRequest(
-                assetType = assetType,
-                title = title,
-                onPicked = onPicked,
-            )
-        } else {
-            activeAssetPicker = null
-            setStatus(unsupportedOfflineAssetPickerMsg, true)
+    val openOfflineAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit =
+        { assetType, title, primLocalId, faceIndex, slot ->
+            if (isOfflineAssetPickerSupported(assetType)) {
+                activeAssetPicker = OfflineAssetPickerRequest(
+                    assetType = assetType,
+                    title = title,
+                    primLocalId = primLocalId,
+                    faceIndex = faceIndex,
+                    slot = slot,
+                )
+            } else {
+                activeAssetPicker = null
+                setStatus(unsupportedOfflineAssetPickerMsg, true)
+            }
         }
-    }
 
     val prims = state.primsSnapshot()
     val propsMap: Map<UUID, ObjectInspectInfo> = remember(prims, state.revision) {
@@ -1334,6 +1339,19 @@ internal fun OfflineBuildStudioScreen(
         textureStore = effectiveLocalAssetStore,
         unsupportedAssetTypeMessage = unsupportedOfflineAssetPickerMsg,
         dependencies = offlineMaterialEnv.localTexturePickerDependencies,
+        primExists = { state.scene.get(it) != null },
+        onApplyPickedAsset = { pickerReq, entry ->
+            applyOfflineAssetPickerSelection(
+                state = state,
+                backend = backend,
+                request = pickerReq,
+                assetId = entry.id,
+                scope = scope,
+                peekBaseMaterial = studioAssetResolver::peekBaseMaterial,
+                onSceneVersionChanged = { state.notifySceneVersionChanged() },
+                onError = { setStatus(it, true) },
+            )
+        },
         onSceneVersionChanged = { state.notifySceneVersionChanged() },
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
