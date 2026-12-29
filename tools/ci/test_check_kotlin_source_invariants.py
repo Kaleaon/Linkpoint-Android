@@ -2239,8 +2239,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         routines = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
-        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", routines)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2259,8 +2259,12 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         area_search = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
-        self.assertIn("LocalAdaptiveSheetSpec.current", area_search)
+        self.assertIn(
+            "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
+            area_search,
+        )
+        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
+        self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2283,7 +2287,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
 
         backup_dialog = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+            repo_root
+            / "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
 
