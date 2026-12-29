@@ -1128,6 +1128,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val legacyBytes = legacyFile.length()
             assertTrue("Legacy flat file bytes should be positive", legacyBytes > 0L)
             host.hopItineraryController.bindAccount(customScope)
+            host.hopItineraryController.ensureHydrated()
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.hopItineraryController.state.first { it.itineraries.size == 1 }
+                }
+            }
             assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
 
             val overviewBefore = host.caches.overview()
