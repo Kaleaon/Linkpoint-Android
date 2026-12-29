@@ -609,6 +609,7 @@ internal fun ColumnScope.LoginBrandHeader(
                 eyebrow = layout.localizedName().uppercase(),
                 subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
                 headerLetterSpacing = layout.headerLetterSpacing,
+                surfaceBackground = cs.background,
                 modifier = Modifier.testTag("login_header_artdeco"),
             )
         }

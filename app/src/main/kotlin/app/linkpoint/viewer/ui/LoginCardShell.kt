@@ -153,13 +153,15 @@ internal fun LoginCardShell(
 
         CardStyle.RULE -> {
             Column(modifier = modifier) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
-                        .background(look.headerDividerColor)
-                        .testTag("login_card_shell_top_rule"),
-                )
+                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(look.cardTopRuleWidth.coerceAtLeast(1.dp))
+                            .background(look.headerDividerColor)
+                            .testTag("login_card_shell_top_rule"),
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
