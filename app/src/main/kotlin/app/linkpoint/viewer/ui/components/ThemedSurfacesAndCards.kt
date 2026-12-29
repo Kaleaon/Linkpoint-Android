@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +38,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -86,7 +83,7 @@ internal fun resolveThemedSurfaceRuleStyle(
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     if (
-        role != ThemedSurfaceRole.CARD ||
+        (role != ThemedSurfaceRole.CARD && role != ThemedSurfaceRole.TILE) ||
         !useDefaultBorder ||
         (border != null && !routeExplicitBorder) ||
         (border == null && borderColor != null && !allowRuleBorderRouting)
@@ -505,6 +502,7 @@ fun ThemedViewportOverlay(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     applySurfaceTreatment: Boolean = true,
@@ -526,6 +524,7 @@ fun ThemedViewportOverlay(
         border = border,
         borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
@@ -556,6 +555,7 @@ fun ThemedSurface(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     applySurfaceTreatment: Boolean = true,
@@ -586,6 +586,7 @@ fun ThemedSurface(
         border = border,
         borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = effectiveSurfaceTreatment,
@@ -847,28 +848,6 @@ internal fun Modifier.themedAeroGlossControl(
     )
 }
 
-/**
- * Extracts explicit four-corner radii when [shape] is a [CornerBasedShape] with distinct
- * corners (e.g., top-rounded sheets with `0.dp` bottom corners or side sheets). Returns `null`
- * for symmetric shapes so callers keep their default uniform radius.
- */
-internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? {
-    if (shape !is CornerBasedShape) return null
-    val probeDensity = Density(1f)
-    val probeSize = Size(1000f, 1000f)
-    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    if (topStart == topEnd && topEnd == bottomEnd && bottomEnd == bottomStart) return null
-    return SurfaceCornerRadii(
-        topStart = topStart,
-        topEnd = topEnd,
-        bottomEnd = bottomEnd,
-        bottomStart = bottomStart,
-    )
-}
-
 @Immutable
 internal data class ThemedBorderSpec(
     val width: Dp,
@@ -1048,26 +1027,6 @@ fun Modifier.themedBorder(
     ) ?: return this
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
     return this.border(border = resolvedBorder, shape = resolvedShape)
-}
-
-/**
- * Extracts a uniform corner radius when [shape] is [RectangleShape], [CircleShape], or a
- * symmetric [CornerBasedShape]. Returns `null` for asymmetric [CornerBasedShape] instances
- * (handled by [resolveThemedSurfaceCornerRadii]) or arbitrary custom shapes so callers can fall
- * back to their layout role default.
- */
-internal fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
-    if (shape == RectangleShape) return 0.dp
-    if (shape == CircleShape) return 999.dp
-    if (shape !is CornerBasedShape) return null
-    val probeDensity = Density(1f)
-    val probeSize = Size(1000f, 1000f)
-    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
-    if (topStart != topEnd || topEnd != bottomEnd || bottomEnd != bottomStart) return null
-    return topStart
 }
 
 /**
@@ -1413,6 +1372,7 @@ fun ThemedClickableSurface(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
@@ -1448,6 +1408,7 @@ fun ThemedClickableSurface(
         border = border,
         borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = applySurfaceTreatment,

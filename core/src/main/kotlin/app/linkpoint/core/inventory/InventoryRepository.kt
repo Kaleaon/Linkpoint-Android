@@ -829,8 +829,105 @@ class InventoryRepository(
                     }
 
                     AisErrorKind.RESOURCE_ERROR -> {
-                        recordReachableNonFault(permit.isProbe)
-                        throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                        if (e is AisHttpException && e.statusCode == 404) {
+                            val afterSnapshot = if (e.afterTransientFault) {
+                                recordServiceFault(permit.isProbe)
+                                try {
+                                    reconcileFolderAfterServiceFault(folderId, beforeSnapshot, e)
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (reconcileErr: Throwable) {
+                                    throwCreateLinksError(
+                                        reconcileErr,
+                                        createdIds,
+                                        mergedVersions,
+                                        usedUdp = usedUdp,
+                                        totalSize = links.size,
+                                    )
+                                }
+                            } else {
+                                try {
+                                    reconcileFolderBestEffort(folderId, beforeSnapshot)
+                                } catch (ce: CancellationException) {
+                                    releaseProbeOnCancel(permit.isProbe)
+                                    throw ce
+                                }
+                            }
+                            val matchedIds: List<UUID?> = if (afterSnapshot != null && beforeSnapshot != null) {
+                                matchNewlyCreatedLinks(
+                                    folderId = folderId,
+                                    requests = chunk,
+                                    beforeSnapshot = beforeSnapshot,
+                                    afterSnapshot = afterSnapshot,
+                                    previouslyCommittedIds = knownCommittedIds,
+                                )
+                            } else {
+                                List(chunk.size) { null }
+                            }
+                            var udpAttemptedInChunk = false
+                            var udpConfirmedAny = false
+                            for (index in chunk.indices) {
+                                val committedId = matchedIds[index]
+                                if (committedId != null) {
+                                    createdIds += committedId.toString()
+                                    knownCommittedIds += committedId
+                                } else {
+                                    udpAttemptedInChunk = true
+                                    usedUdp = true
+                                    try {
+                                        val req = chunk[index]
+                                        val linkId = udpDataSource.linkItem(
+                                            folderId = folderId,
+                                            targetId = req.targetId,
+                                            assetType = req.assetType,
+                                            invType = req.invType,
+                                            name = req.name,
+                                            description = req.description,
+                                        )
+                                        onUdpFolderMutated?.invoke(folderId)
+                                        if (!linkId.isNullOrBlank()) {
+                                            udpConfirmedAny = true
+                                        }
+                                        createdIds += linkId
+                                        recordCommittedUuidIds(listOf(linkId), knownCommittedIds)
+                                    } catch (udpErr: CancellationException) {
+                                        if (!e.afterTransientFault) {
+                                            releaseProbeOnCancel(permit.isProbe)
+                                        }
+                                        throw udpErr
+                                    } catch (udpErr: Throwable) {
+                                        if (udpErr !== e) {
+                                            udpErr.addSuppressed(e)
+                                        }
+                                        if (!e.afterTransientFault) {
+                                            recordReachableNonFault(permit.isProbe)
+                                        }
+                                        throwCreateLinksError(
+                                            udpErr,
+                                            createdIds,
+                                            mergedVersions,
+                                            usedUdp = true,
+                                            totalSize = links.size,
+                                        )
+                                    }
+                                }
+                            }
+                            if (udpAttemptedInChunk) {
+                                fallbackRemainingToUdp = true
+                            }
+                            if (!e.afterTransientFault) {
+                                if (udpConfirmedAny) {
+                                    recordCapabilityGone(permit.isProbe)
+                                } else {
+                                    recordReachableNonFault(permit.isProbe)
+                                }
+                            } else if (udpConfirmedAny) {
+                                recordCapabilityGone(isProbe = false)
+                            }
+                        } else {
+                            recordReachableNonFault(permit.isProbe)
+                            throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                        }
                     }
 
                     AisErrorKind.PROPAGATE -> {
@@ -878,8 +975,78 @@ class InventoryRepository(
         } catch (e: Throwable) {
             when (classifyError(e)) {
                 AisErrorKind.RESOURCE_ERROR -> {
-                    recordReachableNonFault(permit.isProbe)
-                    throw e
+                    if (e is AisHttpException && e.statusCode == 404) {
+                        val afterSnapshot = if (e.afterTransientFault) {
+                            recordServiceFault(permit.isProbe)
+                            reconcileFolderAfterServiceFault(folderId, beforeSnapshot, e)
+                        } else {
+                            try {
+                                reconcileFolderBestEffort(folderId, beforeSnapshot)
+                            } catch (ce: CancellationException) {
+                                releaseProbeOnCancel(permit.isProbe)
+                                throw ce
+                            }
+                        }
+                        val matchedId = if (afterSnapshot != null && beforeSnapshot != null) {
+                            matchNewlyCreatedLinks(
+                                folderId = folderId,
+                                requests = listOf(
+                                    AisLinkRequest(
+                                        targetId = targetId,
+                                        assetType = assetType,
+                                        invType = invType,
+                                        name = name,
+                                        description = description,
+                                    ),
+                                ),
+                                beforeSnapshot = beforeSnapshot,
+                                afterSnapshot = afterSnapshot,
+                                previouslyCommittedIds = emptySet(),
+                            ).firstOrNull()
+                        } else {
+                            null
+                        }
+                        if (matchedId != null) {
+                            if (!e.afterTransientFault) {
+                                recordReachableNonFault(permit.isProbe)
+                            }
+                            AisMutationResult(
+                                value = matchedId.toString(),
+                                categoryVersions = emptyMap(),
+                                usedAis = true,
+                            )
+                        } else {
+                            val udpResult = try {
+                                udpLink()
+                            } catch (ce: CancellationException) {
+                                if (!e.afterTransientFault) {
+                                    releaseProbeOnCancel(permit.isProbe)
+                                }
+                                throw ce
+                            } catch (udpErr: Throwable) {
+                                if (udpErr !== e) {
+                                    udpErr.addSuppressed(e)
+                                }
+                                if (!e.afterTransientFault) {
+                                    recordReachableNonFault(permit.isProbe)
+                                }
+                                throw udpErr
+                            }
+                            if (!e.afterTransientFault) {
+                                if (!udpResult.value.isNullOrBlank()) {
+                                    recordCapabilityGone(permit.isProbe)
+                                } else {
+                                    recordReachableNonFault(permit.isProbe)
+                                }
+                            } else if (!udpResult.value.isNullOrBlank()) {
+                                recordCapabilityGone(isProbe = false)
+                            }
+                            udpResult
+                        }
+                    } else {
+                        recordReachableNonFault(permit.isProbe)
+                        throw e
+                    }
                 }
 
                 AisErrorKind.UNSUPPORTED_OPERATION -> {
@@ -1125,6 +1292,21 @@ class InventoryRepository(
             throw originalError
         }
         return refreshed ?: throw originalError
+    }
+
+    private suspend fun reconcileFolderBestEffort(
+        folderId: String,
+        beforeSnapshot: FolderReconciliationSnapshot?,
+    ): FolderReconciliationSnapshot? {
+        val reconciler = folderReconciler ?: return null
+        if (beforeSnapshot == null) return null
+        return try {
+            reconciler.refreshFolder(folderId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun findNewlyCreatedSubfolder(

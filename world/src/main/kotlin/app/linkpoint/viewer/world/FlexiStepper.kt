@@ -236,7 +236,22 @@ internal fun drawnFacesNeedTextureRefresh(
     desiredOcclusion: Array<UUID?> = emptyArray(),
     appliedSpecular: Array<UUID?> = emptyArray(),
     desiredSpecular: Array<UUID?> = emptyArray(),
+    appliedSpecularColor: Array<UUID?> = emptyArray(),
+    appliedClearcoat: Array<UUID?> = emptyArray(),
+    appliedClearcoatNormal: Array<UUID?> = emptyArray(),
+    appliedSheen: Array<UUID?> = emptyArray(),
+    appliedAnisotropy: Array<UUID?> = emptyArray(),
+    appliedTransmission: Array<UUID?> = emptyArray(),
+    appliedThickness: Array<UUID?> = emptyArray(),
+    pendingExtendedTextures: Set<UUID>? = null,
 ): Boolean {
+    if (!pendingExtendedTextures.isNullOrEmpty()) {
+        for (pendingId in pendingExtendedTextures) {
+            if (pendingId in uploaded) {
+                return true
+            }
+        }
+    }
     for (i in 0 until faceCount) {
         if (applied[i] in uploaded ||
             appliedNormal[i] in uploaded ||
@@ -244,6 +259,13 @@ internal fun drawnFacesNeedTextureRefresh(
             appliedOcclusion.getOrNull(i) in uploaded ||
             appliedEmissive[i] in uploaded ||
             appliedSpecular.getOrNull(i) in uploaded ||
+            appliedSpecularColor.getOrNull(i) in uploaded ||
+            appliedClearcoat.getOrNull(i) in uploaded ||
+            appliedClearcoatNormal.getOrNull(i) in uploaded ||
+            appliedSheen.getOrNull(i) in uploaded ||
+            appliedAnisotropy.getOrNull(i) in uploaded ||
+            appliedTransmission.getOrNull(i) in uploaded ||
+            appliedThickness.getOrNull(i) in uploaded ||
             desiredBase[i] in uploaded ||
             desiredNormal[i] in uploaded ||
             desiredMr[i] in uploaded ||

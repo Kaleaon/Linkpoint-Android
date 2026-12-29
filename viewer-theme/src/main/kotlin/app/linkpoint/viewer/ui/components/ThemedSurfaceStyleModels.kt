@@ -252,6 +252,7 @@ fun resolveThemedSurfaceStyle(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
@@ -350,7 +351,9 @@ fun resolveThemedSurfaceStyle(
             )
         }
     }
-    val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
+    val enforceDefaultBorder = useDefaultBorder ||
+        (look.chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+    val resolvedBorder = effectiveBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
