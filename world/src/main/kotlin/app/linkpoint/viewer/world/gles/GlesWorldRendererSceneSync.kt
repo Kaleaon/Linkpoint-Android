@@ -31,7 +31,6 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -468,9 +467,15 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             deviceTier = deviceTier,
             thermalThrottling = terrainThermalThrottling,
             gpuOverloaded = framePacing.isGpuOverloaded,
+            terrainTriplanarRequested = terrainTriplanarEnabled,
         )
-        val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
-        val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
+        val triplanarBoundsPreset = if (activePreset.terrainTriplanarFadeEndMeters > 0f) {
+            activePreset
+        } else {
+            GraphicsPreset.HIGH
+        }
+        val triplanarFadeStart = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeStartMeters else 0f
+        val triplanarFadeEnd = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeEndMeters else 0f
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -781,37 +786,12 @@ internal fun GlesWorldRenderer.patchActiveMovingTransforms(nowNanos: Long, skipI
     return false
 }
 
-internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
-    WorldRenderOptimization.nearestPresetLevel(
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolutionEnabled,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowResolutionScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposureEnabled,
-            dynamicSkyIbl = dynamicSkyIbl,
-            gpuSkinningEnabled = gpuSkinningEnabled,
-            vramBudgetMb = lastResolvedBudget.vramBudgetMb,
-            maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-            avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = textureFetcher.maxDimension.takeIf { it > 0 }
-                ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
-        ),
-    ),
-)
+internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val powerState = displayPowerMonitor.telemetry.value.powerState
     val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-        preset = currentGraphicsPreset(),
+        requestedAnisotropyLevel = anisotropyLevel,
         batterySaverEnabled = effectiveBatterySaver,
         thermalTier = powerState.thermalTier,
         thermalThrottling = powerState.thermalThrottling,
@@ -832,6 +812,7 @@ internal fun GlesWorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = S
     batterySaverEnabled = effectiveBatterySaver,
     thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
     baseWeatherShelterCheckIntervalNs = WEATHER_SHELTER_CHECK_INTERVAL_NS,
+    effectsBudgetTier = effectsBudgetTier,
 )
 
 internal fun GlesWorldRenderer.evaluateWeatherForFrame(

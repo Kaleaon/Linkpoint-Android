@@ -2513,6 +2513,240 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
+    fun compactNonWorldElbowHeader420And480dp_foldsBalanceAtNarrowAndScaledWidthsWithoutOverlap() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var viewportWidthOverride by mutableStateOf(420.dp)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var balanceClicks = 0
+
+        RuntimeEnvironment.setQualifiers("w480dp-h800dp-port")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = viewportWidthOverride, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                                viewportWidthDp = viewportWidthOverride,
+                            ).copy(
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 420dp non-world elbow header reserves ~90dp (76dp spine + 10dp inner radius + 4dp gap),
+        // leaving ~330dp (< 360dp) so balance folds into overflow at both 1.0x and 1.3x Large Type.
+        for ((scale, largeType) in listOf(1.0f to false, 1.3f to true)) {
+            composeRule.runOnUiThread {
+                viewportWidthOverride = 420.dp
+                fontScaleOverride = scale
+                largeTypeOverride = largeType
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Compact non-world LCARS title slot width (${titleSlotBounds.width}) must stay >= 120.dp at 420dp (${scale}x)",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "Compact non-world LCARS title slot right (${titleSlotBounds.right}) must not overlap mute button (${muteBounds.left}) at 420dp (${scale}x)",
+                titleSlotBounds.right <= muteBounds.left + 1.dp,
+            )
+            assertTrue("Mute button width (${muteBounds.width}) >= 48.dp at 420dp (${scale}x)", muteBounds.width >= 47.5.dp)
+            assertTrue("Mute button height (${muteBounds.height}) >= 48.dp at 420dp (${scale}x)", muteBounds.height >= 47.5.dp)
+            assertTrue("Overflow button width (${moreBounds.width}) >= 48.dp at 420dp (${scale}x)", moreBounds.width >= 47.5.dp)
+            assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at 420dp (${scale}x)", moreBounds.height >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item in 420dp non-world LCARS at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
+            )
+        }
+
+        // 480dp non-world elbow header leaves ~390dp (>= 360dp): keeps balance pill inline at 1.0x,
+        // and folds balance into overflow at 1.3x + Large Type.
+        composeRule.runOnUiThread {
+            viewportWidthOverride = 480.dp
+            fontScaleOverride = 1.0f
+            largeTypeOverride = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val title480Bounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+        val balance480Bounds = composeRule.onNodeWithTag("topbar_balance_pill").getUnclippedBoundsInRoot()
+        val mute480Bounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "480dp non-world LCARS title right (${title480Bounds.right}) must not overlap inline balance pill (${balance480Bounds.left})",
+            title480Bounds.right <= balance480Bounds.left + 1.dp,
+        )
+        assertTrue(
+            "480dp non-world LCARS inline balance pill right (${balance480Bounds.right}) must not overlap mute button (${mute480Bounds.left})",
+            balance480Bounds.right <= mute480Bounds.left + 1.dp,
+        )
+        val inlineClicksBefore = balanceClicks
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Tapping inline topbar_balance_pill in 480dp non-world LCARS at 1.0x must invoke onOpenBalance",
+            inlineClicksBefore + 1,
+            balanceClicks,
+        )
+
+        composeRule.runOnUiThread {
+            viewportWidthOverride = 480.dp
+            fontScaleOverride = 1.3f
+            largeTypeOverride = true
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val scaledTitle480Bounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+        val scaledMute480Bounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "480dp non-world LCARS title right (${scaledTitle480Bounds.right}) must not overlap mute button (${scaledMute480Bounds.left}) at 1.3x Large Type",
+            scaledTitle480Bounds.right <= scaledMute480Bounds.left + 1.dp,
+        )
+        val foldedClicksBefore = balanceClicks
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Tapping folded topbar_balance_menu_item in 480dp non-world LCARS at 1.3x Large Type must invoke onOpenBalance",
+            foldedClicksBefore + 1,
+            balanceClicks,
+        )
+    }
+
+    @Test
+    fun wideLcarsLowerSpineTerminator_adaptsOrHidesWithoutVerticalClippingAtHighFontScales() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var activeDensity = 1f
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            activeDensity = baseDensity.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                                viewportWidthDp = 1024.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((scale, largeType) in listOf(
+            1.0f to false,
+            1.5f to false,
+            2.0f to false,
+            2.0f to true,
+        )) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+                largeTypeOverride = largeType
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            val terminatorNodes = composeRule
+                .onAllNodesWithTag("shell_lcars_lower_spine_terminator", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            if (scale == 1.0f && !largeType) {
+                assertEquals(
+                    "Expected shell_lcars_lower_spine_terminator to be rendered at 1.0x on 1024x768dp tablet",
+                    1,
+                    terminatorNodes.size,
+                )
+            }
+            if (terminatorNodes.isNotEmpty()) {
+                val terminatorNode = terminatorNodes.first()
+                val terminatorBounds = composeRule
+                    .onNodeWithTag("shell_lcars_lower_spine_terminator", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Terminator height (${terminatorBounds.height}) must be positive at ${scale}x (largeType=$largeType)",
+                    terminatorBounds.height > 0.dp,
+                )
+                assertTrue(
+                    "Terminator top (${terminatorBounds.top}) must stay inside rail top (${railBounds.top}) at ${scale}x (largeType=$largeType)",
+                    terminatorBounds.top >= railBounds.top - 1.dp,
+                )
+                assertTrue(
+                    "Terminator bottom (${terminatorBounds.bottom}) must stay inside rail bottom (${railBounds.bottom}) at ${scale}x (largeType=$largeType)",
+                    terminatorBounds.bottom <= railBounds.bottom + 1.dp,
+                )
+                val terminatorLayout = requireNotNull(terminatorNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+                    "47-OK terminator must expose non-spoken LcarsDecorativeTextLayoutKey"
+                }
+                assertFalse(
+                    "47-OK terminator text must not overflow vertically at ${scale}x (largeType=$largeType)",
+                    terminatorLayout.didOverflowHeight,
+                )
+                val requiredTextHeightDp = (terminatorLayout.size.height / activeDensity).dp
+                assertTrue(
+                    "47-OK terminator bounds height (${terminatorBounds.height}) must fit rendered text height ($requiredTextHeightDp) at ${scale}x (largeType=$largeType)",
+                    terminatorBounds.height >= requiredTextHeightDp - 1.dp,
+                )
+            }
+        }
+    }
+
+    @Test
     fun resolveLcarsElbowReservedLeadingWidth_handlesVisibilityAndClampsNegatives() {
         assertEquals(
             "Hidden leading elbow must reserve 0.dp",

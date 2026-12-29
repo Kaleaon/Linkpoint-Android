@@ -262,11 +262,19 @@ internal fun GraphicsSettingsPanel(
 
     val snapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
 
-    val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
-    val worldPreset = remember(snapshot) {
-        WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    val exactPreset = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.matchingPreset(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
     }
-    val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val worldPreset = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.matchingPreset(
+            snapshot,
+            scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            excludeAntiAliasing = backendCap.isGlesActive,
+        )
+    }
+    val sliderLevel = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.nearestPresetLevel(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+    }
     val presetApplyScope = if (preserveAvatarSettings) {
         GraphicsPresetApplyScope.WORLD_ONLY
     } else {
@@ -828,6 +836,10 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
                     modifier = Modifier.testTag("settings_keep_world_background_toggle"),
                 )
+                GraphicsGeneralPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
             }
 
             GraphicsSettingsTab.MESH_AVATARS -> {
@@ -1053,6 +1065,11 @@ internal fun GraphicsSettingsPanel(
                     shadowScale = shadowScale,
                     onSelectShadowDetail = { host.setShadowDetail(it) },
                     onShadowScaleChange = { host.setShadowResolutionScale(it) },
+                )
+                GraphicsLightingPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                    effectiveShadowDetail = effectiveShadowDetail,
                 )
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
@@ -1292,6 +1309,10 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                GraphicsHardwarePromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
                 val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
                     stringResource(
                         xrStatus.runtimeKind.labelRes,

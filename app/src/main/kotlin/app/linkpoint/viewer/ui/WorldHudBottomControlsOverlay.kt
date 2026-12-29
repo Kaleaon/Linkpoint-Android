@@ -35,7 +35,9 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
@@ -213,6 +215,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
+            val inlineHudScale = hudOverlayLayout.actionClusterScale
+            val inlineFontScale = currentEffectiveFontScale()
+            val inlineLargeTypeEnabled = LocalLargeTypeEnabled.current
             val resolvedInlineLayout = inlineSubViewLayout ?: run {
                 val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
                     showMovementPad = showMovementPadForMode,
@@ -240,7 +245,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
-                    centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+                    centerBandWidth = resolveWorldInlineStripMaxWidthDp(inlineHudScale),
                     isOneHandedActive = isOneHandedActive,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
@@ -248,7 +253,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     viewportHeightDp = maxHeight,
                     foldableSafePanes = foldableSafePanes,
                 )
-                val maxSafeInlineBottomPadding = (effectiveInlineViewportHeight - 120.dp).coerceAtLeast(0.dp)
+                val maxSafeInlineBottomPadding = (
+                    effectiveInlineViewportHeight - resolveWorldInlineSafeBottomReserveDp(
+                        hudScale = inlineHudScale,
+                        fontScale = inlineFontScale,
+                        largeTypeEnabled = inlineLargeTypeEnabled,
+                    )
+                    ).coerceAtLeast(0.dp)
                 val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
                     with(density) { macroStripHeightPx.toDp() }
                 } else {
@@ -283,9 +294,15 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 )
                 val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
                     availableVerticalClearanceDp = availableInlineVerticalClearance,
+                    hudScale = inlineHudScale,
+                    fontScale = inlineFontScale,
+                    largeTypeEnabled = inlineLargeTypeEnabled,
                 )
                 val gfxStripMode = resolveWorldInlineGfxStripMode(
                     availableVerticalClearanceDp = availableInlineVerticalClearance,
+                    hudScale = inlineHudScale,
+                    fontScale = inlineFontScale,
+                    largeTypeEnabled = inlineLargeTypeEnabled,
                 )
                 val visible = !isCompactWorldOverlayViewport(maxWidth, maxHeight) &&
                     shouldShowWorldInlineSubViewOverlay(
@@ -357,6 +374,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             )
                         },
                         gfxStripMode = resolvedInlineLayout.gfxStripMode,
+                        hudScale = inlineHudScale,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(

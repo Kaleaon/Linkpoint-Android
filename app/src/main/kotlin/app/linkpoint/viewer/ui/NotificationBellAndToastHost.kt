@@ -147,7 +147,7 @@ fun NotificationBellButton(
             ),
             playInteractionSound = playInteractionSound,
             modifier = modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = minSize.coerceAtLeast(48.dp), minHeight = minSize.coerceAtLeast(48.dp))
                 .semantics { contentDescription = accessibilityDesc }
                 .testTag(testTagName),
             content = iconContent,
