@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimGeometryNormalizer
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -914,6 +915,8 @@ interface BuildStudioViewportRenderer :
     }
 
     fun markSceneTransformsDirty()
+
+    fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {}
 
     fun configureGizmo(config: ViewportGizmoConfig)
 

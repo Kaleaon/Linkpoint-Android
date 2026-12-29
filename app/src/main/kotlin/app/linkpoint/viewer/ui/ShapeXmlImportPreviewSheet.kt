@@ -621,11 +621,12 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val effectiveFontScale = currentEffectiveFontScale()
+    val sliderLabel = visualParamLabel(diff.spec)
     val beforeText = formatDiffSliderValue(diff, isAfter = false)
     val afterText = formatDiffSliderValue(diff, isAfter = true)
     val spokenDiff = stringResource(
         R.string.settings_outfits_appearance_xml_import_diff_cd,
-        diff.spec.label,
+        sliderLabel,
         beforeText,
         afterText,
     )
@@ -662,7 +663,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
                 verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
                 Text(
-                    text = diff.spec.label,
+                    text = sliderLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     maxLines = 2,
@@ -685,7 +686,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = diff.spec.label,
+                    text = sliderLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     maxLines = 2,

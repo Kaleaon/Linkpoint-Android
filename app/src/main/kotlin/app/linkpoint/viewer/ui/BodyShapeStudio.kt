@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -41,7 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -378,13 +381,16 @@ internal fun BodyShapeStudioContent(
         BodyShapeEditorLogic.groupedSlidersForSlot(WearableType.SHAPE, isMale)
     }
     val sexFilteredCount = remember(allGrouped) { allGrouped.values.sumOf { it.size } }
+    val configuration = LocalConfiguration.current
     val trimmedQuery = searchQuery.trim()
-    val grouped = remember(trimmedQuery, selectedCategory, isMale) {
+    val grouped = remember(trimmedQuery, selectedCategory, isMale, configuration) {
         BodyShapeEditorLogic.visibleGroupedSliders(
             slot = WearableType.SHAPE,
             selectedCategory = selectedCategory,
             query = trimmedQuery,
             isMale = isMale,
+            labelResolver = { visualParamLabel(ctx, it) },
+            categoryResolver = { appearanceCategoryLabel(ctx, it) },
         )
     }
 
@@ -616,8 +622,9 @@ internal fun BodyShapeStudioContent(
                         val value = VisualParams.readSlider(editorState.params, spec)
                         val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
                         val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                        val localizedLabel = visualParamLabel(spec)
                         ThemedLabeledSlider(
-                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${shapeCategoryLabel(spec.category)})" else spec.label,
+                            label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
                             value = value,
                             onValueChange = { nextVal ->
                                 val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
@@ -667,7 +674,7 @@ internal fun BodyShapeStudioContent(
                                     applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                                     localStatus = ctx.getString(
                                         R.string.settings_outfits_appearance_reset_slider_status,
-                                        spec.label,
+                                        localizedLabel,
                                     )
                                 }
                             } else {
@@ -1165,23 +1172,14 @@ fun BodyShapeStudioSheet(
     }
 }
 
-/** Localized display label for a shape-editor category; the category key itself stays the stable English id. */
+/** Localized display label for an appearance category; the category key itself stays the stable English id. */
 @Composable
-internal fun shapeCategoryLabel(category: String): String = when (category) {
-    "Arms" -> stringResource(R.string.settings_outfits_appearance_shape_category_arms)
-    "Body" -> stringResource(R.string.settings_outfits_appearance_shape_category_body)
-    "Chin" -> stringResource(R.string.settings_outfits_appearance_shape_category_chin)
-    "Ears" -> stringResource(R.string.settings_outfits_appearance_shape_category_ears)
-    "Extremities" -> stringResource(R.string.settings_outfits_appearance_shape_category_extremities)
-    "Eyes" -> stringResource(R.string.settings_outfits_appearance_shape_category_eyes)
-    "Head" -> stringResource(R.string.settings_outfits_appearance_shape_category_head)
-    "Legs" -> stringResource(R.string.settings_outfits_appearance_shape_category_legs)
-    "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
-    "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
-    "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
-    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
-    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
-    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
-    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
-    else -> category
-}
+internal fun shapeCategoryLabel(category: String): String = appearanceCategoryLabelResOrNull(category)?.let { stringResource(it) } ?: category
+
+/** Localized display label for a visual parameter slider; falls back to canonical English [ShapeSliderSpec.label]. */
+@Composable
+internal fun visualParamLabel(spec: ShapeSliderSpec): String = visualParamLabelResOrNull(spec.id)?.let { stringResource(it) } ?: spec.label
+
+/** Localized display label for a wearable texture slot; falls back to canonical English [WearableTextureSlotSpec.label]. */
+@Composable
+internal fun wearableTextureSlotLabel(slot: WearableTextureSlotSpec): String = wearableTextureSlotLabelResOrNull(slot.teIndex)?.let { stringResource(it) } ?: slot.label

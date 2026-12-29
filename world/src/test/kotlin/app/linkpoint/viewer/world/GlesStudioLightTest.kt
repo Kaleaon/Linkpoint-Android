@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ResolvedStudioLight
+import app.linkpoint.core.scene.StudioLightSlot
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesLightUniform
@@ -12,10 +13,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Behavioral vectors for the GLES studio-light uniform mapping and slot merge. */
+/** Behavioral vectors for the GLES studio-light uniform mapping and 3-slot merge. */
 class GlesStudioLightTest {
-    private fun resolved(intensityCandela: Float) = ResolvedStudioLight(
-        position = Vec3(1f, 2f, 3f),
+    private fun resolved(
+        intensityCandela: Float,
+        slot: StudioLightSlot = StudioLightSlot.KEY,
+        x: Float = 1f,
+    ) = ResolvedStudioLight(
+        slot = slot,
+        position = Vec3(x, 2f, 3f),
         colorR = 1f,
         colorG = 0.5f,
         colorB = 0.25f,
@@ -102,5 +108,39 @@ class GlesStudioLightTest {
     fun zeroBudgetEmitsNothing() {
         assertTrue(mergeGlesStudioLight(listOf(prim(1f)), prim(99f), 0).isEmpty())
         assertTrue(mergeGlesStudioLight(emptyList(), prim(99f), 0).isEmpty())
+        val threeSlots = listOf(
+            resolved(120f, StudioLightSlot.KEY, x = 10f),
+            resolved(60f, StudioLightSlot.FILL, x = 20f),
+            resolved(90f, StudioLightSlot.RIM, x = 30f),
+        )
+        assertTrue(mergeGlesStudioLight(listOf(prim(1f)), threeSlots, 0).isEmpty())
+    }
+
+    @Test
+    fun multiSlotMergePrioritizesKeyThenRimThenFillWithinBudget() {
+        // Input intentionally in Key, Fill, Rim order; merger must prioritize Key, Rim, Fill.
+        val key = resolved(120f, StudioLightSlot.KEY, x = 10f)
+        val fill = resolved(60f, StudioLightSlot.FILL, x = 20f)
+        val rim = resolved(90f, StudioLightSlot.RIM, x = 30f)
+        val studioLights = listOf(key, fill, rim)
+        val prims = (1..10).map { prim(it.toFloat()) }
+
+        // maxLights = 1 -> Key only
+        val budget1 = mergeGlesStudioLight(prims, studioLights, maxLights = 1)
+        assertEquals(listOf(10f), budget1.map { it.x })
+
+        // maxLights = 2 -> Key, Rim
+        val budget2 = mergeGlesStudioLight(prims, studioLights, maxLights = 2)
+        assertEquals(listOf(10f, 30f), budget2.map { it.x })
+
+        // maxLights = 3 -> Key, Rim, Fill (no prims)
+        val budget3 = mergeGlesStudioLight(prims, studioLights, maxLights = 3)
+        assertEquals(listOf(10f, 30f, 20f), budget3.map { it.x })
+
+        // maxLights = 8 (ES2) -> Key, Rim, Fill + 5 prims
+        val budgetEs2 = mergeGlesStudioLight(prims, studioLights, maxLights = GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
+        assertEquals(8, budgetEs2.size)
+        assertEquals(listOf(10f, 30f, 20f), budgetEs2.take(3).map { it.x })
+        assertEquals(prims.take(5), budgetEs2.drop(3))
     }
 }

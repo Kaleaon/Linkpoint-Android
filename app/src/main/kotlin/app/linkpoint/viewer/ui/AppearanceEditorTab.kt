@@ -421,14 +421,17 @@ internal fun AppearanceEditorTab(
             BodyShapeEditorLogic.groupedSlidersForSlot(selectedSlot, isMale)
         }
     val shapeSliderCount = remember(groupedSliders) { groupedSliders.values.sumOf { it.size } }
+    val configuration = LocalConfiguration.current
     val trimmedShapeQuery = shapeSearchQuery.trim()
     val visibleShapeSliders =
-        remember(selectedSlot, selectedShapeCategory, trimmedShapeQuery, isMale) {
+        remember(selectedSlot, selectedShapeCategory, trimmedShapeQuery, isMale, configuration) {
             BodyShapeEditorLogic.visibleSliders(
                 slot = selectedSlot,
                 selectedCategory = selectedShapeCategory,
                 query = trimmedShapeQuery,
                 isMale = isMale,
+                labelResolver = { visualParamLabel(ctx, it) },
+                categoryResolver = { appearanceCategoryLabel(ctx, it) },
             )
         }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
@@ -1204,12 +1207,7 @@ internal fun AppearanceEditorTab(
                             ) {
                                 for (spec in visibleShapeSliders) {
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val baseLabel =
-                                        if (isWearableHover) {
-                                            stringResource(R.string.appearance_wearable_shape_hover_label)
-                                        } else {
-                                            spec.label
-                                        }
+                                    val baseLabel = visualParamLabel(spec)
                                     AppearanceVisualParamSlider(
                                         host = host,
                                         selfId = selfId,
@@ -1250,10 +1248,16 @@ internal fun AppearanceEditorTab(
                     } else {
                         groupedSliders
                             .mapValues { (category, sliders) ->
-                                if (category.contains(trimmedPhysicsQuery, ignoreCase = true)) {
+                                if (
+                                    category.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                                    appearanceCategoryLabel(ctx, category).contains(trimmedPhysicsQuery, ignoreCase = true)
+                                ) {
                                     sliders
                                 } else {
-                                    sliders.filter { it.label.contains(trimmedPhysicsQuery, ignoreCase = true) }
+                                    sliders.filter { spec ->
+                                        spec.label.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                                            visualParamLabel(ctx, spec).contains(trimmedPhysicsQuery, ignoreCase = true)
+                                    }
                                 }
                             }
                             .filterValues { it.isNotEmpty() }
@@ -1657,7 +1661,7 @@ internal fun AppearanceEditorTab(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = slotSpec.label,
+                                            text = wearableTextureSlotLabel(slotSpec),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -1837,8 +1841,8 @@ internal fun AppearanceVisualParamSlider(
     params: ByteArray,
     spec: ShapeSliderSpec,
     enabled: Boolean,
-    label: String = spec.label,
-    resetStatusLabel: String = spec.label,
+    label: String = visualParamLabel(spec),
+    resetStatusLabel: String = label,
     summary: String? = null,
     isWearableHover: Boolean = false,
     onStatusChanged: (String?) -> Unit,

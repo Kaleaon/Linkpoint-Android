@@ -1933,6 +1933,9 @@
     <string name="settings_keyword_alerts_input_hint">使用逗号或换行分隔关键词</string>
     <string name="settings_keyword_alerts_input_label">关键词</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, 音乐, 活动, 传送</string>
+    <string name="settings_keyword_alerts_negative_hint">匹配时抑制群组提示音、语音播报和推送提醒</string>
+    <string name="settings_keyword_alerts_negative_label">已屏蔽的垃圾关键词（全局）</string>
+    <string name="settings_keyword_alerts_negative_placeholder">抽奖, 赠品, 订阅</string>
     <string name="settings_keyword_alerts_preview_body">嘿 Kalea，广场的现场音乐活动五分钟后就要开始了！</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>

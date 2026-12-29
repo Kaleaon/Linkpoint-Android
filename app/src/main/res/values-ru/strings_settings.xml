@@ -2065,6 +2065,9 @@
     <string name="settings_keyword_alerts_input_hint">Разделяйте ключевые слова запятыми или переносами строк</string>
     <string name="settings_keyword_alerts_input_label">Ключевые слова</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, музыка, событие, телепорт</string>
+    <string name="settings_keyword_alerts_negative_hint">Подавляет звуки групп, озвучивание и push-уведомления при совпадении</string>
+    <string name="settings_keyword_alerts_negative_label">Заглушённые спам-слова (глобально)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">розыгрыш, лотерея, подпишись</string>
     <string name="settings_keyword_alerts_preview_body">Привет, Kalea! Живая музыка и событие на площади начнутся через пять минут!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>

@@ -788,7 +788,8 @@ class ShapeXmlImportExportTest {
             .fetchSemanticsNode()
         val hoverCd = hoverDiffNode.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()
         assertNotNull("Expected merged contentDescription on hover diff row", hoverCd)
-        assertTrue("Expected hover label in spoken diff: $hoverCd", hoverCd!!.startsWith("${hoverSpec.label}: "))
+        val expectedHoverLabel = visualParamLabel(ApplicationProvider.getApplicationContext(), hoverSpec)
+        assertTrue("Expected hover label in spoken diff: $hoverCd", hoverCd!!.startsWith("$expectedHoverLabel: "))
         assertTrue("Expected signed meter values in spoken hover diff: $hoverCd", hoverCd.contains("m to ") && hoverCd.endsWith("m"))
         assertFalse("Spoken hover diff must not contain raw arrow glyph: $hoverCd", hoverCd.contains("→"))
 

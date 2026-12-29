@@ -1438,6 +1438,15 @@ internal fun GlesWorldRenderer.syncLights(
                     (pose.up.z.toRawBits().toLong() and 0xFFFFFFFFL)
                 ),
         )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (
+                (pose.center.x.toRawBits().toLong() shl 32) xor
+                    (pose.center.y.toRawBits().toLong() and 0xFFFFFFFFL)
+                ),
+        )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (pose.center.z.toRawBits().toLong() and 0xFFFFFFFFL),
+        )
     }
     val es3Detail = if (useEs3Pipeline) 1 else 0
     if (!lightSyncGate.shouldSync(
@@ -1484,23 +1493,25 @@ internal fun GlesWorldRenderer.syncLights(
             lightImage = o.lightImage,
         )
     }
-    // Client-only studio portrait light, resolved exactly as the
-    // Filament renderer resolves it (same placement, color
-    // temperature and thermal cap); it reserves one point-light
-    // slot ahead of prim lights. A zero light budget emits no
-    // studio light and must not claim a thermal cap.
-    val resolvedStudio = if (maxLights > 0) {
-        StudioLight.resolve(
-            state = studioState,
-            eye = pose.eye,
-            forward = pose.center - pose.eye,
-            up = pose.up,
-            thermalThrottling = thermalThrottling,
+    // Client-only 3-point studio portrait rig, resolved identically to the
+    // Filament renderer (same spherical orbit, Kelvin + RGB gel mixing, and
+    // thermal cap). Prioritizes Key, Rim, then Fill when maxLights < 3, and
+    // emits nothing (and claims no thermal cap) when maxLights == 0.
+    val resolvedStudioLights = if (maxLights > 0) {
+        prioritizeGlesStudioLights(
+            studioLights = StudioLight.resolveAll(
+                state = studioState,
+                eye = pose.eye,
+                target = pose.center,
+                up = pose.up,
+                thermalThrottling = thermalThrottling,
+            ),
+            maxLights = maxLights,
         )
     } else {
-        null
+        emptyList()
     }
-    _studioLightThermalCapActive.value = resolvedStudio?.thermallyCapped == true
+    _studioLightThermalCapActive.value = resolvedStudioLights.any { it.thermallyCapped }
     val texCache = textures
     val resolvedProjectors =
         resolveGlesSpotProjectors(
@@ -1561,7 +1572,7 @@ internal fun GlesWorldRenderer.syncLights(
         LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = eye,
-            maxLights = if (resolvedStudio != null) (maxLights - 1).coerceAtLeast(0) else maxLights,
+            maxLights = (maxLights - resolvedStudioLights.size).coerceAtLeast(0),
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.first },
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -1582,7 +1593,7 @@ internal fun GlesWorldRenderer.syncLights(
     activeLights.clear()
     activeLights += mergeGlesStudioLight(
         selected = selected.map { it.second },
-        studio = resolvedStudio?.let { glesStudioLightUniform(it) },
+        studioLights = resolvedStudioLights,
         maxLights = maxLights,
     )
     val _ = packGlesPointLightUniforms(

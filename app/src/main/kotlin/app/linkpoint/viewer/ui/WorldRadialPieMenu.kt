@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.AttachmentPickResolver
@@ -1122,11 +1123,19 @@ internal fun WorldRadialPieMenuContent(
                             )
                             .testTag("world_radial_slice_${slice.action.name.lowercase()}"),
                     ) {
+                        val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
                         Text(
                             text = slice.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            style = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+                                baseSliceLabelStyle.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.sp,
+                                )
+                            } else {
+                                baseSliceLabelStyle.copy(
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
                             color = labelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

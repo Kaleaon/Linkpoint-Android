@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,9 +45,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -60,8 +63,6 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -144,7 +145,7 @@ internal fun CombatStatusSheet(
         damageAlertSoundOn = audioSettings.damageAlertSoundOn,
         healthReductionThreshold = audioSettings.effectiveHealthReductionThreshold.roundToInt(),
         onToggleDamageAlertSound = { enabled ->
-            host.setAudio { it.copy(damageAlertSoundOn = enabled) }
+            host.setAudio { it.withEffectMuted(UiSoundEffect.HEALTH_REDUCTION, !enabled) }
         },
         onSelectThreshold = { thresholdPercent ->
             host.setAudio { it.copy(healthReductionThreshold = thresholdPercent.toFloat()) }
@@ -421,8 +422,9 @@ private fun CombatLogRow(
     announceLive: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    val timeText = remember(entry.timestampMs) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(entry.timestampMs))
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val timeText = remember(entry.timestampMs, activeLocale) {
+        LocaleFormatters.formatLocalizedShortTime(entry.timestampMs, locale = activeLocale)
     }
     val eventTypeLabel = when (entry.kind) {
         CombatLogEventKind.DAMAGE -> stringResource(R.string.world_combat_log_damage_tag)
@@ -434,13 +436,15 @@ private fun CombatLogRow(
     val deltaText = when (entry.kind) {
         CombatLogEventKind.DAMAGE, CombatLogEventKind.DEATH -> {
             val amount = entry.deltaHealth.roundToInt()
-            val hpText = if (amount < 0) "$amount HP" else "${entry.resultingHealth.roundToInt()} HP"
+            val hpValue = if (amount < 0) amount else entry.resultingHealth.roundToInt()
+            val hpText = stringResource(R.string.world_combat_log_hp_format, hpValue)
             stringResource(R.string.world_combat_log_event_hp_format, eventTypeLabel, hpText)
         }
 
         CombatLogEventKind.HEAL -> {
             val amount = entry.deltaHealth.roundToInt()
-            stringResource(R.string.world_combat_log_event_hp_format, eventTypeLabel, "+$amount HP")
+            val hpText = stringResource(R.string.world_combat_log_hp_positive_format, amount)
+            stringResource(R.string.world_combat_log_event_hp_format, eventTypeLabel, hpText)
         }
 
         CombatLogEventKind.COLLISION, CombatLogEventKind.RESET -> eventTypeLabel
@@ -451,10 +455,21 @@ private fun CombatLogRow(
         CombatLogEventKind.COLLISION -> cs.tertiary
         CombatLogEventKind.RESET -> cs.onSurfaceVariant
     }
-    val labelText = if (!entry.sourceName.isNullOrBlank()) {
-        "${entry.sourceName} (${entry.detail})"
+    val collisionType = entry.collisionType
+    val detailText = when {
+        entry.detail.isNotBlank() -> entry.detail
+        collisionType != null -> stringResource(collisionType.descriptionRes())
+        else -> stringResource(entry.kind.labelRes())
+    }
+    val sourceName = entry.sourceName
+    val labelText = if (!sourceName.isNullOrBlank()) {
+        stringResource(
+            R.string.world_combat_log_source_detail_format,
+            LocaleFormatters.isolateBidi(sourceName, activeLocale),
+            detailText,
+        )
     } else {
-        entry.detail
+        detailText
     }
     val rowSemanticsModifier = if (announceLive) {
         Modifier.linkpointPoliteStatus(mergeDescendants = true)
@@ -496,16 +511,17 @@ private fun formatRegionCombatRulesSummary(settings: RegionCombatSettings): Stri
     if (!settings.loaded || !settings.supportsCombat2) {
         return stringResource(R.string.world_combat_rules_summary_legacy)
     }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val onDeathLabel = when (settings.onDeathAction) {
         CombatDeathAction.TELEPORT_HOME -> stringResource(R.string.combat_settings_on_death_home)
         CombatDeathAction.TELEPORT_TELEHUB -> stringResource(R.string.combat_settings_on_death_telehub)
         CombatDeathAction.STAY_IN_PLACE -> stringResource(R.string.combat_settings_on_death_stay)
     }
-    val regenText = formatCombatRate(settings.hpsRegenRate)
+    val regenText = formatCombatRate(settings.hpsRegenRate, activeLocale)
     val throttleText = if (settings.dpsThrottle <= 0f) {
         stringResource(R.string.combat_settings_unlimited)
     } else {
-        stringResource(R.string.combat_settings_dps_format, formatCombatRate(settings.dpsThrottle))
+        stringResource(R.string.combat_settings_dps_format, formatCombatRate(settings.dpsThrottle, activeLocale))
     }
     return stringResource(R.string.world_combat_rules_summary_format, regenText, throttleText, onDeathLabel)
 }
@@ -515,11 +531,7 @@ internal fun resolveCombatStatusHealthSolidColor(
     colorScheme: ColorScheme,
 ): Color = if (isLowHealth) colorScheme.error else colorScheme.secondary
 
-private fun formatCombatRate(value: Float): String {
-    val rounded = value.roundToInt().toFloat()
-    return if (kotlin.math.abs(value - rounded) < 0.05f) {
-        rounded.toInt().toString()
-    } else {
-        String.format(Locale.US, "%.1f", value)
-    }
-}
+internal fun formatCombatRate(
+    value: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 1, locale = locale)

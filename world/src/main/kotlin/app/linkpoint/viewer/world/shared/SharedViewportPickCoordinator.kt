@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
@@ -26,6 +27,21 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
+
+/** Result of a 3D tap-to-focus raycast against avatars, objects, or terrain. */
+data class DofTapFocusPickResult(
+    val distanceMeters: Float,
+    val worldPoint: Vec3,
+    val localId: Long? = null,
+    val fullId: UUID? = null,
+    val isAvatar: Boolean = false,
+    val isTerrain: Boolean = false,
+    val screenX: Float,
+    val screenY: Float,
+    val screenNormX: Float,
+    val screenNormY: Float,
+    val label: String? = null,
+)
 
 /**
  * Stateful viewport tap dispatch, center reticle picking, diagnostic center picking, and pick
@@ -65,6 +81,8 @@ class SharedViewportPickCoordinator(
     private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
     private val isBuildModeSelectionActive: () -> Boolean = { false },
     private val isReadOnlyMeasureMode: () -> Boolean = { false },
+    private val isTapFocusPickMode: () -> Boolean = { false },
+    private val onTapFocusPickProvider: () -> ((DofTapFocusPickResult) -> Unit)? = { null },
     private val isSharedMediaInteractiveOnFirstClick: (PickHit, SimObject) -> Boolean = { _, _ -> false },
 ) {
     constructor(
@@ -98,6 +116,8 @@ class SharedViewportPickCoordinator(
         sharedMediaEnabledProvider: () -> Boolean = { true },
         isBuildModeSelectionActive: () -> Boolean = { false },
         isReadOnlyMeasureMode: () -> Boolean = { false },
+        isTapFocusPickMode: () -> Boolean = { false },
+        onTapFocusPickProvider: () -> ((DofTapFocusPickResult) -> Unit)? = { null },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -133,6 +153,8 @@ class SharedViewportPickCoordinator(
         onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
         isBuildModeSelectionActive = isBuildModeSelectionActive,
         isReadOnlyMeasureMode = isReadOnlyMeasureMode,
+        isTapFocusPickMode = isTapFocusPickMode,
+        onTapFocusPickProvider = onTapFocusPickProvider,
         isSharedMediaInteractiveOnFirstClick = { hit, liveObj ->
             val targetId = hit.fullId ?: liveObj.fullId
             val mediaImpl = targetId?.let { session.mediaImplFor(it, hit.faceIndex) }
@@ -215,6 +237,90 @@ class SharedViewportPickCoordinator(
                 if (!isDestroyed() && pickGeneration.get() == gen) {
                     postToMainThread {
                         if (!isDestroyed()) onDiagnosticPickProvider()?.invoke(hits)
+                    }
+                }
+            }
+            return true
+        }
+
+        val isTapFocusPick = isTapFocusPickMode() && !measureMode && !hudControls.isHudEditActive()
+        if (isTapFocusPick) {
+            val ignoreId = effectiveIgnoreLocalId()
+            val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
+            val normX = (tapX / viewWidth.toFloat()).coerceIn(0f, 1f)
+            val normY = (tapY / viewHeight.toFloat()).coerceIn(0f, 1f)
+            pickExecutor.execute {
+                if (isDestroyed() || pickGeneration.get() != gen) return@execute
+                val ray = WorldPicker.screenToRay(
+                    normX = eyeMap.normX,
+                    normY = eyeMap.normY,
+                    eye = activePose.eye,
+                    lookAt = activePose.center,
+                    upHint = activePose.up,
+                    fovYDegrees = fov,
+                    aspect = eyeMap.aspect,
+                )
+                val blacklist = assetBlacklistProvider()
+                val hit = WorldPicker.pick(
+                    ray = ray,
+                    scene = scene,
+                    ignoreLocalId = ignoreId,
+                    geometryProvider = pickingSupport::cpuFacesForPick,
+                    transformProvider = pickingSupport::pickTransformForObject,
+                    isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                    riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                    derenderedIds = blacklist.objectAndAvatarIds,
+                    selfAvatarId = selfAvatarIdProvider(),
+                    mouselookSelfVisibility = selfVisibility,
+                    ignoreClickActionIgnore = false,
+                )
+                val result: DofTapFocusPickResult? = if (hit != null) {
+                    val dx = hit.worldPoint.x - activePose.eye.x
+                    val dy = hit.worldPoint.y - activePose.eye.y
+                    val dz = hit.worldPoint.z - activePose.eye.z
+                    val clampedDist = CinematicLook.clampTapFocusDistance(sqrt(dx * dx + dy * dy + dz * dz))
+                    DofTapFocusPickResult(
+                        distanceMeters = clampedDist,
+                        worldPoint = hit.worldPoint,
+                        localId = hit.obj.localId,
+                        fullId = hit.fullId ?: hit.obj.fullId,
+                        isAvatar = hit.isAvatar,
+                        isTerrain = false,
+                        screenX = tapX,
+                        screenY = tapY,
+                        screenNormX = normX,
+                        screenNormY = normY,
+                        label = null,
+                    )
+                } else {
+                    val terrainPoint = heightmapProvider()?.raycast(ray)?.worldPoint
+                    if (terrainPoint != null) {
+                        val dx = terrainPoint.x - activePose.eye.x
+                        val dy = terrainPoint.y - activePose.eye.y
+                        val dz = terrainPoint.z - activePose.eye.z
+                        val clampedDist = CinematicLook.clampTapFocusDistance(sqrt(dx * dx + dy * dy + dz * dz))
+                        DofTapFocusPickResult(
+                            distanceMeters = clampedDist,
+                            worldPoint = terrainPoint,
+                            localId = null,
+                            fullId = null,
+                            isAvatar = false,
+                            isTerrain = true,
+                            screenX = tapX,
+                            screenY = tapY,
+                            screenNormX = normX,
+                            screenNormY = normY,
+                            label = null,
+                        )
+                    } else {
+                        null
+                    }
+                }
+                if (result != null && !isDestroyed() && pickGeneration.get() == gen) {
+                    postToMainThread {
+                        if (!isDestroyed() && isTapFocusPickMode() && !isReadOnlyMeasureMode() && !hudControls.isHudEditActive() && pickGeneration.get() == gen) {
+                            onTapFocusPickProvider()?.invoke(result)
+                        }
                     }
                 }
             }

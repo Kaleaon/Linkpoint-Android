@@ -276,4 +276,71 @@ class AdaptiveSheetHeightPolicyTest {
             )
         }
     }
+
+    @Test
+    fun adaptiveViewportMaxHeightScalesAcrossCompactPortraitTabletAndFallback() {
+        val compactLandscape = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 360.dp,
+            viewportFraction = 0.50f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(180.dp, compactLandscape)
+
+        val shortLandscapeFloor = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 240.dp,
+            viewportFraction = 0.45f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(140.dp, shortLandscapeFloor)
+
+        val tinyViewportNeverExceedsWindowHeight = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 110.dp,
+            viewportFraction = 0.55f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(110.dp, tinyViewportNeverExceedsWindowHeight)
+
+        val portraitPhone = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 891.dp,
+            viewportFraction = 0.50f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(445.5.dp, portraitPhone)
+
+        val tabletExpanded = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 800.dp,
+            viewportFraction = 0.65f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(520.dp, tabletExpanded)
+
+        val tallTabletCappedAtMaxHeight = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 1200.dp,
+            viewportFraction = 0.65f,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+        )
+        assertEquals(560.dp, tallTabletCappedAtMaxHeight)
+
+        val zeroHeightFallback = resolveAdaptiveViewportMaxHeight(
+            windowHeight = 0.dp,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+            fallbackMaxHeight = 320.dp,
+        )
+        assertEquals(320.dp, zeroHeightFallback)
+
+        val unspecifiedHeightFallback = resolveAdaptiveViewportMaxHeight(
+            windowHeight = Dp.Unspecified,
+            minHeight = 140.dp,
+            maxHeight = 560.dp,
+            fallbackMaxHeight = 420.dp,
+        )
+        assertEquals(420.dp, unspecifiedHeightFallback)
+    }
 }
