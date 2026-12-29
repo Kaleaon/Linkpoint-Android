@@ -111,6 +111,60 @@ val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
 val LocalAeroGlossHost = staticCompositionLocalOf { false }
 
 /**
+ * Material 3 tonal surface container tier for the enclosing host container.
+ *
+ * Used with [LocalTonalContainerTier] so borderless [CardStyle.TONAL] cards nested inside
+ * `surfaceContainerHigh` modals, sheets, tool panels, and floating windows step inward to
+ * `surfaceContainer` (and nested cards-in-cards step to `surfaceContainerLow`) instead of
+ * blending at 1.00:1 contrast against their parent host.
+ */
+enum class TonalSurfaceTier {
+    BASE,
+    LOW,
+    STANDARD,
+    HIGH,
+    HIGHEST,
+}
+
+/**
+ * Active [TonalSurfaceTier] of the enclosing container surface.
+ *
+ * Defaults to [TonalSurfaceTier.BASE] on top-level `surface` canvases. Modal and panel hosts
+ * provide [TonalSurfaceTier.HIGH] when rendering on `surfaceContainerHigh`, and cards/surfaces
+ * propagate their resolved child tier to nested content.
+ */
+val LocalTonalContainerTier = staticCompositionLocalOf { TonalSurfaceTier.BASE }
+
+/**
+ * Maps an opaque container [Color] to its corresponding [TonalSurfaceTier] in [colorScheme],
+ * returning [fallback] for transparent, unspecified, or non-neutral semantic container fills.
+ */
+fun resolveTonalSurfaceTier(
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    fallback: TonalSurfaceTier = TonalSurfaceTier.BASE,
+): TonalSurfaceTier {
+    if (containerColor == Color.Transparent || containerColor == Color.Unspecified) return fallback
+    val opaque = containerColor.copy(alpha = 1f)
+    return when (opaque) {
+        colorScheme.surfaceContainerHigh.copy(alpha = 1f) -> TonalSurfaceTier.HIGH
+
+        colorScheme.surfaceContainer.copy(alpha = 1f) -> TonalSurfaceTier.STANDARD
+
+        colorScheme.surfaceContainerLow.copy(alpha = 1f) -> TonalSurfaceTier.LOW
+
+        colorScheme.surfaceContainerHighest.copy(alpha = 1f) -> TonalSurfaceTier.HIGHEST
+
+        colorScheme.surface.copy(alpha = 1f),
+        colorScheme.surfaceContainerLowest.copy(alpha = 1f),
+        colorScheme.background.copy(alpha = 1f),
+        -> TonalSurfaceTier.BASE
+
+        else -> fallback
+    }
+}
+
+/**
  * Resolves the primary foreground ink color for text/icons rendered inside a frosted glass host,
  * returning [ResolvedLook.liquidGlassForeground] when [isFrosted] is `true` and [fallback]
  * otherwise.
