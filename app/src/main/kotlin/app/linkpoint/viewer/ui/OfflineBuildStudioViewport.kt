@@ -171,6 +171,7 @@ internal fun OfflineBuildStudioViewport(
     sceneGeometryVersion: Int = 0,
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
+    arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview? = null,
     editedMeshRevision: Long = 0L,
     lastEditedMeshLocalId: Long? = null,
     subObjectEditLocalId: Long? = null,
@@ -355,6 +356,14 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, sceneTransformVersion) {
         if (sceneTransformVersion > 0) {
             activeRenderer?.markSceneTransformsDirty()
+        }
+    }
+    LaunchedEffect(activeRenderer, arrayGhostPreview) {
+        activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
+    }
+    DisposableEffect(activeRenderer) {
+        onDispose {
+            activeRenderer?.setArrayGhostPreview(null)
         }
     }
     LaunchedEffect(activeRenderer, editedMeshRevision, lastEditedMeshLocalId) {

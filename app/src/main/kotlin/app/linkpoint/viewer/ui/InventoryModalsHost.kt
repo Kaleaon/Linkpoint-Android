@@ -1359,7 +1359,12 @@ private fun InventoryPreviewAndEditorModalsHost(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 100.dp, max = 260.dp),
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.35f,
+                            minHeight = 100.dp,
+                            minCapFloor = 100.dp,
+                            fallbackMaxHeight = 260.dp,
+                        ),
                 ) {
                     when {
                         editingNotecardLoading -> {

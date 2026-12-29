@@ -984,6 +984,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x

@@ -164,6 +164,7 @@ object VisualSnapshotTestSupport {
         useDialogRootIfPresent: Boolean = false,
         fontScale: Float? = null,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
         layoutDirection: LayoutDirection? = null,
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
@@ -221,6 +222,7 @@ object VisualSnapshotTestSupport {
             useDialogRootIfPresent = useDialogRootIfPresent,
             fontScale = resolvedFontScale,
             postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
             layoutDirection = resolvedDirection,
             interactionMode = interactionMode,
         )

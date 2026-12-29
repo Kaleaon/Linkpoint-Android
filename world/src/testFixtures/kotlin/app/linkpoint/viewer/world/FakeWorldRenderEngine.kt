@@ -93,6 +93,8 @@ open class FakeWorldRenderEngine(
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
+    override var tapFocusPickMode: Boolean = false
+    override var onTapFocusPick: ((app.linkpoint.viewer.world.shared.DofTapFocusPickResult) -> Unit)? = null
     override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
     override var showWorldHoverTextLabels: Boolean = true
     override var showHudHoverTextLabels: Boolean = true

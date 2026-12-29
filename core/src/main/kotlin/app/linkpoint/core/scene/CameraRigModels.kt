@@ -149,6 +149,7 @@ data class CameraBookmark(
     val freeOffset: Vec3 = Vec3.ZERO,
     /** Camera roll in degrees, restored on apply. */
     val rollDegrees: Float = 0f,
+    val dofFocusDistanceMeters: Float? = null,
 ) {
     companion object {
         const val MAX_SAVED_BOOKMARKS = 50

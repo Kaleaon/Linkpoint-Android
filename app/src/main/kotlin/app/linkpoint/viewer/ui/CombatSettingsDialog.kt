@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,6 +32,7 @@ import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -121,15 +123,25 @@ internal fun CombatSettingsDialogContent(
     val supportsCombat2 = initialSettings.supportsCombat2
     val canEditCombat2 = canEdit && supportsCombat2
 
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+
     var allowDamage by remember(initialSettings) { mutableStateOf(initialSettings.allowDamage) }
     var restrictCombatLog by remember(initialSettings) { mutableStateOf(initialSettings.restrictCombatLog) }
     var allowDamageAdjustments by remember(initialSettings) { mutableStateOf(initialSettings.allowDamageAdjustments) }
     var restoreHealthOnDeath by remember(initialSettings) { mutableStateOf(initialSettings.restoreHealthOnDeath) }
     var onDeathAction by remember(initialSettings) { mutableStateOf(initialSettings.onDeathAction) }
-    var dpsThrottleText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.dpsThrottle)) }
-    var damageLimitText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.damageLimit)) }
-    var hpsRegenText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.hpsRegenRate)) }
-    var invulnTimeText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.invulnerabilityTimeSeconds)) }
+    var dpsThrottleText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.dpsThrottle, activeLocale))
+    }
+    var damageLimitText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.damageLimit, activeLocale))
+    }
+    var hpsRegenText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.hpsRegenRate, activeLocale))
+    }
+    var invulnTimeText by remember(initialSettings, activeLocale) {
+        mutableStateOf(formatNumericField(initialSettings.invulnerabilityTimeSeconds, activeLocale))
+    }
     var validationErrors by remember { mutableStateOf<List<CombatSettingsValidationError>>(emptyList()) }
 
     ThemedDialog(
@@ -215,7 +227,7 @@ internal fun CombatSettingsDialogContent(
                         onClick = { onDeathAction = action },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("combat_settings_on_death_${action.name.lowercase(Locale.US)}"),
+                            .testTag("combat_settings_on_death_${action.name.lowercase(Locale.ROOT)}"),
                     )
                 }
             }
@@ -331,10 +343,10 @@ internal fun CombatSettingsDialogContent(
                         )
                         return@ThemedButton
                     }
-                    val dps = dpsThrottleText.trim().toFloatOrNull()
-                    val limit = damageLimitText.trim().toFloatOrNull()
-                    val hps = hpsRegenText.trim().toFloatOrNull()
-                    val invuln = invulnTimeText.trim().toFloatOrNull()
+                    val dps = LocaleFormatters.parseDecimalFloat(dpsThrottleText, activeLocale)
+                    val limit = LocaleFormatters.parseDecimalFloat(damageLimitText, activeLocale)
+                    val hps = LocaleFormatters.parseDecimalFloat(hpsRegenText, activeLocale)
+                    val invuln = LocaleFormatters.parseDecimalFloat(invulnTimeText, activeLocale)
                     val errors = RegionCombatSettings.validateNumericValues(
                         dpsThrottle = dps,
                         damageLimit = limit,
@@ -384,11 +396,7 @@ internal fun CombatSettingsDialogContent(
     }
 }
 
-private fun formatNumericField(value: Float): String {
-    val intVal = value.toInt()
-    return if (kotlin.math.abs(value - intVal.toFloat()) < 0.001f) {
-        intVal.toString()
-    } else {
-        String.format(Locale.US, "%.1f", value)
-    }
-}
+internal fun formatNumericField(
+    value: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 1, locale = locale)

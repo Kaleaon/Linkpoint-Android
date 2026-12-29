@@ -1774,6 +1774,7 @@ internal fun CompactDockShell(
     )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val effectiveFontScale = currentEffectiveFontScale()
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
@@ -1796,6 +1797,7 @@ internal fun CompactDockShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveCompactDockPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,

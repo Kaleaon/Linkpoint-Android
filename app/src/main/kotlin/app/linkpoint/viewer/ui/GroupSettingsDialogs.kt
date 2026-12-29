@@ -46,8 +46,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -67,7 +68,6 @@ internal fun EditGroupInfoDialog(
     profile: GroupProfile?,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val defaults = resolveEditGroupInfoDefaults(profile)
@@ -99,7 +99,7 @@ internal fun EditGroupInfoDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveDialogArchetype.STANDARD,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -258,10 +258,10 @@ internal fun EditGroupInfoDialog(
                 },
             )
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_edit_info_error"),
                 )
@@ -348,7 +348,7 @@ internal fun CreateGroupDialog(
                 showDiscardConfirm = true
             }
         },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveDialogArchetype.STANDARD,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -497,10 +497,10 @@ internal fun CreateGroupDialog(
                 onCheckedChange = { maturePublish = it },
             )
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_create_error"),
                 )

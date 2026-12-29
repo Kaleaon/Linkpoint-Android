@@ -639,13 +639,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
                 val dofGrade = if (grade.dofEnabled) grade else (resolvedGrade.referenceGrade ?: grade)
-                val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
-                    pose = lastCameraPose,
-                    fallbackMeters = dofGrade.dofFocusDistanceMeters,
-                )
-                val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
+                val resolvedDistance = resolveLiveDofFocusDistanceForFrame(
                     grade = dofGrade,
-                    cameraTargetDistanceMeters = cameraTargetDistance,
+                    nowNanos = animNowNanos,
                 )
                 if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
                     appliedDofFocusDistanceMeters = resolvedDistance
@@ -1573,6 +1569,15 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
             maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
             nowNanos = currentAnimNowNanos,
+            isEs3 = es3Pipeline,
+            directToneMap = directToneMap,
+            counters = frameCounters,
+        )
+        arrayGhostOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PRIM_UNLIT],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            preview = arrayGhostPreview,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
             counters = frameCounters,

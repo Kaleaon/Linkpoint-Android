@@ -528,7 +528,7 @@ fun PresenceSettingsDialog(
         onDismissRequest = onDismiss,
         canDismiss = !isDirty,
         onDismissBlocked = { showDiscardConfirm = true },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveDialogArchetype.STANDARD,
         modifier = Modifier.testTag("presence_settings_dialog"),
         scrollableBody = false,
         confirmButton = {

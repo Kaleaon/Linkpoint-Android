@@ -552,6 +552,7 @@ object OverlayFixtureFactory {
 
     fun seedPendingWebLinkModal(app: TestLinkpointApp) {
         seedBaseHost(app)
+        app.host.notificationPresentation.reset()
         app.host.notificationPresentation.onLiveNotification(
             NotificationRecord(
                 id = "overlay_fixture_web_link",

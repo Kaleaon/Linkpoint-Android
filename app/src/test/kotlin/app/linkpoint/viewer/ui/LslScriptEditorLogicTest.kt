@@ -4,10 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.model.ScriptLanguage
+import app.linkpoint.core.script.ScriptOfflineLinter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -919,5 +923,25 @@ class LslScriptEditorLogicTest {
         assertEquals(a.hashCode(), b.hashCode())
         assertNotEquals(a, differentActiveIndex)
         assertNotEquals(a, differentColor)
+    }
+
+    @Test
+    fun listenSnippetsDefaultToOwnerFilteredListenersAndQuickFixPatchesExactSpan() {
+        val lslListen = LslScriptEditorLogic.LSL_SNIPPETS.first { it.id == "lsl_listen_call" }
+        assertEquals("llListen(0, \"\", llGetOwner(), \"\");", lslListen.body)
+        assertTrue(ScriptOfflineLinter.lint(lslListen.body, ScriptLanguage.LSL).isEmpty())
+
+        val sluaListen = LslScriptEditorLogic.SLUA_SNIPPETS.first { it.id == "slua_listen_call" }
+        assertEquals("ll.Listen(0, \"\", ll.GetOwner(), \"\")", sluaListen.body)
+        assertTrue(ScriptOfflineLinter.lint(sluaListen.body, ScriptLanguage.SLUA).isEmpty())
+
+        val source = "default { state_entry() { llSetTimerEvent(0.2); } }"
+        val diag = ScriptOfflineLinter.lint(source, ScriptLanguage.LSL).single()
+        val quickFix = diag.quickFix
+        assertNotNull(quickFix)
+        val patched = LslScriptEditorLogic.applyQuickFix(TextFieldValue(source), quickFix!!)
+        assertNotNull(patched)
+        assertEquals("default { state_entry() { llSetTimerEvent(1.0); } }", patched!!.text)
+        assertTrue(ScriptOfflineLinter.lint(patched.text, ScriptLanguage.LSL).isEmpty())
     }
 }
