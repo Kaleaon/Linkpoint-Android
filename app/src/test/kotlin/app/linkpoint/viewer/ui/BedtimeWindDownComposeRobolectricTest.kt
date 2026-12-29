@@ -27,6 +27,7 @@ import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheetContent
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import org.junit.Assert.assertEquals
@@ -52,13 +53,13 @@ class BedtimeWindDownComposeRobolectricTest {
         val settings = AudioSettings(musicOn = true, musicVolume = 0.7f)
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     ParcelAudioBarContent(
                         audioState = ParcelAudioState(
                             activeMusicUrl = "https://stream.example.com/lofi",
                             music = StreamStatus.PLAYING,
-                            musicMeta = StreamMeta(station = "Lo-Fi Radio", title = "Night Drift"),
+                            musicMeta = StreamMeta(station = "Lo-Fi Radio", nowPlaying = "Night Drift"),
                         ),
                         audioSettings = settings,
                         compact = true,
@@ -118,7 +119,7 @@ class BedtimeWindDownComposeRobolectricTest {
         var canceledCount = 0
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 var settings by remember {
                     mutableStateOf(
                         AudioSettings(

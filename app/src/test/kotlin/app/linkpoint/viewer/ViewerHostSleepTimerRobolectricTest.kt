@@ -10,6 +10,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
 import app.linkpoint.viewer.data.sleepTimerPostFadeAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,7 +59,7 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(AudioSettings.MAX_SLEEP_TIMER_FADE_SECONDS, reloadedClamped.sleepTimerFadeSeconds)
             assertEquals(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT, reloadedClamped.sleepTimerPostFadeAction)
         } finally {
-            host.shutdown()
+            host.close()
         }
     }
 
@@ -63,9 +67,14 @@ class ViewerHostSleepTimerRobolectricTest {
     fun parcelAudioPlayerStopForSleepTimerClearsContinuityWithoutTriggeringManualStopCallback() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sleepMultiplier = MutableStateFlow(1f)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var manualStopCalls = 0
         val player = ParcelAudioPlayer(
-            app = context,
+            context = context,
+            session = context.host.session,
+            prefs = Prefs(context),
+            scope = scope,
+            settings = MutableStateFlow(AudioSettings()),
             sleepTimerVolumeMultiplier = sleepMultiplier,
             onManualPlaybackStopped = { manualStopCalls++ },
         )
@@ -81,6 +90,7 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(2, manualStopCalls)
         } finally {
             player.release()
+            scope.cancel()
         }
     }
 
@@ -89,7 +99,7 @@ class ViewerHostSleepTimerRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(context)
         try {
-            val initialConfig: PresenceConfig = host.presenceConfig.value
+            val initialConfig: PresenceConfig = host.session.presenceConfig.value
             host.startSleepTimer(
                 durationMinutes = 15,
                 fadeSeconds = 30,
@@ -100,10 +110,10 @@ class ViewerHostSleepTimerRobolectricTest {
 
             host.cancelSleepTimer()
             assertFalse(host.sleepTimer.state.value.isActive)
-            assertEquals(initialConfig, host.presenceConfig.value)
-            assertFalse(host.presenceStatus.value == PresenceStatus.AWAY)
+            assertEquals(initialConfig, host.session.presenceConfig.value)
+            assertFalse(host.session.presenceConfig.value.status == PresenceStatus.AWAY)
         } finally {
-            host.shutdown()
+            host.close()
         }
     }
 }
