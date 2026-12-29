@@ -45,6 +45,7 @@ internal suspend fun ViewerSession.deleteInventoryFolderResultImpl(folderId: UUI
             return@withOutfitMutationLock OutfitActionResult.NotConnected
         }
         try {
+            requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.DELETE)
             purgeInventoryFolderInternal(folderId, WornItemBlockedAction.DELETE)
             removeInventoryFolderAsync(folderId)
             OutfitActionResult.Success(detail = "Deleted folder")

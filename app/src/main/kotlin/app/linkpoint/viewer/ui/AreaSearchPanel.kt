@@ -490,7 +490,6 @@ fun AreaSearchPanel(
     val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
     }
-    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowWorldHoverText = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextWorld())
     }

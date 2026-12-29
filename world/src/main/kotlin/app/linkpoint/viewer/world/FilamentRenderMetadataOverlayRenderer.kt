@@ -237,3 +237,36 @@ internal class FilamentRenderMetadataOverlayRenderer(
             RenderMetadataOverlay.AVATAR_JOINTS.bit or RenderMetadataOverlay.COLLISION_SKELETON.bit
     }
 }
+
+internal fun WorldRenderer.syncPhysicsAndRenderMetadataOverlays(nowNanos: Long) {
+    val cameraPosition = Vec3(camPos[0], camPos[1], camPos[2])
+    val maxDrawDistance = effectiveDrawDistanceMeters()
+    physicsOverlayRenderer.sync(
+        engine = engine,
+        scene = scene,
+        tm = tm,
+        materials = materials,
+        lighting = lighting,
+        filter = renderDebugFilter,
+        cameraPos = cameraPosition,
+        maxDrawDistanceMeters = maxDrawDistance,
+        nowNanos = nowNanos,
+    )
+    val cameraForward = (lastCameraPose.center - lastCameraPose.eye)
+        .normalized(1e-6f, Vec3(1f, 0f, 0f))
+    renderMetadataOverlayRenderer.sync(
+        engine = engine,
+        scene = scene,
+        materials = materials,
+        filter = renderDebugFilter,
+        cameraPos = cameraPosition,
+        cameraForward = cameraForward,
+        maxDrawDistanceMeters = maxDrawDistance,
+        nowNanos = nowNanos,
+        avatarPoseProvider = { avatarRenderer.poseFor(it) },
+        meshFacesProvider = { obj ->
+            obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                ?.let { meshes.peek(it.assetId)?.faces }
+        },
+    )
+}

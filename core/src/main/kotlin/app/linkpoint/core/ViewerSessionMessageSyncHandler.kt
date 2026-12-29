@@ -35,8 +35,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         val killed = scene.drainKilledObjects()
         if (killed.nonAttachedFullIds.isNotEmpty()) {
             for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
+            publishRlvaRestrictionsState()
         }
         clearFollowCamObjects(killed.allFullIds)
         reconcileAttachmentLifecycle()
@@ -91,8 +90,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         _alwaysRun.value = false
                     }
                     reconcileRunControlFlagsAndLocomotion(forceAgentUpdate = needsAgentUpdate)
-                    _rlvaRestrictions.value = rlva.activeRestrictions()
-                    _rlvaVisionSphere.value = rlva.visionSphereState()
+                    publishRlvaRestrictionsState()
                     _rlvaAuditLog.value = rlva.auditLog()
                     if (!rlva.canReceiveChat()) {
                         clearLocalTypingPeers()

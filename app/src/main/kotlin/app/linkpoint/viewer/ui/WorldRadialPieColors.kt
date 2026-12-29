@@ -255,11 +255,46 @@ internal fun resolveRadialPieSliceColors(
     }
     val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
     val useOpaqueHudBorders = isBrutalist || (isFrostedSurface && !glassEnabled) || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
-    val activeFill = colorScheme.primaryContainer
-    val inactiveFill = if (isFrostedSurface && !glassEnabled) {
-        colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
+    val activeFill = highContrastGlossFill(colorScheme.primaryContainer, effectiveHighContrast)
+    val inactiveFill = highContrastGlossFill(
+        if (isFrostedSurface && !glassEnabled) {
+            colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
+        } else {
+            colorScheme.hudOverlaySurface(look)
+        },
+        effectiveHighContrast,
+    )
+    val disabledFill = highContrastGlossFill(
+        if (isFrostedSurface && !glassEnabled) {
+            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+        } else {
+            stateTokens.hudDisabledContainerColor
+        },
+        effectiveHighContrast,
+    )
+    val activeBackdrops = if (activeFill.alpha >= 1f) {
+        listOf(activeFill.copy(alpha = 1f))
     } else {
-        colorScheme.hudOverlaySurface(look)
+        listOf(
+            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
+        )
+    }
+    val inactiveBackdrops = if (inactiveFill.alpha >= 1f) {
+        listOf(inactiveFill.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
+        )
+    }
+    val disabledBackdrops = if (disabledFill.alpha >= 1f) {
+        listOf(disabledFill.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(disabledFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(disabledFill, ColorContrast.WHITE),
+        )
     }
     val activeStroke = when {
         useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
@@ -279,7 +314,7 @@ internal fun resolveRadialPieSliceColors(
             if (effectiveHighContrast && !look.highContrast) {
                 ColorContrast.ensureMinContrastAgainstAll(
                     fg = border,
-                    backgrounds = listOf(activeFill.copy(alpha = 1f)),
+                    backgrounds = activeBackdrops,
                     minRatio = chromeFloor,
                 ).copy(alpha = 1f)
             } else {
@@ -305,14 +340,6 @@ internal fun resolveRadialPieSliceColors(
                 glassEnabled = glassEnabled,
             )
             if (effectiveHighContrast && !look.highContrast) {
-                val inactiveBackdrops = if (inactiveFill.alpha >= 1f) {
-                    listOf(inactiveFill.copy(alpha = 1f))
-                } else {
-                    listOf(
-                        ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
-                        ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
-                    )
-                }
                 ColorContrast.ensureMinContrastAgainstAll(
                     fg = border,
                     backgrounds = inactiveBackdrops,
@@ -328,7 +355,11 @@ internal fun resolveRadialPieSliceColors(
     return RadialPieSliceColors(
         activeFill = activeFill,
         activeStroke = activeStroke,
-        activeText = colorScheme.onPrimaryContainer,
+        activeText = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onPrimaryContainer,
+            backgrounds = activeBackdrops,
+            minRatio = textFloor,
+        ),
         inactiveFill = inactiveFill,
         inactiveStroke = inactiveStroke,
         inactiveText = if (useFrostedGlass) {
@@ -338,15 +369,23 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = textFloor,
             )
         } else {
-            colorScheme.onSurface
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onSurface,
+                backgrounds = inactiveBackdrops,
+                minRatio = textFloor,
+            )
         },
-        disabledFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
-        } else {
-            stateTokens.hudDisabledContainerColor
-        },
+        disabledFill = disabledFill,
         disabledStroke = stateTokens.hudDisabledBorderColor,
-        disabledText = stateTokens.hudDisabledContentColor,
+        disabledText = if (effectiveHighContrast) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = stateTokens.hudDisabledContentColor,
+                backgrounds = disabledBackdrops,
+                minRatio = textFloor,
+            )
+        } else {
+            stateTokens.hudDisabledContentColor
+        },
     )
 }
 

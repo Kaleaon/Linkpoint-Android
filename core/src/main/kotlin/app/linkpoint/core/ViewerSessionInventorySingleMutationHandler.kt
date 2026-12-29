@@ -268,6 +268,7 @@ internal fun ViewerSession.requireValidInventoryDestination(
         _notices.tryEmit(ViewerNotice.Error(text = error, typedReason = reason))
         throw IllegalArgumentException(error)
     }
+    requireRlvaDestinationAllowed(destinationFolderId)
 }
 
 internal suspend fun ViewerSession.reconcileCofFolderLinksForRemovedFolders(affectedFolderIds: Set<UUID>) {
@@ -449,6 +450,7 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
     require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
     require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before editing its properties." }
     require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+    requireRlvaUpdateItemPropertiesAllowed(itemId, currentItem, update)
     val allowed = currentItem.effectiveAllowedMask()
     val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
     val cleanDescription = update.description?.take(127)
@@ -585,6 +587,7 @@ internal fun ViewerSession.shareInventoryItemImpl(itemId: UUID, recipientId: UUI
     require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
     if (!item.canOwnerCopy) {
         requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
+        requireRlvaShareItemAllowed(item.id, item)
     }
     val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
     val offerSessionId = UUID.randomUUID()
@@ -642,6 +645,7 @@ internal fun ViewerSession.shareInventoryFolderImpl(folderId: UUID, recipientId:
         }
     }
     requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
+    requireRlvaShareFolderAllowed(folder.id)
     check(unloadedFolderIds.isEmpty()) {
         "Folder contents are not fully loaded yet. Load all subfolders before sharing."
     }
@@ -712,6 +716,7 @@ internal suspend fun ViewerSession.shareInventoryFolderAsyncImpl(
         }
     }
     requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
+    requireRlvaShareFolderAllowed(folder.id)
     val sharePins = LinkedHashSet<UUID>()
     return try {
         fetchInventorySubtreesInternal(listOf(folderId), sharePins)
@@ -1323,12 +1328,26 @@ internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
             affectedFolderIds = emptySet(),
         )
     }
+    var rlvaSkippedCount = 0
+    var firstRlvaBlockReason: String? = null
     val coordinator = InventoryLinkManagerCoordinator(
         repository = inventoryRepository(),
         onApplyCategoryVersions = { versions ->
             val parsed = parseCategoryVersionUuids(versions)
             if (parsed.isNotEmpty()) {
                 applyCategoryVersions(parsed)
+            }
+        },
+        canReplaceLink = { st, link, replacementTarget ->
+            val decision = inventoryRlvaGuard.canReplaceLink(st, link, replacementTarget)
+            if (decision is InventoryRlvaGuard.Decision.Blocked) {
+                rlvaSkippedCount++
+                if (firstRlvaBlockReason == null) {
+                    firstRlvaBlockReason = decision.reason
+                }
+                false
+            } else {
+                true
             }
         },
     )
@@ -1341,6 +1360,19 @@ internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
             )
         },
     )
+    if (rlvaSkippedCount > 0) {
+        val reasonText = if (rlvaSkippedCount == 1) {
+            firstRlvaBlockReason ?: "Skipped 1 link inside an RLVa-locked #RLV folder."
+        } else {
+            "Skipped $rlvaSkippedCount links inside RLVa-locked #RLV folders."
+        }
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = reasonText,
+                typedReason = SessionNoticeReason.RlvaInventoryRestricted,
+            ),
+        )
+    }
     refreshMutatedLinkFolders(result.affectedFolderIds)
     return if (nonItemLinkSkippedCount == 0) {
         result
@@ -1351,13 +1383,15 @@ internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
 
 /**
  * Bulk-delete [links] across their parent folders via AISv3 with UDP fallback, skipping
- * Current Outfit Folder and Library.
+ * Current Outfit Folder, Library, and RLVa-locked `#RLV` folders.
  */
 internal suspend fun ViewerSession.deleteInventoryLinksAsyncImpl(
     links: List<InventoryItem>,
     onProgress: (LinkBulkProgress) -> Unit = {},
 ): LinkBulkOperationResult {
     requireConnected()
+    var rlvaSkippedCount = 0
+    var firstRlvaBlockReason: String? = null
     val coordinator = InventoryLinkManagerCoordinator(
         repository = inventoryRepository(),
         onApplyCategoryVersions = { versions ->
@@ -1366,12 +1400,37 @@ internal suspend fun ViewerSession.deleteInventoryLinksAsyncImpl(
                 applyCategoryVersions(parsed)
             }
         },
+        canDeleteLink = { st, link ->
+            val decision = inventoryRlvaGuard.canDeleteLink(st, link)
+            if (decision is InventoryRlvaGuard.Decision.Blocked) {
+                rlvaSkippedCount++
+                if (firstRlvaBlockReason == null) {
+                    firstRlvaBlockReason = decision.reason
+                }
+                false
+            } else {
+                true
+            }
+        },
     )
     val result = coordinator.deleteLinks(
         state = _inventory.value,
         links = links,
         onProgress = onProgress,
     )
+    if (rlvaSkippedCount > 0) {
+        val reasonText = if (rlvaSkippedCount == 1) {
+            firstRlvaBlockReason ?: "Skipped 1 link inside an RLVa-locked #RLV folder."
+        } else {
+            "Skipped $rlvaSkippedCount links inside RLVa-locked #RLV folders."
+        }
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = reasonText,
+                typedReason = SessionNoticeReason.RlvaInventoryRestricted,
+            ),
+        )
+    }
     refreshMutatedLinkFolders(result.affectedFolderIds)
     return result
 }

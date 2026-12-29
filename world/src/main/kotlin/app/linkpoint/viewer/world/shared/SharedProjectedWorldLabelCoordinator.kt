@@ -41,6 +41,8 @@ class SharedProjectedWorldLabelCoordinator {
 
     @Volatile private var lastProjectedLabelsNanos = 0L
 
+    @Volatile private var lastMaxAvatarDistanceMeters: Float? = null
+
     @Volatile var showWorldHoverTextLabels: Boolean = true
         set(value) {
             if (field != value) {
@@ -336,6 +338,7 @@ class SharedProjectedWorldLabelCoordinator {
     /** Reset throttle state and clear any published projected labels (called when rendering stops). */
     fun reset() {
         lastProjectedLabelsNanos = 0L
+        lastMaxAvatarDistanceMeters = null
         if (_projectedWorldLabels.value.isNotEmpty()) {
             _projectedWorldLabels.value = emptyList()
         }
@@ -381,6 +384,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        maxAvatarDistanceMeters: Float? = null,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -429,6 +433,7 @@ class SharedProjectedWorldLabelCoordinator {
             localTypingPeerIds = session.localTypingPeers.value.keys,
             isRiggedProvider = isRiggedProvider,
             riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         )
     }
 
@@ -473,6 +478,7 @@ class SharedProjectedWorldLabelCoordinator {
         localTypingPeerIds: Set<UUID> = emptySet(),
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        maxAvatarDistanceMeters: Float? = null,
     ) {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
@@ -531,6 +537,13 @@ class SharedProjectedWorldLabelCoordinator {
                 }
                 return
             }
+        }
+        val normalizedMaxAvatarDistanceMeters = maxAvatarDistanceMeters
+            ?.takeIf { it.isFinite() && it >= 0f }
+            ?.let { if (it == 0f) 0f else it }
+        if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters) {
+            lastMaxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters
+            lastProjectedLabelsNanos = 0L
         }
         val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)
         if (lastProjectedLabelsNanos != 0L &&
@@ -607,6 +620,7 @@ class SharedProjectedWorldLabelCoordinator {
                 objectBudgetBadges = activeObjectBudgetBadges,
                 avatarNameplateConfig = nameplateConfig,
                 briefRevealTimestampsMs = briefRevealSnapshot,
+                maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
                 renderMetadataMask = activeRenderMetadataMask,
                 renderMetadataRangeMeters = activeRenderMetadataRange,
             )
@@ -658,6 +672,7 @@ class SharedProjectedWorldLabelCoordinator {
                 mouselookSelfVisibility = mouselookSelfVisibility,
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
             )
         } else {
             emptyList()

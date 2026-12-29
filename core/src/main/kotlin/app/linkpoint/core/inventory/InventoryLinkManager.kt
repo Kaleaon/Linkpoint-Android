@@ -481,6 +481,12 @@ class InventoryLinkManagerCoordinator(
     private val repository: InventoryRepository,
     private val onApplyCategoryVersions: (Map<String, Int>) -> Unit = {},
     private val maxFolderConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
+    private val canDeleteLink: (state: InventoryState, link: InventoryItem) -> Boolean = { _, _ -> true },
+    private val canReplaceLink: (
+        state: InventoryState,
+        link: InventoryItem,
+        replacementTarget: InventoryItem,
+    ) -> Boolean = { state, link, _ -> canDeleteLink(state, link) },
 ) {
     init {
         require(maxFolderConcurrency >= 1) {
@@ -590,7 +596,9 @@ class InventoryLinkManagerCoordinator(
             entries = entries,
             linkOf = LinkReplacementEntry::link,
             onProgress = onProgress,
-            shouldSkip = ::shouldSkipInReplace,
+            shouldSkip = { st, entry ->
+                shouldSkipInReplace(st, entry.link) || !canReplaceLink(st, entry.link, entry.replacementTarget)
+            },
         ) { folderId, folderName, folderEntries, maxDeleteConcurrency ->
             val requests = folderEntries.map { entry ->
                 InventoryLinkScanner.buildReplacementLinkRequest(entry.link, entry.replacementTarget)
@@ -688,6 +696,7 @@ class InventoryLinkManagerCoordinator(
         entries = links,
         linkOf = { it },
         onProgress = onProgress,
+        shouldSkip = { st, link -> shouldSkipInBulk(st, link) || !canDeleteLink(st, link) },
     ) { folderId, folderName, folderLinks, maxDeleteConcurrency ->
         deleteFolderBatch(
             folderId = folderId,
@@ -704,7 +713,7 @@ class InventoryLinkManagerCoordinator(
         entries: List<T>,
         linkOf: (T) -> InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit,
-        shouldSkip: (InventoryState, InventoryItem) -> Boolean = ::shouldSkipInBulk,
+        shouldSkip: (InventoryState, T) -> Boolean,
         processFolder: suspend BulkOperationAccumulator.(
             folderId: UUID,
             folderName: String?,
@@ -718,7 +727,7 @@ class InventoryLinkManagerCoordinator(
         for (entry in entries) {
             val link = linkOf(entry)
             if (!seenIds.add(link.id)) continue
-            if (shouldSkip(state, link)) {
+            if (shouldSkip(state, entry)) {
                 skippedCount++
             } else {
                 mutableEntries += entry

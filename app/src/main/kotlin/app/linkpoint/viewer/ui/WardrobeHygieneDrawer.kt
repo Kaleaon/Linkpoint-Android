@@ -33,7 +33,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AudioBackHandler
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -44,6 +45,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -94,7 +98,28 @@ internal fun WardrobeHygieneDrawer(
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
 
-    AudioBackHandler(onBack = onClose)
+    val motion = LocalLinkpointMotion.current
+    val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
+    val previewState = rememberPredictiveBackPreviewState()
+
+    AudioPredictiveBackHandler(
+        onProgress = { event ->
+            previewState.onEvent(
+                event = event,
+                reducedMotion = reducedMotion,
+            )
+        },
+        onCancel = {
+            previewState.onCancelled(
+                reducedMotion = reducedMotion,
+                animationSpec = motion.settleSpec(),
+            )
+        },
+        onCommit = {
+            onClose()
+            previewState.onCompleted()
+        },
+    )
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -111,6 +136,10 @@ internal fun WardrobeHygieneDrawer(
         role = ThemedSurfaceRole.PANEL,
         modifier = modifier
             .fillMaxWidth()
+            .predictiveBackSheetPreview(
+                progress = previewState.progress,
+                reducedMotion = reducedMotion,
+            )
             .testTag("wardrobe_hygiene_drawer"),
     ) {
         Column(

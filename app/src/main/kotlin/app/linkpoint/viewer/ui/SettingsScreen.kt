@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -417,6 +418,7 @@ internal fun SettingsScreen(
 
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -457,11 +459,20 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
-    val matchingGraphicsPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
+    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+        WorldRenderOptimization.matchingPreset(
+            graphicsSnapshot,
+            excludeAntiAliasing = excludeAntiAliasingForDisplay,
+        )
     }
-    val nearestGraphicsPreset = remember(graphicsSnapshot) {
-        GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(graphicsSnapshot))
+    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+        GraphicsPreset.byLevel(
+            WorldRenderOptimization.nearestPresetLevel(
+                graphicsSnapshot,
+                excludeAntiAliasing = excludeAntiAliasingForDisplay,
+            ),
+        )
     }
     val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
         stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))

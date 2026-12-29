@@ -603,4 +603,52 @@ class RlvaConventionTest {
         assertTrue(engine.canTeleportLandmark())
         assertTrue(engine.activeRestrictions().isEmpty())
     }
+
+    @Test
+    fun `canRez and canSit enforce interact lock while preserving disabled fast path`() {
+        val controllerId = UUID.fromString("aaaa0000-0000-4000-8000-000000000303")
+
+        val disabled = RlvaEngine(enabled = false)
+        assertTrue(disabled.processCommand(controllerId, "Collar", "@interact=n").isEmpty())
+        assertTrue(disabled.canInteract())
+        assertTrue(disabled.canRez())
+        assertTrue(disabled.canSit())
+
+        val engine = RlvaEngine(enabled = true)
+        assertTrue(engine.canInteract())
+        assertTrue(engine.canRez())
+        assertTrue(engine.canSit())
+
+        // @interact=n blocks both canRez() and canSit()
+        assertTrue(engine.processCommand(controllerId, "Collar", "@interact=n").isEmpty())
+        assertFalse(engine.canInteract())
+        assertFalse(engine.canRez())
+        assertFalse(engine.canSit())
+
+        // Lifting @interact=y restores both canRez() and canSit()
+        assertTrue(engine.processCommand(controllerId, "Collar", "@interact=y").isEmpty())
+        assertTrue(engine.canInteract())
+        assertTrue(engine.canRez())
+        assertTrue(engine.canSit())
+
+        // @interact=n combined with @rez=n and @sit=n stays blocked until @clear lifts @interact=n
+        assertTrue(engine.processCommand(controllerId, "Collar", "@interact=n,rez=n,sit=n").isEmpty())
+        assertFalse(engine.canRez())
+        assertFalse(engine.canSit())
+        assertTrue(engine.processCommand(controllerId, "Collar", "@rez=y,sit=y").isEmpty())
+        assertFalse("@interact=n must still block canRez() after @rez=y", engine.canRez())
+        assertFalse("@interact=n must still block canSit() after @sit=y", engine.canSit())
+        assertTrue(engine.processCommand(controllerId, "Collar", "@clear").isEmpty())
+        assertTrue(engine.canInteract())
+        assertTrue(engine.canRez())
+        assertTrue(engine.canSit())
+
+        // Toggling enabled = false restores fast path even while @interact=n is stored
+        assertTrue(engine.processCommand(controllerId, "Collar", "@interact=n").isEmpty())
+        assertFalse(engine.canRez())
+        assertFalse(engine.canSit())
+        engine.enabled = false
+        assertTrue(engine.canRez())
+        assertTrue(engine.canSit())
+    }
 }
