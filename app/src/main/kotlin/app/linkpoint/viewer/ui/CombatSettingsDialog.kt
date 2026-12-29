@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -108,7 +107,6 @@ internal fun CombatSettingsDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CombatSettingsDialogContent(
     initialSettings: RegionCombatSettings,

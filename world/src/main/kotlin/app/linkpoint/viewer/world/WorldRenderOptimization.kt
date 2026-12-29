@@ -22,7 +22,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -1223,49 +1222,23 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
+     * Detect which SL [GraphicsPreset] matches the current settings for [scope], or `null` if
+     * customized. Under [GraphicsPresetApplyScope.ALL], all 24 [GraphicsQualitySnapshot] fields
+     * are evaluated; under [GraphicsPresetApplyScope.WORLD_ONLY], only the 20 world fields are
+     * compared; under [GraphicsPresetApplyScope.AVATAR_ONLY], only the 4 avatar fields are compared.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
-        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-            preset.shadowDetail == snapshot.shadowDetail &&
-            preset.glowOn == snapshot.glowOn &&
-            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
-            preset.antiAliasingMode == snapshot.antiAliasingMode &&
-            preset.ssaoQuality == snapshot.ssaoQuality &&
-            preset.ssrEnabled == snapshot.ssrEnabled &&
-            preset.maxTextureDimension == snapshot.maxTextureDimension
-    }
+    fun matchingPreset(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(snapshot, scope)
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
      */
-    fun nearestPresetLevel(snapshot: GraphicsQualitySnapshot): Int {
-        matchingPreset(snapshot)?.let { return it.level }
-        var best = GraphicsPreset.MID
-        var bestScore = Float.MAX_VALUE
-        for (p in GraphicsPreset.entries) {
-            val score =
-                abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
-                    abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
-                    abs(p.lodFactor - snapshot.lodFactor) * 1.2f +
-                    abs(p.shadowDetail - snapshot.shadowDetail) * 1.6f +
-                    (if (p.dynamicSkyIbl == snapshot.dynamicSkyIbl) 0f else 1.2f) +
-                    (if (p.glowOn == snapshot.glowOn) 0f else 0.8f) +
-                    (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
-                    (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
-                    abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
-                    (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
-                    (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f)
-            if (score < bestScore) {
-                bestScore = score
-                best = p
-            }
-        }
-        return best.level
-    }
+    fun nearestPresetLevel(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    ): Int = GraphicsPresetMatching.nearestPresetLevel(snapshot, scope)
 
     /**
      * Streaming priority tier for 3D scene candidate ordering:

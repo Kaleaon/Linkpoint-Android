@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -373,19 +372,21 @@ internal fun NonShellSoftKeyBarHost(
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val imeVisible = rememberImeVisible()
-    if (keypadActive && !imeVisible && !isInPip) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                content()
-            }
+    val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
+    // Keep a single stable Column -> Box composition tree around content() so toggling
+    // SoftKeyBar visibility (e.g. when the software IME opens on D-pad/emulator devices)
+    // never detaches FocusTargetNode or TextInputSession.
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+        if (showSoftKeyBar) {
             SoftKeyBar()
         }
-    } else {
-        content()
     }
 }
 
@@ -466,7 +467,6 @@ internal fun ConnectingScreen(
 
 internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
     host: ViewerHost,
@@ -1682,9 +1682,21 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
+                    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                        viewportWidthDp = maxWidth,
+                        posture = shellWindowClass.posture,
+                    )
+                    val useStartRail = compactPolicy.useStartRail ||
+                        shouldUseLiquidGlassBookCompactRail(
+                            effectiveNavChrome = effectiveNavChrome,
+                            keypadActive = keypadActive,
+                            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+                            isCompactHeight = isCompactHeight,
+                            compactPolicy = compactPolicy,
+                        )
                     val renderedNavChromeMode = resolveRenderedNavChromeMode(
                         effectiveNavChrome = effectiveNavChrome,
-                        useStartRail = compactPolicy.useStartRail,
+                        useStartRail = useStartRail,
                         isUltraCompact = isUltraCompactWidth || isCompactHeight,
                         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
                     )

@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -374,7 +370,7 @@ internal enum class MoreScreen(
     CALENDAR(
         labelRes = R.string.more_calendar_label,
         subtitleRes = R.string.more_calendar_subtitle,
-        icon = Icons.Filled.Event,
+        icon = LinkpointIcons.World.Event,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     REPORT_ABUSE(
@@ -423,7 +419,7 @@ internal enum class MoreScreen(
     HELP_GRID_STATUS(
         labelRes = R.string.more_help_grid_status_label,
         subtitleRes = R.string.more_help_grid_status_subtitle,
-        icon = Icons.AutoMirrored.Filled.HelpOutline,
+        icon = LinkpointIcons.Status.HelpOutline,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     DEVELOPER_SETTINGS(labelRes = R.string.more_developer_settings_label, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
@@ -727,7 +723,7 @@ fun MoreScreen(
                                                     pendingOutbox.size,
                                                     pendingOutbox.size,
                                                 ),
-                                                icon = Icons.Filled.Outbox,
+                                                icon = LinkpointIcons.Comms.Outbox,
                                                 badgeCount = pendingOutbox.size,
                                                 badgeTag = "more_item_offline_outbox_badge",
                                                 onClick = { host.openOutboxReviewSheet() },
@@ -787,7 +783,7 @@ fun MoreScreen(
                                                     pendingOutbox.size,
                                                     pendingOutbox.size,
                                                 ),
-                                                icon = Icons.Filled.Outbox,
+                                                icon = LinkpointIcons.Comms.Outbox,
                                                 badgeCount = pendingOutbox.size,
                                                 badgeTag = "more_item_offline_outbox_badge",
                                                 onClick = { host.openOutboxReviewSheet() },
@@ -1030,6 +1026,8 @@ internal fun MoreHubTile(
         overlayOpacity,
         look.paletteOverlayBlendMode,
         look.textFloor,
+        navChrome,
+        look.macAquaPinstripeSecondaryForeground,
     ) {
         resolveMoreHubTileSubtitleColor(
             isFrosted = isFrosted,
@@ -1042,6 +1040,8 @@ internal fun MoreHubTile(
             overlayOpacity = overlayOpacity,
             overlayBlendMode = look.paletteOverlayBlendMode,
             minTextContrast = look.textFloor,
+            navChrome = navChrome,
+            macAquaPinstripeSecondaryForeground = look.macAquaPinstripeSecondaryForeground,
         )
     }
     val tileElevation =
@@ -1917,6 +1917,11 @@ internal fun MoreProfileCard(
                             modifier = Modifier.size(28.dp),
                         )
                     }
+                    val profileSecondaryInk = resolveMoreProfileSecondaryInk(
+                        isFrostedProfile = isFrostedProfile,
+                        look = look,
+                        fallback = profileCs.onSurfaceVariant,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1945,13 +1950,13 @@ internal fun MoreProfileCard(
                             Text(
                                 text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant),
+                                color = profileSecondaryInk,
                             )
                         }
                         Text(
                             text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
                             style = MaterialTheme.typography.bodySmall,
-                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant),
+                            color = profileSecondaryInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1966,7 +1971,7 @@ internal fun MoreProfileCard(
                         ) {
                             profileCs.primary
                         } else {
-                            resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant)
+                            profileSecondaryInk
                         },
                     )
                 }

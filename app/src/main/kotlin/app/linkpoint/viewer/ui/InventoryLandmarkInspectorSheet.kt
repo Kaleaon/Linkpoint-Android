@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -286,7 +284,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     .testTag("inventory_landmark_inspector_teleport"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.NearMe,
+                    imageVector = LinkpointIcons.World.NearMe,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )

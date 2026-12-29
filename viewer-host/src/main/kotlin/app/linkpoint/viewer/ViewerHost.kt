@@ -190,7 +190,7 @@ class ViewerHost private constructor(
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
 
-    private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
+    internal val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
 
     internal val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
 

@@ -62,9 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncLoadState
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -75,12 +73,10 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -92,8 +88,6 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
@@ -2378,129 +2372,6 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 }
             },
             onDismiss = { selectedClassified = null },
-        )
-    }
-}
-
-@Composable
-internal fun SearchResultCard(
-    title: String,
-    subtitle: String,
-    actionLabel: String?,
-    onAction: () -> Unit,
-    isLoading: Boolean = false,
-    secondaryActionLabel: String? = null,
-    onSecondaryAction: (() -> Unit)? = null,
-    secondaryIsLoading: Boolean = false,
-    secondaryEnabled: Boolean = true,
-    secondaryActionTestTag: String? = null,
-    badges: (@Composable FlowRowScope.() -> Unit)? = null,
-) {
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("grid_search_result_card"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
-    ) {
-        val density = LocalLinkpointLook.current.densityTokens
-        AdaptiveContentActionRow(
-            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-            horizontalSpacing = density.listSpacing,
-            verticalSpacing = density.listSpacing,
-            content = {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (badges != null) {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = density.microSpacing,
-                            verticalSpacing = density.microSpacing,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = density.microSpacing),
-                            content = badges,
-                        )
-                    }
-                }
-            },
-            actions = {
-                if (actionLabel != null) {
-                    if (isLoading) {
-                        ThemedButton(
-                            onClick = {},
-                            enabled = false,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_result_loading"),
-                        ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.commerce_grid_search_loading),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        ThemedEntityActionButton(
-                            actionLabel = actionLabel,
-                            entityName = title,
-                            onClick = onAction,
-                            style = EntityActionButtonStyle.OUTLINED,
-                        )
-                    }
-                }
-                if (secondaryActionLabel != null && onSecondaryAction != null) {
-                    if (secondaryIsLoading) {
-                        ThemedButton(
-                            onClick = {},
-                            enabled = false,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_result_loading"),
-                        ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.commerce_grid_search_loading),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        ThemedEntityActionButton(
-                            actionLabel = secondaryActionLabel,
-                            entityName = title,
-                            onClick = onSecondaryAction,
-                            modifier = if (secondaryActionTestTag != null) {
-                                Modifier.testTag(secondaryActionTestTag)
-                            } else {
-                                Modifier
-                            },
-                            style = EntityActionButtonStyle.TONAL,
-                            enabled = secondaryEnabled,
-                        )
-                    }
-                }
-            },
         )
     }
 }
