@@ -36,6 +36,8 @@ open class AisHttpException(
     cause: Throwable? = null,
     val headers: Map<String, String> = emptyMap(),
     val retryAfterMs: Long? = null,
+    val responseBody: String? = null,
+    val afterTransientFault: Boolean = false,
 ) : Exception(message, cause) {
     /** Case-insensitive header lookup. */
     fun header(name: String): String? = headers[name]
@@ -304,6 +306,7 @@ class HttpAisTransport(
                 message = "AIS HTTP $method request failed with status code ${response.status}",
                 headers = response.headers,
                 retryAfterMs = AisClient.parseRetryAfterMs(response.headers, System.currentTimeMillis()),
+                responseBody = response.text.takeIf { it.isNotBlank() },
             )
         }
         return AisHttpResponse(response.status, response.text, response.headers)
@@ -351,6 +354,7 @@ class AisClient(
         val budgetDeadlineMs = startMs + maxTotalRetryDurationMs
         var attempt = 0
         var sawTimeout = false
+        var sawAmbiguousFault = false
         var waitedThrottleUntilMs = 0L
 
         while (true) {
@@ -366,6 +370,7 @@ class AisClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
+                sawAmbiguousFault = true
                 if (!retryOnTransientFault) {
                     throw e
                 }
@@ -399,10 +404,13 @@ class AisClient(
                         e.statusCode == 408 ||
                         (retryOnTransientFault && e.statusCode in TRANSIENT_SERVER_ERROR_CODES)
                 if (!isRetryable) {
-                    throw e
+                    throw withRetryContext(e, parsedRetryAfterMs = null, afterTransientFault = sawAmbiguousFault)
                 }
                 if (e.statusCode == 408) {
                     sawTimeout = true
+                    sawAmbiguousFault = true
+                } else if (e.statusCode in TRANSIENT_SERVER_ERROR_CODES) {
+                    sawAmbiguousFault = true
                 }
                 val now = clockMs()
                 val parsedRetryAfter = parseRetryAfterMs(e.headers, now) ?: e.retryAfterMs
@@ -420,12 +428,12 @@ class AisClient(
                     }
                 }
                 if (attempt >= maxRetryAttempts) {
-                    throw withParsedRetryAfter(e, parsedRetryAfter)
+                    throw withRetryContext(e, parsedRetryAfterMs = parsedRetryAfter, afterTransientFault = sawAmbiguousFault)
                 }
                 val elapsed = (now - startMs).coerceAtLeast(0L)
                 val remainingBudget = maxTotalRetryDurationMs - elapsed
                 if (remainingBudget <= 0L) {
-                    throw withParsedRetryAfter(e, parsedRetryAfter)
+                    throw withRetryContext(e, parsedRetryAfterMs = parsedRetryAfter, afterTransientFault = sawAmbiguousFault)
                 }
                 val sleepMs = minOf(rawDelayMs, remainingBudget)
                 currentCoroutineContext().ensureActive()
@@ -478,11 +486,17 @@ class AisClient(
         return (exp + jitter).coerceAtMost(maxRetryDelayMs)
     }
 
-    private fun withParsedRetryAfter(
+    private fun withRetryContext(
         error: AisHttpException,
         parsedRetryAfterMs: Long?,
+        afterTransientFault: Boolean,
     ): AisHttpException {
-        if (parsedRetryAfterMs == null || error.retryAfterMs == parsedRetryAfterMs) {
+        if (error is AisCapabilityUnavailableException) {
+            return error
+        }
+        val effectiveRetryAfter = parsedRetryAfterMs ?: error.retryAfterMs
+        val effectiveAfterTransientFault = error.afterTransientFault || afterTransientFault
+        if (effectiveRetryAfter == error.retryAfterMs && effectiveAfterTransientFault == error.afterTransientFault) {
             return error
         }
         return AisHttpException(
@@ -490,7 +504,9 @@ class AisClient(
             message = error.message ?: "AIS HTTP request failed with status code ${error.statusCode}",
             cause = error.cause,
             headers = error.headers,
-            retryAfterMs = parsedRetryAfterMs,
+            retryAfterMs = effectiveRetryAfter,
+            responseBody = error.responseBody,
+            afterTransientFault = effectiveAfterTransientFault,
         )
     }
 
