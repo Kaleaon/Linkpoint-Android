@@ -230,6 +230,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    showPrimaryGripIcon: Boolean = true,
 ) {
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
     val topThickness = FLOATER_RESIZE_TOP_THICKNESS
@@ -486,6 +487,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        showPrimaryGripIcon = showPrimaryGripIcon,
     )
 }
 
@@ -507,6 +509,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    showPrimaryGripIcon: Boolean = true,
 ) {
     FloaterResizeHandle(
         panelId = panelId,
@@ -531,6 +534,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .size(FLOATER_RESIZE_CORNER_SIZE),
+        showPrimaryGripIcon = showPrimaryGripIcon,
     )
 }
 
@@ -556,6 +560,7 @@ private fun FloaterResizeHandle(
     modifier: Modifier = Modifier,
     attachTestTag: Boolean = true,
     pointerInputKeySuffix: String = "body",
+    showPrimaryGripIcon: Boolean = true,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -706,14 +711,15 @@ private fun FloaterResizeHandle(
             ),
         contentAlignment = Alignment.BottomEnd,
     ) {
-        if (isPrimaryHandle) {
+        if (isPrimaryHandle && showPrimaryGripIcon) {
             Icon(
                 imageVector = LinkpointIcons.Layout.DragHandle,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
                     .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
-                    .size(12.dp),
+                    .size(12.dp)
+                    .testTag("floater_resize_grip_$panelId"),
             )
         }
     }
