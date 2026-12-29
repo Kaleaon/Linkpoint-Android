@@ -20,9 +20,11 @@ import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTextButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTonalButtonColors
+import app.linkpoint.viewer.ui.components.resolveToolPanelCloseIconTint
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -855,11 +857,56 @@ class LcarsChromeTokensTest {
                     isRetroBevel = false,
                     look = look,
                     stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
                 )
                 assertNotNull(outlinedBorder)
                 val outlinedBorderRatio = ColorContrast.contrastRatio((outlinedBorder!!.brush as SolidColor).value, headerBg)
                 if (outlinedBorderRatio < look.chromeFloor) {
                     failures += "${palette.key}($mode) SWEEP OUTLINED border ${"%.2f".format(outlinedBorderRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // Disabled OUTLINED content and border contrast against sweep header background
+                val (outlinedEnabledContent, outlinedDisabledContent) = resolveThemedContainerOutlinedButtonColors(
+                    contentColor = contrastColor,
+                    stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
+                )
+                assertEquals(contrastColor, outlinedEnabledContent)
+                val outlinedDisabledContentRatio = ColorContrast.contrastRatio(outlinedDisabledContent, headerBg)
+                if (outlinedDisabledContentRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED disabled content " +
+                        "${"%.2f".format(outlinedDisabledContentRatio)}:1 < ${look.chromeFloor}"
+                }
+                val outlinedDisabledBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = contrastColor,
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
+                )
+                assertNotNull(outlinedDisabledBorder)
+                val outlinedDisabledBorderRatio = ColorContrast.contrastRatio(
+                    (outlinedDisabledBorder!!.brush as SolidColor).value,
+                    headerBg,
+                )
+                if (outlinedDisabledBorderRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED disabled border " +
+                        "${"%.2f".format(outlinedDisabledBorderRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // Disabled close icon tint contrast against sweep header background
+                val disabledCloseTint = resolveToolPanelCloseIconTint(
+                    tint = style.closeIconTint,
+                    closeEnabled = false,
+                    closeStyle = style.closeStyle,
+                    stateTokens = stateTokens,
+                    hostBackgroundColor = headerBg,
+                )
+                val disabledCloseTintRatio = ColorContrast.contrastRatio(disabledCloseTint, headerBg)
+                if (disabledCloseTintRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP CLOSE disabled tint " +
+                        "${"%.2f".format(disabledCloseTintRatio)}:1 < ${look.chromeFloor}"
                 }
 
                 // PRIMARY ("Done") button adaptation against colliding sweep header background
@@ -946,6 +993,42 @@ class LcarsChromeTokensTest {
                 assertNull(
                     "${palette.key}($mode) transparent standard header must reset container contrast to null",
                     resolvePanelHeaderContainerContrastColor(stdStyle),
+                )
+                val stdStateTokens = ThemedControlStateTokens.resolve(stdLook, stdCs, highContrast = highContrast)
+                val (_, stdDisabledOutlinedContent) = resolveThemedContainerOutlinedButtonColors(
+                    contentColor = stdLook.outlinedButtonContent,
+                    stateTokens = stdStateTokens,
+                    containerBackgroundColor = stdStyle.headerBackground,
+                )
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled outlined content",
+                    stdStateTokens.buttonOutlinedDisabledContentColor,
+                    stdDisabledOutlinedContent,
+                )
+                val stdDisabledOutlinedBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = stdLook.outlinedButtonContent,
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = stdLook,
+                    stateTokens = stdStateTokens,
+                    containerBackgroundColor = stdStyle.headerBackground,
+                )
+                assertNotNull(stdDisabledOutlinedBorder)
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled outlined border",
+                    stdStateTokens.buttonOutlinedDisabledBorderColor,
+                    (stdDisabledOutlinedBorder!!.brush as SolidColor).value,
+                )
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled close tint",
+                    stdStyle.closeIconTint.copy(alpha = stdStateTokens.disabledAlpha),
+                    resolveToolPanelCloseIconTint(
+                        tint = stdStyle.closeIconTint,
+                        closeEnabled = false,
+                        closeStyle = stdStyle.closeStyle,
+                        stateTokens = stdStateTokens,
+                        hostBackgroundColor = stdStyle.headerBackground,
+                    ),
                 )
 
                 // PRIMARY button must remain unchanged when host surface already passes chromeFloor

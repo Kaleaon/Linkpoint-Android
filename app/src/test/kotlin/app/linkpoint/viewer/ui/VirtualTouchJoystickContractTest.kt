@@ -2,15 +2,18 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,9 +244,9 @@ class VirtualTouchJoystickContractTest {
 
         val joystickSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt")
         assertTrue(
-            "VirtualTouchJoystick idle knob opaqueFallback must include SurfaceTreatment.FROSTED",
+            "VirtualTouchJoystick idle knob opaqueFallback must include SurfaceTreatment.FROSTED and SurfaceTreatment.GLOSS",
             joystickSource.contains(
-                "opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled",
+                "opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS || isAquaPorcelain) && !glassEnabled",
             ),
         )
 
@@ -306,6 +309,152 @@ class VirtualTouchJoystickContractTest {
         assertTrue(
             "Frosted joystick opaque fallback failures (${failures.size}):\n" +
                 failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frutigerAeroJoystickMeetsAaAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val pack = LayoutPacks.FRUTIGER_AERO
+        val eps = 0.01
+        val failures = mutableListOf<String>()
+
+        fun check(tag: String, label: String, fg: Color, bg: Color, floor: Double) {
+            val ratio = ColorContrast.contrastRatio(fg, bg)
+            if (ratio + eps < floor) {
+                failures += "$tag $label: ${"%.2f".format(ratio)}:1 < ${"%.2f".format(floor)}:1"
+            }
+        }
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val glossColors = resolveFrutigerAeroGlossColors(cs, extra)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val policy = FrutigerAeroAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
+                    val expectedAllowGloss = !highContrast && glassEnabled
+                    if (policy.allowOrbGloss != expectedAllowGloss) {
+                        failures += "${palette.key}(hc=$highContrast,glass=$glassEnabled): expected allowOrbGloss=$expectedAllowGloss, got ${policy.allowOrbGloss}"
+                    }
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                    if (policy.chromeFloor != expectedFloor) {
+                        failures += "${palette.key}(hc=$highContrast,glass=$glassEnabled): expected chromeFloor=$expectedFloor, got ${policy.chromeFloor}"
+                    }
+
+                    for ((stateName, isPressed, isRunDetent) in listOf(
+                        Triple("idle", false, false),
+                        Triple("drag", true, false),
+                        Triple("runDetent", true, true),
+                    )) {
+                        val tag = "${palette.key}/$stateName(hc=$highContrast,glass=$glassEnabled)"
+                        val colors = resolveJoystickContrastColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            isPressed = isPressed,
+                            isRunDetent = isRunDetent,
+                            opaqueBaseFill = policy.forceOpaqueContainer,
+                            look = look,
+                            recessed = false,
+                            glassEnabled = glassEnabled,
+                        )
+                        val idleKnobFill = resolveJoystickIdleKnobFillColor(
+                            colorScheme = cs,
+                            look = look,
+                            opaqueFallback = look.surfaceTreatment == SurfaceTreatment.GLOSS && !glassEnabled,
+                        )
+                        if (policy.forceOpaqueContainer) {
+                            if (colors.baseFill.alpha != 1f) {
+                                failures += "$tag: expected opaque baseFill alpha 1.0f, got ${colors.baseFill.alpha}"
+                            }
+                            if (idleKnobFill.alpha != 1f) {
+                                failures += "$tag: expected opaque idleKnobFill alpha 1.0f, got ${idleKnobFill.alpha}"
+                            }
+                        }
+                        val knobFill = when {
+                            isRunDetent -> cs.tertiaryContainer
+                            isPressed -> cs.primaryContainer
+                            else -> idleKnobFill
+                        }
+                        val knobFillOpaque = knobFill.copy(alpha = 1f)
+                        val discFillOpaque = colors.baseFill.copy(alpha = 1f)
+
+                        check(tag, "knobBorderColor/knobFill", colors.knobBorderColor, knobFillOpaque, policy.chromeFloor)
+                        check(tag, "knobBorderColor/discFill", colors.knobBorderColor, discFillOpaque, policy.chromeFloor)
+                        check(tag, "knobCenterDot/knobFill", colors.knobCenterDot, knobFillOpaque, policy.chromeFloor)
+                        if (policy.allowOrbGloss) {
+                            val glossedKnob = ColorContrast.aeroGlossCompositedSurface(knobFillOpaque, glossColors.highlight)
+                            check(tag, "knobCenterDot/glossedKnob", colors.knobCenterDot, glossedKnob, policy.chromeFloor)
+                        }
+                        check(tag, "outerBorder/outerHalo", colors.outerBorder, colors.outerHalo, policy.chromeFloor)
+                        check(tag, "runGuideRing/guideHalo", colors.runGuideRing, colors.guideHalo, policy.chromeFloor)
+                        check(tag, "directionTick/tickHalo", colors.directionTick, colors.tickHalo, policy.chromeFloor)
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frutiger Aero joystick 64-palette contrast failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frutigerAeroSoundRadarSuppressesOrbGlossInHighContrastAndMeetsChromeFloorAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val pack = LayoutPacks.FRUTIGER_AERO
+        val eps = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val radarColors = resolveSoundRadarContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    reducedMotion = false,
+                    highContrast = highContrast,
+                )
+                val haloOpaque = radarColors.aeroTickHalo.copy(alpha = 1f)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val policy = FrutigerAeroAccessibilityPolicy.from(look, glassEnabled = glassEnabled, highContrast = highContrast)
+                    val tag = "${palette.key}(hc=$highContrast,glass=$glassEnabled)"
+                    val expectGloss = !highContrast && glassEnabled
+                    if (shouldDrawSoundRadarAeroOrbGloss(pack.navChrome, policy) != expectGloss) {
+                        failures += "$tag: expected shouldDrawSoundRadarAeroOrbGloss=$expectGloss"
+                    }
+                    val ringBase = resolveSoundRadarAeroRingBase(cs, look, policy)
+                    if (policy.forceOpaqueContainer && ringBase.alpha != 1f) {
+                        failures += "$tag: expected opaque aeroRingBase alpha 1.0f, got ${ringBase.alpha}"
+                    }
+                    if (highContrast && radarColors.aeroSideTick.alpha != 1f) {
+                        failures += "$tag: expected opaque aeroSideTick in high contrast, got ${radarColors.aeroSideTick.alpha}"
+                    }
+                    for ((label, fg) in listOf(
+                        "aeroRingRim" to radarColors.aeroRingRim,
+                        "aeroFrontTick" to radarColors.aeroFrontTick,
+                        "aeroSideTick" to radarColors.aeroSideTick,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fg, haloOpaque)
+                        if (ratio + eps < policy.chromeFloor) {
+                            failures += "$tag $label/halo: ${"%.2f".format(ratio)}:1 < ${"%.2f".format(policy.chromeFloor)}:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frutiger Aero SoundRadar 64-palette contrast failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )
     }

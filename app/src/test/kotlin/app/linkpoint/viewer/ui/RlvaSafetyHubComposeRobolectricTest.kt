@@ -245,4 +245,55 @@ class RlvaSafetyHubComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("(@sendim:$friendId=add)", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("(@camdistmax:0=n)", substring = true).assertIsDisplayed()
     }
+
+    @Test
+    fun activeLocksTabShowsHoverTextDescriptionsAndGuardBadges() {
+        val host = createHost("rlva_hub_hovertext_badges_prefs")
+        host.setRlvaEnabled(true)
+
+        val lockId = UUID.fromString("50000000-0000-4000-8000-000000000001")
+        val targetId = UUID.fromString("50000000-0000-4000-8000-000000000099")
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Hovertext Controller",
+            "@showhovertextworld=n,showhovertext:$targetId=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("World hovertext hidden", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Hide World Hovertext", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Hide Hovertext", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@showhovertextworld=n)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@showhovertext:$targetId=n)", substring = true).assertIsDisplayed()
+
+        // Switching to @showhovertexthud=n shows HUD hovertext badge and description.
+        val _ = host.session.rlva.processCommand(lockId, "Hovertext Controller", "@clear")
+        val _ = host.session.rlva.processCommand(lockId, "Hovertext Controller", "@showhovertexthud=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("HUD hovertext hidden", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Hide HUD Hovertext", substring = true).assertIsDisplayed()
+
+        // Switching to @showhovertextall=n shows unified Hovertext hidden badge and description.
+        val _ = host.session.rlva.processCommand(lockId, "Hovertext Controller", "@clear")
+        val _ = host.session.rlva.processCommand(lockId, "Hovertext Controller", "@showhovertextall=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Hovertext hidden", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Hide All Hovertext", substring = true).assertIsDisplayed()
+    }
 }

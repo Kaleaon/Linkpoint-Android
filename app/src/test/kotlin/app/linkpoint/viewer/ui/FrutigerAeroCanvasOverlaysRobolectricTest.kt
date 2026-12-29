@@ -19,15 +19,22 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -219,5 +226,119 @@ class FrutigerAeroCanvasOverlaysRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_radial_slice_sit").assertIsDisplayed()
+    }
+
+    @Test
+    fun hudOrbsSuppressGlossAndPreservePassthroughInHighContrastUnderFrutigerAero() {
+        var glassEnabled by mutableStateOf(true)
+        var underlyingClicks = 0
+        var capturedPolicy: FrutigerAeroAccessibilityPolicy? = null
+        var capturedSurfaceTreatment: SurfaceTreatment? = null
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 1L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "High Contrast Aria",
+                    secondaryText = "4 m",
+                    screenX = 180f,
+                    screenY = 140f,
+                    distanceMeters = 4f,
+                    textColorArgb = 0xFFFFFFFF.toInt(),
+                    avatarFullId = UUID(3L, 4L),
+                ),
+            ),
+        )
+        val hoverFlow = MutableStateFlow<ViewportHoverTarget?>(
+            ViewportHoverTarget(
+                label = "High Contrast Lamp",
+                screenX = 160f,
+                screenY = 220f,
+            ),
+        )
+        val radarFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:hc",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0.25f,
+                    elevationRad = 0f,
+                    distanceMeters = 5f,
+                    intensity = 0.9f,
+                    label = "High Contrast Aria",
+                    sourceId = UUID(3L, 4L),
+                    captionText = "Clear high-contrast caption",
+                    captionIsLive = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = true,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    capturedSurfaceTreatment = look.surfaceTreatment
+                    capturedPolicy = FrutigerAeroAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
+                    Box(modifier = Modifier.size(400.dp, 760.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("aero_hc_underlying_viewport")
+                                .clickable { underlyingClicks++ },
+                        )
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                        )
+                        ViewportHoverTooltipOverlay(
+                            hoveredTargetFlow = hoverFlow,
+                            visible = true,
+                        )
+                        SoundRadarOverlay(
+                            blipsFlow = radarFlow,
+                            visible = true,
+                            hudTopClearance = 32.dp,
+                            hudBottomClearance = 32.dp,
+                            showEdgeVoiceCaptionPills = true,
+                        )
+                        VirtualTouchJoystick(
+                            horizontalMode = JoystickHorizontalMode.TURN,
+                            onStateChanged = {},
+                            modifier = Modifier.testTag("aero_hc_touch_joystick"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val hcGlassOnPolicy = capturedPolicy
+        assertNotNull(hcGlassOnPolicy)
+        assertEquals(SurfaceTreatment.STANDARD, capturedSurfaceTreatment)
+        assertTrue(hcGlassOnPolicy!!.highContrast)
+        assertFalse(hcGlassOnPolicy.allowOrbGloss)
+        assertTrue(hcGlassOnPolicy.forceOpaqueContainer)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, hcGlassOnPolicy.chromeFloor, 1e-6)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, hcGlassOnPolicy.textFloor, 1e-6)
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_hc_touch_joystick").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("High Contrast Aria").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("High Contrast Lamp").fetchSemanticsNodes().size)
+
+        val _ = composeRule.onNodeWithTag("aero_hc_underlying_viewport").performClick()
+        assertEquals(1, underlyingClicks)
+
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val hcGlassOffPolicy = capturedPolicy!!
+        assertFalse(hcGlassOffPolicy.allowOrbGloss)
+        assertTrue(hcGlassOffPolicy.forceOpaqueContainer)
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_hc_touch_joystick").assertIsDisplayed()
     }
 }

@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class PhototoolsTurnaroundComposeTest {
@@ -221,6 +223,57 @@ class PhototoolsTurnaroundComposeTest {
             // Close sheet
             val _ = composeRule.onNodeWithTag("contact_sheet_close").performClick()
             assertEquals(true, dismissed)
+        } finally {
+            ContactSheetComposer.recycleTiles(tiles)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun contactSheetStudioUsesFullWidthBottomSheetAndUnifiedScrollInTabletopPosture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rig = CameraRig()
+        val plan = TurnaroundCapture.buildPlan(TurnaroundPreset.LOOKBOOK_4, rig.captureRailAnchorPose())
+        val tiles = plan.angles.mapIndexed { idx, angle ->
+            val bmp = createBitmap(160, 200, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(Color.rgb(200 - idx * 10, 210, 220))
+            ContactSheetTile(index = angle.index, label = angle.label, pose = angle, bitmap = bmp)
+        }
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 400, right = 600, bottom = 420),
+            isSeparating = true,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        ContactSheetStudioSheet(
+                            host = host,
+                            tiles = tiles,
+                            preset = TurnaroundPreset.LOOKBOOK_4,
+                            studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                            snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                            selectedFormat = SnapshotFormat.PNG,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Lower safe pane is 380dp (< 480dp), so CREATIVE_STUDIO falls back to full-width BOTTOM_SHEET
+            val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+            composeRule.onNodeWithTag("adaptive_centered_modal").assertDoesNotExist()
+
+            // Preview tile, controls, and all export actions are reachable via unified vertical scroll
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_0").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contact_sheet_switch_angle_labels").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contact_sheet_save_sheet").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contact_sheet_save_all_frames").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contact_sheet_upload_sl").performScrollTo().assertIsDisplayed()
         } finally {
             ContactSheetComposer.recycleTiles(tiles)
         }

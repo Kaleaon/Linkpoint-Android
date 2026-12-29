@@ -16,9 +16,12 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.util.UUID
 
@@ -215,5 +218,155 @@ class StudioPlanCollaboratorsTest {
         assertFalse("Root with linked child must not be deleted", reconciler.isPrimSafeToDelete(50L, emptySet()))
         assertFalse("Child with parent must not be deleted", reconciler.isPrimSafeToDelete(51L, emptySet()))
         assertTrue("Detached prim is safe to delete", reconciler.isPrimSafeToDelete(52L, emptySet()))
+    }
+
+    @Test
+    fun assetUploaderFailsClosedWithoutQuotesOrApprovedFeeCap() = runTest {
+        var textureUploadCalls = 0
+        var materialUploadCalls = 0
+        val session = object : StudioPlanRezSession by MinimalSession() {
+            override suspend fun uploadTexture(
+                name: String,
+                imageBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote?,
+            ): UploadedAssetResult {
+                textureUploadCalls += 1
+                return UploadedAssetResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = UUID.randomUUID(),
+                )
+            }
+
+            override suspend fun uploadMaterialAsset(
+                name: String,
+                gltfMaterialBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote?,
+            ): UploadedAssetResult {
+                materialUploadCalls += 1
+                return UploadedAssetResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = UUID.randomUUID(),
+                )
+            }
+        }
+        val uploader = StudioPlanAssetUploader(session)
+        val texId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val matId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "uploader-guard", projectName = "Uploader Guard"),
+            prims = listOf(LocalScenePrim(localId = 1L, name = "Box", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f)),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.2f, roughnessFactor = 0.8f)),
+            assets = mapOf(
+                texId to PfsBundledAsset(id = texId, extension = "png", bytes = byteArrayOf(1, 2, 3, 4), kind = PfsAssetKind.TEXTURE),
+            ),
+        )
+        val paidTexQuote = AssetUploadQuote(
+            assetType = "texture",
+            inventoryType = "texture",
+            assetTypeCode = 0,
+            invTypeCode = 0,
+            folderId = UUID.randomUUID(),
+            name = "Tex",
+            description = "",
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://sim.example/tex",
+            uploadPrice = 10,
+        )
+        val paidMatQuote = AssetUploadQuote(
+            assetType = "material",
+            inventoryType = "material",
+            assetTypeCode = 57,
+            invTypeCode = 25,
+            folderId = UUID.randomUUID(),
+            name = "Mat",
+            description = "",
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://sim.example/mat",
+            uploadPrice = 10,
+        )
+        val freeTexQuote = paidTexQuote.copy(uploadPrice = 0)
+
+        // Empty queues pass without quotes or approval.
+        assertNull(
+            uploader.validateUploadQuotesAndFeeApproval(
+                textureUploadQueue = emptyList(),
+                materialUploadQueue = emptyList(),
+                prequotedTextureUploads = emptyMap(),
+                prequotedMaterialUploads = emptyMap(),
+                approvedUploadFeeLinden = null,
+            ),
+        )
+
+        // L$0 free quote passes without explicit paid fee approval.
+        assertNull(
+            uploader.validateUploadQuotesAndFeeApproval(
+                textureUploadQueue = listOf(texId),
+                materialUploadQueue = emptyList(),
+                prequotedTextureUploads = mapOf(texId to freeTexQuote),
+                prequotedMaterialUploads = emptyMap(),
+                approvedUploadFeeLinden = null,
+            ),
+        )
+
+        // Missing quote blocks uploadTextures without calling session.uploadTexture.
+        try {
+            uploader.uploadTextures(
+                project = project,
+                textureUploadQueue = listOf(texId),
+                prequotedTextureUploads = emptyMap(),
+                approvedUploadFeeLinden = 100,
+                onBeforeUpload = {},
+                onUploaded = { _, _, _ -> },
+            )
+            fail("Expected UploadFeeApprovalBlockedException when texture quote is missing")
+        } catch (blocked: UploadFeeApprovalBlockedException) {
+            assertEquals(StudioPlanPreflightBlocker.UploadFeeQuoteRequired(unquotedAssetCount = 1), blocked.blocker)
+        }
+        assertEquals(0, textureUploadCalls)
+
+        // Quoted fee exceeding approved cap blocks uploadTextures without calling session.uploadTexture.
+        try {
+            uploader.uploadTextures(
+                project = project,
+                textureUploadQueue = listOf(texId),
+                prequotedTextureUploads = mapOf(texId to paidTexQuote),
+                approvedUploadFeeLinden = 5,
+                onBeforeUpload = {},
+                onUploaded = { _, _, _ -> },
+            )
+            fail("Expected UploadFeeApprovalBlockedException when approved fee is below quoted total")
+        } catch (blocked: UploadFeeApprovalBlockedException) {
+            assertEquals(
+                StudioPlanPreflightBlocker.UploadFeeApprovalRequired(quotedUploadFeeLinden = 10, approvedUploadFeeLinden = 5),
+                blocked.blocker,
+            )
+        }
+        assertEquals(0, textureUploadCalls)
+
+        // Missing approval blocks uploadMaterials without calling session.uploadMaterialAsset.
+        try {
+            uploader.uploadMaterials(
+                project = project,
+                materialUploadQueue = listOf(matId),
+                resolvedPbrMaterials = project.pbrMaterials,
+                promotedTexturesSnapshot = emptyMap(),
+                bundledTextureIds = setOf(texId),
+                prequotedMaterialUploads = mapOf(matId to paidMatQuote),
+                approvedUploadFeeLinden = null,
+                onBeforeUpload = {},
+                onUploaded = { _, _, _ -> },
+            )
+            fail("Expected UploadFeeApprovalBlockedException when material upload fee is unapproved")
+        } catch (blocked: UploadFeeApprovalBlockedException) {
+            assertEquals(
+                StudioPlanPreflightBlocker.UploadFeeApprovalRequired(quotedUploadFeeLinden = 10, approvedUploadFeeLinden = null),
+                blocked.blocker,
+            )
+        }
+        assertEquals(0, materialUploadCalls)
     }
 }

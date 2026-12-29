@@ -124,4 +124,53 @@ class CreativeStudioOverlayArchetypeContractTest {
         assertEquals(340.dp, resolveAdaptiveSheetSpec(840.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER).maxWidth)
         assertEquals(360.dp, resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER).maxWidth)
     }
+
+    @Test
+    fun safePaneHeightBelowCompactThresholdFallsBackToBottomSheetAcrossArchetypes() {
+        val archetypes = listOf(
+            AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            AdaptiveSheetArchetype.CONTENT_READER,
+            AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        )
+        for (archetype in archetypes) {
+            for ((windowWidth, windowHeight) in listOf(600.dp to 720.dp, 720.dp to 840.dp, 1024.dp to 840.dp)) {
+                val tabletop = resolveAdaptiveSheetSpec(
+                    windowWidthDp = windowWidth,
+                    archetype = archetype,
+                    windowHeightDp = windowHeight,
+                    safePaneWidthDp = windowWidth,
+                    safePaneHeightDp = 340.dp,
+                )
+                assertEquals(
+                    "Expected BOTTOM_SHEET for $archetype at ${windowWidth}x$windowHeight with 340dp safe pane",
+                    AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    tabletop.presentation,
+                )
+                assertEquals(Dp.Unspecified, tabletop.maxWidth)
+                assertFalse(tabletop.twoColumn)
+            }
+        }
+
+        // Tall safe pane height (>= 480.dp) preserves adaptive presentation and BOOK width clamping
+        val tallStudio = resolveAdaptiveSheetSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 960.dp,
+            safePaneWidthDp = 410.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tallStudio.presentation)
+        assertEquals(410.dp, tallStudio.maxWidth)
+        assertFalse(tallStudio.twoColumn)
+
+        // Unspecified or non-positive safePaneHeightDp falls back to windowHeightDp
+        val zeroSafeHeight = resolveAdaptiveSheetSpec(
+            windowWidthDp = 720.dp,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            windowHeightDp = 840.dp,
+            safePaneHeightDp = 0.dp,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, zeroSafeHeight.presentation)
+        assertEquals(480.dp, zeroSafeHeight.maxWidth)
+    }
 }
