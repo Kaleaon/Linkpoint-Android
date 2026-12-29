@@ -19,6 +19,7 @@ import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -688,7 +689,8 @@ object InventoryActionLogic {
         loginEpochSec: Long? = null,
         systemFoldersToTop: Boolean = false,
         alwaysSortFoldersByName: Boolean = true,
-    ): InventoryVisibleEntries = resolveVisibleEntriesOffMainThreadImpl(state = state, currentFolderId = currentFolderId, query = query, filter = filter, wornWearables = wornWearables, wornAttachmentIds = wornAttachmentIds, selectedAssetTypes = selectedAssetTypes, minCreationDateSec = minCreationDateSec, sortOrder = sortOrder, knownNames = knownNames, dispatcher = dispatcher, locale = locale, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName)
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
+    ): InventoryVisibleEntries = resolveVisibleEntriesOffMainThreadImpl(state = state, currentFolderId = currentFolderId, query = query, filter = filter, wornWearables = wornWearables, wornAttachmentIds = wornAttachmentIds, selectedAssetTypes = selectedAssetTypes, minCreationDateSec = minCreationDateSec, sortOrder = sortOrder, knownNames = knownNames, dispatcher = dispatcher, locale = locale, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName, itemTags = itemTags)
 
     /**
      * Counts known Library folders (the Library root and its descendants present in [InventoryState.folders])
@@ -762,7 +764,7 @@ object InventoryActionLogic {
         visible: InventoryVisibleEntries,
     ): InventoryTabFolderContext = resolveTabFolderContextImpl(state = state, tab = tab, allTabFolderId = allTabFolderId, visible = visible)
 
-    /** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], and [filter.dateFilter]. */
+    /** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], [filter.dateFilter], and optional [itemTags]. */
     fun matchesFilters(
         state: InventoryState,
         item: InventoryItem,
@@ -772,10 +774,11 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
-    ): Boolean = matchesFiltersImpl(state = state, item = item, query = query, filter = filter, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec)
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
+    ): Boolean = matchesFiltersImpl(state = state, item = item, query = query, filter = filter, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, itemTags = itemTags)
 
     /**
-     * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
+     * Returns true when [item] matches [query], [filter], optional [selectedAssetTypes], and optional [itemTags],
      * resolving `AT_LINK` targets at most once per item.
      */
     fun matchesFilters(
@@ -788,7 +791,8 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
-    ): Boolean = matchesFiltersImpl(state = state, item = item, query = query, filter = filter, selectedAssetTypes = selectedAssetTypes, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec)
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
+    ): Boolean = matchesFiltersImpl(state = state, item = item, query = query, filter = filter, selectedAssetTypes = selectedAssetTypes, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, itemTags = itemTags)
 
     /**
      * Partitioned plan for bulk-moving demo items and folders to Trash, strictly excluding
@@ -847,7 +851,7 @@ object InventoryActionLogic {
     ): DemoTrashPlan = planBulkDemoTrashImpl(state = state, targets = targets, activeWornItemIds = activeWornItemIds)
 
     /**
-     * Returns true when [item] matches [preparedQuery], [filter], and optional [selectedAssetTypes],
+     * Returns true when [item] matches [preparedQuery], [filter], optional [selectedAssetTypes], and optional [itemTags],
      * resolving `AT_LINK` targets at most once per item and reusing the pre-validated query.
      */
     fun matchesFilters(
@@ -860,7 +864,8 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
-    ): Boolean = matchesFiltersImpl(state = state, item = item, preparedQuery = preparedQuery, filter = filter, selectedAssetTypes = selectedAssetTypes, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec)
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
+    ): Boolean = matchesFiltersImpl(state = state, item = item, preparedQuery = preparedQuery, filter = filter, selectedAssetTypes = selectedAssetTypes, knownNames = knownNames, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, itemTags = itemTags)
 
     /**
      * Collects all loaded inventory items whose effective asset type (unwrapping `AT_LINK`) is
@@ -939,7 +944,8 @@ object InventoryActionLogic {
         loginEpochSec: Long? = null,
         systemFoldersToTop: Boolean = false,
         alwaysSortFoldersByName: Boolean = true,
-    ): InventoryVisibleEntries = resolveVisibleEntriesImpl(state = state, currentFolderId = currentFolderId, query = query, filter = filter, wornWearables = wornWearables, wornAttachmentIds = wornAttachmentIds, selectedAssetTypes = selectedAssetTypes, minCreationDateSec = minCreationDateSec, sortOrder = sortOrder, knownNames = knownNames, locale = locale, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName)
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
+    ): InventoryVisibleEntries = resolveVisibleEntriesImpl(state = state, currentFolderId = currentFolderId, query = query, filter = filter, wornWearables = wornWearables, wornAttachmentIds = wornAttachmentIds, selectedAssetTypes = selectedAssetTypes, minCreationDateSec = minCreationDateSec, sortOrder = sortOrder, knownNames = knownNames, locale = locale, nowEpochSec = nowEpochSec, lastLogoffEpochSec = lastLogoffEpochSec, loginEpochSec = loginEpochSec, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName, itemTags = itemTags)
 
     fun resolveVisibleEntriesInternal(
         state: InventoryState,
@@ -959,6 +965,7 @@ object InventoryActionLogic {
         loginEpochSec: Long? = null,
         systemFoldersToTop: Boolean = false,
         alwaysSortFoldersByName: Boolean = true,
+        itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
     ): InventoryVisibleEntries = resolveVisibleEntriesInternalImpl(
         state = state,
         currentFolderId = currentFolderId,
@@ -977,6 +984,7 @@ object InventoryActionLogic {
         loginEpochSec = loginEpochSec,
         systemFoldersToTop = systemFoldersToTop,
         alwaysSortFoldersByName = alwaysSortFoldersByName,
+        itemTags = itemTags,
     )
 
     /** Primary single-tap behavior on an [InventoryItem]. */

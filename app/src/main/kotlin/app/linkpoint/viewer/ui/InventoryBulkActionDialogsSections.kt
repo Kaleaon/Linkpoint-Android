@@ -471,6 +471,28 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                                             deletedFolderIds = folderIds,
                                             failedIds = result.failedIds,
                                         )
+                                        val removedTagIds = buildSet {
+                                            itemIds.forEach { id ->
+                                                if (id !in result.failedIds) add(id)
+                                            }
+                                            folderIds.forEach { folderId ->
+                                                if (folderId !in result.failedIds) {
+                                                    addAll(
+                                                        collectSubtreeEntryIds(
+                                                            state = preDeleteState,
+                                                            folderId = folderId,
+                                                            includeRootFolder = true,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        pruneOrphanedInventoryTagsAsync(
+                                            host = host,
+                                            uiState = uiState,
+                                            uiScope = uiScope,
+                                            removedIds = removedTagIds,
+                                        )
                                         result
                                     }
                                 },

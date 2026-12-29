@@ -18,6 +18,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
@@ -50,9 +51,14 @@ internal fun InventoryContextualActionSheetHost(
     onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
     onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
 ) {
     with(uiState) {
         if (showFilterSheet) {
+            val availableTags = remember(itemTags) {
+                itemTags.values.asSequence().flatMap { it.tags.asSequence() }.distinct().sorted().toList()
+            }
             InventoryFilterSheet(
                 filterState = filterState,
                 selectedAssetTypes = selectedAssetTypes,
@@ -63,9 +69,13 @@ internal fun InventoryContextualActionSheetHost(
                 emptyFolderVisibility = emptyFolderVisibility,
                 onToggleSortSystemFoldersToTop = { checked -> sortSystemFoldersToTop = checked },
                 onToggleAlwaysSortFoldersByName = { checked -> alwaysSortFoldersByName = checked },
-                onSelectEmptyFolderVisibility = { visibility -> emptyFolderVisibility = visibility },
+                onSelectEmptyFolderVisibility = { visibility ->
+                    activeSmartCollectionId = null
+                    emptyFolderVisibility = visibility
+                },
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
                         .selectAssetFilter(assetFilter)
                     baseFilterState = next.filterState
@@ -73,6 +83,7 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onToggleExtraAssetType = { chip ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
                         .toggleExtraAssetType(chip.assetType)
                     baseFilterState = next.filterState
@@ -80,6 +91,7 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onTogglePermissionFilter = { permFilter ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     val next = if (permFilter in baseFilterState.permissionFilters) {
                         baseFilterState.permissionFilters - permFilter
                     } else {
@@ -89,41 +101,68 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onToggleIncludeTrash = { checked ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(includeTrash = checked)
                 },
                 onToggleDemosOnly = { checked ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(demosOnly = checked)
                 },
                 onToggleSinceLogoff = { checked ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(
                         dateFilter = baseFilterState.dateFilter.copy(sinceLogoff = checked),
                     )
                 },
                 onSelectDateDirection = { direction ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(
                         dateFilter = baseFilterState.dateFilter.copy(direction = direction),
                     )
                 },
                 onHoursAgoChange = { hours ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(
                         dateFilter = baseFilterState.dateFilter.copy(hoursAgo = hours.coerceAtLeast(0)),
                     )
                 },
                 onDaysAgoChange = { days ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(
                         dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
                     )
                 },
                 onSelectLinkFilter = { linkFilter ->
                     clearActiveSelection()
+                    activeSmartCollectionId = null
                     baseFilterState = baseFilterState.copy(
                         linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
                     )
+                },
+                smartCollections = smartCollections,
+                activeSmartCollectionId = activeSmartCollectionId,
+                availableTags = availableTags,
+                onToggleSmartCollection = onToggleSmartCollection,
+                onManageSmartCollection = onManageSmartCollection,
+                onRequestSavePreset = { showSaveSmartCollectionDialog = true },
+                onSelectTagFilter = { tag ->
+                    clearActiveSelection()
+                    activeSmartCollectionId = null
+                    val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                        .selectTagFilter(tag)
+                    baseFilterState = next.filterState
+                },
+                onSelectColorLabelFilter = { label ->
+                    clearActiveSelection()
+                    activeSmartCollectionId = null
+                    val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                        .selectColorLabelFilter(label)
+                    baseFilterState = next.filterState
                 },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
@@ -774,6 +813,10 @@ internal fun InventoryContextualActionSheetHost(
                 onChangeThumbnail = { t ->
                     activeSheetTarget = null
                     changeThumbnailTarget = t
+                },
+                onManageTags = { t ->
+                    activeSheetTarget = null
+                    taggingTarget = t
                 },
             )
         }

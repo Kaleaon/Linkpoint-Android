@@ -15,6 +15,7 @@ import app.linkpoint.core.model.OutfitLinkDiff
 import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
@@ -35,7 +36,7 @@ import java.util.Locale
 import java.util.UUID
 import app.linkpoint.core.model.computeOutfitLinkDiff as coreComputeOutfitLinkDiff
 
-/** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], and [filter.dateFilter]. */
+/** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], [filter.dateFilter], and optional [itemTags]. */
 internal fun InventoryActionLogic.matchesFiltersImpl(
     state: InventoryState,
     item: InventoryItem,
@@ -45,6 +46,7 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     nowEpochSec: Long = System.currentTimeMillis() / 1000L,
     lastLogoffEpochSec: Long? = null,
     loginEpochSec: Long? = null,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): Boolean = matchesFilters(
     state = state,
     item = item,
@@ -55,10 +57,11 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     nowEpochSec = nowEpochSec,
     lastLogoffEpochSec = lastLogoffEpochSec,
     loginEpochSec = loginEpochSec,
+    itemTags = itemTags,
 )
 
 /**
- * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
+ * Returns true when [item] matches [query], [filter], optional [selectedAssetTypes], and optional [itemTags],
  * resolving `AT_LINK` targets at most once per item.
  */
 internal fun InventoryActionLogic.matchesFiltersImpl(
@@ -71,6 +74,7 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     nowEpochSec: Long = System.currentTimeMillis() / 1000L,
     lastLogoffEpochSec: Long? = null,
     loginEpochSec: Long? = null,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): Boolean = matchesFilters(
     state = state,
     item = item,
@@ -81,6 +85,7 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     nowEpochSec = nowEpochSec,
     lastLogoffEpochSec = lastLogoffEpochSec,
     loginEpochSec = loginEpochSec,
+    itemTags = itemTags,
 )
 
 /**
@@ -280,7 +285,7 @@ internal fun InventoryActionLogic.planBulkDemoTrashImpl(
 }
 
 /**
- * Returns true when [item] matches [preparedQuery], [filter], and optional [selectedAssetTypes],
+ * Returns true when [item] matches [preparedQuery], [filter], optional [selectedAssetTypes], and optional [itemTags],
  * resolving `AT_LINK` targets at most once per item and reusing the pre-validated query.
  */
 internal fun InventoryActionLogic.matchesFiltersImpl(
@@ -293,11 +298,15 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     nowEpochSec: Long = System.currentTimeMillis() / 1000L,
     lastLogoffEpochSec: Long? = null,
     loginEpochSec: Long? = null,
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
 ): Boolean {
     if (!filter.effectiveLinkFilter.matches(item.isLink)) {
         return false
     }
     val resolved = state.resolveItem(item)
+    if (!matchesTagAndColorFilters(item.id, resolved.id, filter, itemTags)) {
+        return false
+    }
     if (filter.demosOnly && !matchesDemoFilter(state, item, resolved)) {
         return false
     }
@@ -332,6 +341,43 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
         if (selectedAssetTypes.isNotEmpty() && effType !in selectedAssetTypes) return false
     }
     return matchesPermissionFilters(resolved, filter.permissionFilters)
+}
+
+internal fun InventoryActionLogic.matchesTagAndColorFilters(
+    itemId: UUID,
+    resolvedId: UUID,
+    filter: InventoryFilterState,
+    itemTags: Map<UUID, InventoryItemTagEntry>,
+): Boolean {
+    val wantedTag = filter.normalizedTagFilter
+    val wantedColor = filter.colorLabelFilter
+    if (wantedTag == null && wantedColor == null) return true
+    val direct = itemTags[itemId]
+    val resolvedEntry = if (resolvedId != itemId) itemTags[resolvedId] else null
+    if (wantedTag != null) {
+        val hasTag = (direct != null && wantedTag in direct.tags) ||
+            (resolvedEntry != null && wantedTag in resolvedEntry.tags)
+        if (!hasTag) return false
+    }
+    if (wantedColor != null) {
+        val hasColor = direct?.colorLabel == wantedColor || resolvedEntry?.colorLabel == wantedColor
+        if (!hasColor) return false
+    }
+    return true
+}
+
+internal fun InventoryActionLogic.matchesFolderTagAndColorFilters(
+    folderId: UUID,
+    filter: InventoryFilterState,
+    itemTags: Map<UUID, InventoryItemTagEntry>,
+): Boolean {
+    val wantedTag = filter.normalizedTagFilter
+    val wantedColor = filter.colorLabelFilter
+    if (wantedTag == null && wantedColor == null) return false
+    val entry = itemTags[folderId] ?: return false
+    if (wantedTag != null && wantedTag !in entry.tags) return false
+    if (wantedColor != null && entry.colorLabel != wantedColor) return false
+    return true
 }
 
 internal fun InventoryActionLogic.matchesPermissionFilters(
