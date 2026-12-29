@@ -10,6 +10,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
 import app.linkpoint.viewer.data.sleepTimerPostFadeAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,10 +66,16 @@ class ViewerHostSleepTimerRobolectricTest {
     @Test
     fun parcelAudioPlayerStopForSleepTimerClearsContinuityWithoutTriggeringManualStopCallback() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(context)
+        val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sleepMultiplier = MutableStateFlow(1f)
         var manualStopCalls = 0
         val player = ParcelAudioPlayer(
-            app = context,
+            context = context,
+            session = host.session,
+            prefs = host.prefs,
+            scope = playerScope,
+            settings = host.audioSettings,
             sleepTimerVolumeMultiplier = sleepMultiplier,
             onManualPlaybackStopped = { manualStopCalls++ },
         )
@@ -81,6 +91,8 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(2, manualStopCalls)
         } finally {
             player.release()
+            playerScope.cancel()
+            host.close()
         }
     }
 
@@ -89,7 +101,7 @@ class ViewerHostSleepTimerRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(context)
         try {
-            val initialConfig: PresenceConfig = host.presenceConfig.value
+            val initialConfig: PresenceConfig = host.session.presenceConfig.value
             host.startSleepTimer(
                 durationMinutes = 15,
                 fadeSeconds = 30,
@@ -100,8 +112,8 @@ class ViewerHostSleepTimerRobolectricTest {
 
             host.cancelSleepTimer()
             assertFalse(host.sleepTimer.state.value.isActive)
-            assertEquals(initialConfig, host.presenceConfig.value)
-            assertFalse(host.presenceStatus.value == PresenceStatus.AWAY)
+            assertEquals(initialConfig, host.session.presenceConfig.value)
+            assertFalse(host.session.presenceConfig.value.status == PresenceStatus.AWAY)
         } finally {
             host.close()
         }
