@@ -430,13 +430,27 @@ private fun WinampTransportTabButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val tabInteractionSource = remember(destination) { MutableInteractionSource() }
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(indicatorShape)
             .background(if (active) cs.background else cs.surfaceContainer)
-            .bevel3DFrame(sunken = active, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
-            .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
+            .shellTabSelectable(
+                selected = active,
+                shape = indicatorShape,
+                onClick = onClick,
+                interactionSource = tabInteractionSource,
+            )
+            .retroBevelChrome(
+                look = look,
+                polarity = rememberRetroBevelPolarity(
+                    look = look,
+                    interactionSource = tabInteractionSource,
+                    selectedOrChecked = active,
+                ),
+            )
             .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (isCompressed) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,

@@ -307,7 +307,7 @@ private fun SkinSwitchIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .bevel3DFrame(
-                        raised = !checked,
+                        raised = !checked && !(enabled && pressed),
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )
