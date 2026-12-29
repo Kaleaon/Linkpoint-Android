@@ -576,10 +576,15 @@ object PrimToColladaExporter {
         // Pass 1: Collect lightweight part & material metadata only (no vertex/normal/UV/index buffers retained).
         val parts = ArrayList<PreparedGeometryPartMeta>()
         var totalFaces = 0
+        var singleNodeMesh: PrimMesh? = null
 
         for ((nodeIdx, node) in nodes.withIndex()) {
-            val validFaceIndices = extractValidFaceIndices(meshProvider(nodeIdx, node, options.detail))
+            val resolvedMesh = meshProvider(nodeIdx, node, options.detail)
+            val validFaceIndices = extractValidFaceIndices(resolvedMesh)
             if (validFaceIndices.isEmpty()) continue
+            if (nodes.size == 1) {
+                singleNodeMesh = resolvedMesh
+            }
 
             if (node.flexible != null) {
                 warnings += formatFlexibleBakeWarning(node.name)
@@ -690,6 +695,21 @@ object PrimToColladaExporter {
         var totalVertices = 0
         var totalTriangles = 0
 
+        val streamMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh =
+            if (singleNodeMesh != null) {
+                { idx, node, detail ->
+                    if (idx == 0) {
+                        val reused = singleNodeMesh
+                        singleNodeMesh = null
+                        reused ?: meshProvider(idx, node, detail)
+                    } else {
+                        meshProvider(idx, node, detail)
+                    }
+                }
+            } else {
+                meshProvider
+            }
+
         val out = if (writer is BufferedWriter) writer else BufferedWriter(writer, 16 * 1024)
         streamColladaDocument(
             out = out,
@@ -698,7 +718,7 @@ object PrimToColladaExporter {
             worldTransforms = worldTransforms,
             resolvedImages = resolvedImages.values.toList(),
             options = options,
-            meshProvider = meshProvider,
+            meshProvider = streamMeshProvider,
             onPrimMeshResolved = onPrimMeshResolved,
             inlineFaceReports = inlineFaceReports,
             onGeometryStats = { verts, tris ->
@@ -774,7 +794,7 @@ object PrimToColladaExporter {
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(PrimMesh(preparedFaces), nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
+                if (nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
@@ -917,7 +937,7 @@ object PrimToColladaExporter {
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(PrimMesh(preparedFaces), nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
+                if (nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
@@ -1039,12 +1059,14 @@ object PrimToColladaExporter {
                 val node = nodes[i]
                 val highMesh = tierMeshProvider(i, node, highDetail)
                 val normalizedFaces = extractNormalizedFaces(highMesh)
+                if (normalizedFaces.isEmpty()) continue
                 val preparedFaces = PrimGeometryNormalizer.prepareUnprojectedUnitSpaceFaces(
                     faces = normalizedFaces,
                     scale = node.scale,
                     flexible = node.flexible,
                     worldRot = worldTransforms[i].second,
                 )
+                if (preparedFaces.isEmpty()) continue
                 physicsHulls[i] = buildPhysicsHullPrimMesh(PrimMesh(preparedFaces), node.name)
             }
         }
@@ -1053,11 +1075,12 @@ object PrimToColladaExporter {
     private fun buildPhysicsExportNodes(
         nodes: List<PrimExportNode>,
         physicsHulls: Array<PrimMesh?>,
-    ): List<PrimExportNode> = nodes.mapIndexed { i, n ->
+    ): List<PrimExportNode> = nodes.mapIndexedNotNull { i, n ->
+        val hull = physicsHulls[i] ?: return@mapIndexedNotNull null
         n.copy(
             id = "${n.id}_phys",
             name = "${n.name}_physics",
-            mesh = requireNotNull(physicsHulls[i]) { "Missing physics hull for node ${n.name}" },
+            mesh = hull,
             params = null,
             textures = null,
             scale = PrimGeometryNormalizer.positiveScale(n.scale),
@@ -1085,27 +1108,6 @@ object PrimToColladaExporter {
         val nextFaceCounts = IntArray(nodes.size)
         val nextCarried = arrayOfNulls<PrimMesh>(nodes.size)
 
-        // Advance carried meshes in place for nodes that depend on the previous tier's mesh.
-        for (i in nodes.indices) {
-            if (carriedMeshes[i] != null) {
-                val built = buildLowerLodMeshForNode(
-                    nodeIndex = i,
-                    node = nodes[i],
-                    prevMesh = carriedMeshes[i],
-                    prevDetail = prevDetail,
-                    prevTris = prevTriCounts[i],
-                    prevFaces = prevFaceCounts[i],
-                    detail = tierDetail,
-                    targetRatio = targetRatio,
-                    gridCells = gridCells,
-                    tierMeshProvider = tierMeshProvider,
-                    hasCustomMeshResolver = hasCustomMeshResolver,
-                )
-                carriedMeshes[i] = built.mesh
-                nextCarried[i] = built.mesh
-            }
-        }
-
         val result = exportNodesInternal(
             nodes = nodes,
             options = options.copy(detail = tierDetail),
@@ -1114,7 +1116,7 @@ object PrimToColladaExporter {
                     val built = buildLowerLodMeshForNode(
                         nodeIndex = idx,
                         node = node,
-                        prevMesh = null,
+                        prevMesh = carriedMeshes[idx],
                         prevDetail = prevDetail,
                         prevTris = prevTriCounts[idx],
                         prevFaces = prevFaceCounts[idx],
@@ -1126,6 +1128,7 @@ object PrimToColladaExporter {
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
+                        carriedMeshes[idx] = null
                     }
                     built.mesh
                 }
@@ -1133,9 +1136,6 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh, _ ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
-                    nextCarried[idx] = mesh
-                }
             },
         )
 
@@ -1167,27 +1167,6 @@ object PrimToColladaExporter {
         val nextFaceCounts = IntArray(nodes.size)
         val nextCarried = arrayOfNulls<PrimMesh>(nodes.size)
 
-        // Advance carried meshes in place so the previous tier's buffers are immediately eligible for GC.
-        for (i in nodes.indices) {
-            if (carriedMeshes[i] != null) {
-                val built = buildLowerLodMeshForNode(
-                    nodeIndex = i,
-                    node = nodes[i],
-                    prevMesh = carriedMeshes[i],
-                    prevDetail = prevDetail,
-                    prevTris = prevTriCounts[i],
-                    prevFaces = prevFaceCounts[i],
-                    detail = tierDetail,
-                    targetRatio = targetRatio,
-                    gridCells = gridCells,
-                    tierMeshProvider = tierMeshProvider,
-                    hasCustomMeshResolver = hasCustomMeshResolver,
-                )
-                carriedMeshes[i] = built.mesh
-                nextCarried[i] = built.mesh
-            }
-        }
-
         val summary = exportToFileInternal(
             nodes = nodes,
             outputFile = outputFile,
@@ -1197,7 +1176,7 @@ object PrimToColladaExporter {
                     val built = buildLowerLodMeshForNode(
                         nodeIndex = idx,
                         node = node,
-                        prevMesh = null,
+                        prevMesh = carriedMeshes[idx],
                         prevDetail = prevDetail,
                         prevTris = prevTriCounts[idx],
                         prevFaces = prevFaceCounts[idx],
@@ -1209,6 +1188,7 @@ object PrimToColladaExporter {
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
+                        carriedMeshes[idx] = null
                     }
                     built.mesh
                 }
@@ -1216,9 +1196,6 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh, _ ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
-                    nextCarried[idx] = mesh
-                }
             },
         )
 
@@ -1235,7 +1212,7 @@ object PrimToColladaExporter {
      * [ColladaDomParser.parseGeometries], and [MeshAssetDiagnostics.analyzeAsset].
      *
      * Throws [IllegalStateException] if the document contains no geometry, degenerate/non-finite
-     * normals, or normals opposing triangle winding.
+     * normals, faces whose triangles are all degenerate, or normals opposing triangle winding.
      */
     fun validateCollada(
         daeBytes: ByteArray,
@@ -1334,6 +1311,13 @@ object PrimToColladaExporter {
         val degenerateNormals = diagnostics.faceReports.sumOf { it.zeroOrNaNNormalCount }
         check(degenerateNormals == 0) {
             "Exported COLLADA '$assetName' failed validation: $degenerateNormals degenerate/non-finite normals"
+        }
+
+        val allDegenerateFaces = diagnostics.faceReports.filter { report ->
+            report.triangleCount > 0 && report.degenerateTriangleCount == report.triangleCount
+        }
+        check(allDegenerateFaces.isEmpty()) {
+            "Exported COLLADA '$assetName' failed validation: ${allDegenerateFaces.size} face(s) contain only degenerate triangles"
         }
 
         val windingBadFaces = diagnostics.faceReports.filter { report ->

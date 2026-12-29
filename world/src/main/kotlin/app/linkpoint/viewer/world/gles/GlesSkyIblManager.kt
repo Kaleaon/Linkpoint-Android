@@ -1926,41 +1926,50 @@ internal object GlesSkyIblShaderSnippets {
         indent,
     )
 
-    fun planarMirrorCompositeSnippet(indent: String): String = indentBlock(
+    private fun planarMirrorSampleBlockSnippet(
+        indent: String,
+        body: String,
+    ): String = indentBlock(
         """
             if (uMirrorParams.x > 0.5) {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
-                    vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
-                    float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
-                    vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
-                    float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
-                    float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
-                    vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
-                    envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
+                    highp vec2 mirrorBaseUv = (mirrorClip.xy / mirrorClip.w) * 0.5 + vec2(0.5);
+                    if (mirrorBaseUv.x >= 0.0 && mirrorBaseUv.x <= 1.0 && mirrorBaseUv.y >= 0.0 && mirrorBaseUv.y <= 1.0) {
+                        highp vec3 mirrorRowX = vec3(uMirrorViewProj[0].x, uMirrorViewProj[1].x, uMirrorViewProj[2].x);
+                        highp vec3 mirrorRowY = vec3(uMirrorViewProj[0].y, uMirrorViewProj[1].y, uMirrorViewProj[2].y);
+                        vec3 mirrorAxisX = mirrorRowX / max(length(mirrorRowX), 1e-4);
+                        vec3 mirrorAxisY = mirrorRowY / max(length(mirrorRowY), 1e-4);
+                        vec3 worldNormalDelta = n - geomN;
+                        vec2 mirrorNormalOffset = clamp(vec2(dot(worldNormalDelta, mirrorAxisX), dot(worldNormalDelta, mirrorAxisY)) * 0.04, vec2(-0.04), vec2(0.04));
+                        highp vec2 mirrorUv = clamp(mirrorBaseUv + mirrorNormalOffset, vec2(0.002), vec2(0.998));
+                        float edgeDist = min(min(mirrorBaseUv.x, 1.0 - mirrorBaseUv.x), min(mirrorBaseUv.y, 1.0 - mirrorBaseUv.y));
+                        float edgeFade = smoothstep(0.0, 0.06, edgeDist);
+                        float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
+                        float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0) * edgeFade;
+${indentBlock(body, "                        ")}
+                    }
                 }
             }
             """,
         indent,
     )
 
-    fun legacyPlanarMirrorCompositeSnippet(indent: String): String = indentBlock(
-        """
-            if (uMirrorParams.x > 0.5) {
-                highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
-                if (mirrorClip.w > 0.0) {
-                    vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
-                    vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
-                    float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
-                    float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
-                    shaded = mix(shaded, mirrorRefl * base.rgb * mirrorStrength, mirrorBlend);
-                }
-            }
+    fun planarMirrorCompositeSnippet(indent: String): String = planarMirrorSampleBlockSnippet(
+        indent = indent,
+        body = """
+            float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
+            vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
+            vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
+            envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
             """,
-        indent,
+    )
+
+    fun legacyPlanarMirrorCompositeSnippet(indent: String): String = planarMirrorSampleBlockSnippet(
+        indent = indent,
+        body = """
+            vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
+            shaded = mix(shaded, mirrorRefl * base.rgb * mirrorStrength, mirrorBlend);
+            """,
     )
 }

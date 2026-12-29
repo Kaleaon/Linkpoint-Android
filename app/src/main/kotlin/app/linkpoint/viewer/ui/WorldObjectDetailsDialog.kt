@@ -324,6 +324,7 @@ fun ObjectDetailsDialog(
     val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
     val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
@@ -576,8 +577,16 @@ fun ObjectDetailsDialog(
 
                 if (buyProps != null) {
                     ThemedButton(
-                        onClick = { showBuySheet = true },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
+                        enabled = commerceRlva.canBuy,
+                        onClick = { if (commerceRlva.canBuy) showBuySheet = true },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (commerceRlva.buyBlockedByRlva) {
+                                    stateDescription = commerceRlva.buyBlockedMessage ?: rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_buy"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
                     WorldActionPinWishlistDialogButton(
@@ -594,17 +603,27 @@ fun ObjectDetailsDialog(
 
                 if (targetId != null) {
                     ThemedButton(
+                        enabled = commerceRlva.canPay,
                         onClick = {
-                            host.openPaymentModal(
-                                PaymentTarget.InWorldObject(
-                                    id = targetId,
-                                    name = displayName,
-                                    localId = obj.localId,
-                                    ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                ),
-                            )
+                            if (commerceRlva.canPay) {
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = targetId,
+                                        name = displayName,
+                                        localId = obj.localId,
+                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                    ),
+                                )
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (commerceRlva.payBlockedByRlva) {
+                                    stateDescription = commerceRlva.payBlockedMessage ?: rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_pay"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.social_people_pay_l)) }
                 }
@@ -629,7 +648,7 @@ fun ObjectDetailsDialog(
         }
     }
 
-    if (showBuySheet && buyProps != null) {
+    if (showBuySheet && buyProps != null && commerceRlva.canBuy) {
         val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
             displayName
         } else {

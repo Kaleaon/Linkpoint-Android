@@ -26,6 +26,7 @@ import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -472,8 +473,13 @@ internal class ViewerHostAudioVoiceDomainImpl(
             if (!allowWhenBubbleOnly && !appInForeground.value) {
                 return
             }
-            val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
-            if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
+            val effectiveState = UiSoundRowEffectiveState.resolve(
+                effect = effect,
+                settings = audioSettings.value,
+                notificationToneUris = notificationToneUris.value,
+                channelOverride = channel,
+            )
+            if (effectiveState.isSuppressedBySilentChannelTone) {
                 return
             }
             val effectiveDoNotDisturb = if (accountScope != null) {
@@ -908,6 +914,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
+                lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
+            }
             uiSounds.onSettingsChanged(n)
             if (prev.customUiSoundUuids != n.customUiSoundUuids) {
                 uiSounds.preloadConfiguredSounds(n)

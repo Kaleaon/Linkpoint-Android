@@ -128,14 +128,14 @@ class SafeListItemInteractiveStateRobolectricTest {
         )
         assertFalse(
             shouldDrawInteractiveBorderForTabStyle(
-                segStyle = SegStyle.PILL,
+                segStyle = SegStyle.FILL,
                 isRetroBevel = true,
                 isSkeuomorphBevel = false,
             ),
         )
         assertTrue(
             shouldDrawInteractiveBorderForTabStyle(
-                segStyle = SegStyle.PILL,
+                segStyle = SegStyle.FILL,
                 isRetroBevel = false,
                 isSkeuomorphBevel = false,
             ),

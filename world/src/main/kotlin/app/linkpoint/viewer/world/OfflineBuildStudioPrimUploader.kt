@@ -113,6 +113,23 @@ internal fun OfflineBuildStudioRenderer.destroyUploadedPrim(localId: Long, sc: S
     }
 }
 
+internal fun OfflineBuildStudioRenderer.rebuildSinglePrim(localId: Long) {
+    val sc = scene ?: return
+    val mats = materials ?: return
+    val obj = session.scene.get(localId)
+    destroyUploadedPrim(localId, sc)
+    if (obj == null || obj.isAvatar) return
+    val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+    uploadStudioPrim(
+        sc = sc,
+        mats = mats,
+        lighting = currentLighting(),
+        obj = obj,
+        worldPos = worldPos,
+        worldRot = worldRot,
+    )
+}
+
 internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
     sc: Scene,
     mats: Materials,
@@ -127,6 +144,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
         worldRot = worldRot,
         peekMesh = assetResolver::peekMesh,
         peekSculpt = assetResolver::peekSculpt,
+        peekEditableMesh = editableMeshProvider,
     )
     if (unprojectedFaces.isEmpty()) return
 
@@ -162,10 +180,12 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
             transmissionFactor = pbr?.transmissionFactor ?: 0f,
             allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
-                mats.primLitRefract != null,
+                mats.primLitRefract != null &&
+                mats.primLitRefractThin != null,
             isUnlit = pbr?.unlit == true,
             legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
             legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
+            thicknessFactor = pbr?.thicknessFactor ?: 0f,
         )
         if (decision.isHidden) return@forEachIndexed
 
@@ -496,6 +516,26 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             occlusionKhr = occlusionKhr,
         )
 
+    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
+        mats.faceLitRefractThin(
+            app = faceApp,
+            texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
+        )
+
     WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
         mats.faceLit(
             app = faceApp,
@@ -600,7 +640,8 @@ internal fun OfflineBuildStudioRenderer.createRenderableEntity(
 internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     if ((assetCacheManager == null && localAssetStore == null) || destroyed) return
     val allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
-        materials?.primLitRefract != null
+        materials?.primLitRefract != null &&
+        materials?.primLitRefractThin != null
     val requiredColorSpaces = collectActiveBuildStudioTextureColorSpaces(
         objects = prioritizedDrawnPrims(),
         overridesForObject = session.scene::overridesFor,

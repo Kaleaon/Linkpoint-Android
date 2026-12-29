@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.audio
 
+import android.content.SharedPreferences
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.AlertEventClassifier
+import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.uiSoundCustomUuids
+import app.linkpoint.viewer.data.uiSoundImSplitMigrated
+import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -154,5 +160,151 @@ class UiSoundPerEventSettingsTest {
         )
         assertNotNull(tinyAllowed)
         assertEquals(UiSoundEffect.MONEY_INCREASE, tinyAllowed?.soundEffect)
+    }
+
+    @Test
+    fun mutingGroupChatSilencesOnlyGroupChatWhileOtherChatStreamsRemainEnabled() {
+        val groupMuted = AudioSettings().withEffectMuted(UiSoundEffect.GROUP_CHAT_MESSAGE, true)
+
+        assertFalse(groupMuted.isEffectEnabled(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertEquals(0f, groupMuted.effectiveEffectVolume(UiSoundEffect.GROUP_CHAT_MESSAGE), 0.0001f)
+        assertTrue(groupMuted.isEffectEnabled(UiSoundEffect.IM_RECEIVED))
+        assertTrue(groupMuted.isEffectEnabled(UiSoundEffect.VIP_FRIEND_IM))
+        assertTrue(groupMuted.isEffectEnabled(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+
+        // Shared IM_AND_GROUPS category toggle still silences all four chat streams together.
+        val allImMuted = groupMuted.withCategoryEnabled(UiSoundCategory.IM_AND_GROUPS, false)
+        assertFalse(allImMuted.isEffectEnabled(UiSoundEffect.IM_RECEIVED))
+        assertFalse(allImMuted.isEffectEnabled(UiSoundEffect.VIP_FRIEND_IM))
+        assertFalse(allImMuted.isEffectEnabled(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertFalse(allImMuted.isEffectEnabled(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+    }
+
+    @Test
+    fun customSoundUuidOnVipFriendImAppliesOnlyToVipFriendIm() {
+        val vipUuid = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        val settings = AudioSettings().withCustomSoundUuid(UiSoundEffect.VIP_FRIEND_IM, vipUuid)
+
+        assertEquals(vipUuid, settings.customSoundUuidFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertNull(settings.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+        assertNull(settings.customSoundUuidFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertNull(settings.customSoundUuidFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+    }
+
+    @Test
+    fun defaultCooldownBucketsMapSplitChatStreamEffects() {
+        assertEquals(UiSoundCooldownBucket.VIP_FRIEND_IM, UiSoundCooldownBucket.defaultFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertEquals(UiSoundCooldownBucket.IM_AND_GROUPS, UiSoundCooldownBucket.defaultFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertEquals(UiSoundCooldownBucket.PRIVATE_IM, UiSoundCooldownBucket.defaultFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+    }
+
+    @Test
+    fun audioSettingsLoadMigratesLegacyImReceivedSettingsOnce() {
+        val backing = InMemorySharedPreferences()
+        val prefs = Prefs(backing)
+        val legacyUuid = UUID.fromString("22345678-1234-4123-8123-123456789abc")
+        val existingGroupUuid = UUID.fromString("32345678-1234-4123-8123-123456789abc")
+
+        prefs.uiSoundMutedEventNames = setOf(UiSoundEffect.IM_RECEIVED.name)
+        prefs.uiSoundCustomUuids = mapOf(
+            UiSoundEffect.IM_RECEIVED.name to legacyUuid.toString(),
+            UiSoundEffect.GROUP_CHAT_MESSAGE.name to existingGroupUuid.toString(),
+        )
+        assertFalse(prefs.uiSoundImSplitMigrated)
+
+        val migrated = AudioSettings.load(prefs)
+        assertTrue(prefs.uiSoundImSplitMigrated)
+        assertTrue(UiSoundEffect.IM_RECEIVED in migrated.mutedUiSoundEffects)
+        assertTrue(UiSoundEffect.VIP_FRIEND_IM in migrated.mutedUiSoundEffects)
+        assertTrue(UiSoundEffect.GROUP_CHAT_MESSAGE in migrated.mutedUiSoundEffects)
+        assertTrue(UiSoundEffect.CONFERENCE_CHAT_MESSAGE in migrated.mutedUiSoundEffects)
+
+        assertEquals(legacyUuid, migrated.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+        assertEquals(legacyUuid, migrated.customSoundUuidFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertEquals(existingGroupUuid, migrated.customSoundUuidFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertEquals(legacyUuid, migrated.customSoundUuidFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+
+        // Subsequent changes after migration must NOT be overwritten on reload.
+        prefs.uiSoundMutedEventNames = setOf(UiSoundEffect.IM_RECEIVED.name)
+        prefs.uiSoundCustomUuids = mapOf(UiSoundEffect.IM_RECEIVED.name to legacyUuid.toString())
+
+        val reloaded = AudioSettings.load(prefs)
+        assertTrue(UiSoundEffect.IM_RECEIVED in reloaded.mutedUiSoundEffects)
+        assertFalse(UiSoundEffect.VIP_FRIEND_IM in reloaded.mutedUiSoundEffects)
+        assertFalse(UiSoundEffect.GROUP_CHAT_MESSAGE in reloaded.mutedUiSoundEffects)
+        assertFalse(UiSoundEffect.CONFERENCE_CHAT_MESSAGE in reloaded.mutedUiSoundEffects)
+        assertEquals(legacyUuid, reloaded.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+        assertNull(reloaded.customSoundUuidFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertNull(reloaded.customSoundUuidFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertNull(reloaded.customSoundUuidFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+    }
+
+    @Test
+    fun privacyShieldSuppressesSplitChatStreamAlertSounds() {
+        for (effect in listOf(
+            UiSoundEffect.IM_RECEIVED,
+            UiSoundEffect.VIP_FRIEND_IM,
+            UiSoundEffect.GROUP_CHAT_MESSAGE,
+            UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
+        )) {
+            assertTrue(
+                "Expected $effect to be suppressed while Privacy Shield is active",
+                PrivacyShieldPolicy.shouldSuppressAlertSound(effect, privacyShieldActive = true),
+            )
+            assertFalse(
+                "Expected $effect not to be suppressed while Privacy Shield is inactive",
+                PrivacyShieldPolicy.shouldSuppressAlertSound(effect, privacyShieldActive = false),
+            )
+        }
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? {
+            @Suppress("UNCHECKED_CAST")
+            return (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+        }
+        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply {
+                if (key != null) pending[key] = values?.toSet()
+            }
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply {
+                if (key != null) {
+                    val _ = removals.add(key)
+                }
+            }
+            override fun clear() = apply { clearAll = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+            override fun apply() {
+                if (clearAll) data.clear()
+                for (k in removals) {
+                    val _ = data.remove(k)
+                }
+                data.putAll(pending)
+            }
+        }
     }
 }

@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -743,8 +743,10 @@ private fun DressingRoomViewport(
                         .testTag("offline_dressing_room_3d_surface"),
                 ) {
                     key(renderer) {
+                        // Use TextureView so the 3D viewport honors rounded Compose clips and vertical scroll
+                        // without SurfaceView corner bleed or header punch-through (see DialogCameraPreview).
                         AndroidView(
-                            factory = { ctx -> SurfaceView(ctx) },
+                            factory = { ctx -> TextureView(ctx) },
                             update = { view -> renderer.attach(view) },
                             modifier = Modifier.fillMaxSize(),
                         )

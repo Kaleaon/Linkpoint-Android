@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -57,7 +57,7 @@ class LcarsDesktopSweepChromeRobolectricTest {
         paletteKey: String,
         fontScale: Float = 1f,
     ) {
-        val host = ViewerHost.create(ApplicationProvider.getApplicationContext())
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(

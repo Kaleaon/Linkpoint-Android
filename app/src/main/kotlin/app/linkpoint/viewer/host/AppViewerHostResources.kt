@@ -993,6 +993,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS -> R.string.offline_build_edit_kind_prim_params
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION -> R.string.offline_build_edit_kind_rotation
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE -> R.string.offline_build_edit_kind_scale
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SUB_OBJECT_MESH -> R.string.offline_build_edit_kind_sub_object_mesh
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX -> R.string.offline_build_shape_box
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER -> R.string.offline_build_shape_cylinder
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM -> R.string.offline_build_shape_prism

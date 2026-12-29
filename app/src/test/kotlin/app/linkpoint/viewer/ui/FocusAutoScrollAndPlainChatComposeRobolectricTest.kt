@@ -674,7 +674,7 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
                         onJumpToFolder = {},
                         onJumpToItem = {},
                         onTrashTargetsWithUndo = { _, _ -> },
-                        onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                        onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                         onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                         onDismiss = {},
                         scanDispatcher = Dispatchers.Unconfined,
@@ -720,7 +720,7 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
                     typeDefault = -1,
                     version = 1,
                 ),
-                parentId = if (index == 0) null else ids[index - 1],
+                parentId = if (index == 0) ids[0] else ids[index - 1],
                 relativePath = names.take(index + 1).joinToString("/"),
             )
         }
@@ -766,12 +766,13 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
 
     @Test
     fun outfitsCategoryQuickChipsRowScrollsLastOffscreenChipInto320dpViewportOnFocus() {
+        val rootId = UUID.randomUUID()
         val categories = listOf("Casual", "Formal", "Cyberpunk", "Fantasy", "Sci-Fi", "Seasonal")
             .map { name ->
                 val id = UUID.randomUUID()
                 OutfitCategoryFolderNode(
-                    folder = InventoryFolder(id = id, parentId = null, name = name, typeDefault = -1, version = 1),
-                    parentId = null,
+                    folder = InventoryFolder(id = id, parentId = rootId, name = name, typeDefault = -1, version = 1),
+                    parentId = rootId,
                     relativePath = name,
                 )
             }
