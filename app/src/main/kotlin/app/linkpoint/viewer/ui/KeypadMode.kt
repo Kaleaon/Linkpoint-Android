@@ -21,9 +21,9 @@ data class KeypadModeState(
     val has12KeyKeyboard: Boolean = false,
     val developerOverrideEnabled: Boolean = false,
 ) {
-    /** True when Android hardware configuration reports a non-touch, D-pad, or 12-key handset. */
+    /** True when Android hardware configuration reports a non-touch or 12-key keypad handset. */
     val hardwareDetected: Boolean
-        get() = hasNoTouchscreen || hasDpadNavigation || has12KeyKeyboard
+        get() = hasNoTouchscreen || has12KeyKeyboard
 
     /** True when either keypad hardware is present or the developer preview toggle is enabled. */
     val isKeypadActive: Boolean
