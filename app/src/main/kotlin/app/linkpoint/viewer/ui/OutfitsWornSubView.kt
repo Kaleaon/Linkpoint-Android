@@ -324,9 +324,9 @@ internal fun OutfitsWornSubView(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+        maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
         lookMeasure = look.measure,
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+        widthPolicy = PanelContentWidthPolicy.READING,
     )
     Box(
         modifier = Modifier.fillMaxSize(),
