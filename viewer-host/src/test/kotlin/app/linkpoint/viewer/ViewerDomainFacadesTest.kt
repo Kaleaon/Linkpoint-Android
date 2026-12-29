@@ -15,6 +15,8 @@ import app.linkpoint.core.tools.DanceBarInterval
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.wayfindingHapticsEnabled
+import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -103,6 +105,8 @@ class ViewerDomainFacadesTest {
         facade.setWorldHapticsQuietMode(true)
         facade.setMusicBeatHapticsEnabled(true)
         facade.setMusicBeatHapticsIntensity(-0.5f)
+        facade.setWayfindingHapticsEnabled(true)
+        facade.setWayfindingHapticsIntensity(1.4f)
 
         assertTrue(facade.hapticFeedbackEnabled.value)
         assertTrue(facade.worldHapticsEnabled.value)
@@ -114,6 +118,10 @@ class ViewerDomainFacadesTest {
         assertTrue(prefs.musicBeatHapticsEnabled)
         assertEquals(0.0f, facade.musicBeatHapticsIntensity.value, 0.0001f)
         assertEquals(0.0f, prefs.musicBeatHapticsIntensity, 0.0001f)
+        assertTrue(facade.wayfindingHapticsEnabled.value)
+        assertTrue(prefs.wayfindingHapticsEnabled)
+        assertEquals(1.0f, facade.wayfindingHapticsIntensity.value, 0.0001f)
+        assertEquals(1.0f, prefs.wayfindingHapticsIntensity, 0.0001f)
     }
 
     @Test

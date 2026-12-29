@@ -3051,6 +3051,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp クラシック、ヘアライン金属ベベルに定番ネオングリーン LED と EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB ミッドナイトウェーブ</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB ウェーブ、黒曜石インディゴの穏やかな絹波に氷シアンと紫の光彩</string>
+    <string name="settings_wayfinding_haptics_intensity_label">案内ハプティクス強度</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">方位ロック振動、近接パルス、到着通知の振動の強さを調整します</string>
+    <string name="settings_wayfinding_haptics_summary_off">オフ — ビーコン、追跡中のフレンド、ツアー経由地でコンパス振動を行いません</string>
+    <string name="settings_wayfinding_haptics_summary_on">ビーコン、フレンド、ツアー経由地に向けて方位ロック振動、近接パルス、到着通知を行います</string>
+    <string name="settings_wayfinding_haptics_title">触覚空間コンパス</string>
     <string name="settings_world_haptics_intensity_label">ワールド触覚の強さ</string>
     <string name="settings_world_haptics_intensity_summary">ワールドイベント時の端末波形とBluetoothゲームパッド振動の強さを調整します</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">オフ — ワールドイベント振動は強度スライダーとおやすみモードに従います</string>

@@ -3433,6 +3433,11 @@
     <string name="world_command_palette_voice_state_idle">خامل</string>
     <string name="world_command_palette_voice_state_listening">جارٍ الاستماع</string>
     <string name="world_command_palette_voice_stop_cd">إيقاف الاستماع</string>
+    <string name="world_compass_guidance_chip_cd_locked">البوصلة مقفلة على الهدف. انقر لإيقاف اللمس المكاني مؤقتًا</string>
+    <string name="world_compass_guidance_chip_cd_off">توجيه البوصلة متوقف. انقر لتفعيل اللمس المكاني</string>
+    <string name="world_compass_guidance_chip_cd_on">توجيه البوصلة قيد التشغيل. انقر لإيقاف اللمس المكاني مؤقتًا</string>
+    <string name="world_compass_guidance_chip_label">البوصلة</string>
+    <string name="world_compass_guidance_chip_locked">البوصلة · مقفلة</string>
     <string name="world_confirm_delete_action">حذف</string>
     <string name="world_confirm_delete_locked_object_message">الكائن \"%1$s\" مقفل لمنع التعديلات غير المقصودة. هل أنت متأكد من حذفه من المنطقة؟</string>
     <string name="world_confirm_delete_locked_object_title">حذف كائن مقفل؟</string>

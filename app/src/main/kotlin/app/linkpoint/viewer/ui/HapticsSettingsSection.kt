@@ -72,6 +72,52 @@ internal fun WorldAndBeatHapticsSettingsControls(
         hapticsEnabled = hapticsEnabled,
         worldHapticsQuietMode = worldHapticsQuietMode,
     )
+    WayfindingHapticsSettingsControls(
+        haptics = haptics,
+        hapticsEnabled = hapticsEnabled,
+        worldHapticsQuietMode = worldHapticsQuietMode,
+    )
+}
+
+/**
+ * Spatial wayfinding compass haptics toggle + intensity slider rendered in Settings -> Controls.
+ */
+@Composable
+internal fun WayfindingHapticsSettingsControls(
+    haptics: HapticsFacade,
+    hapticsEnabled: Boolean,
+    worldHapticsQuietMode: Boolean,
+    toggleTestTag: String = "settings_wayfinding_haptics_toggle",
+    sliderTestTag: String = "settings_wayfinding_haptics_intensity_slider",
+) {
+    val wayfindingEnabled by haptics.wayfindingHapticsEnabled.collectAsStateWithLifecycle()
+    val wayfindingIntensity by haptics.wayfindingHapticsIntensity.collectAsStateWithLifecycle()
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_wayfinding_haptics_title),
+        summary = stringResource(
+            if (wayfindingEnabled) {
+                R.string.settings_wayfinding_haptics_summary_on
+            } else {
+                R.string.settings_wayfinding_haptics_summary_off
+            },
+        ),
+        checked = wayfindingEnabled,
+        onCheckedChange = { enabled -> haptics.setWayfindingHapticsEnabled(enabled) },
+        enabled = hapticsEnabled,
+        modifier = Modifier.testTag(toggleTestTag),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_wayfinding_haptics_intensity_label),
+        value = wayfindingIntensity,
+        onValueChange = { haptics.setWayfindingHapticsIntensity(it) },
+        sliderModifier = Modifier.testTag(sliderTestTag),
+        valueRange = 0f..1f,
+        steps = 9,
+        unit = SliderValueUnit.PERCENT,
+        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
+        summary = stringResource(R.string.settings_wayfinding_haptics_intensity_summary),
+        enabled = hapticsEnabled && wayfindingEnabled && !worldHapticsQuietMode,
+    )
 }
 
 /**

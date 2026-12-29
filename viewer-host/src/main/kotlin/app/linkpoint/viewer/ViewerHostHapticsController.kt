@@ -2,16 +2,20 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.wayfindingHapticsEnabled
+import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsEnabled
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
+import app.linkpoint.viewer.ui.components.WayfindingHapticSessionObserver
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
@@ -20,7 +24,10 @@ import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Cohesive delegate owning world-event and beat-reactive haptic state, [WorldHapticEngine],
@@ -42,6 +49,10 @@ class ViewerHostHapticsController(
     override val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
     override val musicBeatHapticsEnabled = MutableStateFlow(prefs.musicBeatHapticsEnabled)
     override val musicBeatHapticsIntensity = MutableStateFlow(prefs.musicBeatHapticsIntensity)
+    override val wayfindingHapticsEnabled = MutableStateFlow(prefs.wayfindingHapticsEnabled)
+    override val wayfindingHapticsIntensity = MutableStateFlow(prefs.wayfindingHapticsIntensity)
+    private val _wayfindingGuidanceState = MutableStateFlow(WayfindingGuidanceState())
+    override val wayfindingGuidanceState: StateFlow<WayfindingGuidanceState> = _wayfindingGuidanceState.asStateFlow()
 
     @Volatile
     private var worldHapticsRef: WorldHapticEngine? = null
@@ -66,6 +77,8 @@ class ViewerHostHapticsController(
                     quietMode = worldHapticsQuietMode.value,
                     musicBeatHapticsEnabled = musicBeatHapticsEnabled.value,
                     musicBeatHapticsIntensity = musicBeatHapticsIntensity.value,
+                    wayfindingHapticsEnabled = wayfindingHapticsEnabled.value,
+                    wayfindingHapticsIntensity = wayfindingHapticsIntensity.value,
                 )
             },
             doNotDisturbProvider = { sessionProvider().doNotDisturb.value },
@@ -83,11 +96,17 @@ class ViewerHostHapticsController(
     }
 
     private var sessionBridge: WorldHapticSessionBridge? = null
+    private var wayfindingObserver: WayfindingHapticSessionObserver? = null
 
     fun attachObservers(
         scope: CoroutineScope,
         session: ViewerSession,
         displayPowerMonitor: DevicePowerDisplayMonitor,
+        activeBeacon: StateFlow<WorldBeacon?> = MutableStateFlow(null),
+        trackedMiniMapAvatarIdProvider: () -> UUID? = { null },
+        hopItineraryState: StateFlow<HopItineraryUiState> = MutableStateFlow(HopItineraryUiState()),
+        hideLocationProvider: () -> Boolean = { false },
+        locationGuardFlows: List<StateFlow<*>> = emptyList(),
     ) {
         val engine = worldHaptics
         sessionBridge = WorldHapticSessionBridge(
@@ -101,14 +120,45 @@ class ViewerHostHapticsController(
             isFlying = session.isFlying,
             doNotDisturb = session.doNotDisturb,
         ).also { it.start() }
+        val observer = WayfindingHapticSessionObserver(
+            scope = scope,
+            engine = engine,
+            agentPosition = session.agentPosition,
+            headingDegrees = session.headingDegrees,
+            bodyYawRadiansProvider = { session.bodyYawRadians },
+            region = session.region,
+            activeBeacon = activeBeacon,
+            trackedMiniMapAvatarIdProvider = trackedMiniMapAvatarIdProvider,
+            hopItineraryState = hopItineraryState,
+            hideLocationProvider = hideLocationProvider,
+            wayfindingEnabled = wayfindingHapticsEnabled,
+        ).also { it.start() }
+        wayfindingObserver = observer
+        scope.launch {
+            observer.guidanceState.collect { state ->
+                _wayfindingGuidanceState.value = state
+            }
+        }
+        for (guardFlow in locationGuardFlows) {
+            scope.launch {
+                guardFlow.collect {
+                    observer.evaluateNow()
+                }
+            }
+        }
         scope.launch {
             var wasPowerOrThermalConstrained = false
             displayPowerMonitor.telemetry.collect { telemetry ->
                 val ps = telemetry.powerState
                 val constrained = ps.osPowerSaveMode || ps.appBatterySaver ||
                     ps.isThermalProtectionActive || ps.isSevereThermal
-                if (constrained && !wasPowerOrThermalConstrained && musicBeatHapticsEnabled.value) {
+                if (constrained && !wasPowerOrThermalConstrained &&
+                    (musicBeatHapticsEnabled.value || wayfindingHapticsEnabled.value)
+                ) {
                     engine.cancelAll()
+                }
+                if (constrained != wasPowerOrThermalConstrained) {
+                    observer.evaluateNow()
                 }
                 wasPowerOrThermalConstrained = constrained
             }
@@ -122,9 +172,10 @@ class ViewerHostHapticsController(
     }
 
     fun onBatterySaverChanged(enabled: Boolean) {
-        if (enabled && musicBeatHapticsEnabled.value) {
+        if (enabled && (musicBeatHapticsEnabled.value || wayfindingHapticsEnabled.value)) {
             worldHaptics.cancelAll()
         }
+        wayfindingObserver?.evaluateNow()
     }
 
     override fun setHapticFeedbackEnabled(enabled: Boolean) {
@@ -173,5 +224,20 @@ class ViewerHostHapticsController(
         prefs.musicBeatHapticsIntensity = clamped
         musicBeatHapticsIntensity.value = clamped
         if (clamped <= 0f) worldHaptics.cancelAll()
+    }
+
+    override fun setWayfindingHapticsEnabled(enabled: Boolean) {
+        prefs.wayfindingHapticsEnabled = enabled
+        wayfindingHapticsEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+        wayfindingObserver?.evaluateNow()
+    }
+
+    override fun setWayfindingHapticsIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.wayfindingHapticsIntensity = clamped
+        wayfindingHapticsIntensity.value = clamped
+        if (clamped <= 0f) worldHaptics.cancelAll()
+        wayfindingObserver?.evaluateNow()
     }
 }

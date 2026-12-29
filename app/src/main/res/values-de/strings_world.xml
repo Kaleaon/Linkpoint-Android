@@ -2945,6 +2945,11 @@
     <string name="world_command_palette_voice_state_idle">Bereit</string>
     <string name="world_command_palette_voice_state_listening">Hört zu</string>
     <string name="world_command_palette_voice_stop_cd">Zuhören beenden</string>
+    <string name="world_compass_guidance_chip_cd_locked">Kompass auf Ziel ausgerichtet. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_cd_off">Kompassführung aus. Tippen, um räumliche Haptik zu aktivieren</string>
+    <string name="world_compass_guidance_chip_cd_on">Kompassführung ein. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_label">Kompass</string>
+    <string name="world_compass_guidance_chip_locked">Kompass · Ausgerichtet</string>
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" ist gesperrt, um versehentliche Änderungen zu verhindern. Möchtest du es wirklich aus der Region löschen?</string>
     <string name="world_confirm_delete_locked_object_title">Gesperrtes Objekt löschen?</string>

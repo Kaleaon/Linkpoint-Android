@@ -3051,6 +3051,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp 经典，拉丝枪灰斜面配标志性霓虹绿 LED 与均衡器</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB 午夜波纹</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB 波纹，静谧黑曜靛蓝丝绸波浪配冰青与紫罗兰辉光</string>
+    <string name="settings_wayfinding_haptics_intensity_label">导航触觉强度</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">调节方向锁定顿挫、距离脉冲和到达提示的振动强度</string>
+    <string name="settings_wayfinding_haptics_summary_off">关闭 — 信标、追踪好友和导览站点不会触发罗盘触觉反馈</string>
+    <string name="settings_wayfinding_haptics_summary_on">为信标、追踪好友和导览站点提供方向锁定顿挫、距离脉冲和到达提示</string>
+    <string name="settings_wayfinding_haptics_title">触觉空间罗盘</string>
     <string name="settings_world_haptics_intensity_label">世界触觉强度</string>
     <string name="settings_world_haptics_intensity_summary">调节世界事件手机波形与蓝牙手柄震动的强度</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">已关闭 — 世界事件振动遵循强度滑块和免打扰状态</string>

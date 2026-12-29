@@ -3067,6 +3067,11 @@
     <string name="world_command_palette_voice_state_idle">Ocioso</string>
     <string name="world_command_palette_voice_state_listening">Ouvindo</string>
     <string name="world_command_palette_voice_stop_cd">Parar de ouvir</string>
+    <string name="world_compass_guidance_chip_cd_locked">Bússola alinhada ao alvo. Toque para pausar a háptica espacial</string>
+    <string name="world_compass_guidance_chip_cd_off">Guia por bússola desativado. Toque para ativar a háptica espacial</string>
+    <string name="world_compass_guidance_chip_cd_on">Guia por bússola ativado. Toque para pausar a háptica espacial</string>
+    <string name="world_compass_guidance_chip_label">Bússola</string>
+    <string name="world_compass_guidance_chip_locked">Bússola · Alinhada</string>
     <string name="world_confirm_delete_action">Excluir</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" está bloqueado para evitar alterações acidentais. Tem certeza de que deseja excluí-lo da região?</string>
     <string name="world_confirm_delete_locked_object_title">Excluir objeto bloqueado?</string>

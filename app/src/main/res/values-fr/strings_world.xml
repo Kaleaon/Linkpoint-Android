@@ -3067,6 +3067,11 @@
     <string name="world_command_palette_voice_state_idle">Inactif</string>
     <string name="world_command_palette_voice_state_listening">Écoute</string>
     <string name="world_command_palette_voice_stop_cd">Arrêter l\'écoute</string>
+    <string name="world_compass_guidance_chip_cd_locked">Boussole verrouillée sur la cible. Appuyez pour mettre en pause l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_cd_off">Guidage par boussole désactivé. Appuyez pour activer l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_cd_on">Guidage par boussole activé. Appuyez pour mettre en pause l’haptique spatiale</string>
+    <string name="world_compass_guidance_chip_label">Boussole</string>
+    <string name="world_compass_guidance_chip_locked">Boussole · Verrouillée</string>
     <string name="world_confirm_delete_action">Supprimer</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
     <string name="world_confirm_delete_locked_object_title">Supprimer l\'objet verrouillé ?</string>

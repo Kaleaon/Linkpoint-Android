@@ -122,6 +122,9 @@ interface ViewerHostAudioVoiceDomain {
     val worldHapticsQuietMode: MutableStateFlow<Boolean>
     val musicBeatHapticsEnabled: MutableStateFlow<Boolean>
     val musicBeatHapticsIntensity: MutableStateFlow<Float>
+    val wayfindingHapticsEnabled: MutableStateFlow<Boolean>
+    val wayfindingHapticsIntensity: MutableStateFlow<Float>
+    val wayfindingGuidanceState: StateFlow<WayfindingGuidanceState>
     val worldHaptics: WorldHapticEngine
     val danceDeckState: StateFlow<app.linkpoint.core.tools.DanceDeckState>
     val syncedGroupDanceState: StateFlow<app.linkpoint.core.tools.SyncedGroupDanceState>
@@ -671,6 +674,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
     override val musicBeatHapticsEnabled get() = with(host) { hapticsController.musicBeatHapticsEnabled }
 
     override val musicBeatHapticsIntensity get() = with(host) { hapticsController.musicBeatHapticsIntensity }
+
+    override val wayfindingHapticsEnabled get() = with(host) { hapticsController.wayfindingHapticsEnabled }
+
+    override val wayfindingHapticsIntensity get() = with(host) { hapticsController.wayfindingHapticsIntensity }
+
+    override val wayfindingGuidanceState get() = with(host) { hapticsController.wayfindingGuidanceState }
 
     override val worldHaptics: WorldHapticEngine get() = with(host) { hapticsController.worldHaptics }
 

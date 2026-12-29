@@ -2823,6 +2823,11 @@
     <string name="world_command_palette_voice_state_idle">待機中</string>
     <string name="world_command_palette_voice_state_listening">聞き取り中</string>
     <string name="world_command_palette_voice_stop_cd">聞き取りを停止</string>
+    <string name="world_compass_guidance_chip_cd_locked">ターゲット方向にロック中です。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_cd_off">コンパス案内はオフです。タップして空間ハプティクスを有効にします</string>
+    <string name="world_compass_guidance_chip_cd_on">コンパス案内はオンです。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_label">コンパス</string>
+    <string name="world_compass_guidance_chip_locked">コンパス · ロック中</string>
     <string name="world_confirm_delete_action">削除</string>
     <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
     <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
