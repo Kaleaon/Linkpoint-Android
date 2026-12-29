@@ -3710,6 +3710,94 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun buildDesktopFloatersAndToggleGuardsRespectDismissibilityFlags() {
+        val defaultFloaters = buildDesktopFloatersFromLayout()
+        val chatEntry = defaultFloaters.first { it.id == "chat" }
+        assertFalse("Chat must remain non-closable permanent chrome", chatEntry.canClose)
+        assertTrue("Chat must remain minimisable", chatEntry.canMinimise)
+        assertTrue("Chat must be dismissible via minimise", chatEntry.canDismiss)
+
+        val inventoryEntry = defaultFloaters.first { it.id == "inventory" }
+        assertTrue(inventoryEntry.canClose)
+        assertTrue(inventoryEntry.canMinimise)
+        assertTrue(inventoryEntry.canDismiss)
+
+        val allClosed = defaultFloaters.map { it.copy(isOpen = false, isMinimized = false) }
+        val onlyChatOpen = allClosed.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+        val chatAndInventoryOpen = onlyChatOpen.map { if (it.id == "inventory") it.copy(isOpen = true) else it }
+        val onlyChatMinimised = allClosed.map { if (it.id == "chat") it.copy(isOpen = true, isMinimized = true) else it }
+        val undismissibleChatOpen = onlyChatOpen.map {
+            if (it.id == "chat") it.copy(canClose = false, canMinimise = false) else it
+        }
+        val undismissibleChatWithInventoryOpen = chatAndInventoryOpen.map {
+            if (it.id == "chat") it.copy(canClose = false, canMinimise = false) else it
+        }
+
+        // Chat (canClose = false, canMinimise = true) hands off focus and emits TOGGLE_OFF when visible.
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ToggleFloater("chat"), onlyChatOpen, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                chatAndInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                onlyChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                onlyChatMinimised,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Non-closable, non-minimisable panel suppresses focus handoff and TOGGLE_OFF audio.
+        assertFalse(undismissibleChatOpen.first { it.id == "chat" }.canDismiss)
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatWithInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(
+                DesktopMenuAction.ToggleFloater("chat"),
+                undismissibleChatOpen,
+                isDesktopFloatersMode = false,
+            ),
+        )
+    }
+
+    @Test
     fun resolveDesktopFloaterBadgeCountAndLayoutBuilderMapCommunicationBadgesAndClampNegatives() {
         val badges = mapOf(
             NavDestination.CHAT to 7,

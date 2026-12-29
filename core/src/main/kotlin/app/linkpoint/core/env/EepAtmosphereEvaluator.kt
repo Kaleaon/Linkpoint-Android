@@ -319,116 +319,20 @@ object EepAtmosphereEvaluator {
         count: Int,
         dstFloatRgb: FloatArray,
     ) {
-        val lightX = prepared.lightX
-        val lightY = prepared.lightY
-        val lightZ = prepared.lightZ
-        val sunLutR = prepared.sunLutR
-        val sunLutG = prepared.sunLutG
-        val sunLutB = prepared.sunLutB
-        val qCombSR = prepared.quarterCombinedScaledR
-        val qCombSG = prepared.quarterCombinedScaledG
-        val qCombSB = prepared.quarterCombinedScaledB
-        val bhwR = prepared.blueHorizonWeightR * 2f
-        val bhwG = prepared.blueHorizonWeightG * 2f
-        val bhwB = prepared.blueHorizonWeightB * 2f
-        val hhwR = prepared.hazeHorizonWeightR * 2f
-        val hhwG = prepared.hazeHorizonWeightG * 2f
-        val hhwB = prepared.hazeHorizonWeightB * 2f
-        val ambAboveR = prepared.ambientAboveR * 2f
-        val ambAboveG = prepared.ambientAboveG * 2f
-        val ambAboveB = prepared.ambientAboveB * 2f
-        val ambBelowR = prepared.ambientBelowR * 2f
-        val ambBelowG = prepared.ambientBelowG * 2f
-        val ambBelowB = prepared.ambientBelowB * 2f
-        val cloudDim = prepared.cloudDim
-        val densityMult = prepared.densityMult
-        val maxYDensityMult = prepared.maxYDensityMult
-        val glowActive = prepared.glowActive
-        val glowLut = prepared.glowLut
-        val constantHazeGlow = prepared.constantHazeGlow
-        val lut = expNegLut
-        val glowMinU = GLOW_MIN_U
-        val glowUScale = GLOW_U_SCALE
-        val maxLutIdxF = EXP_LUT_STEPS.toFloat()
-
-        var outIdx = 0
-        for (i in 0 until count) {
-            val sIdx = sunLutIdx[i]
-            val sunR = sunLutR[sIdx]
-            val sunG = sunLutG[sIdx]
-            val sunB = sunLutB[sIdx]
-
-            val rls = relLenScale[i]
-            val densityDist = if (rls >= 0f) rls * maxYDensityMult else (-rls) * densityMult
-
-            val idxR = qCombSR * densityDist
-            val idxG = qCombSG * densityDist
-            val idxB = qCombSB * densityDist
-            val t4R = if (idxR >= maxLutIdxF) {
-                0f
-            } else {
-                val iR = idxR.toInt()
-                val loR = lut[iR]
-                loR + (lut[iR + 1] - loR) * (idxR - iR)
-            }
-            val t4G = if (idxG >= maxLutIdxF) {
-                0f
-            } else {
-                val iG = idxG.toInt()
-                val loG = lut[iG]
-                loG + (lut[iG + 1] - loG) * (idxG - iG)
-            }
-            val t4B = if (idxB >= maxLutIdxF) {
-                0f
-            } else {
-                val iB = idxB.toInt()
-                val loB = lut[iB]
-                loB + (lut[iB + 1] - loB) * (idxB - iB)
-            }
-
-            val t2R = t4R * t4R
-            val t2G = t4G * t4G
-            val t2B = t4B * t4B
-            val tR = t2R * t2R
-            val tG = t2G * t2G
-            val tB = t2B * t2B
-
-            val hazeGlow = if (glowActive) {
-                val lightDot = relNormX[i] * lightX + relNormY[i] * lightY + relNormZ[i] * lightZ
-                val oneMinusDot = 1f - lightDot
-                val glowBase = if (oneMinusDot > 0.001f) oneMinusDot else 0.001f
-                val u = sqrt(glowBase)
-                val gIdx = ((u - glowMinU) * glowUScale + 0.5f).toInt()
-                glowLut[
-                    if (gIdx < 0) {
-                        0
-                    } else if (gIdx > GLOW_LUT_LAST) {
-                        GLOW_LUT_LAST
-                    } else {
-                        gIdx
-                    },
-                ]
-            } else {
-                constantHazeGlow
-            }
-
-            val sunTermR = (bhwR + hhwR * hazeGlow) * sunR
-            val sunTermG = (bhwG + hhwG * hazeGlow) * sunG
-            val sunTermB = (bhwB + hhwB * hazeGlow) * sunB
-
-            val aboveR = (sunTermR + ambAboveR) * (1f - tR)
-            val aboveG = (sunTermG + ambAboveG) * (1f - tG)
-            val aboveB = (sunTermB + ambAboveB) * (1f - tB)
-
-            val belowR = sunTermR * cloudDim + ambBelowR
-            val belowG = sunTermG * cloudDim + ambBelowG
-            val belowB = sunTermB * cloudDim + ambBelowB
-
-            val gs = groundScale[i]
-            dstFloatRgb[outIdx] = clampHdrFloat(aboveR + (belowR - aboveR) * (1f - t4R)) * gs
-            dstFloatRgb[outIdx + 1] = clampHdrFloat(aboveG + (belowG - aboveG) * (1f - t4G)) * gs
-            dstFloatRgb[outIdx + 2] = clampHdrFloat(aboveB + (belowB - aboveB) * (1f - t4B)) * gs
-            outIdx += 3
+        evalBatch(
+            prepared = prepared,
+            relNormX = relNormX,
+            relNormY = relNormY,
+            relNormZ = relNormZ,
+            relLenScale = relLenScale,
+            groundScale = groundScale,
+            sunLutIdx = sunLutIdx,
+            count = count,
+        ) { index, r, g, b ->
+            val outIdx = index * 3
+            dstFloatRgb[outIdx] = r
+            dstFloatRgb[outIdx + 1] = g
+            dstFloatRgb[outIdx + 2] = b
         }
     }
 
@@ -449,6 +353,50 @@ object EepAtmosphereEvaluator {
         count: Int,
         saturation: Double,
         accSh: DoubleArray,
+    ) {
+        val desaturate = saturation < 1.0
+        evalBatch(
+            prepared = prepared,
+            relNormX = relNormX,
+            relNormY = relNormY,
+            relNormZ = relNormZ,
+            relLenScale = relLenScale,
+            groundScale = groundScale,
+            sunLutIdx = sunLutIdx,
+            count = count,
+        ) { index, rF, gF, bF ->
+            var r = rF.toDouble()
+            var g = gF.toDouble()
+            var b = bF.toDouble()
+
+            if (desaturate) {
+                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                r = lum + (r - lum) * saturation
+                g = lum + (g - lum) * saturation
+                b = lum + (b - lum) * saturation
+            }
+
+            val y = basisTable[index]
+            for (lm in 0 until 9) {
+                val ylm = y[lm]
+                val base = lm * 3
+                accSh[base] += ylm * r
+                accSh[base + 1] += ylm * g
+                accSh[base + 2] += ylm * b
+            }
+        }
+    }
+
+    private inline fun evalBatch(
+        prepared: PreparedSky,
+        relNormX: FloatArray,
+        relNormY: FloatArray,
+        relNormZ: FloatArray,
+        relLenScale: FloatArray,
+        groundScale: FloatArray,
+        sunLutIdx: IntArray,
+        count: Int,
+        onSample: (index: Int, r: Float, g: Float, b: Float) -> Unit,
     ) {
         val lightX = prepared.lightX
         val lightY = prepared.lightY
@@ -481,7 +429,6 @@ object EepAtmosphereEvaluator {
         val glowMinU = GLOW_MIN_U
         val glowUScale = GLOW_U_SCALE
         val maxLutIdxF = EXP_LUT_STEPS.toFloat()
-        val desaturate = saturation < 1.0
 
         for (i in 0 until count) {
             val sIdx = sunLutIdx[i]
@@ -556,25 +503,10 @@ object EepAtmosphereEvaluator {
             val belowB = sunTermB * cloudDim + ambBelowB
 
             val gs = groundScale[i]
-            var r = (clampHdrFloat(aboveR + (belowR - aboveR) * (1f - t4R)) * gs).toDouble()
-            var g = (clampHdrFloat(aboveG + (belowG - aboveG) * (1f - t4G)) * gs).toDouble()
-            var b = (clampHdrFloat(aboveB + (belowB - aboveB) * (1f - t4B)) * gs).toDouble()
-
-            if (desaturate) {
-                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                r = lum + (r - lum) * saturation
-                g = lum + (g - lum) * saturation
-                b = lum + (b - lum) * saturation
-            }
-
-            val y = basisTable[i]
-            for (lm in 0 until 9) {
-                val ylm = y[lm]
-                val base = lm * 3
-                accSh[base] += ylm * r
-                accSh[base + 1] += ylm * g
-                accSh[base + 2] += ylm * b
-            }
+            val r = clampHdrFloat(aboveR + (belowR - aboveR) * (1f - t4R)) * gs
+            val g = clampHdrFloat(aboveG + (belowG - aboveG) * (1f - t4G)) * gs
+            val b = clampHdrFloat(aboveB + (belowB - aboveB) * (1f - t4B)) * gs
+            onSample(i, r, g, b)
         }
     }
 

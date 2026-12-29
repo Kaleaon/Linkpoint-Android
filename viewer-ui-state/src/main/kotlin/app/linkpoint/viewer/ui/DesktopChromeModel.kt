@@ -112,10 +112,16 @@ data class DesktopFloaterEntry(
     val isMinimized: Boolean = false,
     val isFocused: Boolean = false,
     val unreadCount: Int = 0,
+    val canClose: Boolean = true,
+    val canMinimise: Boolean = true,
 ) {
     /** Per linkpoint-design `MenuBar.jsx`, View checkmarks appear for floaters that are open and not minimized. */
     val isVisibleInViewMenu: Boolean
         get() = isOpen && !isMinimized
+
+    /** Whether toggling this floater can hide it (either by closing or by minimising). */
+    val canDismiss: Boolean
+        get() = canClose || canMinimise
 }
 
 /**
@@ -318,6 +324,8 @@ fun buildDesktopFloatersFromLayout(
             isMinimized = isMinimized,
             isFocused = isOpen && !isMinimized && focusedFloaterId == def.id,
             unreadCount = resolveDesktopFloaterBadgeCount(def.id, destinationBadges),
+            canClose = def.canClose,
+            canMinimise = def.canMinimise,
         )
     }
 }
@@ -939,7 +947,7 @@ fun resolveMenuFocusHandoff(
     is DesktopMenuAction.ToggleFloater ->
         if (!isDesktopFloatersMode) {
             DesktopMenuFocusHandoff.NONE
-        } else if (floaters.any { it.id == action.floaterId && it.isVisibleInViewMenu }) {
+        } else if (floaters.any { it.id == action.floaterId && it.isVisibleInViewMenu && it.canDismiss }) {
             if (floaters.any { it.id != action.floaterId && it.isVisibleInViewMenu }) {
                 DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER
             } else {

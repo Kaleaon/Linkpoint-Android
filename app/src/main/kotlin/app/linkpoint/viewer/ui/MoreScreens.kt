@@ -1007,6 +1007,8 @@ internal fun MoreHubTile(
         overlayOpacity,
         look.paletteOverlayBlendMode,
         look.textFloor,
+        navChrome,
+        look.macAquaPinstripeSecondaryForeground,
     ) {
         resolveMoreHubTileSubtitleColor(
             isFrosted = isFrosted,
@@ -1019,6 +1021,8 @@ internal fun MoreHubTile(
             overlayOpacity = overlayOpacity,
             overlayBlendMode = look.paletteOverlayBlendMode,
             minTextContrast = look.textFloor,
+            navChrome = navChrome,
+            macAquaPinstripeSecondaryForeground = look.macAquaPinstripeSecondaryForeground,
         )
     }
     val tileElevation =
@@ -1894,6 +1898,11 @@ internal fun MoreProfileCard(
                             modifier = Modifier.size(28.dp),
                         )
                     }
+                    val profileSecondaryInk = resolveMoreProfileSecondaryInk(
+                        isFrostedProfile = isFrostedProfile,
+                        look = look,
+                        fallback = profileCs.onSurfaceVariant,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1922,13 +1931,13 @@ internal fun MoreProfileCard(
                             Text(
                                 text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant),
+                                color = profileSecondaryInk,
                             )
                         }
                         Text(
                             text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
                             style = MaterialTheme.typography.bodySmall,
-                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant),
+                            color = profileSecondaryInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1943,7 +1952,7 @@ internal fun MoreProfileCard(
                         ) {
                             profileCs.primary
                         } else {
-                            resolveFrostedSecondaryInk(isFrostedProfile, look, profileCs.onSurfaceVariant)
+                            profileSecondaryInk
                         },
                     )
                 }

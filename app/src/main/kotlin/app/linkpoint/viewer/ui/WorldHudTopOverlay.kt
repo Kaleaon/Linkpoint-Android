@@ -60,9 +60,9 @@ import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.scriptDebugClearOnClose
@@ -89,6 +89,13 @@ import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
+
+internal fun shouldShowVenueProfileHudChip(
+    venueProfileState: ParcelVenueUiState,
+    activeTool: ActiveWorldTool,
+): Boolean = venueProfileState.savedProfile != null ||
+    venueProfileState.isProfileApplied ||
+    activeTool == ActiveWorldTool.VENUE_PROFILE
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -283,7 +290,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
             }
-            if (venueProfileState.currentLocation?.parcel != null || activeTool == ActiveWorldTool.VENUE_PROFILE) {
+            if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
                     venueProfileState.isProfileApplied ||
                     (venueProfileState.savedProfile != null && venueProfileState.savedProfile?.paused != true)
@@ -832,22 +839,28 @@ internal fun WorldScreenState.WorldHudTopOverlay(
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         with(metrics) {
-            LaunchedEffect(isOneHandedActive, imeVisible) {
+            val topEssentialsCustom = !zenMode && !defaultSlotOccupancy.topEssentialsInDefaultSlot
+            val topEssentialsInDefaultSlot = defaultSlotOccupancy.isTopEssentialsOccupyingDefaultSlot(
+                showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+            )
+            val effectiveDefaultTopEssentialsHeightDp = if (topEssentialsInDefaultSlot) {
+                with(density) { topEssentialsHeightPx.toDp() }
+            } else {
+                0.dp
+            }
+            LaunchedEffect(isOneHandedActive, imeVisible, topEssentialsCustom) {
                 if (isOneHandedActive) {
                     topEssentialsHeightPx = 0
                     topEndHudHeightPx = 0
                     topHudHeightPx = 0
+                } else if (topEssentialsCustom) {
+                    topEssentialsHeightPx = 0
+                    topHudHeightPx = topEndHudHeightPx
                 }
                 if (!shouldShowOneHandedUtilityRail(isOneHandedActive = isOneHandedActive, imeVisible = imeVisible)) {
                     oneHandedUtilityRailHeightPx = 0
                 }
             }
-            val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
-                viewportWidthDp = maxWidth.value,
-                viewportHeightDp = maxHeight.value,
-            )
-            val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(active2dOrientation)
-            val topEssentialsCustom = !zenMode && !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
                 val perfLagActive = hudVisibility.showPerformanceOverlays
@@ -872,8 +885,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         modifierProvider = {
                             Modifier.onSizeChanged {
                                 val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
-                                topEssentialsHeightPx = measuredHeightPx
-                                topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
+                                val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
+                                topEssentialsHeightPx = defaultSlotHeightPx
+                                topHudHeightPx = maxOf(defaultSlotHeightPx, topEndHudHeightPx)
                             }
                         },
                         defaultModeModifierProvider = { overlayMetrics ->
@@ -919,8 +933,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 maxOf(
                                     perfLagLayout.topOffsetDp,
                                     computePerfLagTopOffsetDp(
-                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        showTopEssentialsBar = topEssentialsInDefaultSlot,
+                                        measuredTopEssentialsHeightDp = effectiveDefaultTopEssentialsHeightDp,
                                         measuredTopEndHeightDp = 0.dp,
                                         viewportWidthDp = overlayMetrics.paneWidthDp,
                                         topStartEndPadding = effectiveEndPadding,
@@ -953,8 +967,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 maxOf(
                                     perfLagLayout.topOffsetDp,
                                     computePerfLagTopOffsetDp(
-                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        showTopEssentialsBar = topEssentialsInDefaultSlot,
+                                        measuredTopEssentialsHeightDp = effectiveDefaultTopEssentialsHeightDp,
                                         measuredTopEndHeightDp = 0.dp,
                                         viewportWidthDp = overlayMetrics.paneWidthDp,
                                         topStartEndPadding = effectiveEndPadding,
