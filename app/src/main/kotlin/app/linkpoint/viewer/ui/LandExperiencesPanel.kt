@@ -395,7 +395,7 @@ fun LandExperiencesPanel(
 }
 
 @Composable
-private fun AddLandExperienceDialog(
+internal fun AddLandExperienceDialog(
     scopeTag: String,
     existingIds: Set<UUID>,
     findByNameAvailable: Boolean,

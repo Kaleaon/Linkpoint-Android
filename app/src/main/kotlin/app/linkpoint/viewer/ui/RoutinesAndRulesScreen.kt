@@ -917,7 +917,7 @@ private fun resolveAutomationRuleEditorDefaults(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AutomationRuleEditorSheet(
+internal fun AutomationRuleEditorSheet(
     initialRule: AutomationRule?,
     allRoutines: List<QuickRoutine>,
     availableContactSets: List<ContactSet> = emptyList(),

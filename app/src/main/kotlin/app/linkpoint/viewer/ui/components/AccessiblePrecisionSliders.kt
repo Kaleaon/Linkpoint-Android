@@ -966,7 +966,7 @@ private fun SliderNumericValueChip(
 }
 
 @Composable
-private fun SliderNumericEntryDialog(
+internal fun SliderNumericEntryDialog(
     label: String,
     currentValue: Float,
     valueRange: ClosedFloatingPointRange<Float>,

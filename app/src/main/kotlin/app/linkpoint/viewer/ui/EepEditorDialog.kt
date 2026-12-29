@@ -916,7 +916,7 @@ private fun EepEditorPinnedFooter(
 }
 
 @Composable
-private fun EepSaveToInventoryDialog(
+internal fun EepSaveToInventoryDialog(
     host: ViewerHost,
     assetName: String,
     onAssetNameChange: (String) -> Unit,

@@ -860,7 +860,7 @@ internal fun SoundStreamLibraryDialogs(
 }
 
 @Composable
-private fun BookmarkEditDialog(
+internal fun BookmarkEditDialog(
     title: String,
     initialLabel: String,
     urlSubtitle: String,

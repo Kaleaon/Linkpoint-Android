@@ -71,7 +71,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class BulkScriptAction {
+internal enum class BulkScriptAction {
     RESET_ALL,
     STOP_ALL,
 }
@@ -1068,7 +1068,7 @@ internal fun BuildStudioContentsTab(
 }
 
 @Composable
-private fun BuildStudioBulkScriptConfirmDialog(
+internal fun BuildStudioBulkScriptConfirmDialog(
     pendingBulkScriptAction: BulkScriptAction?,
     onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
     scriptItems: List<TaskInventoryItem>,

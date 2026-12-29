@@ -96,7 +96,7 @@ private enum class EstateResidentPickerMode {
     OBJECT_RETURN,
 }
 
-private data class PendingObjectReturn(
+internal data class PendingObjectReturn(
     val targetId: UUID,
     val label: String,
     val scriptedOnly: Boolean,
@@ -1012,7 +1012,7 @@ fun EstateAdminTabs(
 }
 
 @Composable
-private fun EstateResidentPickerDialog(
+internal fun EstateResidentPickerDialog(
     candidates: List<app.linkpoint.core.model.NearbyAvatar>,
     knownNames: Map<UUID, String>,
     onDismiss: () -> Unit,
@@ -1370,7 +1370,7 @@ private fun EstateObjectReturnCard(
 }
 
 @Composable
-private fun EstateObjectReturnConfirmDialog(
+internal fun EstateObjectReturnConfirmDialog(
     request: PendingObjectReturn,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,

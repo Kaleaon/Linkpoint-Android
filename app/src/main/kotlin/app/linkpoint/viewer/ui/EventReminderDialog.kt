@@ -721,7 +721,7 @@ private fun ReadyKitPickerRow(
 }
 
 @Composable
-private fun ReadyKitOutfitPickerDialog(
+internal fun ReadyKitOutfitPickerDialog(
     options: List<ReadyKitOutfitOption>,
     selectedFolderId: String?,
     selectedLabel: String?,
@@ -776,7 +776,7 @@ private fun ReadyKitOutfitPickerDialog(
 }
 
 @Composable
-private fun ReadyKitLookPresetPickerDialog(
+internal fun ReadyKitLookPresetPickerDialog(
     presets: List<SavedLookPreset>,
     selectedPresetId: String?,
     selectedPresetName: String?,
@@ -831,7 +831,7 @@ private fun ReadyKitLookPresetPickerDialog(
 }
 
 @Composable
-private fun ReadyKitFriendsPickerDialog(
+internal fun ReadyKitFriendsPickerDialog(
     friends: List<ReadyKitFriendOption>,
     selectedFriendIds: List<String>,
     onConfirm: (List<String>) -> Unit,

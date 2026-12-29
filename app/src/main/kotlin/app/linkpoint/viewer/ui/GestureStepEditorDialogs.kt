@@ -319,7 +319,7 @@ internal fun GestureStepEditorDialog(
 }
 
 @Composable
-private fun GestureAssetStepEditorDialog(
+internal fun GestureAssetStepEditorDialog(
     request: GestureStepEditorRequest,
     assetType: Int,
     sourceItems: List<InventoryItem>,

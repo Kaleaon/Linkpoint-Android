@@ -918,7 +918,7 @@ private fun BlockedSoundCard(
 }
 
 @Composable
-private fun AddBlockDialog(
+internal fun AddBlockDialog(
     host: ViewerHost,
     initialMode: AddBlockMode,
     onDismiss: () -> Unit,

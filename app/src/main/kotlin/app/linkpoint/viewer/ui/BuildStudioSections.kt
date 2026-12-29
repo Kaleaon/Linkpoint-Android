@@ -328,7 +328,7 @@ internal fun BuildStudioGroupDeedSection(
 }
 
 @Composable
-private fun BuildStudioGroupPickerDialog(
+internal fun BuildStudioGroupPickerDialog(
     groups: List<GroupInfo>,
     assignedGroupId: UUID?,
     isConnected: Boolean,
@@ -396,7 +396,7 @@ private fun BuildStudioGroupPickerDialog(
 }
 
 @Composable
-private fun BuildStudioDeedConfirmDialog(
+internal fun BuildStudioDeedConfirmDialog(
     localId: Long,
     inspectInfo: ObjectInspectInfo?,
     groups: List<GroupInfo>,

@@ -364,6 +364,7 @@ class CatalogVisualSnapshotCompletenessTest {
         )
         val snapshottedSurfaceIds = CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS.toSet()
         val missingConcreteOverlays = OverlayRegistry.CONCRETE_ENTRIES
+            .filter { it.requiresVisualSnapshot }
             .map { it.surfaceId }
             .filter { it !in snapshottedSurfaceIds }
         assertTrue(
@@ -859,7 +860,9 @@ class CatalogVisualSnapshotCompletenessTest {
         stressOverlaySurfaceIds: Set<String>,
     ): List<String> {
         val knownOverlaySurfaceIds = OverlayRegistry.SNAPSHOT_ENTRIES.mapTo(linkedSetOf()) { it.surfaceId } +
-            OverlayRegistry.CONCRETE_ENTRIES.mapTo(linkedSetOf()) { it.surfaceId }
+            OverlayRegistry.CONCRETE_ENTRIES
+                .filter { it.requiresVisualSnapshot }
+                .mapTo(linkedSetOf()) { it.surfaceId }
         return baselineEntries
             .mapNotNull { entry ->
                 val parts = entry.split('|', limit = 4)
@@ -892,6 +895,7 @@ class CatalogVisualSnapshotCompletenessTest {
         concreteEntries: List<ConcreteOverlayEntry>,
         snapshottedSurfaceIds: Set<String>,
     ): List<String> = concreteEntries
+        .filter { it.requiresVisualSnapshot }
         .filter { entry ->
             entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
                 entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL ||

@@ -1862,7 +1862,7 @@ private fun hsvToRgbTriple(h: Float, s: Float, v: Float): Triple<Float, Float, F
 }
 
 @Composable
-private fun MaterialColorPickerDialog(
+internal fun MaterialColorPickerDialog(
     label: String,
     initialR: Float,
     initialG: Float,

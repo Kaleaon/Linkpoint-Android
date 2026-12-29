@@ -1471,7 +1471,7 @@ private fun AoSelectedSlotPane(
 }
 
 @Composable
-private fun AoRenameSetDialog(
+internal fun AoRenameSetDialog(
     name: String,
     onNameChange: (String) -> Unit,
     worldInput: WorldInputController,

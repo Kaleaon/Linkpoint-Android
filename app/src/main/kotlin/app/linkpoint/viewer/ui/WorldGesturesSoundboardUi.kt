@@ -534,7 +534,7 @@ private fun GestureSoundboardTile(
 }
 
 @Composable
-private fun GestureTileCustomizeDialog(
+internal fun GestureTileCustomizeDialog(
     gesture: ActiveGesture,
     isFavorite: Boolean,
     packs: List<GestureSoundboardPack>,
@@ -720,7 +720,7 @@ private fun GestureTileCustomizeDialog(
 }
 
 @Composable
-private fun CreateSoundboardPackDialog(
+internal fun CreateSoundboardPackDialog(
     onCreate: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {

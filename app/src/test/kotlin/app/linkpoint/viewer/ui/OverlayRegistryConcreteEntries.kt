@@ -179,10 +179,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
-private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): ConcreteOverlayEntry = ConcreteOverlayEntry(
+private fun CatalogOverlayEntry.toConcreteEntry(
+    relativeFilePath: String,
+    composableSymbol: String? = null,
+): ConcreteOverlayEntry = ConcreteOverlayEntry(
     surfaceId = surfaceId,
     displayName = displayName,
     relativeFilePath = relativeFilePath,
+    composableSymbol = composableSymbol,
     archetype = archetype,
     catalogId = catalogId,
     rootTag = rootTag,
@@ -202,9 +206,12 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
     val byFile = OverlayRegistry.CATALOG_ENTRIES.associateBy { entry ->
         entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
     }
-    fun catalogBacked(relativeFilePath: String): ConcreteOverlayEntry = requireNotNull(byFile[relativeFilePath]) {
+    fun catalogBacked(
+        relativeFilePath: String,
+        composableSymbol: String? = null,
+    ): ConcreteOverlayEntry = requireNotNull(byFile[relativeFilePath]) {
         "Missing catalog entry for $relativeFilePath"
-    }.toConcreteEntry(relativeFilePath)
+    }.toConcreteEntry(relativeFilePath, composableSymbol)
 
     return listOf(
         // 01. AddCustomGridDialog.kt
@@ -346,6 +353,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "change_thumbnail_sheet",
             displayName = "Change Thumbnail Sheet",
             relativeFilePath = "ChangeThumbnailSheet.kt",
+            composableSymbol = "ChangeThumbnailSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -389,7 +397,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             },
         ),
         // 11. EepEditorDialog.kt (catalog)
-        catalogBacked("EepEditorDialog.kt"),
+        catalogBacked("EepEditorDialog.kt", composableSymbol = "EepEditorDialog"),
         // 12. EstateTelehubDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "estate_telehub_dialog",
@@ -448,6 +456,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "event_reminder_dialog",
             displayName = "Event Reminder Picker Dialog",
             relativeFilePath = "EventReminderDialog.kt",
+            composableSymbol = "EventReminderPickerDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -538,6 +547,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "gesture_editor_dialog",
             displayName = "Gesture Editor Dialog",
             relativeFilePath = "GestureEditorDialog.kt",
+            composableSymbol = "GestureEditorDialog",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -557,6 +567,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "inbound_share_destination_sheet",
             displayName = "Inbound Share Destination Sheet",
             relativeFilePath = "InboundShareDestinationSheet.kt",
+            composableSymbol = "InboundShareDestinationSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             setup = { OverlayFixtureFactory.seedInboundShareFixture(it) },
@@ -755,6 +766,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "inventory_link_manager_sheet",
             displayName = "Inventory Link Manager Sheet",
             relativeFilePath = "InventoryLinkManagerSheet.kt",
+            composableSymbol = "InventoryLinkManagerSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -773,6 +785,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "inventory_share_picker_sheet",
             displayName = "Inventory Share Picker Sheet",
             relativeFilePath = "InventorySharePickerSheet.kt",
+            composableSymbol = "InventorySharePickerSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -787,7 +800,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             },
         ),
         // 30. LindenPaymentModal.kt (catalog)
-        catalogBacked("LindenPaymentModal.kt"),
+        catalogBacked("LindenPaymentModal.kt", composableSymbol = "LindenPaymentModal"),
         // 31. LocalTexturePickerSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "local_texture_picker_sheet",
@@ -870,7 +883,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             },
         ),
         // 35. LslScriptEditorDialog.kt (catalog)
-        catalogBacked("LslScriptEditorDialog.kt"),
+        catalogBacked("LslScriptEditorDialog.kt", composableSymbol = "LslScriptEditorDialog"),
         // 36. MapScreenDialogs.kt
         ConcreteOverlayEntry(
             surfaceId = "map_screen_dialogs",
@@ -1321,6 +1334,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "inventory_hygiene_sheet",
             displayName = "Inventory Hygiene Sheet",
             relativeFilePath = "InventoryHygieneSheet.kt",
+            composableSymbol = "InventoryHygieneSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "inventory_hygiene_sheet",
             rendersAsDialog = true,
@@ -1499,6 +1513,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "texture_console_sheet",
             displayName = "Texture Console Sheet",
             relativeFilePath = "TextureConsoleSheet.kt",
+            composableSymbol = "TextureConsoleSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "texture_console_sheet",
             rendersAsDialog = true,
@@ -1672,7 +1687,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             },
         ),
         // 76. WorldAoDrawer.kt (catalog)
-        catalogBacked("WorldAoDrawer.kt"),
+        catalogBacked("WorldAoDrawer.kt", composableSymbol = "WorldAoDrawer"),
         // 77. WorldCameraControlsSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "world_camera_controls_sheet",
@@ -1978,6 +1993,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "confirm_destructive_dialog",
             displayName = "Confirm Destructive Dialog",
             relativeFilePath = "components/ConfirmDestructiveDialog.kt",
+            composableSymbol = "ConfirmDestructiveDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2142,6 +2158,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "qr_pairing_sheet",
             displayName = "QR Pairing Sheet",
             relativeFilePath = "qr/QrPairingSheet.kt",
+            composableSymbol = "QrPairingSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2164,6 +2181,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "resident_pass_sheet",
             displayName = "Resident Pass Sheet",
             relativeFilePath = "qr/ResidentPassSheet.kt",
+            composableSymbol = "ResidentPassSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2269,6 +2287,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "alt_monitor_sheet",
             displayName = "Alt Monitor Sheet",
             relativeFilePath = "AltMonitorSheet.kt",
+            composableSymbol = "AltMonitorBottomSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "alt_monitor_bottom_sheet",
             rendersAsDialog = true,
@@ -2483,6 +2502,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "material_editor_dialog",
             displayName = "Material Editor Dialog",
             relativeFilePath = "MaterialEditorDialog.kt",
+            composableSymbol = "MaterialEditorDialog",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "material_editor_dialog",
             rendersAsDialog = true,
@@ -2529,6 +2549,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "region_debug_console_sheet",
             displayName = "Region Debug Console Sheet",
             relativeFilePath = "RegionDebugConsoleSheet.kt",
+            composableSymbol = "RegionDebugConsoleSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "region_debug_console_sheet",
             rendersAsDialog = true,
@@ -3198,6 +3219,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "combat_settings_dialog",
             displayName = "Combat Settings Dialog",
             relativeFilePath = "CombatSettingsDialog.kt",
+            composableSymbol = "CombatSettingsDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "combat_settings_dialog",
             rendersAsDialog = true,
@@ -4484,5 +4506,5 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-    )
+    ) + buildAdditionalConcreteOverlayEntries()
 }

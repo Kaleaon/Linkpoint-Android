@@ -1179,21 +1179,21 @@ fun ThemedToolPanel(
         val hasFooter = effectiveShowBody && footerSlot != null
         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
         var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
-        val measuredHeaderSlot: @Composable () -> Unit = {
+        val measuredHeaderSlot: @Composable (Boolean) -> Unit = { recordPinnedHeight ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+                    .onSizeChanged { if (recordPinnedHeight || measuredHeaderHeightPx == 0) measuredHeaderHeightPx = it.height },
             ) {
                 headerSlot()
             }
         }
-        val measuredFooterSlot: (@Composable () -> Unit)? = footerSlot?.let { slot ->
-            {
+        val measuredFooterSlot: (@Composable (Boolean) -> Unit)? = footerSlot?.let { slot ->
+            { recordPinnedHeight ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onSizeChanged { measuredFooterHeightPx = it.height },
+                        .onSizeChanged { if (recordPinnedHeight || measuredFooterHeightPx == 0) measuredFooterHeightPx = it.height },
                 ) {
                     slot()
                 }
@@ -1206,7 +1206,7 @@ fun ThemedToolPanel(
                     .verticalScroll(rememberScrollState()),
             ) {
                 CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
-                    measuredHeaderSlot()
+                    measuredHeaderSlot(false)
                     if (effectiveShowBody) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
@@ -1216,7 +1216,7 @@ fun ThemedToolPanel(
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
+                        measuredFooterSlot(false)
                     }
                 }
             }
@@ -1224,7 +1224,7 @@ fun ThemedToolPanel(
         val renderPinnedLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableBoundedScroll ->
             if (fillHeight || collapsible) {
                 Column(modifier = layoutModifier) {
-                    measuredHeaderSlot()
+                    measuredHeaderSlot(true)
                     if (collapsible && !fillHeight) {
                         val themeMotion = LocalLinkpointMotion.current
                         val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
@@ -1255,7 +1255,7 @@ fun ThemedToolPanel(
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
+                        measuredFooterSlot(true)
                     }
                 }
             } else {
@@ -1265,7 +1265,7 @@ fun ThemedToolPanel(
                 Layout(
                     modifier = layoutModifier,
                     content = {
-                        measuredHeaderSlot()
+                        measuredHeaderSlot(true)
                         if (effectiveShowBody) {
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1275,7 +1275,7 @@ fun ThemedToolPanel(
                             }
                         }
                         if (hasFooter && measuredFooterSlot != null) {
-                            measuredFooterSlot()
+                            measuredFooterSlot(true)
                         }
                     },
                 ) { measurables, constraints ->

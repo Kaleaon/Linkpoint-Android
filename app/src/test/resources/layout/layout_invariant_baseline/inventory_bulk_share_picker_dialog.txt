@@ -1,0 +1,2 @@
+inventory_bulk_share_picker_dialog|overlay_matrix_foldable_tabletop_600dp|collapsed_node|tag='inventory_share_recipient_list'
+inventory_bulk_share_picker_dialog|overlay_matrix_phone_360dp_ime_open|collapsed_node|tag='inventory_share_recipient_list'

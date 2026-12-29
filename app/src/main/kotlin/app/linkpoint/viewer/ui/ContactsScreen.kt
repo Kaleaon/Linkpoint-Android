@@ -750,7 +750,7 @@ private fun ContactsDirectoryHeader(
 }
 
 @Composable
-private fun AddContactDialog(
+internal fun AddContactDialog(
     host: ViewerHost,
     candidates: List<AddContactCandidate>,
     existingContactsById: Map<String, Contact>,

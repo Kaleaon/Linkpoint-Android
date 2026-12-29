@@ -1,0 +1,6 @@
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x|collapsed_node|tag='group_detail_list'
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x|collapsed_node|text='Active Role'
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x|collapsed_node|text='Group Membership'
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x|text_visual_overflow|text='Activate Tag'
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|collapsed_node|tag='group_detail_list'
+group_detail|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='2'

@@ -449,7 +449,7 @@ fun QuickRoutinesSection(
 }
 
 @Composable
-private fun QuickRoutinePreviewDialog(
+internal fun QuickRoutinePreviewDialog(
     routine: QuickRoutine,
     canRun: Boolean,
     onDismiss: () -> Unit,

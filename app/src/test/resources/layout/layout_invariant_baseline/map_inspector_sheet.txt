@@ -1,0 +1,4 @@
+map_inspector_sheet|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='map_inspector_scroll'
+map_inspector_sheet|overlay_matrix_foldable_book_840dp|horizontal_overflow|node#0 (child='map_inspector_scroll', ancestor='matrix_surface_host_root_map_inspector_sheet')
+map_inspector_sheet|overlay_matrix_foldable_tabletop_600dp|vertical_clipping|tag='map_inspector_scroll'
+map_inspector_sheet|overlay_matrix_foldable_tabletop_840dp|vertical_clipping|node#0 (child='map_inspector_scroll', ancestor='matrix_surface_host_root_map_inspector_sheet')

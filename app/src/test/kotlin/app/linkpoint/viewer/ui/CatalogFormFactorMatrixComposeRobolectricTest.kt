@@ -307,6 +307,40 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320dpShellChromeKeypadFontScale1_5xAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x",
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = false,
+                useShellChrome = true,
+                keypadActive = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320dpShellChromeKeypadFontScale2_0xAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x",
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                keypadActive = true,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -3795,6 +3829,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "flip_phone_sc3218_320dp",
             "flip_phone_sc3218_320dp_shell_chrome",
             "flip_phone_sc3218_320dp_shell_chrome_keypad",
+            "flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x",
+            "flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x",
             "compact_phone_360dp",
             "standard_phone_412dp",
             "landscape_phone_640dp",

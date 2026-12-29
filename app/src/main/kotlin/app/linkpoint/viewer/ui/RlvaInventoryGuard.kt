@@ -104,7 +104,7 @@ internal fun RlvaTextureViewLockedModalDialog(
 }
 
 @Composable
-private fun RlvaLockedModalDialog(
+internal fun RlvaLockedModalDialog(
     host: ViewerHost,
     title: String,
     message: String,

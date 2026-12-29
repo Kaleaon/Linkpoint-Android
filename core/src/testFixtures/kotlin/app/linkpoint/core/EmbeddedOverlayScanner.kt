@@ -3,39 +3,19 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static scanner discovering modal overlays embedded inside `*Ui.kt`, `*Tab.kt`, `*Tabs.kt`,
- * `*Screen.kt`, `*Section.kt`, `*Sections.kt`, `*Panel.kt`, `*Panels.kt`, `*Overlays.kt`,
- * `*Components.kt`, `*Cards.kt`, `*Picker.kt`, `*Pickers.kt`, `*SubView.kt`, and `*Content.kt`
- * files (and multi-overlay `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` files when configured)
- * under `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
+ * Static scanner discovering modal overlays across every `.kt` file under
+ * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
  *
  * Detects every top-level `@Composable` function inside a scanned file that either:
  * 1. Has a name ending in `Sheet`, `Dialog`, `Modal`, or `Drawer`, or
- * 2. Invokes `ThemedBottomSheet`, `ThemedDialog`, `ModalBottomSheet`, or
- *    `ThemedCommerceConfirmationDialog` in its body.
+ * 2. Invokes `ThemedBottomSheet`, `ThemedDialog`, `ModalBottomSheet`,
+ *    `ThemedCommerceConfirmationDialog`, or `ConfirmDestructiveDialog` in its body.
  *
  * Uses [KotlinSourceMasking] so comments and string literals cannot cause false positives.
  */
 object EmbeddedOverlayScanner {
 
-    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf(
-        "Ui.kt",
-        "Tab.kt",
-        "Tabs.kt",
-        "Screen.kt",
-        "Section.kt",
-        "Sections.kt",
-        "Panel.kt",
-        "Panels.kt",
-        "Overlays.kt",
-        "Components.kt",
-        "Cards.kt",
-        "Picker.kt",
-        "Pickers.kt",
-        "SubView.kt",
-        "Content.kt",
-    )
-    val MULTI_OVERLAY_FILE_SUFFIXES: Set<String> = setOf("Sheets.kt", "Dialogs.kt", "Modals.kt")
+    val ALL_KOTLIN_FILE_SUFFIXES: Set<String> = setOf(".kt")
 
     data class DiscoveredEmbeddedOverlay(
         val relativeFilePath: String,
@@ -57,7 +37,7 @@ object EmbeddedOverlayScanner {
 
     fun scanDirectory(
         uiRoot: File,
-        fileSuffixes: Set<String> = DEFAULT_EMBEDDED_FILE_SUFFIXES,
+        fileSuffixes: Set<String> = ALL_KOTLIN_FILE_SUFFIXES,
     ): List<DiscoveredEmbeddedOverlay> {
         val discovered = mutableListOf<DiscoveredEmbeddedOverlay>()
         uiRoot.walkTopDown()

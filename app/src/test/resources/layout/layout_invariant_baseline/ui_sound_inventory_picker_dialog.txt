@@ -1,0 +1,5 @@
+ui_sound_inventory_picker_dialog|overlay_matrix_foldable_tabletop_600dp|collapsed_node|text='No sounds found in your inventory.'
+ui_sound_inventory_picker_dialog|overlay_matrix_font_scale_1.5x_320dp_ime_open|collapsed_node|text='No sounds found in your inventory.'
+ui_sound_inventory_picker_dialog|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='No sounds found in your inventory.'
+ui_sound_inventory_picker_dialog|overlay_matrix_landscape_640x360dp|collapsed_node|text='No sounds found in your inventory.'
+ui_sound_inventory_picker_dialog|overlay_matrix_phone_360dp_ime_open|collapsed_node|text='No sounds found in your inventory.'

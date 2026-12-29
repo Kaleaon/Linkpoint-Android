@@ -1,0 +1,1 @@
+quick_prefs_add_setting_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|tag='quick_prefs_catalog_list'

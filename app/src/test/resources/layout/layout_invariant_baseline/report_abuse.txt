@@ -1,0 +1,3 @@
+report_abuse|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|min_touch_target|tag='more_open_report_abuse_btn'
+report_abuse|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='2'
+report_abuse|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='Report Abuse'

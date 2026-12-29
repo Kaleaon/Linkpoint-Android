@@ -163,6 +163,7 @@ data class ConcreteOverlayEntry(
     val rendersAsDialog: Boolean = false,
     val shellPolicy: OverlayShellPolicy = OverlayShellPolicy.PRODUCTION_SHELL,
     val shellOptOutReason: String? = null,
+    val requiresVisualSnapshot: Boolean = true,
     val setup: (TestLinkpointApp) -> Unit = { OverlayFixtureFactory.seedBaseHost(it) },
     val content: @Composable (ViewerHost) -> Unit,
 ) {
@@ -281,18 +282,41 @@ fun OverlayMatrixHost(
     DisposableEffect(hostView, syntheticInsets) {
         var applyObserverHandle: androidx.compose.runtime.snapshots.ObserverHandle? = null
         if (syntheticInsets != null) {
+            val dispatchedDialogs = java.util.Collections.newSetFromMap(
+                java.util.WeakHashMap<android.app.Dialog, Boolean>(),
+            )
             var dispatchScheduled = false
+            var isDispatching = false
+            val dispatchToUndispatchedDialogs = {
+                isDispatching = true
+                try {
+                    for (dialog in ShadowDialog.getShownDialogs()) {
+                        if (dialog.isShowing && dispatchedDialogs.add(dialog)) {
+                            dialog.window?.decorView?.let { decor ->
+                                val _ = ViewCompat.dispatchApplyWindowInsets(decor, syntheticInsets)
+                            }
+                        }
+                    }
+                } finally {
+                    isDispatching = false
+                }
+            }
             val scheduleDialogDispatch = {
-                if (!dispatchScheduled) {
-                    dispatchScheduled = true
-                    val _ = hostView.post {
-                        dispatchScheduled = false
-                        dispatchOverlayWindowInsetsToShownDialogs(syntheticInsets)
+                if (!dispatchScheduled && !isDispatching) {
+                    val hasUndispatchedDialog = ShadowDialog.getShownDialogs().any {
+                        it.isShowing && it !in dispatchedDialogs
+                    }
+                    if (hasUndispatchedDialog) {
+                        dispatchScheduled = true
+                        val _ = hostView.post {
+                            dispatchScheduled = false
+                            dispatchToUndispatchedDialogs()
+                        }
                     }
                 }
             }
             val _ = ViewCompat.dispatchApplyWindowInsets(hostView, syntheticInsets)
-            dispatchOverlayWindowInsetsToShownDialogs(syntheticInsets)
+            dispatchToUndispatchedDialogs()
             scheduleDialogDispatch()
             applyObserverHandle = Snapshot.registerApplyObserver { _, _ ->
                 scheduleDialogDispatch()

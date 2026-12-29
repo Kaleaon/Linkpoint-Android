@@ -811,7 +811,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
 }
 
 @Composable
-private fun MarketplaceConfirmStatusDialog(
+internal fun MarketplaceConfirmStatusDialog(
     row: MarketplaceListingRow,
     listingId: Int,
     activate: Boolean,
@@ -865,7 +865,7 @@ private fun MarketplaceConfirmStatusDialog(
 }
 
 @Composable
-private fun MarketplaceAssociateListingDialog(
+internal fun MarketplaceAssociateListingDialog(
     row: MarketplaceListingRow,
     busy: Boolean,
     onDismiss: () -> Unit,

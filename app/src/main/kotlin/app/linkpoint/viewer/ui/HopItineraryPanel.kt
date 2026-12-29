@@ -696,7 +696,7 @@ private fun HopItineraryStopRow(
 }
 
 @Composable
-private fun HopItineraryNameDialog(
+internal fun HopItineraryNameDialog(
     title: String,
     initialName: String,
     confirmLabel: String,
@@ -742,7 +742,7 @@ private fun HopItineraryNameDialog(
 }
 
 @Composable
-private fun HopItineraryImportDialog(
+internal fun HopItineraryImportDialog(
     onDismiss: () -> Unit,
     onScanQr: () -> Unit,
     onImportRawText: (String) -> Boolean,

@@ -874,7 +874,7 @@ private fun OfflineGridAccountPanel(
 }
 
 @Composable
-private fun OfflineGridClearGridDialog(
+internal fun OfflineGridClearGridDialog(
     target: GridCacheSummary,
     host: ViewerHost?,
     customGrids: List<Any>,

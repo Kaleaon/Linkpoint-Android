@@ -1,0 +1,1 @@
+calendar|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='2'

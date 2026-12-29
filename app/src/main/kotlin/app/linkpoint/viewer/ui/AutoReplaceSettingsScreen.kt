@@ -84,7 +84,7 @@ import kotlinx.coroutines.withContext
 
 private const val DEFAULT_EXPORT_FILENAME = "autoreplace.xml"
 
-private data class EntryEditorRequest(
+internal data class EntryEditorRequest(
     val listName: String,
     val originalKeyword: String? = null,
     val initialKeyword: String = "",
@@ -753,7 +753,7 @@ private fun AutoReplaceEntriesCard(
 }
 
 @Composable
-private fun AutoReplaceDeleteListDialog(
+internal fun AutoReplaceDeleteListDialog(
     candidate: AutoReplaceList,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -793,7 +793,7 @@ private fun AutoReplaceDeleteListDialog(
 }
 
 @Composable
-private fun NewAutoReplaceListDialog(
+internal fun NewAutoReplaceListDialog(
     existingNames: List<String>,
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
@@ -852,7 +852,7 @@ private fun NewAutoReplaceListDialog(
 }
 
 @Composable
-private fun AutoReplaceEntryEditorDialog(
+internal fun AutoReplaceEntryEditorDialog(
     request: EntryEditorRequest,
     onDismiss: () -> Unit,
     onSave: (keyword: String, replacement: String) -> Unit,

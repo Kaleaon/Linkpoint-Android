@@ -492,7 +492,7 @@ internal sealed interface ChangeThumbnailTarget {
     }
 }
 
-private data class PendingThumbnailUpload(
+internal data class PendingThumbnailUpload(
     val previewBitmap: Bitmap,
     val j2cBytes: ByteArray,
     val quote: AssetUploadQuote,
@@ -1166,7 +1166,7 @@ private fun ChangeThumbnailPreviewHeader(
 }
 
 @Composable
-private fun ChangeThumbnailSourceChooserDialog(
+internal fun ChangeThumbnailSourceChooserDialog(
     onDismiss: () -> Unit,
     onCaptureViewport: () -> Unit,
     onChooseDevicePhoto: () -> Unit,
@@ -1202,7 +1202,7 @@ private fun ChangeThumbnailSourceChooserDialog(
 }
 
 @Composable
-private fun ChangeThumbnailFeeConfirmDialog(
+internal fun ChangeThumbnailFeeConfirmDialog(
     targetName: String,
     upload: PendingThumbnailUpload,
     balanceLinden: Int?,

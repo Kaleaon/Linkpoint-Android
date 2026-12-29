@@ -1350,21 +1350,29 @@ internal fun ThemedDialog(
                         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
                         var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
                         val bodyScrollState = rememberScrollState()
-                        val measuredHeaderSlot: @Composable () -> Unit = {
+                        val measuredHeaderSlot: @Composable (Boolean) -> Unit = { recordPinnedHeight ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+                                    .onSizeChanged {
+                                        if (recordPinnedHeight || measuredHeaderHeightPx == 0) {
+                                            measuredHeaderHeightPx = it.height
+                                        }
+                                    },
                             ) {
                                 headerContent(style, headerFocusRequester, handleDismiss)
                             }
                         }
-                        val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
-                            {
+                        val measuredFooterSlot: (@Composable (Boolean) -> Unit)? = if (hasFooter) {
+                            { recordPinnedHeight ->
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onSizeChanged { measuredFooterHeightPx = it.height },
+                                        .onSizeChanged {
+                                            if (recordPinnedHeight || measuredFooterHeightPx == 0) {
+                                                measuredFooterHeightPx = it.height
+                                            }
+                                        },
                                 ) {
                                     val footerChrome = resolveThemedDialogFooterChrome(
                                         headStyle = pack.look.head,
@@ -1477,12 +1485,12 @@ internal fun ThemedDialog(
                                             .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
                                             .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
                                     ) {
-                                        measuredHeaderSlot()
+                                        measuredHeaderSlot(!shouldUnpinChrome)
                                         bodySlot(
                                             !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
                                             !shouldUnpinChrome,
                                         )
-                                        measuredFooterSlot?.invoke()
+                                        measuredFooterSlot?.invoke(!shouldUnpinChrome)
                                     }
                                 }
                             }

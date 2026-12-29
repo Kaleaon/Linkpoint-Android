@@ -1054,7 +1054,7 @@ private fun BuildStudioMediaWhitelistAccordion(
 }
 
 @Composable
-private fun BuildStudioMediaRemoveConfirmDialog(
+internal fun BuildStudioMediaRemoveConfirmDialog(
     targetFaceLabel: String,
     authoringEnabled: Boolean,
     onDismiss: () -> Unit,

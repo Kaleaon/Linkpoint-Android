@@ -1168,7 +1168,7 @@ internal fun OfflineGridAssetUploadCard(
 }
 
 @Composable
-private fun OfflineGridAssetUploadFeeDialog(
+internal fun OfflineGridAssetUploadFeeDialog(
     pending: PendingStagedAssetUpload,
     balanceLinden: Int?,
     busy: Boolean,

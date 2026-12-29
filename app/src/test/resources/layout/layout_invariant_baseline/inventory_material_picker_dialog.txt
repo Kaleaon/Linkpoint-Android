@@ -1,0 +1,7 @@
+inventory_material_picker_dialog|overlay_matrix_foldable_tabletop_600dp|text_visual_overflow|text='No PBR materials found in inventory.'
+inventory_material_picker_dialog|overlay_matrix_font_scale_1.5x_320dp_ime_open|collapsed_node|text='No PBR materials found in inventory.'
+inventory_material_picker_dialog|overlay_matrix_font_scale_1.5x_320dp_ime_open|text_visual_overflow|tag='terrain_material_picker_search'
+inventory_material_picker_dialog|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='No PBR materials found in inventory.'
+inventory_material_picker_dialog|overlay_matrix_font_scale_2.0x_320dp_ime_open|text_visual_overflow|tag='terrain_material_picker_search'
+inventory_material_picker_dialog|overlay_matrix_font_scale_2.0x_320dp_ime_open|text_visual_overflow|text='Filter by texture name or folder…'
+inventory_material_picker_dialog|overlay_matrix_landscape_640x360dp|collapsed_node|text='No PBR materials found in inventory.'

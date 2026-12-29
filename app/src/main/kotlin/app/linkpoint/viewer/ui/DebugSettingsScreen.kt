@@ -693,7 +693,7 @@ private fun DebugSettingRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DebugSettingEditorSheet(
+internal fun DebugSettingEditorSheet(
     entry: DebugSettingEntry,
     categoryLabel: String,
     typeLabel: String,

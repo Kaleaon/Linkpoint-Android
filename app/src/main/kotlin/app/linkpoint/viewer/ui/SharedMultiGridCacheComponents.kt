@@ -213,7 +213,7 @@ internal fun SharedCachedGridRow(
  * warning callout, and stacked "Clear & Relog Now", "Clear Only", and "Cancel" actions.
  */
 @Composable
-private fun SharedSessionAwareCacheClearDialog(
+internal fun SharedSessionAwareCacheClearDialog(
     title: String,
     message: String,
     onConfirmAndRelog: () -> Unit,

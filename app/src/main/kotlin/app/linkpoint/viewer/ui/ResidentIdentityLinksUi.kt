@@ -604,7 +604,7 @@ private fun IdentityInlineUndoBanner(
 }
 
 @Composable
-private fun LinkAltPickerDialog(
+internal fun LinkAltPickerDialog(
     host: ViewerHost,
     targetDisplayName: String,
     candidates: List<AltLinkCandidate>,

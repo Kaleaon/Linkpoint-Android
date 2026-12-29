@@ -1,0 +1,2 @@
+translation_target_language_sheet|overlay_matrix_font_scale_1.5x_320dp_ime_open|collapsed_node|tag='translation_language_picker_list'
+translation_target_language_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|tag='translation_language_picker_list'

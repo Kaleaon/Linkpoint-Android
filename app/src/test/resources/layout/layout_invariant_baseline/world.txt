@@ -1,0 +1,4 @@
+world|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|min_touch_target|tag='world_posture_toggle'
+world|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|sibling_overlap|tag='world_fly_chip' <-> tag='world_zen_toggle'
+world|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='Cam'
+world|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='Fly'

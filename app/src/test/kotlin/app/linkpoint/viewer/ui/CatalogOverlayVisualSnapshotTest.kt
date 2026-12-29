@@ -122,8 +122,11 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val HIGH_RISK_ARCHETYPE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
         OverlayRegistry.CONCRETE_ENTRIES
             .filter { entry ->
-                entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
-                    entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
+                entry.requiresVisualSnapshot &&
+                    (
+                        entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
+                            entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
+                        )
             }
             .map { it.surfaceId }
     }
@@ -197,6 +200,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val CORE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
         val primarySet = PRIMARY_SNAPSHOT_SURFACE_IDS.toSet()
         OverlayRegistry.CONCRETE_ENTRIES
+            .filter { it.requiresVisualSnapshot }
             .map { it.surfaceId }
             .filter { it !in primarySet }
     }

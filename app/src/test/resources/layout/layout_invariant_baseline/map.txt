@@ -1,0 +1,2 @@
+map|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_1.5x|structural|tag='map_jump_grid_button'
+map|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|structural|tag='map_jump_grid_button'

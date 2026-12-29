@@ -1,0 +1,7 @@
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|collapsed_node|tag='contacts_add_button'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|collapsed_node|tag='linkpoint_state_block_primary_cta'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|collapsed_node|text='Add Contact'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|collapsed_node|text='Save notes and external links for reside'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|tag='contacts_search_input'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='2'
+contacts|flip_phone_sc3218_320dp_shell_chrome_keypad_font_scale_2.0x|text_visual_overflow|text='Search directory'
