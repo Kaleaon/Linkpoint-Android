@@ -425,7 +425,7 @@ internal fun NearbyChatOverlayStrip(
                             stepInnerLength = 3.5.dp,
                             stepInset = 2.dp,
                             isFocused = false,
-                            surfaceBackground = look.panelSurface,
+                            surfaceBackground = pillContainerColor,
                         )
 
                     NearbyChatToastChromeStyle.STANDARD -> Modifier

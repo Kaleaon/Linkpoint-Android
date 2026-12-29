@@ -112,7 +112,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                             .testTag("places_favorites_reorder_toggle"),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Action.Sort,
+                            imageVector = LinkpointIcons.Action.SwapVertical,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

@@ -23,6 +23,31 @@ object ViewportOverlayRoleScanner {
             "role = ThemedSurfaceRole.VIEWPORT_OVERLAY. Use ThemedViewportOverlay(...) instead -> ${line.trim()}"
     }
 
+    data class OuterColorCaptureViolation(
+        val filePath: String,
+        val lineNumber: Int,
+        val token: String,
+        val line: String,
+    ) {
+        override fun toString(): String = "$filePath:$lineNumber: outer color token '$token' captured inside frosted " +
+            "viewport overlay lambda; read inner MaterialTheme.colorScheme or inherit LocalContentColor.current -> ${line.trim()}"
+    }
+
+    /**
+     * Monitored viewport overlay files checked for outer color-token captures (`cs.*`,
+     * `bannerColors.content`, `fgColor`) inside `ThemedViewportOverlay` and
+     * `ThemedSurface(role = ThemedSurfaceRole.VIEWPORT_OVERLAY)` content lambdas.
+     */
+    val CALIBRATED_TOKEN_MONITORED_FILES: List<String> = listOf(
+        "BuildMarqueeOverlay.kt",
+        "LookCompareOverlay.kt",
+        "SoundRadarOverlay.kt",
+        "TerrainSculptStudio.kt",
+        "VoiceActionCoordinator.kt",
+        "WorldModeBanners.kt",
+        "WorldStatusBanners.kt",
+    )
+
     /**
      * Monitored viewport overlay files (relative to `app/src/main/kotlin/app/linkpoint/viewer/ui/`)
      * mapped to their maximum allowed count of legitimate non-floating `ThemedSurface` calls
@@ -43,14 +68,21 @@ object ViewportOverlayRoleScanner {
     )
 
     private val THEMED_SURFACE_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])ThemedSurface\s*\(""")
+    private val THEMED_VIEWPORT_OVERLAY_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])ThemedViewportOverlay\s*\(""")
     private val VIEWPORT_OVERLAY_ROLE_REGEX = Regex("""\brole\s*=\s*ThemedSurfaceRole\.VIEWPORT_OVERLAY\b""")
     private val USE_DEFAULT_BORDER_FALSE_REGEX = Regex("""\buseDefaultBorder\s*=\s*false\b""")
     private val INLINE_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-non-overlay-surface:\s*\S+""")
+    private val INLINE_OUTER_COLOR_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-outer-overlay-color:\s*\S+""")
+    private val LOCAL_CS_REBIND_REGEX = Regex("""\bval\s+cs\s*=\s*MaterialTheme\.colorScheme\b""")
+    private val OUTER_CS_TOKEN_REGEX = Regex("""(?<![A-Za-z0-9_.])cs\.[A-Za-z_][A-Za-z0-9_]*""")
+    private val OUTER_CONTENT_TOKEN_REGEX = Regex("""(?<![A-Za-z0-9_.])(?:bannerColors\.content|fgColor)\b""")
+    private val LOCAL_COMPOSABLE_LAMBDA_REGEX = Regex("""\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*@Composable\b""")
 
     fun resolveAppUiRoot(): File {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../app/src/main/kotlin/app/linkpoint/viewer/ui"),
         )
         return candidates.firstOrNull { it.isDirectory }
             ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
@@ -97,6 +129,130 @@ object ViewportOverlayRoleScanner {
             }
         }
         return violations
+    }
+
+    fun scanDirectoryForOuterColorCaptures(uiRoot: File): List<OuterColorCaptureViolation> {
+        val violations = mutableListOf<OuterColorCaptureViolation>()
+        for (relPath in CALIBRATED_TOKEN_MONITORED_FILES) {
+            val file = File(uiRoot, relPath)
+            require(file.isFile) {
+                "Monitored viewport overlay file missing: ${file.path}"
+            }
+            violations += scanSourceForOuterColorCaptures(relPath, file.readText())
+        }
+        return violations
+    }
+
+    fun scanSourceForOuterColorCaptures(filePath: String, source: String): List<OuterColorCaptureViolation> {
+        val masked = maskCommentsAndStrings(source)
+        val rawLines = source.lines()
+        val lineStarts = computeLineStartOffsets(source)
+        val helperLambdas = collectLocalComposableLambdas(masked)
+        val seen = LinkedHashSet<Triple<Int, String, String>>()
+        val violations = mutableListOf<OuterColorCaptureViolation>()
+
+        fun scanBodyRange(bodyStart: Int, bodyEnd: Int) {
+            val bodyMasked = masked.substring(bodyStart, bodyEnd)
+            val rebindsCsLocally = LOCAL_CS_REBIND_REGEX.containsMatchIn(bodyMasked)
+            if (!rebindsCsLocally) {
+                for (match in OUTER_CS_TOKEN_REGEX.findAll(bodyMasked)) {
+                    val absOffset = bodyStart + match.range.first
+                    val lineNumber = lineNumberForOffset(lineStarts, absOffset)
+                    val rawLine = rawLines.getOrElse(lineNumber - 1) { "" }
+                    if (INLINE_OUTER_COLOR_EXEMPTION_REGEX.containsMatchIn(rawLine)) continue
+                    val key = Triple(lineNumber, match.value, rawLine)
+                    if (seen.add(key)) {
+                        violations += OuterColorCaptureViolation(
+                            filePath = filePath,
+                            lineNumber = lineNumber,
+                            token = match.value,
+                            line = rawLine,
+                        )
+                    }
+                }
+            }
+            for (match in OUTER_CONTENT_TOKEN_REGEX.findAll(bodyMasked)) {
+                val absOffset = bodyStart + match.range.first
+                val lineNumber = lineNumberForOffset(lineStarts, absOffset)
+                val rawLine = rawLines.getOrElse(lineNumber - 1) { "" }
+                if (INLINE_OUTER_COLOR_EXEMPTION_REGEX.containsMatchIn(rawLine)) continue
+                val key = Triple(lineNumber, match.value, rawLine)
+                if (seen.add(key)) {
+                    violations += OuterColorCaptureViolation(
+                        filePath = filePath,
+                        lineNumber = lineNumber,
+                        token = match.value,
+                        line = rawLine,
+                    )
+                }
+            }
+        }
+
+        val overlayCallOpenParens = mutableListOf<Int>()
+        for (match in THEMED_VIEWPORT_OVERLAY_CALL_REGEX.findAll(masked)) {
+            overlayCallOpenParens += match.range.last
+        }
+        for (match in THEMED_SURFACE_CALL_REGEX.findAll(masked)) {
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingCloseParen(masked, openParenIdx) ?: continue
+            val argsMasked = masked.substring(openParenIdx + 1, closeParenIdx)
+            if (VIEWPORT_OVERLAY_ROLE_REGEX.containsMatchIn(argsMasked)) {
+                overlayCallOpenParens += openParenIdx
+            }
+        }
+
+        for (openParenIdx in overlayCallOpenParens) {
+            val closeParenIdx = findMatchingCloseParen(masked, openParenIdx) ?: continue
+            var braceIdx = closeParenIdx + 1
+            while (braceIdx < masked.length && masked[braceIdx].isWhitespace()) {
+                braceIdx++
+            }
+            if (braceIdx >= masked.length || masked[braceIdx] != '{') continue
+            val closeBraceIdx = findMatchingCloseBrace(masked, braceIdx) ?: continue
+            val bodyStart = braceIdx + 1
+            scanBodyRange(bodyStart, closeBraceIdx)
+
+            val bodyMasked = masked.substring(bodyStart, closeBraceIdx)
+            for ((helperName, helperRange) in helperLambdas) {
+                if (helperRange.first < openParenIdx && Regex("""\b${Regex.escape(helperName)}\s*\(""").containsMatchIn(bodyMasked)) {
+                    scanBodyRange(helperRange.first, helperRange.last)
+                }
+            }
+        }
+
+        return violations.sortedBy { it.lineNumber }
+    }
+
+    private fun collectLocalComposableLambdas(masked: String): List<Pair<String, IntRange>> {
+        val result = mutableListOf<Pair<String, IntRange>>()
+        for (match in LOCAL_COMPOSABLE_LAMBDA_REGEX.findAll(masked)) {
+            val name = match.groupValues[1]
+            val eqIdx = masked.indexOf('=', match.range.last + 1)
+            if (eqIdx < 0) continue
+            var braceIdx = eqIdx + 1
+            while (braceIdx < masked.length && masked[braceIdx].isWhitespace()) {
+                braceIdx++
+            }
+            if (braceIdx >= masked.length || masked[braceIdx] != '{') continue
+            val closeBraceIdx = findMatchingCloseBrace(masked, braceIdx) ?: continue
+            result += name to ((braceIdx + 1)..closeBraceIdx)
+        }
+        return result
+    }
+
+    private fun findMatchingCloseBrace(text: String, openBraceIdx: Int): Int? {
+        var depth = 0
+        for (i in openBraceIdx until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return null
     }
 
     private fun computeLineStartOffsets(source: String): IntArray {

@@ -195,6 +195,14 @@ internal data class WorldHudLayoutMetrics(
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
+    val sideToolbarStartClearance: Dp = 0.dp,
+    val sideToolbarEndClearance: Dp = 0.dp,
+    val sideToolbarReserves: WorldSideToolbarEdgeBandReserves = WorldSideToolbarEdgeBandReserves(),
+    val active2dOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = maxWidth.value,
+        viewportHeightDp = maxHeight.value,
+    ),
+    val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
     val showArPassthroughHud: Boolean = false,
 ) {
     val isOneHandedActive: Boolean
@@ -601,6 +609,10 @@ internal class WorldScreenState(
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarHeightPx by mutableIntStateOf(0)
+    var leftToolbarRailWidthPx by mutableIntStateOf(0)
+    var leftToolbarRailHeightPx by mutableIntStateOf(0)
+    var rightToolbarRailWidthPx by mutableIntStateOf(0)
+    var rightToolbarRailHeightPx by mutableIntStateOf(0)
     var hudTouchRestoreNonce by mutableIntStateOf(0)
     var wasImeVisible by mutableStateOf(false)
     var stepFwd by mutableIntStateOf(0)
@@ -758,14 +770,9 @@ internal class WorldScreenState(
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
 
-    val desktopFloaterOpen: Boolean
-        get() = hasVisibleDesktopFloaters(
-            layoutState = layoutState,
-            desktopFloatersActive = isDesktopFloatersActive,
-            hud2dEditLayoutMode = hud2dEditLayoutMode,
-        )
-
-    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+    fun evaluatePointerCapturePolicy(
+        desktopFloaterFocusedOverride: Boolean = desktopFloaterFocused,
+    ): Boolean = PointerCapturePolicy.shouldCapture(
         isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
         worldActive = isActive,
         windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
@@ -774,11 +781,7 @@ internal class WorldScreenState(
         isInPip = isInPip,
         dockedPanelOpen = dockedPanelOpen,
         theaterCockpitActive = theaterCockpitActive,
-        desktopFloaterOpen = hasVisibleDesktopFloaters(
-            layoutState = host.layoutState.value,
-            desktopFloatersActive = isDesktopFloatersActive,
-            hud2dEditLayoutMode = hud2dEditLayoutMode,
-        ),
+        desktopFloaterFocused = desktopFloaterFocusedOverride,
     )
 
     fun handlePointerCaptureChanged(hasCapture: Boolean) {
@@ -1077,6 +1080,14 @@ internal class WorldScreenState(
         chatMiniFeedExpanded = next.chatMiniFeedExpanded
     }
 
+    fun enterHudEditLayoutMode() {
+        applyOverlayState(currentOverlayState().enterHudEditLayoutMode(), nextPick = null)
+    }
+
+    fun exitHudEditLayoutMode() {
+        applyOverlayState(currentOverlayState().exitHudEditLayoutMode())
+    }
+
     fun enterHud2dEditLayoutMode() {
         applyOverlayState(currentOverlayState().enterHud2dEditLayoutMode(), nextPick = null)
     }
@@ -1095,12 +1106,14 @@ internal class WorldScreenState(
     }
 
     fun openOrToggleVoiceControls(toggle: Boolean = false) {
-        selectedPick = null
-        camControlsExpanded = false
         val onOpenDockedPane = this.onOpenDockedPane
         when {
             isDesktopFloatersActive -> {
-                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                exitHud2dEditLayoutMode()
+                exitHudEditLayoutMode()
+                selectedPick = null
+                camControlsExpanded = false
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) openTool(ActiveWorldTool.NONE)
                 if (toggle) {
                     onToggleDesktopFloater?.invoke("voice")
                         ?: onOpenDesktopFloater?.invoke("voice")
@@ -1122,17 +1135,15 @@ internal class WorldScreenState(
             }
 
             isSplitCockpitDocked && onOpenDockedPane != null -> {
-                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                exitHud2dEditLayoutMode()
+                exitHudEditLayoutMode()
+                selectedPick = null
+                camControlsExpanded = false
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) openTool(ActiveWorldTool.NONE)
                 onOpenDockedPane(SplitCockpitPane.VOICE)
             }
 
-            toggle -> {
-                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) {
-                    ActiveWorldTool.NONE
-                } else {
-                    ActiveWorldTool.VOICE_MIXER
-                }
-            }
+            toggle -> toggleTool(ActiveWorldTool.VOICE_MIXER)
 
             else -> openTool(ActiveWorldTool.VOICE_MIXER)
         }
@@ -1150,6 +1161,9 @@ internal class WorldScreenState(
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
         if (clearComposeFocus) {
             focusManager.clearFocus(force = true)
+            if (!desktopModalOverlayOpen) {
+                desktopFloaterFocused = false
+            }
         }
         composeHudFocused = false
         surfaceHasViewFocus = true

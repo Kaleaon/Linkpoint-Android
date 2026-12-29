@@ -22,8 +22,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -110,7 +108,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
-internal val PIPBOY_TERMINAL_WIDE_MIN_WIDTH = 600.dp
 internal const val PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP = 180f
 internal const val PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP = 112f
 internal const val PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP = 44f
@@ -177,6 +174,7 @@ internal fun PipBoyInventoryInspectorPane(
     isOpenSimGrid: Boolean = false,
     onEditGesture: (InventoryItem) -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
+    onAttachConflict: ((AttachConflictPreview) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -604,11 +602,10 @@ internal fun PipBoyInventoryInspectorPane(
                                             enabled = canMutateOutfit,
                                             primary = !isAttached,
                                             onClick = {
-                                                val isLibraryItem = inv.isLibraryItem(resolved)
-                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                                routeOutcome(res, attachFailedMsg) { ok ->
-                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
-                                                }
+                                                performPipBoyInlineAttach(
+                                                    host, inv, ctx, item, resolved, add = false, attachFailedMsg,
+                                                    R.string.social_info_notice_attached_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_wear"),
                                         )
@@ -616,11 +613,10 @@ internal fun PipBoyInventoryInspectorPane(
                                             label = stringResource(R.string.inventory_pipboy_action_add),
                                             enabled = canMutateOutfit,
                                             onClick = {
-                                                val isLibraryItem = inv.isLibraryItem(resolved)
-                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                                routeOutcome(res, attachFailedMsg) { ok ->
-                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
-                                                }
+                                                performPipBoyInlineAttach(
+                                                    host, inv, ctx, item, resolved, add = true, attachFailedMsg,
+                                                    R.string.social_info_notice_added_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_add"),
                                         )
@@ -728,18 +724,6 @@ internal fun PipBoyInventoryInspectorPane(
             }
         }
     }
-}
-
-private fun formatPipBoyOutfitDetail(
-    context: android.content.Context,
-    detail: String?,
-    isLibraryItem: Boolean,
-    fallbackResId: Int,
-    itemName: String,
-): String = if (isLibraryItem && !detail.isNullOrBlank()) {
-    detail
-} else {
-    context.getString(fallbackResId, itemName)
 }
 
 /**
@@ -1628,7 +1612,11 @@ internal fun PipBoyInventoryTerminalBody(
                                     onOpenFolder = ::openFolderFromTerminal,
                                     onOpenItem = handlePrimaryItemTap,
                                     onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                    onAttachPicker = { item -> attachPickerItem = item },
+                                    onAttachPicker = { item ->
+                                        attachPickerInitialFilter = AttachmentPointFilter.ALL
+                                        attachPickerItem = item
+                                    },
+                                    onAttachConflict = { preview -> pendingAttachConflict = preview },
                                     onWearFolderOutfit = ::wearFolderOutfitFromInspector,
                                     onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
                                     onOpenMoreSheet = { target -> activeSheetTarget = target },
@@ -1843,7 +1831,7 @@ internal fun InventoryUtilityChipRow(
                         imageVector = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
                             LinkpointIcons.Nav.ArrowDownward
                         } else {
-                            Icons.Filled.SortByAlpha
+                            LinkpointIcons.Action.SortAlpha
                         },
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),

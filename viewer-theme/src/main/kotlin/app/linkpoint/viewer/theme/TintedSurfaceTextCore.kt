@@ -122,7 +122,7 @@ fun resolveTintedSurfaceText(
             if (checkSecondary && ColorContrast.contrastRatio(candidate.secondaryContentColor, bg) < textFloor) {
                 return false
             }
-            if (checkBorder && ColorContrast.contrastRatio(border!!, bg) < chromeFloor) {
+            if (checkBorder && ColorContrast.contrastRatio(border, bg) < chromeFloor) {
                 return false
             }
         }
@@ -180,3 +180,32 @@ fun ColorScheme.resolveTintedSurfaceText(
         highContrast = highContrast,
     )
 }
+
+/**
+ * Convenience [ColorScheme] + [ResolvedLook] overload of [resolveTintedSurfaceText] that
+ * composites the translucent tint over [ColorScheme.surface], [ColorScheme.surfaceContainerLow],
+ * [ColorScheme.surfaceContainerHigh], [ResolvedLook.cardContrastBackdrops] (including
+ * [ResolvedLook.glossCardSurface] for [SurfaceTreatment.GLOSS] and
+ * [ResolvedLook.frostedCardEnvelope] for [SurfaceTreatment.FROSTED]), and any [extraBackdrops].
+ */
+fun ColorScheme.resolveTintedSurfaceText(
+    look: ResolvedLook,
+    tintColor: Color,
+    tintAlpha: Float,
+    preferredContentColor: Color = tintColor,
+    preferredSecondaryContentColor: Color = preferredContentColor,
+    preferredBorderColor: Color? = null,
+    extraBackdrops: List<Color> = emptyList(),
+    highContrast: Boolean = look.highContrast,
+): TintedSurfaceContentColors = resolveTintedSurfaceText(
+    tintColor = tintColor,
+    tintAlpha = tintAlpha,
+    preferredContentColor = preferredContentColor,
+    preferredSecondaryContentColor = preferredSecondaryContentColor,
+    preferredBorderColor = preferredBorderColor,
+    extraBackdrops = buildList(look.cardContrastBackdrops.size + extraBackdrops.size) {
+        addAll(look.cardContrastBackdrops)
+        addAll(extraBackdrops)
+    },
+    highContrast = highContrast || look.highContrast,
+)

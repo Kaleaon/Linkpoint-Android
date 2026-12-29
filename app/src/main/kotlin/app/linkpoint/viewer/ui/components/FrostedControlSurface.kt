@@ -119,7 +119,7 @@ internal fun resolveFrostedControlSurface(
     val rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawBorderColor,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedControlSurfaceSpec(
         tint = calibratedTint,

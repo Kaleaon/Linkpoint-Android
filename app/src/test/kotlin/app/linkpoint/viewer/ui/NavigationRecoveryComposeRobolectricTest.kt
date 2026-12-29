@@ -1,27 +1,35 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -31,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -563,5 +572,187 @@ class NavigationRecoveryComposeRobolectricTest {
         )
         assertEquals(RenderedNavChromeMode.COMPACT_BAR, keypadMode)
         assertEquals(navLayout.compactItems, resolveVisibleNavDestinations(navLayout, keypadMode))
+    }
+
+    @Test
+    fun liquidGlassBookCompactRail_resolvesStartRailAndWideItemsWhileOtherChromesStayCompact() {
+        val navLayout = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val narrowBookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 376, top = 0, right = 384, bottom = 460),
+            isSeparating = true,
+        )
+        val narrowCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 760.dp,
+            posture = narrowBookPosture,
+        )
+        assertFalse(narrowCompactBookPolicy.useStartRail)
+
+        val liquidGlassUseStartRail = narrowCompactBookPolicy.useStartRail ||
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            )
+        assertTrue(liquidGlassUseStartRail)
+        val liquidGlassMode = resolveRenderedNavChromeMode(
+            effectiveNavChrome = NavChrome.LIQUID_GLASS,
+            useStartRail = liquidGlassUseStartRail,
+            isUltraCompact = true,
+            suppressPspPivotStrip = narrowCompactBookPolicy.collapseHeaderToSingleLine,
+        )
+        assertEquals(RenderedNavChromeMode.START_RAIL, liquidGlassMode)
+        assertEquals(navLayout.wideItems, resolveVisibleNavDestinations(navLayout, liquidGlassMode))
+
+        // Non-Liquid-Glass narrow book foldable stays COMPACT_BAR / compactItems.
+        val bottomDockUseStartRail = narrowCompactBookPolicy.useStartRail ||
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            )
+        assertFalse(bottomDockUseStartRail)
+        val bottomDockMode = resolveRenderedNavChromeMode(
+            effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+            useStartRail = bottomDockUseStartRail,
+            isUltraCompact = true,
+            suppressPspPivotStrip = narrowCompactBookPolicy.collapseHeaderToSingleLine,
+        )
+        assertEquals(RenderedNavChromeMode.COMPACT_BAR, bottomDockMode)
+        assertEquals(navLayout.compactItems, resolveVisibleNavDestinations(navLayout, bottomDockMode))
+
+        // Keypad mode forces COMPACT_BAR even on compact-height narrow book Liquid Glass.
+        val keypadEffectiveChrome = resolveEffectiveNavChrome(
+            requested = NavChrome.LIQUID_GLASS,
+            keypadActive = true,
+        )
+        val keypadUseStartRail = narrowCompactBookPolicy.useStartRail ||
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = keypadEffectiveChrome,
+                keypadActive = true,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            )
+        assertFalse(keypadUseStartRail)
+        val keypadMode = resolveRenderedNavChromeMode(
+            effectiveNavChrome = keypadEffectiveChrome,
+            useStartRail = keypadUseStartRail,
+            isUltraCompact = true,
+            suppressPspPivotStrip = narrowCompactBookPolicy.collapseHeaderToSingleLine,
+        )
+        assertEquals(RenderedNavChromeMode.COMPACT_BAR, keypadMode)
+        assertEquals(navLayout.compactItems, resolveVisibleNavDestinations(navLayout, keypadMode))
+    }
+
+    @Test
+    fun compactHeightNarrowBookLiquidGlass_omitsRailVisibleMoreTilesAndShowsWideRailSettingsPreview() {
+        val viewportWidthInt = 760
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val navLayout = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val wideRailPreviewTitle = app.getString(R.string.settings_nav_layout_wide_rail_preview_title)
+        val compactPreviewTitle = app.getString(R.string.settings_nav_layout_compact_preview_title)
+        var capturedMode: RenderedNavChromeMode? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val snack = remember { SnackbarHostState() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { 376.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { 384.dp.roundToPx() },
+                    bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                ),
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = false,
+                isCompactHeight = true,
+                windowWidthDp = viewportWidthInt.dp,
+                posture = bookPosture,
+            )
+            // Intentionally seed an outer COMPACT_BAR to prove LiquidGlassShell itself overrides
+            // LocalRenderedNavChromeMode to START_RAIL for its content subtree.
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+                LocalRenderedNavChromeMode provides RenderedNavChromeMode.COMPACT_BAR,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    val look = LocalLinkpointLook.current
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "More",
+                            subtitle = "Morris",
+                            balance = "L$ 500",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            navLayout = navLayout,
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            look = look,
+                        ),
+                    ) {
+                        capturedMode = LocalRenderedNavChromeMode.current
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) {
+                                MoreScreen(
+                                    host = app.host,
+                                    visibleNavDestinations = resolveCurrentVisibleNavDestinations(navLayout),
+                                )
+                            }
+                            SettingsNavigationLayoutPanel(
+                                host = app.host,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                collapsible = false,
+                                expanded = true,
+                                onToggleExpanded = {},
+                                collapseToggleTestTag = "settings_nav_layout_toggle",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(RenderedNavChromeMode.START_RAIL, capturedMode)
+        val _ = composeRule.onNodeWithTag("shell_liquid_glass_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_liquid_glass_dock").assertDoesNotExist()
+
+        // All wideItems destinations are visible in the floating start rail, so MoreScreen must not
+        // duplicate them as recovery tiles.
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_nav_map").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_inventory").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_nav_people").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_nav_chat").fetchSemanticsNodes().size)
+
+        // SettingsNavigationLayoutPanel must hide compact slot chips and render the Wide Rail preview.
+        assertEquals(0, composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_5").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithText(wideRailPreviewTitle).assertExists()
+        composeRule.onNodeWithText(compactPreviewTitle).assertDoesNotExist()
     }
 }
