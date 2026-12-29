@@ -115,6 +115,20 @@ object LookResolver {
     fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose native controls
+     * (text fields, progress indicators) keep Aqua structural identity even when high-contrast
+     * mode downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaControls(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose desktop taskbar
+     * preserves floating dock geometry and rounded control radii even when high-contrast mode
+     * downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaFloatingDock(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
@@ -171,7 +185,12 @@ object LookResolver {
      * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
      */
     fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
-        2.dp
+        val bevel = resolveRetroControlBevel(layout)
+        if (bevel.enabled && bevel.doubleBevel) {
+            bevel.thickness * 2
+        } else {
+            bevel.thickness
+        }
     } else {
         0.dp
     }
@@ -182,7 +201,10 @@ object LookResolver {
 
         CardStyle.CAP -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        CardStyle.CHAMFER -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -209,7 +231,10 @@ object LookResolver {
 
         CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        CardStyle.CHAMFER -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -483,7 +508,8 @@ object LookResolver {
      */
     fun navIndicatorShapeFor(layout: LayoutPack): Shape {
         if (layout.look.card == CardStyle.CHAMFER) {
-            return CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            return resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
         }
         val radius = layout.navIndicatorRadius
         return if (radius.isZero) {
@@ -1207,6 +1233,30 @@ object LookResolver {
         val liquidGlassRimBorder = liquidGlassTokens.rimBorder
         val liquidGlassActivePillBorder = liquidGlassTokens.activePillBorder
 
+        val macAquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
+        val macAquaPinstripeStripe = if (macAquaPolicy.allowPinstripe) {
+            colorScheme.onSurface
+        } else {
+            colorScheme.surfaceContainerHigh
+        }
+        val macAquaPinstripeForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+        val macAquaPinstripeSecondaryForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurfaceVariant,
+            minRatio = textFloor,
+        )
+
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
             look = look,
@@ -1338,6 +1388,8 @@ object LookResolver {
             flatOverlayChrome = flatOverlayChrome,
             surfaceTreatment = surfaceTreatment,
             chromeProfile = chromeProfile,
+            usesMacAquaControls = usesMacAquaControls(layout),
+            usesMacAquaFloatingDock = usesMacAquaFloatingDock(layout),
             headerBackground = headerBg,
             headerForeground = headerFg,
             headerDividerColor = headerDividerColor,
@@ -1447,6 +1499,8 @@ object LookResolver {
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
             frostedCardEnvelope = frostedCardEnvelope,
+            macAquaPinstripeForeground = macAquaPinstripeForeground,
+            macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )
     }
 

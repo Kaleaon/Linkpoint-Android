@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMade
-import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -463,8 +460,8 @@ internal fun TransactionLedgerCard(
     }
     val badgeIcon = when {
         isFailed -> LinkpointIcons.Status.ErrorOutline
-        notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
-        notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
+        notice.direction == PaymentDirection.INCOMING -> LinkpointIcons.World.TxInboundArrow
+        notice.direction == PaymentDirection.OUTGOING -> LinkpointIcons.World.TxOutboundArrow
         else -> LinkpointIcons.Status.Info
     }
     val badgeTagSuffix = when {
@@ -812,15 +809,17 @@ internal fun TransactionsInsightsSection(
             }
 
             AnimatedVisibility(visible = expanded) {
+                val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = density.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .testTag("transactions_insights_mode_toggle"),
                         horizontalSpacing = density.compactSpacing,
                         verticalSpacing = density.compactSpacing,
@@ -940,6 +939,7 @@ internal fun TransactionsInsightsSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(vertical = controlExtraSpacing)
                                 .testTag("transactions_30d_net_summary_line"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -1085,7 +1085,10 @@ internal fun TransactionsInsightsSection(
                     }
 
                     ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = controlExtraSpacing)
+                            .testTag("transactions_ledger_actions"),
                         horizontalSpacing = density.listSpacing,
                         verticalSpacing = density.compactSpacing,
                     ) {

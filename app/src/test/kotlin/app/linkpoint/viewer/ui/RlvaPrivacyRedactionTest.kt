@@ -25,10 +25,12 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.TestLinkpointApp
@@ -437,5 +439,117 @@ class RlvaPrivacyRedactionTest {
         assertFalse(renderer.showWorldHoverTextLabels)
         assertFalse(renderer.showHudHoverTextLabels)
         assertFalse(renderer.showSpatialPinLabels)
+    }
+
+    @Test
+    fun worldActionSheetRedactsWorldAndHudHoverTextAndFallbackNameIndependently() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObj = UUID.randomUUID()
+        val worldObjId = UUID.randomUUID()
+        val hudObjId = UUID.randomUUID()
+
+        val worldObj = SimObject(
+            localId = 801L,
+            fullId = worldObjId,
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 30f),
+            text = "Secret World Hovertext",
+        )
+        val hudObj = SimObject(
+            localId = 802L,
+            fullId = hudObjId,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP,
+            position = Vec3.ZERO,
+            text = "Private HUD Hovertext",
+        )
+
+        // Direct unit check on resolveObjectDisplayName fallback gating.
+        assertEquals(
+            "Unnamed object",
+            resolveObjectDisplayName(
+                obj = worldObj,
+                props = null,
+                knownNames = emptyMap(),
+                fallbackLabel = "Unnamed object",
+                allowHoverTextFallback = false,
+            ),
+        )
+        assertEquals(
+            "Secret World Hovertext",
+            resolveObjectDisplayName(
+                obj = worldObj,
+                props = null,
+                knownNames = emptyMap(),
+                fallbackLabel = "Unnamed object",
+                allowHoverTextFallback = true,
+            ),
+        )
+
+        host.session.scene.putForTest(worldObj)
+        host.session.scene.putForTest(hudObj)
+
+        val worldHit = WorldPicker.defaultTouchHit(
+            obj = worldObj,
+            worldPos = worldObj.position,
+            distance = 4f,
+        )
+        val hudHit = WorldPicker.defaultTouchHit(
+            obj = hudObj,
+            worldPos = Vec3.ZERO,
+            distance = 0f,
+        )
+
+        val activeHit = mutableStateOf(worldHit)
+        applyRlvaCommand(app, lockObj, "@clear")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = host,
+                    hit = activeHit.value,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // World hovertext is visible initially.
+        assertTrue(composeRule.onAllNodesWithText("Secret World Hovertext", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        // @showhovertextworld=n hides world hovertext and fallback name, but HUD hovertext remains visible.
+        applyRlvaCommand(app, lockObj, "@showhovertextworld=n")
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Secret World Hovertext", substring = true).fetchSemanticsNodes().size)
+
+        activeHit.value = hudHit
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Private HUD Hovertext", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        // @showhovertexthud=n hides HUD hovertext while allowing world hovertext.
+        applyRlvaCommand(app, lockObj, "@showhovertextworld=y")
+        applyRlvaCommand(app, lockObj, "@showhovertexthud=n")
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Private HUD Hovertext", substring = true).fetchSemanticsNodes().size)
+
+        activeHit.value = worldHit
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Secret World Hovertext", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        // Per-object @showhovertext:<uuid>=n hides only that object's hovertext.
+        applyRlvaCommand(app, lockObj, "@clear")
+        applyRlvaCommand(app, lockObj, "@showhovertext:$worldObjId=n")
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Secret World Hovertext", substring = true).fetchSemanticsNodes().size)
+
+        activeHit.value = hudHit
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Private HUD Hovertext", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        // Clean up RLVa restrictions on shared test host.
+        applyRlvaCommand(app, lockObj, "@clear")
     }
 }

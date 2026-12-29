@@ -163,6 +163,12 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
             stargateExpanded.titleBarFocusShape,
         )
 
+        val cyberpunkExpanded = resolveChrome(LayoutPacks.CYBERPUNK, isShaded = false)
+        assertEquals(
+            CutCornerShape(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            cyberpunkExpanded.titleBarFocusShape,
+        )
+
         val pipBoyExpanded = resolveChrome(LayoutPacks.PIP_BOY, isShaded = false)
         assertEquals(DesktopHeaderStyle.TERMINAL_BAR, pipBoyExpanded.headerStyle)
         assertTrue("PIP_BOY expanded must use monospace title", pipBoyExpanded.useMonospaceTitle)

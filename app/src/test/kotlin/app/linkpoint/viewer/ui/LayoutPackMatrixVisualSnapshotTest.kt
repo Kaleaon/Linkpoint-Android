@@ -48,11 +48,23 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
     const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
     const val BUCKET_TABLET_1024DP_LIGHT = "tablet_1024dp_light"
+    const val BUCKET_TABLET_1024DP_CHAT = "tablet_1024dp_chat"
+    const val BUCKET_TABLET_1024DP_INVENTORY = "tablet_1024dp_inventory"
+    const val BUCKET_TABLET_PORTRAIT_800DP_CHAT = "tablet_portrait_800dp_chat"
 
     /**
      * Canonical screen rendered inside each layout pack's navigation shell chrome.
      */
     const val CANONICAL_SCREEN_ID = "settings"
+
+    /**
+     * Representative multi-pane and input-heavy screens covered across all 21 packs on tablets.
+     */
+    val TABLET_REPRESENTATIVE_SCREEN_IDS: List<String> = listOf(
+        CANONICAL_SCREEN_ID,
+        "chat",
+        "inventory",
+    )
 
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_PHONE_320DP,
@@ -65,6 +77,9 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FONT_SCALE_2_0X,
         BUCKET_FOLDABLE_TABLETOP_600DP,
         BUCKET_TABLET_1024DP_LIGHT,
+        BUCKET_TABLET_1024DP_CHAT,
+        BUCKET_TABLET_1024DP_INVENTORY,
+        BUCKET_TABLET_PORTRAIT_800DP_CHAT,
     )
 
     val ALL_INVARIANT_BUCKETS: List<String> = REQUIRED_BUCKETS
@@ -156,16 +171,20 @@ class LayoutPackMatrixVisualSnapshotTest {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         useSplitHost: Boolean,
+        screenId: String = LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        imeBottomDp: Float = 0f,
+        statusBarTopDp: Float = 0f,
+        navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        val entry = CatalogScreenRegistry.BY_ID[LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID]
+        val entry = CatalogScreenRegistry.BY_ID[screenId]
         assertNotNull(
-            "Canonical screen '${LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID}' missing from CatalogScreenRegistry.BY_ID",
+            "Canonical screen '$screenId' missing from CatalogScreenRegistry.BY_ID",
             entry,
         )
         val screenEntry = entry!!
@@ -186,9 +205,14 @@ class LayoutPackMatrixVisualSnapshotTest {
             layoutPack = pack,
             palette = palette,
             layoutDirection = layoutDirection,
+            imeBottomDp = imeBottomDp,
+            statusBarTopDp = statusBarTopDp,
+            navigationBarBottomDp = navigationBarBottomDp,
         )
 
+        var hostView: android.view.View? = null
         composeRule.setContent {
+            hostView = androidx.compose.ui.platform.LocalView.current
             key(activePack.key) {
                 CatalogScreenRegistry.MatrixScreenHost(
                     host = app.host,
@@ -197,37 +221,66 @@ class LayoutPackMatrixVisualSnapshotTest {
                 )
             }
         }
+        advanceDeterministicFrames()
+        val initialConfig = configFor(packs.first())
+        val resolvedHostView = hostView
+        if (initialConfig.hasDispatchedWindowInsets && resolvedHostView != null) {
+            composeRule.runOnIdle {
+                val insets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                    density = resolvedHostView.resources.displayMetrics.density,
+                    imeBottomDp = initialConfig.imeBottomDp,
+                    statusBarTopDp = initialConfig.statusBarTopDp,
+                    navigationBarBottomDp = initialConfig.navigationBarBottomDp,
+                    displayCutoutTopDp = initialConfig.displayCutoutTopDp,
+                    displayCutoutStartDp = initialConfig.displayCutoutStartDp,
+                    displayCutoutEndDp = initialConfig.displayCutoutEndDp,
+                )
+                val _ = androidx.core.view.ViewCompat.dispatchApplyWindowInsets(resolvedHostView, insets)
+            }
+            advanceDeterministicFrames()
+        }
 
         val baselineEntries = LayoutInvariantBaseline.loadEntries()
         val failureReports = mutableListOf<String>()
-        for ((index, pack) in packs.withIndex()) {
-            if (index > 0) {
-                composeRule.runOnUiThread {
-                    screenEntry.setup(app)
-                    activePack = pack
+        try {
+            for ((index, pack) in packs.withIndex()) {
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        screenEntry.setup(app)
+                        activePack = pack
+                    }
+                }
+                advanceDeterministicFrames()
+                val config = configFor(pack)
+                val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                    composeRule = composeRule,
+                    entry = screenEntry,
+                    config = config,
+                    filePath = if (captureSnapshots) {
+                        snapshotOutputPath(packKey = pack.key, bucket = bucket)
+                    } else {
+                        null
+                    },
+                    captureSnapshot = captureSnapshots,
+                    collectFailures = failureReports,
+                )
+                val evaluation = LayoutInvariantBaseline.evaluate(
+                    configName = config.name,
+                    observedViolations = violations,
+                    baselineEntries = baselineEntries,
+                )
+                if (!evaluation.isClean) {
+                    failureReports += evaluation.formatFailureReport()
                 }
             }
-            advanceDeterministicFrames()
-            val config = configFor(pack)
-            val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
-                composeRule = composeRule,
-                entry = screenEntry,
-                config = config,
-                filePath = if (captureSnapshots) {
-                    snapshotOutputPath(packKey = pack.key, bucket = bucket)
-                } else {
-                    null
-                },
-                captureSnapshot = captureSnapshots,
-                collectFailures = failureReports,
-            )
-            val evaluation = LayoutInvariantBaseline.evaluate(
-                configName = config.name,
-                observedViolations = violations,
-                baselineEntries = baselineEntries,
-            )
-            if (!evaluation.isClean) {
-                failureReports += evaluation.formatFailureReport()
+        } finally {
+            if (initialConfig.hasDispatchedWindowInsets && resolvedHostView != null) {
+                composeRule.runOnIdle {
+                    val _ = androidx.core.view.ViewCompat.dispatchApplyWindowInsets(
+                        resolvedHostView,
+                        CatalogScreenRegistry.clearedWindowInsetsCompat(),
+                    )
+                }
             }
         }
 
@@ -243,10 +296,14 @@ class LayoutPackMatrixVisualSnapshotTest {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         useSplitHost: Boolean,
+        screenId: String = LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        imeBottomDp: Float = 0f,
+        statusBarTopDp: Float = 0f,
+        navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
     ) {
         val packs = LayoutPacks.ALL
@@ -257,10 +314,14 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
             useSplitHost = useSplitHost,
+            screenId = screenId,
             postureKind = postureKind,
             fontScale = fontScale,
             palette = palette,
             layoutDirection = layoutDirection,
+            imeBottomDp = imeBottomDp,
+            statusBarTopDp = statusBarTopDp,
+            navigationBarBottomDp = navigationBarBottomDp,
             captureSnapshots = captureSnapshots,
         )
     }
@@ -388,6 +449,47 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportHeightDp = 768f,
             useSplitHost = true,
             palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun all21LayoutPacksTablet1024dpChatSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_TABLET_1024DP_CHAT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            useSplitHost = true,
+            screenId = "chat",
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun all21LayoutPacksTablet1024dpInventorySnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_TABLET_1024DP_INVENTORY,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            useSplitHost = true,
+            screenId = "inventory",
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun all21LayoutPacksTabletPortrait800dpChatSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_CHAT,
+            viewportWidthDp = 800f,
+            viewportHeightDp = 1280f,
+            useSplitHost = true,
+            screenId = "chat",
+            statusBarTopDp = 24f,
+            navigationBarBottomDp = 24f,
             captureSnapshots = true,
         )
     }

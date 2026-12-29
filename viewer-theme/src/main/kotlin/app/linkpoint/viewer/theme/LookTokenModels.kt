@@ -908,6 +908,8 @@ data class ResolvedLook(
     val flatOverlayChrome: Boolean = false,
     val surfaceTreatment: SurfaceTreatment,
     val chromeProfile: ChromeProfile,
+    val usesMacAquaControls: Boolean = false,
+    val usesMacAquaFloatingDock: Boolean = false,
     // Header tokens
     val headerBackground: Color,
     val headerForeground: Color,
@@ -1030,6 +1032,9 @@ data class ResolvedLook(
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
     val frostedCardEnvelope: List<Color> = emptyList(),
+    // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
+    val macAquaPinstripeForeground: Color = Color.Unspecified,
+    val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
 ) {
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.

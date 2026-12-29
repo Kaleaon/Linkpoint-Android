@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 @Composable
@@ -54,8 +55,7 @@ internal fun HudAdjustModeBanner(
     val look = LocalLinkpointLook.current
     val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
     val densityTokens = look.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+    ThemedViewportOverlay(
         shape = look.buttonShape,
         containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
@@ -271,7 +271,11 @@ internal fun RenderFallbackModeBanner(
                 vertical = if (compactBanner) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(
-                if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
+                if (compactBanner) {
+                    LocalLinkpointDensity.current.microSpacing
+                } else {
+                    LocalLinkpointLook.current.densityTokens.listSpacing
+                },
             ),
         ) {
             Row(

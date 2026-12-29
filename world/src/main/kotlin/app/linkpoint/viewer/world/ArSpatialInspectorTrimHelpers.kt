@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.MemoryTrimTier
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -64,57 +63,6 @@ internal class ArInspectorStoppedGpuCacheFlushRetries {
         }
         schedule(delayMs)
     }
-}
-
-internal fun <T : Any> executeArSpatialInspectorTrim(
-    tier: MemoryTrimTier,
-    fromStoppedHandler: Boolean,
-    hasVisibleActiveSurface: Boolean,
-    trimCoordinator: BuildStudioTrimCoordinator<T>,
-    textureBudgetController: BuildStudioTextureBudgetController<T>,
-    textureLoadQueue: BuildStudioTextureLoadQueue,
-    trimDispatcher: RenderThreadTrimDispatcher,
-    cancelTextureLoad: () -> Unit,
-    clearSubjectGeometry: () -> Unit,
-    flushAndWait: () -> Boolean,
-    onBeforeDestroyTexture: (T) -> Unit,
-    destroyTexture: (T) -> Unit,
-    trimMaterials: (aggressive: Boolean) -> Unit,
-    reclaimRetiredMaterials: () -> Unit,
-    clearStagingPool: () -> Unit,
-    releaseScratchBuffers: () -> Unit,
-    onAggressiveTrimCompleted: () -> Unit,
-    markSceneGeometryDirty: () -> Unit,
-    requestActiveFrame: () -> Unit,
-): BuildStudioTrimResult {
-    val result = trimCoordinator.executeNormalTrim(
-        cancelTextureLoad = cancelTextureLoad,
-        clearPrimScene = clearSubjectGeometry,
-        flushAndWait = flushAndWait,
-        onBeforeDestroyTexture = onBeforeDestroyTexture,
-        destroyTexture = destroyTexture,
-        trimMaterials = { trimMaterials(tier.isAggressive) },
-        reclaimRetiredMaterials = reclaimRetiredMaterials,
-        clearStagingPool = clearStagingPool,
-        clearSessionCaches = {},
-        releaseScratchBuffers = releaseScratchBuffers,
-        markSceneGeometryDirty = markSceneGeometryDirty,
-        requestActiveFrameIfVisible = {
-            if (!fromStoppedHandler && hasVisibleActiveSurface) {
-                requestActiveFrame()
-            }
-        },
-    )
-    if (result.completed && tier.isAggressive) {
-        onAggressiveTrimCompleted()
-    }
-    textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
-    if (!result.completed) {
-        val _ = trimDispatcher.scheduleRetry(tier)
-    } else {
-        trimDispatcher.resetRetries()
-    }
-    return result
 }
 
 /**

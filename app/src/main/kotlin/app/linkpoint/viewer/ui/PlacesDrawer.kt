@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.Context
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +12,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -28,7 +23,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,14 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -77,11 +69,8 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
-import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
-import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -89,13 +78,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -174,6 +159,10 @@ fun PlacesDrawer(
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    DisposableEffect(host.hopItineraryController) {
+        host.hopItineraryController.onPanelOpened()
+        onDispose { host.hopItineraryController.onPanelClosed() }
+    }
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
@@ -562,6 +551,7 @@ fun PlacesDrawer(
         showCollapseToggle: Boolean,
         panelFillHeight: Boolean,
     ) -> Unit = { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
+        val density = LocalLinkpointDensity.current
         ThemedToolPanel(
             title = placesTitle,
             subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
@@ -601,15 +591,24 @@ fun PlacesDrawer(
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             widthPolicy = placesWidthPolicy,
-            bodyPaddingOverride = if (isCompactHeight) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else null,
-            bodySpacingOverride = if (isCompactHeight) 2.dp else null,
+            bodyPaddingOverride = if (isCompactHeight) {
+                PaddingValues(
+                    horizontal = density.controlHorizontalPadding,
+                    vertical = density.compactSpacing,
+                )
+            } else {
+                null
+            },
+            bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
             modifier = panelModifier,
         ) {
             PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (isCompactHeight) density.compactSpacing else density.listSpacing,
+                    ),
                 ) {
                     if (!isConnected) {
                         SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
@@ -744,7 +743,7 @@ fun PlacesDrawer(
                         }
                     }
                     AdaptiveComposerInputBar(
-                        horizontalSpacing = 6.dp,
+                        horizontalSpacing = density.compactSpacing,
                         secondaryActions = historyNavActions,
                         leadingSecondaryActions = true,
                         overflowButtonTestTag = "places_slurl_more_button",
@@ -798,7 +797,10 @@ fun PlacesDrawer(
                                     enabled = canLocationTeleport && slurlInput.isNotBlank(),
                                     onClick = triggerQuickTeleport,
                                     contentPadding = if (isCompactBar) {
-                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        PaddingValues(
+                                            horizontal = density.controlHorizontalPadding,
+                                            vertical = density.controlVerticalPadding,
+                                        )
                                     } else {
                                         null
                                     },
@@ -862,7 +864,7 @@ fun PlacesDrawer(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        imageVector = LinkpointIcons.Action.PlaylistAdd,
                         contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
                         tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )

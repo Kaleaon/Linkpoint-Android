@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -856,8 +855,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     } else {
         defaultMaxWidth
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+    ThemedViewportOverlay(
         containerColor = captionSurfaceColor,
         contentColor = recessedColors?.content,
         shape = MaterialTheme.shapes.small,
@@ -881,7 +879,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                 horizontalSpacing = headerSpacing,
                 content = {
                     Icon(
-                        imageVector = Icons.Filled.ClosedCaption,
+                        imageVector = LinkpointIcons.Media.ClosedCaption,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp * clampedScale),

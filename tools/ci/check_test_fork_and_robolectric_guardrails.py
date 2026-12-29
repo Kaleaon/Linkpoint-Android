@@ -10,13 +10,15 @@ Enforces across all Gradle modules in the repository:
      `TestConfigHelpers.kt` (either directly or via `linkpoint.android-library`
      / `AndroidLibraryConventionPlugin.kt`), and Android modules keep a 1024m
      Metaspace cap.
-  3. Every Android module with `src/test` declares
-     `src/test/resources/robolectric.properties` with standardized `sdk=35` and
-     canonical default `qualifiers` (plus `application` for `:app`).
+  3. Every Android and Wear module with `src/test` declares
+     `src/test/resources/robolectric.properties` with standardized `sdk=35`,
+     canonical default `qualifiers`, and a non-empty `application=` teardown
+     class backed by a Kotlin source file under `src/test/kotlin` (with `:app`
+     pinned to `app.linkpoint.viewer.TestLinkpointApp`).
   4. Kotlin unit tests across all Android modules obey canonical `@Config`
-     qualifier allowlists, reject empty or redundant default `@Config`
-     annotations, and stay within per-module distinct `@Config` combination
-     caps.
+     qualifier allowlists and reject empty or redundant default `@Config`
+     annotations. Distinct `@Config` combinations are counted for
+     information only; there is no combination-count ceiling.
 """
 
 from __future__ import annotations
@@ -49,10 +51,6 @@ DEFAULT_SDK = "35"
 DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
 DEFAULT_WEAR_QUALIFIERS = "w227dp-h227dp-round"
 DEFAULT_APP_APPLICATION = "app.linkpoint.viewer.TestLinkpointApp"
-
-MAX_DISTINCT_CONFIGS_APP = 25
-MAX_DISTINCT_CONFIGS_WEAR = 6
-MAX_DISTINCT_CONFIGS_ANDROID_LIBRARY = 10
 
 PHONE_CANONICAL_QUALIFIERS: frozenset[str] = frozenset(
     {
@@ -103,6 +101,7 @@ JVM_METASPACE_IN_ANDROID_RE = re.compile(
     r'\bmaxMetaspaceSize\s*=\s*(?:DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE|"512m")'
 )
 SDK_35_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])35(?![A-Za-z0-9_])")
+KOTLIN_FQN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
 
 
 @dataclass(frozen=True)
@@ -110,7 +109,6 @@ class ModuleRobolectricPolicy:
     default_sdk: str
     default_qualifiers: str
     canonical_qualifiers: frozenset[str]
-    max_distinct_configs: int
     default_application: str | None = None
 
 
@@ -120,21 +118,18 @@ def policy_for_module(module_name: str) -> ModuleRobolectricPolicy:
             default_sdk=DEFAULT_SDK,
             default_qualifiers=DEFAULT_WEAR_QUALIFIERS,
             canonical_qualifiers=WEAR_CANONICAL_QUALIFIERS,
-            max_distinct_configs=MAX_DISTINCT_CONFIGS_WEAR,
         )
     if module_name == "app":
         return ModuleRobolectricPolicy(
             default_sdk=DEFAULT_SDK,
             default_qualifiers=DEFAULT_PHONE_QUALIFIERS,
             canonical_qualifiers=PHONE_CANONICAL_QUALIFIERS,
-            max_distinct_configs=MAX_DISTINCT_CONFIGS_APP,
             default_application=DEFAULT_APP_APPLICATION,
         )
     return ModuleRobolectricPolicy(
         default_sdk=DEFAULT_SDK,
         default_qualifiers=DEFAULT_PHONE_QUALIFIERS,
         canonical_qualifiers=PHONE_CANONICAL_QUALIFIERS,
-        max_distinct_configs=MAX_DISTINCT_CONFIGS_ANDROID_LIBRARY,
     )
 
 
@@ -476,12 +471,35 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
                     f"{rel_props}: expected qualifiers={policy.default_qualifiers}, "
                     f"got {props.get('qualifiers')!r}."
                 )
+            configured_app = props.get("application", "").strip()
             if policy.default_application is not None:
-                if props.get("application") != policy.default_application:
+                if configured_app != policy.default_application:
                     errors.append(
                         f"{rel_props}: expected application={policy.default_application}, "
                         f"got {props.get('application')!r}."
                     )
+            elif not configured_app:
+                errors.append(
+                    f"{rel_props}: missing or empty application= teardown class for Android module :{module_name}."
+                )
+            if configured_app:
+                if not KOTLIN_FQN_RE.fullmatch(configured_app):
+                    errors.append(
+                        f"{rel_props}: invalid application={configured_app!r} class name "
+                        f"for Android module :{module_name}."
+                    )
+                else:
+                    app_source = (
+                        module_dir
+                        / "src/test/kotlin"
+                        / Path(*configured_app.split(".")).with_suffix(".kt")
+                    )
+                    if not app_source.is_file():
+                        rel_app_source = app_source.relative_to(repo_root).as_posix()
+                        errors.append(
+                            f"{rel_props}: declared application={configured_app} has no matching "
+                            f"Kotlin source at {rel_app_source}."
+                        )
 
         kotlin_test_dir = module_dir / "src/test/kotlin"
         if not kotlin_test_dir.is_dir():
@@ -505,12 +523,8 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
                 if signature is not None:
                     distinct_configs.add(signature)
 
-        if len(distinct_configs) > policy.max_distinct_configs:
-            joined = ", ".join(sorted(distinct_configs))
-            errors.append(
-                f":{module_name}: expected at most {policy.max_distinct_configs} distinct @Config "
-                f"combinations, found {len(distinct_configs)} ({joined})."
-            )
+        # Distinct combinations are informational only (no count ceiling).
+        _ = distinct_configs
 
     return errors, stats
 

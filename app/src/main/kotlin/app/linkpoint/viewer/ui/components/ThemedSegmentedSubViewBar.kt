@@ -575,7 +575,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onPrimary,
             bg = colorScheme.primary,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segActiveContent
@@ -589,7 +589,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onSurfaceVariant,
             bg = pipBoySurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segInactiveContent
@@ -733,6 +733,7 @@ fun <T> ThemedSegmentedSelector(
     rowTestTag: String? = null,
     sound: UiInteractionSound = UiInteractionSound.TAB_SWITCH,
     hapticEffect: HapticEffect? = HapticEffect.SELECTION_TICK,
+    drawBottomHairline: Boolean = true,
 ) {
     if (options.isEmpty()) return
     val look = LocalLinkpointLook.current
@@ -811,7 +812,7 @@ fun <T> ThemedSegmentedSelector(
             },
         )
         .then(
-            if (tokens.drawsBottomHairline && bottomHairlineColor != null) {
+            if (drawBottomHairline && tokens.drawsBottomHairline && bottomHairlineColor != null) {
                 Modifier.drawBehind {
                     val strokePx = 1.dp.toPx()
                     drawRect(
@@ -997,30 +998,31 @@ fun <T> ThemedSegmentedSelector(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
-        val frostedContainerModifier = if (useFrostedGlass) {
-            Modifier
-                .themedLiquidGlass(
-                    cornerRadius = layout.cornerLarge,
-                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                    borderColor = frostedOuterBorder,
-                    tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
-                )
-                .clip(RoundedCornerShape(layout.cornerLarge))
-        } else {
-            Modifier
-        }
+        val frostedTint = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer
         val widthModifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier
         Column(modifier = widthModifier) {
             if (isPipBoy) {
                 ThemedHorizontalDivider(
                     thickness = pipBoyRuleWidth,
-                    color = cs.primary.copy(alpha = 0.8f),
+                    color = tokens.pipBoyDividerColor,
                 )
             }
-            Box(
+            ThemedFrostedGlassHost(
+                active = useFrostedGlass,
+                cornerRadius = layout.cornerLarge,
+                glassAlpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                borderColor = frostedOuterBorder,
+                containerTint = frostedTint,
+                tintOverride = frostedTint,
                 modifier = widthModifier
-                    .then(frostedContainerModifier)
+                    .then(
+                        if (useFrostedGlass) {
+                            Modifier.clip(RoundedCornerShape(layout.cornerLarge))
+                        } else {
+                            Modifier
+                        },
+                    )
                     .onSizeChanged { size ->
                         measuredWidthPx = size.width
                         measuredWidthDp = with(density) { size.width.toDp() }
@@ -1362,7 +1364,7 @@ fun <T> ThemedSegmentedSelector(
                                             Text(
                                                 text = optionSubtitle,
                                                 style = subtitleTextStyle,
-                                                color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                                                color = segFg,
                                                 maxLines = 1,
                                                 softWrap = !useScroll,
                                                 overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -1556,9 +1558,33 @@ fun ThemedSegmentedSubViewBar(
                     rowTestTag = rowTestTag,
                 )
             } else {
+                val drawsOuterBottomHairline =
+                    look.navChrome != NavChrome.PIP_BOY && look.look.seg == SegStyle.TEXT
+                val outerBottomHairlineColor = if (drawsOuterBottomHairline) {
+                    look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha)
+                } else {
+                    null
+                }
+                val outerHairlineHorizontalInset = if (compact) 0.dp else look.densityTokens.listSpacing
                 Row(
                     modifier = modifier
                         .fillMaxWidth()
+                        .then(
+                            if (outerBottomHairlineColor != null) {
+                                Modifier.drawBehind {
+                                    val strokePx = 1.dp.toPx()
+                                    val insetPx = outerHairlineHorizontalInset.toPx()
+                                    val ruleWidth = (size.width - insetPx * 2f).coerceAtLeast(0f)
+                                    drawRect(
+                                        color = outerBottomHairlineColor,
+                                        topLeft = Offset(insetPx, size.height - strokePx),
+                                        size = Size(ruleWidth, strokePx),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("themed_segmented_subview_bar"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1566,13 +1592,22 @@ fun ThemedSegmentedSubViewBar(
                         options = options,
                         selectedValue = selectedId,
                         onSelect = onSelect,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (drawsOuterBottomHairline) {
+                                    Modifier.align(Alignment.Bottom)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                         role = Role.Tab,
                         fillMaxWidth = true,
                         scrollable = scrollable,
                         compact = compact,
                         containerTestTag = null,
                         rowTestTag = rowTestTag,
+                        drawBottomHairline = !drawsOuterBottomHairline,
                     )
                     Row(
                         modifier = Modifier
@@ -1707,7 +1742,13 @@ internal fun ThemedHairlineChipTab(
     role: Role? = null,
     onClickLabel: String? = null,
 ) {
+    val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
+    val drawInteractiveBorder = shouldDrawInteractiveBorderForTabStyle(
+        segStyle = look.segStyle,
+        isRetroBevel = look.usesRetroBevelChrome(),
+        isSkeuomorphBevel = look.usesSkeuomorphTactileBevel(),
+    )
     val isActive = checked ?: (selected == true)
     val interactionModifier = when {
         checked != null -> {
@@ -1785,6 +1826,12 @@ internal fun ThemedHairlineChipTab(
                 .clip(tokens.shape)
                 .background(tokens.containerColor)
                 .then(underlineModifier)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = tokens.shape,
+                    drawBorder = drawInteractiveBorder,
+                )
                 .then(interactionModifier)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             contentAlignment = Alignment.Center,

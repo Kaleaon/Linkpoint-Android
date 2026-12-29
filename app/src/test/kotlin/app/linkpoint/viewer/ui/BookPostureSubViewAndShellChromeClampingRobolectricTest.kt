@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -51,7 +53,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Compose Robolectric tests verifying that in BOOK posture:
@@ -1024,5 +1026,210 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
         val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookPosture840dp_pipBoyWideWorldFloatingTelemetry_clampedBetweenRailAndHinge_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val showTelemetryDesc = testApp().getString(R.string.shell_pipboy_telemetry_show)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var observedOverlayTopInsetDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val posture = buildCenteredBookPosture(840, 600, baseDensity.density)
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("pipboy_green"),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.PIP_BOY,
+                        isWide = true,
+                        viewportWidthDp = 840.dp,
+                        selected = NavDestination.WORLD,
+                        splitMode = SplitCockpitMode.BOOK,
+                        isSplitCockpitOpen = true,
+                    )
+                    PipBoyConsoleShell(state = state) {
+                        observedOverlayTopInsetDp = LocalShellOverlayInsets.current.calculateTopPadding()
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 1.3x font scale on 600dp height, rail telemetry cannot dock without scrolling,
+        // so PipBoyConsoleShell switches to floating World telemetry.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithContentDescription(showTelemetryDesc).performClick()
+        composeRule.waitForIdle()
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { direction = dir }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_pipboy_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val telemetryBounds = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertDisjointFromHinge("Wide PipBoy floating telemetry ($dir)", telemetryBounds, 412f, 428f, dir)
+            val maxExpectedWidthDp = 412f - railBounds.width.value
+            assertTrue(
+                "Wide PipBoy floating telemetry width (${telemetryBounds.width}) in $dir must subtract start rail " +
+                    "(<= ${maxExpectedWidthDp}dp)",
+                telemetryBounds.width.value <= maxExpectedWidthDp + 1.5f,
+            )
+            assertTrue(
+                "LocalShellOverlayInsets top ($observedOverlayTopInsetDp) must report floating telemetry height",
+                observedOverlayTopInsetDp > 0.dp,
+            )
+        }
+    }
+
+    @Test
+    fun bookPosture960dp_shellTopBarFrameWithOverride_skipsFallbackSubtractionAndPublishesOverride() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        val host = testApp().host
+        val observedWidthsDp = mutableListOf<Float>()
+        var publishedMaxWidthDp: Dp? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density.density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        ShellTopBarFrame(
+                            host = host,
+                            applyStatusBarsPadding = false,
+                            clampToBookLeadingPane = false,
+                            availableWidthDpOverride = 480.dp,
+                            modifier = Modifier
+                                .widthIn(max = 480.dp)
+                                .onGloballyPositioned { coords ->
+                                    observedWidthsDp += with(density) { coords.size.width.toDp().value }
+                                }
+                                .testTag("override_top_bar_frame"),
+                        ) {
+                            publishedMaxWidthDp = LocalShellTopBarMaxWidthDp.current
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected at least one layout pass for ShellTopBarFrame", observedWidthsDp.isNotEmpty())
+        assertTrue(
+            "ShellTopBarFrame with clampToBookLeadingPane=false must never over-clamp on frame 1 " +
+                "(observed widths=$observedWidthsDp)",
+            observedWidthsDp.all { it >= 478.5f && it <= 481.5f },
+        )
+        assertEquals(
+            "LocalShellTopBarMaxWidthDp must publish availableWidthDpOverride",
+            480f,
+            publishedMaxWidthDp?.value ?: -1f,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun bookPosture960dp_lcarsTopHeaderBand_stableFrame1WidthWithoutFallbackJump() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(
+                    viewportWidthDp = 960,
+                    viewportHeightDp = 700,
+                    density = density,
+                    hingeWidthDp = 0f,
+                )
+                val compactPolicy = resolveShellCompactHeightPolicy(
+                    isWide = true,
+                    isCompactHeight = false,
+                    windowWidthDp = 960.dp,
+                    posture = posture,
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalShellCompactHeightPolicy provides compactPolicy,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("lcars_classic"),
+                        layout = LayoutPacks.LCARS,
+                    ) {
+                        val state = makeShellState(
+                            pack = LayoutPacks.LCARS,
+                            isWide = true,
+                            viewportWidthDp = 960.dp,
+                            selected = NavDestination.CHAT,
+                        )
+                        LcarsSplitFrameShell(state = state, host = state.host) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            val frame1Bounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "LCARS top header frame-1 width must equal 480dp leading pane without fallback rail subtraction",
+                480f,
+                frame1Bounds.width.value,
+                1.5f,
+            )
+
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val settledBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "LCARS top header settled width must match frame-1 width without layout jump",
+                frame1Bounds.width.value,
+                settledBounds.width.value,
+                1.0f,
+            )
+            assertDisjointFromHinge("LCARS settled top bar frame", settledBounds, 480f, 480f, LayoutDirection.Ltr)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }

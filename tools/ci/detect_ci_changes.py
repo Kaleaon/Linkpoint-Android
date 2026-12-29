@@ -105,6 +105,7 @@ CORE_RE = re.compile(
     r"|build-logic/src/test/"
     r"|wear-contract/"
     r"|test-vectors/"
+    r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
@@ -147,6 +148,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
+    r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
@@ -159,7 +161,9 @@ WEAR_RE = re.compile(
     r"wear/"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle"
+    r"|core/src/main/"
     r"|core/src/testFixtures/"
+    r"|core/build\.gradle"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|\.github/actions/setup-android-sdk/"
@@ -419,6 +423,7 @@ def detect_sensitive_classification(
                 "sensitive": True,
                 "sensitive_categories": ["non_pr_event"],
                 "automerge_eligible": False,
+                "empty_diff": False,
             },
             f"Non-PR event ({event_name or 'unknown'}); marking sensitive=true (fail-closed).",
         )
@@ -430,11 +435,25 @@ def detect_sensitive_classification(
                 "sensitive": True,
                 "sensitive_categories": ["diff_unavailable"],
                 "automerge_eligible": False,
+                "empty_diff": False,
             },
             "Could not determine PR merge-commit diff; failing closed with sensitive=true and automerge_eligible=false.",
         )
 
-    result = classify_sensitive_paths(files, repo_root=repo_root, policy_path=policy_path)
+    non_empty_files = [path.strip() for path in files if path and path.strip()]
+    if not non_empty_files:
+        return (
+            {
+                "sensitive": True,
+                "sensitive_categories": ["empty_diff"],
+                "automerge_eligible": False,
+                "empty_diff": True,
+            },
+            "Empty diff (0 changed files) detected in pull request; failing closed with sensitive=true, empty_diff=true, and automerge_eligible=false.",
+        )
+
+    result = dict(classify_sensitive_paths(non_empty_files, repo_root=repo_root, policy_path=policy_path))
+    result["empty_diff"] = False
     if result["sensitive"]:
         cats = ",".join(result["sensitive_categories"])
         return result, f"Sensitive path categories detected: {cats} (automerge_eligible=false)."
@@ -807,6 +826,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
         else:
             lines.append("Running Android SDK setup and Android debug lint.")
+    elif job == "lib-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
+        else:
+            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and release lint.")
@@ -894,10 +918,12 @@ def _format_sensitive_outputs(classification: dict[str, object]) -> dict[str, st
     else:
         categories_str = str(categories or "")
     automerge_eligible = bool(classification["automerge_eligible"])
+    empty_diff = bool(classification.get("empty_diff", False))
     return {
         "sensitive": "true" if sensitive else "false",
         "sensitive_categories": categories_str,
         "automerge_eligible": "true" if automerge_eligible else "false",
+        "empty_diff": "true" if empty_diff else "false",
     }
 
 
@@ -962,6 +988,13 @@ def evaluate_sensitive_gate(
 
     if event_name not in PULL_REQUEST_EVENTS:
         return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
+
+    matched_categories_preview = [cat.strip().lower() for cat in sensitive_categories.split(",") if cat.strip()]
+    if "empty_diff" in matched_categories_preview:
+        return False, (
+            "Sensitive Path Gate failed closed: pull request has 0 changed files against the base branch "
+            "(empty_diff). Close this PR if its changes have already landed."
+        )
 
     repo = repo.strip()
     pr_number = str(pr_number).strip()
@@ -1091,6 +1124,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
+            "lib-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",

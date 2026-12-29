@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +90,7 @@ private data class OfflineInventoryStatusMessage(
     val isInfo: Boolean = false,
 )
 
-private data class OpenedOfflineNotecard(
+internal data class OpenedOfflineNotecard(
     val entry: OfflineInventorySearchEntry,
     val bodyText: String,
     val slurls: List<SlurlDestination>,
@@ -669,7 +669,7 @@ private fun OfflineInventoryItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OfflineNotecardReaderSheet(
+internal fun OfflineNotecardReaderSheet(
     notecard: OpenedOfflineNotecard,
     onCopyText: (text: String, label: String, confirmation: String) -> Unit,
     onConnectAndTeleport: (SlurlDestination) -> Unit,
@@ -744,8 +744,7 @@ private fun OfflineNotecardReaderSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .compactChromeAdaptiveVerticalScroll(columnScope = this)
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

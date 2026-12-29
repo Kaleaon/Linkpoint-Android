@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.HudTapMacroResolver
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.PointerCaptureStateTracker
@@ -194,6 +195,7 @@ internal data class WorldHudLayoutMetrics(
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
+    val showArPassthroughHud: Boolean = false,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -243,6 +245,8 @@ internal class WorldScreenState(
     var desktopFloaterFocused by mutableStateOf(false)
     var desktopModalOverlayOpen by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
+    var onOpenDesktopFloater: ((String) -> Unit)? = null
+    var onToggleDesktopFloater: ((String) -> Unit)? = null
     var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
     var audioSettings by mutableStateOf(host.audioSettings.value)
@@ -572,6 +576,8 @@ internal class WorldScreenState(
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
+    var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
+    var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -752,13 +758,9 @@ internal class WorldScreenState(
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
 
-    val desktopFloaterOpen: Boolean
-        get() = hasVisibleDesktopFloaters(
-            layoutState = layoutState,
-            desktopFloatersActive = isDesktopFloatersActive,
-        )
-
-    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+    fun evaluatePointerCapturePolicy(
+        desktopFloaterFocusedOverride: Boolean = desktopFloaterFocused,
+    ): Boolean = PointerCapturePolicy.shouldCapture(
         isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
         worldActive = isActive,
         windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
@@ -767,10 +769,7 @@ internal class WorldScreenState(
         isInPip = isInPip,
         dockedPanelOpen = dockedPanelOpen,
         theaterCockpitActive = theaterCockpitActive,
-        desktopFloaterOpen = hasVisibleDesktopFloaters(
-            layoutState = host.layoutState.value,
-            desktopFloatersActive = isDesktopFloatersActive,
-        ),
+        desktopFloaterFocused = desktopFloaterFocusedOverride,
     )
 
     fun handlePointerCaptureChanged(hasCapture: Boolean) {
@@ -1086,6 +1085,50 @@ internal class WorldScreenState(
         applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
     }
 
+    fun openOrToggleVoiceControls(toggle: Boolean = false) {
+        selectedPick = null
+        camControlsExpanded = false
+        val onOpenDockedPane = this.onOpenDockedPane
+        when {
+            isDesktopFloatersActive -> {
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                if (toggle) {
+                    onToggleDesktopFloater?.invoke("voice")
+                        ?: onOpenDesktopFloater?.invoke("voice")
+                        ?: toggleDesktopFloaterInWorkspace(
+                            floaterId = "voice",
+                            host = host,
+                            isDesktopFloatersMode = true,
+                            onPinWorldDestination = {},
+                            onSelectDestination = {},
+                        )
+                } else {
+                    onOpenDesktopFloater?.invoke("voice")
+                        ?: openDesktopFloaterInWorkspace(
+                            floaterId = "voice",
+                            host = host,
+                            onPinWorldDestination = {},
+                        )
+                }
+            }
+
+            isSplitCockpitDocked && onOpenDockedPane != null -> {
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                onOpenDockedPane(SplitCockpitPane.VOICE)
+            }
+
+            toggle -> {
+                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) {
+                    ActiveWorldTool.NONE
+                } else {
+                    ActiveWorldTool.VOICE_MIXER
+                }
+            }
+
+            else -> openTool(ActiveWorldTool.VOICE_MIXER)
+        }
+    }
+
     fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
         selectedPickPresentation = resolveWorldPickPresentation(preferRadial)
         applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
@@ -1098,6 +1141,9 @@ internal class WorldScreenState(
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
         if (clearComposeFocus) {
             focusManager.clearFocus(force = true)
+            if (!desktopModalOverlayOpen) {
+                desktopFloaterFocused = false
+            }
         }
         composeHudFocused = false
         surfaceHasViewFocus = true
@@ -1483,19 +1529,13 @@ internal class WorldScreenState(
                 } else {
                     0
                 }
-                val captureMaxLongEdgePx = resolveSnapshotCaptureMaxLongEdgePx(
+                val capturePolicy = PixelCopyCapturePolicy.TierAwareViewport(
                     deviceTier = currentDeviceTier,
-                    batterySaver = effectiveBatterySaver,
+                    batterySaverEnabled = effectiveBatterySaver,
                     thermalProtectionActive = thermalProtectionActive,
+                    additionalMaxLongEdgePx = passthroughMaxLongEdgePx,
                 )
-                val effectiveMaxLongEdgePx = when {
-                    passthroughMaxLongEdgePx > 0 && captureMaxLongEdgePx > 0 ->
-                        minOf(passthroughMaxLongEdgePx, captureMaxLongEdgePx)
-
-                    passthroughMaxLongEdgePx > 0 -> passthroughMaxLongEdgePx
-
-                    else -> captureMaxLongEdgePx
-                }
+                val effectiveMaxLongEdgePx = capturePolicy.resolveMaxLongEdgePx(sv.width, sv.height)
                 val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
                     {
                         passthroughPreviewViewRef?.let { previewView ->
@@ -1513,9 +1553,9 @@ internal class WorldScreenState(
                     renderer = renderer,
                     requestHdr = !captureViewerUi && renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
                     batterySaver = effectiveBatterySaver,
+                    capturePolicy = capturePolicy,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
                     thermalProtectionActive = thermalProtectionActive,
-                    maxLongEdgePx = effectiveMaxLongEdgePx,
                     showUiInSnapshot = captureViewerUi,
                     hostWindowView = hostWindowView,
                 )
@@ -1540,9 +1580,9 @@ internal class WorldScreenState(
                             renderer = renderer,
                             requestHdr = false,
                             batterySaver = effectiveBatterySaver,
+                            capturePolicy = capturePolicy,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
                             thermalProtectionActive = thermalProtectionActive,
-                            maxLongEdgePx = effectiveMaxLongEdgePx,
                             showUiInSnapshot = captureViewerUi,
                             hostWindowView = hostWindowView,
                         )
@@ -1617,6 +1657,7 @@ internal class WorldScreenState(
                 }
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
+                val faceCapturePolicy = PixelCopyCapturePolicy.PanoramaCubemapFace(faceSizePx = faceSize)
                 val outWidth = tierDefaults.panoramaOutputWidth
                 val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
@@ -1626,7 +1667,12 @@ internal class WorldScreenState(
                     perFaceTimeoutMs = CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
                     scrimDelayMs = CubemapCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
                     captureFace = {
-                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
+                        SnapshotCapture.captureSurfaceBitmap(
+                            surfaceView = sv,
+                            capturePolicy = faceCapturePolicy,
+                            targetWidth = faceSize,
+                            targetHeight = faceSize,
+                        )
                     },
                     recycleFace = { bmp ->
                         if (!bmp.isRecycled) bmp.recycle()

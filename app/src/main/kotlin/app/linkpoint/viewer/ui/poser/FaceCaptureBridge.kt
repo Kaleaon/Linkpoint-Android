@@ -51,9 +51,6 @@ object FaceCaptureBridge {
         private var argbPixels: IntArray = IntArray(0)
         private var closed: Boolean = false
 
-        internal val currentBitmapForTest: Bitmap?
-            get() = synchronized(lock) { bitmap }
-
         internal val isClosed: Boolean
             get() = synchronized(lock) { closed }
 

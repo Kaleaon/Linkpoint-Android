@@ -31,6 +31,8 @@ internal fun navigateForDesktopFloater(
 
         "profile" -> host.openOwnProfile()
 
+        "voice" -> host.openVoiceCallUi()
+
         "teleport" -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
         }
@@ -89,18 +91,23 @@ internal fun toggleDesktopFloaterInWorkspace(
     if (isDesktopFloatersMode) {
         onPinWorldDestination()
         val panel = host.layoutState.value.panels[floaterId]
+        val panelDef = LpLayoutModel.def(floaterId)
         when {
             panel == null || !panel.open || panel.minimised -> host.floatLayoutPanel(floaterId)
-            else -> host.closeLayoutPanel(floaterId)
+            panelDef?.canClose == true -> host.closeLayoutPanel(floaterId)
+            panelDef?.canMinimise == true -> host.minimiseLayoutPanel(floaterId)
         }
         return
     }
     val updated = host.layoutPackController.updateState { current ->
         val panel = current.panels[floaterId]
+        val panelDef = LpLayoutModel.def(floaterId)
         when {
             panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
             panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
-            else -> LpLayoutModel.closePanel(current, floaterId)
+            panelDef?.canClose == true -> LpLayoutModel.closePanel(current, floaterId)
+            panelDef?.canMinimise == true -> LpLayoutModel.minimisePanel(current, floaterId)
+            else -> current
         }
     }
     val nextPanel = updated.panels[floaterId]

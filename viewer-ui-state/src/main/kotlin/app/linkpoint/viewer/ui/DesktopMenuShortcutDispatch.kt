@@ -121,7 +121,6 @@ fun shouldSuppressDesktopMenuActionSound(
     DesktopMenuAction.TakeSnapshot,
     DesktopMenuAction.OpenAo,
     DesktopMenuAction.OpenEnvironment,
-    DesktopMenuAction.OpenVoice,
     DesktopMenuAction.ToggleBuildTools,
     DesktopMenuAction.BuildModeFocus,
     DesktopMenuAction.BuildModeMove,
@@ -139,6 +138,7 @@ fun shouldSuppressDesktopMenuActionSound(
     DesktopMenuAction.OpenPreferences,
     DesktopMenuAction.OpenMyProfile,
     DesktopMenuAction.OpenPlaces,
+    DesktopMenuAction.OpenVoice,
     DesktopMenuAction.OpenAreaSearch,
     DesktopMenuAction.OpenDiagnostics,
     DesktopMenuAction.OpenCache,
@@ -224,12 +224,9 @@ fun resolveDesktopMenuActionSound(
     isDesktopFloatersMode: Boolean,
 ): UiInteractionSound? = when (action) {
     is DesktopMenuAction.ToggleFloater -> {
-        val isCurrentlyOpen = floaters
-            .firstOrNull { it.id == action.floaterId }
-            ?.isVisibleInViewMenu
-            ?: false
-        if (isCurrentlyOpen) {
-            UiInteractionSound.TOGGLE_OFF
+        val target = floaters.firstOrNull { it.id == action.floaterId }
+        if (target != null && target.isVisibleInViewMenu) {
+            if (target.canDismiss) UiInteractionSound.TOGGLE_OFF else null
         } else if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
             null
         } else {

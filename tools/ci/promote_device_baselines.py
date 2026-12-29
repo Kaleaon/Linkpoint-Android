@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any, Sequence
 
@@ -151,6 +152,10 @@ _ART_RULE_RE = re.compile(r"^[HSP]*L")
 _WILDCARD_METHOD_TOKEN = "->**(**)**"
 MIN_BASELINE_PROFILE_RULES = 10
 MIN_STARTUP_PROFILE_RULES = 1
+OPENSIM_LIVE_LATENCY_INSTRUMENTATION_PATHS: tuple[str, ...] = (
+    "core/src/liveTest/",
+    "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
+)
 
 
 class PromotionValidationError(ValueError):
@@ -283,6 +288,13 @@ def validate_macrobenchmark_candidate(
             require_max_spread=True,
             require_renderer_trace_baselines=True,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             report_benchmarks.validate_baseline_workflow_alignment(
@@ -334,6 +346,14 @@ def validate_pss_soak_candidate(
             source=str(candidate_path),
             require_run_provenance=True,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            required_tiers=(report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,),
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             report_pss_soak.validate_baseline_workflow_alignment(
@@ -372,6 +392,14 @@ def validate_thermal_stability_candidate(
             data,
             source=str(candidate_path),
             require_run_provenance=True,
+        )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            required_tiers=verify_thermal_stability_report.REQUIRED_BASELINE_WORKLOAD_TIERS,
+            source=str(candidate_path),
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
@@ -461,6 +489,113 @@ def validate_art_profile_candidate(
     )
 
 
+def _run_git_command(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        raise PromotionValidationError(
+            f"Unable to run git in {repo_root} to verify live latency commit provenance: {exc}"
+        ) from exc
+
+
+def _is_shallow_git_repo(repo_root: Path) -> bool:
+    result = _run_git_command(repo_root, "rev-parse", "--is-shallow-repository")
+    return result.returncode == 0 and result.stdout.strip().lower() == "true"
+
+
+def _validate_opensim_live_latency_commit_freshness(
+    candidate_sha: str,
+    *,
+    repo_root: Path,
+    candidate_path: Path,
+) -> None:
+    if not (repo_root / ".git").exists():
+        return
+
+    latest_touch = _run_git_command(
+        repo_root,
+        "log",
+        "-n",
+        "1",
+        "--format=%H",
+        "--",
+        *OPENSIM_LIVE_LATENCY_INSTRUMENTATION_PATHS,
+    )
+    if latest_touch.returncode != 0:
+        detail = (latest_touch.stderr or latest_touch.stdout).strip()
+        raise PromotionValidationError(
+            f"Unable to resolve latest live latency instrumentation commit in {repo_root} "
+            f"for {candidate_path}: {detail or 'git log failed'}"
+        )
+
+    latest_touch_sha = latest_touch.stdout.strip()
+    if not latest_touch_sha:
+        return
+
+    watched_desc = ", ".join(OPENSIM_LIVE_LATENCY_INSTRUMENTATION_PATHS)
+    candidate_present = _run_git_command(
+        repo_root, "cat-file", "-e", f"{candidate_sha}^{{commit}}"
+    )
+    if candidate_present.returncode != 0:
+        shallow_note = (
+            " (shallow git checkout detected; run 'git fetch --unshallow' or fetch full history)"
+            if _is_shallow_git_repo(repo_root)
+            else " (commit not present locally; fetch full git history before promoting)"
+        )
+        raise PromotionValidationError(
+            f"OpenSim live latency candidate {candidate_path} commit.sha {candidate_sha} "
+            f"cannot be verified against latest instrumentation commit {latest_touch_sha} "
+            f"touching {watched_desc}{shallow_note}."
+        )
+
+    is_fresh = _run_git_command(
+        repo_root, "merge-base", "--is-ancestor", latest_touch_sha, candidate_sha
+    )
+    if is_fresh.returncode == 0:
+        return
+
+    if is_fresh.returncode == 1:
+        is_older = _run_git_command(
+            repo_root, "merge-base", "--is-ancestor", candidate_sha, latest_touch_sha
+        )
+        if is_older.returncode == 0 and candidate_sha != latest_touch_sha:
+            raise PromotionValidationError(
+                f"OpenSim live latency candidate {candidate_path} commit.sha {candidate_sha} "
+                f"predates latest live latency instrumentation commit {latest_touch_sha} "
+                f"touching {watched_desc}; promote a candidate generated at or after "
+                f"{latest_touch_sha[:10]}."
+            )
+        if _is_shallow_git_repo(repo_root):
+            raise PromotionValidationError(
+                f"OpenSim live latency candidate {candidate_path} commit.sha {candidate_sha} "
+                f"ancestry against latest instrumentation commit {latest_touch_sha} "
+                f"could not be resolved locally in a shallow git checkout; "
+                "run 'git fetch --unshallow' before promoting."
+            )
+        raise PromotionValidationError(
+            f"OpenSim live latency candidate {candidate_path} commit.sha {candidate_sha} "
+            f"does not include latest live latency instrumentation commit {latest_touch_sha} "
+            f"touching {watched_desc}; promote a candidate generated at or after "
+            f"{latest_touch_sha[:10]}."
+        )
+
+    shallow_note = (
+        " in a shallow git checkout; run 'git fetch --unshallow'"
+        if _is_shallow_git_repo(repo_root)
+        else ""
+    )
+    detail = (is_fresh.stderr or is_fresh.stdout).strip()
+    raise PromotionValidationError(
+        f"Unable to resolve commit ancestry between {candidate_sha} and "
+        f"{latest_touch_sha}{shallow_note}: {detail or f'git merge-base exited {is_fresh.returncode}'}"
+    )
+
+
 def validate_opensim_live_latency_candidate(
     candidate_path: Path,
     *,
@@ -468,10 +603,15 @@ def validate_opensim_live_latency_candidate(
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
+        expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(
+            repo_root
+        )
         validated = report_junit.validate_latency_baseline_document(
             data,
             source=str(candidate_path),
             require_run_provenance=True,
+            expected_instrumentation_sha256=expected_instrumentation_sha256,
+            allow_pending_calibration=False,
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_live_latency"]
         if workflow_path.is_file():
@@ -486,8 +626,14 @@ def validate_opensim_live_latency_candidate(
         ) from exc
 
     commit = validated["commit"]
+    _validate_opensim_live_latency_commit_freshness(
+        str(commit["sha"]),
+        repo_root=repo_root,
+        candidate_path=candidate_path,
+    )
     metrics = validated["metrics"]
     telemetry = validated.get("telemetry") if isinstance(validated.get("telemetry"), dict) else {}
+    digest = str(commit["instrumentationSha256"])
     return ValidatedArtifact(
         artifact_key="opensim_live_latency",
         source_path=candidate_path,
@@ -496,7 +642,10 @@ def validate_opensim_live_latency_candidate(
         workflow=str(commit["workflow"]),
         run_id=str(commit["runId"]),
         commit_sha=str(commit["sha"]),
-        detail=f"{len(metrics)} latency metric(s), {len(telemetry)} telemetry entry(s)",
+        detail=(
+            f"{len(metrics)} latency metric(s), {len(telemetry)} telemetry entry(s), "
+            f"instrumentationSha256={digest[:12]}..."
+        ),
     )
 
 

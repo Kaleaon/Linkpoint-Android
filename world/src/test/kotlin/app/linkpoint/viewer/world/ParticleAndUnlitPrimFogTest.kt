@@ -364,8 +364,8 @@ class ParticleAndUnlitPrimFogTest {
         assertEquals(1, worldAerialCount)
         assertEquals(0, worldNeutralAerialCount)
 
-        // Cached world fog helper (used by createUnlitTerrainInstance, registerStaticBatchUnlitInstance,
-        // and registerParticleInstance) binds both water and aerial fog when caches are ready.
+        // Cached world fog helper (used by createUnlitTerrainInstance and registerParticleInstance)
+        // binds both water and aerial fog when caches are ready.
         val registeredTargets = mutableListOf<String>()
         UnlitAndParticleFogBindingLogic.bindCachedWorldFog(
             instance = "particle-batch",

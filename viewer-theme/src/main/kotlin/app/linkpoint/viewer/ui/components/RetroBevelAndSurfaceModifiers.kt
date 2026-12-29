@@ -584,6 +584,11 @@ private class CircularSunkenBevelNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
+        val look = currentValueOf(LocalLinkpointLook)
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
+        if (highContrast && !look.retroControlBevel.enabled) {
+            return
+        }
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
@@ -737,24 +742,25 @@ fun resolveCyberpunkCornerCuts(
         return ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f)
     }
     val maxCut = minOf(widthPx, heightPx) * 0.20f
+    val effectiveRadii = cornerRadii ?: SurfaceCornerRadii.cyberpunkChamfer(cutSize)
     return ResolvedCyberpunkCornerCuts(
         topLeftPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.topLeft(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         topRightPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.topRight(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         bottomLeftPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.bottomLeft(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         bottomRightPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.bottomRight(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
@@ -765,8 +771,10 @@ fun resolveCyberpunkCornerCuts(
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
  * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
  * titlebar surface can maintain independent contrast across top and bottom zones.
- * When [cornerRadii] is supplied, each corner resolves its cut size with [LayoutDirection]
- * awareness and skips flat (`<= 0.dp`) corners.
+ * When [cornerRadii] is omitted, defaults to the canonical two-corner Cyberpunk chamfer
+ * (`topEnd` and `bottomStart` cut at [cutSize], `topStart` and `bottomEnd` flat `0.dp`).
+ * Each corner resolves its cut size with [LayoutDirection] awareness and skips flat (`<= 0.dp`)
+ * corners.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
@@ -781,27 +789,18 @@ fun Modifier.cyberpunkCornerTicks(
     val h = size.height
     if (w <= 0f || h <= 0f) return@drawWithContent
     val minDim = minOf(w, h)
-    val maxCut = minDim * 0.20f
-    val topLeftCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
+    val cuts = resolveCyberpunkCornerCuts(
+        cutSize = cutSize,
+        cornerRadii = cornerRadii,
+        layoutDirection = layoutDirection,
+        widthPx = w,
+        heightPx = h,
         density = this,
     )
-    val topRightCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
-    val bottomLeftCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
-    val bottomRightCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
+    val topLeftCut = cuts.topLeftPx
+    val topRightCut = cuts.topRightPx
+    val bottomLeftCut = cuts.bottomLeftPx
+    val bottomRightCut = cuts.bottomRightPx
     if (topLeftCut <= 0f && topRightCut <= 0f && bottomLeftCut <= 0f && bottomRightCut <= 0f) {
         return@drawWithContent
     }
@@ -985,7 +984,6 @@ class ThemedLiquidGlassNode(
         val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
         val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
-        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
             size = size,
             topLeftRadiusPx = topLeftRadiusPx,
@@ -997,8 +995,24 @@ class ThemedLiquidGlassNode(
         val look = currentValueOf(LocalLinkpointLook)
         val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
         if (!glassEnabled || highContrast) {
-            val fallbackWidth = if (highContrast) rimWidth.coerceAtLeast(look.controlBorderWidth.coerceAtLeast(2.dp)) else rimWidth
+            val fallbackWidth = resolveLiquidGlassFallbackRimWidth(
+                rimWidth = rimWidth,
+                controlBorderWidth = look.controlBorderWidth,
+                highContrast = highContrast,
+            )
             val fallbackRimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = fallbackWidth.toPx()) else null
+            val fallbackAsymmetricRimPath = if (fallbackRimStroke != null && asymmetricPath != null) {
+                drawCache.asymmetricRimPath(
+                    size = size,
+                    topLeftRadiusPx = topLeftRadiusPx,
+                    topRightRadiusPx = topRightRadiusPx,
+                    bottomRightRadiusPx = bottomRightRadiusPx,
+                    bottomLeftRadiusPx = bottomLeftRadiusPx,
+                    insetPx = fallbackRimStroke.width / 2f,
+                )
+            } else {
+                null
+            }
             val opaqueBorderColor = drawCache.resolvedBorderColor(
                 explicitBorderColor = borderColor,
                 outlineVariant = cs.outlineVariant,
@@ -1009,6 +1023,7 @@ class ThemedLiquidGlassNode(
                 fillColor = opaqueSurfaceColor,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
+                asymmetricRimPath = fallbackAsymmetricRimPath,
                 borderColor = opaqueBorderColor,
                 rimStroke = fallbackRimStroke,
             )
@@ -1016,6 +1031,19 @@ class ThemedLiquidGlassNode(
             return
         }
 
+        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
+        val asymmetricRimPath = if (rimStroke != null && asymmetricPath != null) {
+            drawCache.asymmetricRimPath(
+                size = size,
+                topLeftRadiusPx = topLeftRadiusPx,
+                topRightRadiusPx = topRightRadiusPx,
+                bottomRightRadiusPx = bottomRightRadiusPx,
+                bottomLeftRadiusPx = bottomLeftRadiusPx,
+                insetPx = rimStroke.width / 2f,
+            )
+        } else {
+            null
+        }
         val lp = currentValueOf(LocalLinkpoint)
         val highlight = lp.specularHighlight
         val isLight = isLightOverride ?: lp.isLight
@@ -1072,6 +1100,7 @@ class ThemedLiquidGlassNode(
             bottomLeftRadiusPx = bottomLeftRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
+            asymmetricRimPath = asymmetricRimPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = resolvedBorderColor,
@@ -1080,6 +1109,20 @@ class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+/**
+ * Resolves the rim border width for opaque/High-Contrast Liquid Glass fallback rendering,
+ * enforcing at least `max(controlBorderWidth, 2.dp)` when [highContrast] is active.
+ */
+fun resolveLiquidGlassFallbackRimWidth(
+    rimWidth: Dp,
+    controlBorderWidth: Dp,
+    highContrast: Boolean,
+): Dp = if (highContrast) {
+    rimWidth.coerceAtLeast(controlBorderWidth.coerceAtLeast(2.dp))
+} else {
+    rimWidth
 }
 
 data class ThemedOutlinedButtonBorderPolicy(

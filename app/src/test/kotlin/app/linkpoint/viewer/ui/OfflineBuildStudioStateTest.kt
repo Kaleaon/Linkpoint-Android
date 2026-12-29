@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
@@ -29,6 +30,8 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsWorkspaceSettings
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -1750,6 +1753,64 @@ class OfflineBuildStudioStateTest {
     }
 
     @Test
+    fun buildFallbackPrimforgeProjectExportsWorkspaceSettingsLinkOrderAndBarePrimNames() = runTest {
+        val state = OfflineBuildStudioState()
+        val rootObj = SimObject(
+            localId = 1001L,
+            fullId = UUID(0L, 1001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(2f, 2f, 0.5f),
+        )
+        val childObj = SimObject(
+            localId = 1002L,
+            fullId = UUID(0L, 1002L),
+            parentId = 1001L,
+            position = Vec3(0f, 0f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        state.replaceSceneObjects(
+            prims = listOf(rootObj, childObj),
+            linkOrderByLocalId = mapOf(1001L to 1, 1002L to 4),
+            primNameByLocalId = mapOf(1001L to "Fallback Base", 1002L to "Fallback Spire"),
+        )
+        val expectedGrid = BuildGridSettings(
+            frame = BuildCoordinateFrame.LOCAL,
+            snapEnabled = true,
+            gridUnitMeters = 0.25f,
+            rotationStepDegrees = 45f,
+            decimalPrecision = 2,
+        )
+        state.updateGridSettings(expectedGrid)
+        state.updateTargetParcelBudget(320)
+        state.toggleCopySelectionKeepTool(true)
+        state.toggleCopySelectionCenterCopy(false)
+        state.toggleCopySelectionRotateCopy(false)
+
+        val project = buildFallbackPrimforgeProject(
+            projectName = "FallbackV4Test",
+            state = state,
+            textureStore = null,
+            retainedPbrMaterials = emptyMap(),
+            retainedBundledAssets = emptyMap(),
+            baseMaterialLookup = null,
+        )
+
+        assertEquals(expectedGrid, project.workspaceSettings?.gridSettings)
+        assertEquals(320, project.workspaceSettings?.targetParcelBudget)
+        assertEquals(true, project.workspaceSettings?.copySelectionKeepTool)
+        assertEquals(false, project.workspaceSettings?.copySelectionCenterCopy)
+        assertEquals(false, project.workspaceSettings?.copySelectionRotateCopy)
+
+        val primsById = project.prims.associateBy { it.localId }
+        assertEquals("Fallback Base", primsById.getValue(1001L).name)
+        assertEquals(1, primsById.getValue(1001L).linkOrder)
+        assertNull(primsById.getValue(1001L).inspectInfo)
+        assertEquals("Fallback Spire", primsById.getValue(1002L).name)
+        assertEquals(4, primsById.getValue(1002L).linkOrder)
+        assertNull(primsById.getValue(1002L).inspectInfo)
+    }
+
+    @Test
     fun createFoliageAndBackendRezFoliageSupportUndoRedoAndBlockShapeMutations() {
         val state = OfflineBuildStudioState()
         val backend = OfflineSceneBuildBackend(state)
@@ -1784,5 +1845,81 @@ class OfflineBuildStudioStateTest {
         // 3. Shape updates on foliage are rejected
         assertFalse(backend.updateObjectShape(oak.localId, PrimParams()))
         assertFalse(backend.updateObjectShape(grass.localId, PrimParams()))
+    }
+
+    @Test
+    fun buildFallbackPrimforgeProjectPreservesLinkOrderBareNamesAndWorkspaceSettings() = runTest {
+        val state = OfflineBuildStudioState()
+        val sourcePrims = listOf(
+            LocalScenePrimMapper.toLocalScenePrim(
+                obj = SimObject(
+                    localId = 6001L,
+                    fullId = UUID(0L, 6001L),
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(2f, 2f, 1f),
+                ),
+                name = "Fallback Root",
+                linkOrder = 0,
+                inspectInfo = null,
+            ),
+            LocalScenePrimMapper.toLocalScenePrim(
+                obj = SimObject(
+                    localId = 6002L,
+                    fullId = UUID(0L, 6002L),
+                    parentId = 6001L,
+                    position = Vec3(0f, 0f, 1f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+                name = "Fallback Child",
+                linkOrder = 3,
+                inspectInfo = null,
+            ),
+        )
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(sourcePrims)
+        val customWorkspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.1f,
+            ),
+            targetParcelBudget = 900,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = true,
+        )
+        state.replaceSceneObjects(
+            prims = restored.objects,
+            clearHistory = true,
+            notifyMutation = false,
+            inspectInfoByLocalId = restored.inspectInfoByLocalId,
+            taskInventoryByLocalId = restored.taskInventoryByLocalId,
+            faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+            faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+            linkOrderByLocalId = restored.linkOrderByLocalId,
+            primNameByLocalId = restored.primNameByLocalId,
+        )
+        state.restoreWorkspaceSettings(customWorkspace)
+
+        val fallbackProject = buildFallbackPrimforgeProject(
+            projectName = "FallbackWorkspaceParity",
+            state = state,
+            textureStore = null,
+            retainedPbrMaterials = emptyMap(),
+            retainedBundledAssets = emptyMap(),
+            baseMaterialLookup = null,
+        )
+        val encoded = java.io.ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(fallbackProject, it)
+        }.toByteArray()
+        val decoded = PrimforgeProjectCodec.read(java.io.ByteArrayInputStream(encoded)).project
+        val decodedById = decoded.prims.associateBy { it.localId }
+
+        assertEquals("Fallback Root", decodedById.getValue(6001L).name)
+        assertEquals(0, decodedById.getValue(6001L).linkOrder)
+        assertNull(decodedById.getValue(6001L).inspectInfo)
+        assertEquals("Fallback Child", decodedById.getValue(6002L).name)
+        assertEquals(3, decodedById.getValue(6002L).linkOrder)
+        assertNull(decodedById.getValue(6002L).inspectInfo)
+        assertEquals(customWorkspace, decoded.workspaceSettings)
     }
 }

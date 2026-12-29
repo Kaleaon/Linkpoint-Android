@@ -9,10 +9,12 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
@@ -1193,7 +1195,11 @@ class SystemHighContrastPropagationTest {
                     ContainerTone.TERTIARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "tertiary" to scheme.tertiary)
                     ContainerTone.ERROR -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "error" to scheme.error)
                 }
-                val backdrops = listOf("surface" to scheme.surface, "surfaceContainerHigh" to scheme.surfaceContainerHigh)
+                val backdrops = listOf(
+                    "surface" to scheme.surface,
+                    "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+                )
                 for ((bgName, bg) in backdrops) {
                     val composited = ColorContrast.compositeOver(hcTint, bg)
                     for ((fgName, fg) in foregrounds) {
@@ -1230,7 +1236,7 @@ class SystemHighContrastPropagationTest {
         // Explicit regression check for paper PRIMARY tone in high-contrast mode.
         val paperHc = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.M3_EXPRESSIVE, highContrast = true)
         val paperPrimaryTint = paperHc.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
-        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh)) {
+        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh, paperHc.surfaceContainerHighest)) {
             val composited = ColorContrast.compositeOver(paperPrimaryTint, bg)
             assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
@@ -1278,6 +1284,153 @@ class SystemHighContrastPropagationTest {
 
             assertContrast("$id lowerSpine bg/background", lcars.lowerSpineBackground, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
             assertContrast("$id lowerSpine fg", lcars.lowerSpineForeground, lcars.lowerSpineBackground, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+    }
+
+    @Test
+    fun searchHighlightColorsMeetHighContrastFloorAcrossAll64PalettesInStandardAndOledVoid() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.M3_EXPRESSIVE,
+            "oledVoid" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val id = "${palette.key}×$modeName"
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                assertEquals(
+                    "$id highContrast=false must match default",
+                    baseScheme.searchHighlightColors(),
+                    baseScheme.searchHighlightColors(highContrast = false),
+                )
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcHighlight = hcScheme.searchHighlightColors(highContrast = true)
+                assertContrast(
+                    "$id active search highlight",
+                    hcHighlight.activeForeground,
+                    hcHighlight.activeBackground,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
+
+                val chatSurfaces = listOf(
+                    "surface" to hcScheme.surface,
+                    "surfaceContainerLow" to hcScheme.surfaceContainerLow,
+                    "surfaceContainer" to hcScheme.surfaceContainer,
+                    "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+                )
+                for ((surfName, bg) in chatSurfaces) {
+                    val composited = ColorContrast.compositeOver(hcHighlight.inactiveBackground, bg)
+                    if (hcHighlight.inactiveForeground == Color.Unspecified) {
+                        assertContrast("$id onSurface on inactive/$surfName", hcScheme.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
+                        assertContrast("$id onSurfaceVariant on inactive/$surfName", hcScheme.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
+                    } else {
+                        assertContrast("$id fallback inactive/$surfName", hcHighlight.inactiveForeground, composited, HIGH_CONTRAST_TEXT_FLOOR)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun mapCartographicPaletteMeetsHighContrastFloorAcrossAll64PalettesInStandardAndOledVoid() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.M3_EXPRESSIVE,
+            "oledVoid" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val id = "${palette.key}×$modeName"
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val baseExtra = buildLinkpointExtraColors(palette, layout, baseScheme, highContrast = false)
+                assertEquals(
+                    "$id highContrast=false must match default",
+                    baseExtra.mapCartographicPalette(),
+                    baseExtra.mapCartographicPalette(highContrast = false),
+                )
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcMap = hcExtra.mapCartographicPalette(highContrast = true)
+
+                assertContrast("$id waterChromeAccent/water", hcMap.waterChromeAccent, hcMap.water, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id overlayInk/overlayScrim", hcMap.overlayInk, hcMap.overlayScrim, HIGH_CONTRAST_TEXT_FLOOR)
+                for (tile in listOf(Color.Black, Color.White)) {
+                    val composite = ColorContrast.blend(tile, hcMap.overlayScrim, MAP_LABEL_SCRIM_ALPHA)
+                    assertContrast("$id overlayInk/scrim over $tile", hcMap.overlayInk, composite, HIGH_CONTRAST_TEXT_FLOOR)
+                }
+                assertContrast("$id badgeForeground/badgeBackground", hcMap.badgeForeground, hcMap.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedSurfaceStyleHonorsLookTextFloorAcrossAll64PalettesInStandardAndOledVoid() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.M3_EXPRESSIVE,
+            "oledVoid" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                for (highContrast in listOf(false, true)) {
+                    val id = "${palette.key}×$modeName(hc=$highContrast)"
+                    val expectedFloor = ColorContrast.textFloor(highContrast)
+                    val scheme = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, layout, scheme, highContrast = highContrast)
+                    val look = LookResolver.resolve(
+                        layout = layout,
+                        colorScheme = scheme,
+                        extra = extra,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = palette.desktopAdaptation,
+                        highContrast = highContrast,
+                    )
+                    assertEquals("$id look.textFloor", expectedFloor, look.textFloor, 0.0001)
+
+                    val customContainers = listOf(
+                        "primary" to scheme.primary,
+                        "secondary" to scheme.secondary,
+                        "tertiary" to scheme.tertiary,
+                        "primaryContainer" to scheme.primaryContainer,
+                        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    )
+                    for ((containerName, containerColor) in customContainers) {
+                        val panelStyle = resolveThemedSurfaceStyle(
+                            look = look,
+                            colorScheme = scheme,
+                            role = ThemedSurfaceRole.PANEL,
+                            containerColor = containerColor,
+                            contentColor = null,
+                        )
+                        assertContrast(
+                            "$id panel($containerName) content/container",
+                            panelStyle.contentColor,
+                            panelStyle.containerColor,
+                            expectedFloor,
+                        )
+
+                        val glossLook = look.copy(surfaceTreatment = SurfaceTreatment.GLOSS)
+                        val glossStyle = resolveThemedSurfaceStyle(
+                            look = glossLook,
+                            colorScheme = scheme,
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = containerColor,
+                            contentColor = null,
+                        )
+                        assertContrast(
+                            "$id glossTile($containerName) content/container",
+                            glossStyle.contentColor,
+                            glossStyle.containerColor,
+                            expectedFloor,
+                        )
+                    }
+                }
+            }
         }
     }
 }

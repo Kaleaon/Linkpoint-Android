@@ -3,10 +3,12 @@ package app.linkpoint.viewer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarLimitExceededException
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
+import app.linkpoint.viewer.ui.formatOarExportNotice
 import app.linkpoint.viewer.ui.formatOarImportError
 import app.linkpoint.viewer.ui.formatOarImportNotice
 import app.linkpoint.viewer.ui.importOarFromStream
@@ -150,6 +152,36 @@ class LocalGridDeviceTierAndTrimRobolectricTest {
         assertEquals(
             "Imported 1 prim (2 assets loaded, 3 skipped) from ${LocalGridServer.REGION_NAME}.",
             partialWithSkipped,
+        )
+    }
+
+    @Test
+    fun destinationScreensFormatOarExportNoticeSurfacesNormalizationWarnings() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        val clean = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 3, bytesWritten = 2048L),
+        )
+        assertTrue("Clean export should report prim count, got: $clean", clean.startsWith("Exported 3 prims ("))
+        assertTrue("Clean export should not mention normalization, got: $clean", !clean.contains("Linksets normalized"))
+
+        val flattenedOnly = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 3, bytesWritten = 2048L, flattenedPrimCount = 1),
+        )
+        assertTrue(
+            "Expected flattened warning, got: $flattenedOnly",
+            flattenedOnly.endsWith("Linksets normalized: 1 nested prim flattened."),
+        )
+
+        val cycleAndFlattened = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 5, bytesWritten = 4096L, flattenedPrimCount = 2, brokenCycleCount = 1),
+        )
+        assertTrue(
+            "Expected both warnings, got: $cycleAndFlattened",
+            cycleAndFlattened.endsWith("Linksets normalized: 2 nested prims flattened, 1 parent cycle broken."),
         )
     }
 }
