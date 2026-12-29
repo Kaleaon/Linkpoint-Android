@@ -49,7 +49,9 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
@@ -74,8 +76,6 @@ FIXTURE_FILES = (
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
-    "viewer-contracts/src/test/kotlin/app/linkpoint/viewer/contracts/TestViewerContractsApp.kt",
-    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
     "viewer-data/src/test/resources/robolectric.properties",
@@ -83,11 +83,7 @@ FIXTURE_FILES = (
     "viewer-host/src/test/kotlin/app/linkpoint/viewer/TestViewerHostApp.kt",
     "viewer-host/src/test/resources/robolectric.properties",
     "viewer-theme/build.gradle.kts",
-    "viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/TestViewerThemeApp.kt",
-    "viewer-theme/src/test/resources/robolectric.properties",
     "viewer-ui-state/build.gradle.kts",
-    "viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/uistate/TestViewerUiStateApp.kt",
-    "viewer-ui-state/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
     "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
@@ -5362,8 +5358,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 self.assertIn('id("linkpoint.android-library")', content)
+                updated = content.replace('id("linkpoint.android-library")', "", 1)
+                updated = updated.replace('id("linkpoint.android-library-robolectric")', "", 1)
                 gradle_path.write_text(
-                    content.replace('id("linkpoint.android-library")', "", 1),
+                    updated,
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -5421,9 +5419,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         for target, replacement, expected_err in (
             ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             (
-                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
                 "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
-                "1024m",
+                "DEFAULT_OTHER_METASPACE_SIZE",
+                "512m",
             ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
@@ -5446,6 +5444,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
+
+        robo_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+        for target, replacement, expected_err in (
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
+            (
+                '"linkpoint.${camelModuleName}TestMaxHeapSize"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxHeapSize support",
+            ),
+        ):
+            with self.subTest(plugin=robo_plugin_rel, case=expected_err):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / robo_plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{robo_plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_android_module_with_unit_tests_omits_robolectric_test_limiter(self) -> None:
@@ -5492,7 +5515,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
+            robo_target = '    id("linkpoint.android-library-robolectric")\n'
             self.assertIn(target, content)
+            self.assertIn(robo_target, content)
             inline_worker_tokens = (
                 "\n"
                 '// Inline worker config without linkpoint.robolectric-test-limiter\n'
@@ -5502,7 +5527,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "configureUnitTestMethodTimeoutWatchdog(test)\n"
             )
             world_gradle.write_text(
-                content.replace(target, "", 1) + inline_worker_tokens,
+                content.replace(target, "", 1).replace(robo_target, "", 1) + inline_worker_tokens,
                 encoding="utf-8",
             )
 
@@ -5513,7 +5538,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="convention_plugin_omits_robolectric_test_limiter"):
             fixture = self._create_repo_fixture()
-            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
             content = plugin_path.read_text(encoding="utf-8")
             target = '        target.pluginManager.apply("linkpoint.robolectric-test-limiter")\n'
             self.assertIn(target, content)
@@ -5521,7 +5546,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("AndroidLibraryConventionPlugin.kt:", result.stderr)
+            self.assertIn("AndroidLibraryRobolectricConventionPlugin.kt:", result.stderr)
             self.assertIn("linkpoint.robolectric-test-limiter", result.stderr)
 
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
