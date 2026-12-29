@@ -35,6 +35,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +70,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
@@ -474,19 +477,19 @@ private fun HudAnchorsGridCard(
                                     else -> stringResource(R.string.outfits_hud_anchor_free)
                                 }
                                 ThemedSurface(
+                                    onClick = { onSelectHudPoint(pointId) },
+                                    enabled = isOccupied,
                                     role = ThemedSurfaceRole.TILE,
                                     containerColor = cellStyle.containerColor,
                                     borderColor = cellStyle.borderColor,
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 56.dp)
-                                        .audioSelectable(
-                                            selected = isSelected,
-                                            enabled = isOccupied,
-                                            role = Role.Button,
-                                            onClickLabel = shortLabel,
-                                            suppressWhenSelected = false,
-                                        ) { onSelectHudPoint(pointId) }
+                                        .semantics {
+                                            selected = isSelected
+                                            role = Role.Button
+                                            onClick(label = shortLabel, action = null)
+                                        }
                                         .testTag("hud_anchor_cell_$pointId"),
                                 ) {
                                     Box(

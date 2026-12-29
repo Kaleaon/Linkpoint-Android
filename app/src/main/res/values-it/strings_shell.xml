@@ -618,6 +618,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Nessuno snapshot 3D dell\'aspetto in cache per questo outfit. Indossalo o salvalo mentre sei connesso per abilitare l\'anteprima 3D offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Apri anteprima 3D per %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Ruota fotocamera verso il basso</string>
+    <string name="offline_dressing_room_orbit_left_cd">Ruota fotocamera a sinistra</string>
+    <string name="offline_dressing_room_orbit_right_cd">Ruota fotocamera a destra</string>
+    <string name="offline_dressing_room_orbit_up_cd">Ruota fotocamera verso l’alto</string>
     <string name="offline_dressing_room_partial_assets_banner">Mancano alcune risorse in cache (%1$s, %2$s). Visualizzazione delle parti disponibili.</string>
     <string name="offline_dressing_room_portrait_failed">Impossibile acquisire una nuova miniatura ritratto.</string>
     <string name="offline_dressing_room_portrait_saved">Nuova miniatura ritratto salvata.</string>
@@ -630,6 +634,8 @@
     <string name="offline_dressing_room_queue_next_login">Metti in coda al prossimo accesso</string>
     <string name="offline_dressing_room_reset_camera_cd">Ripristina vista fotocamera</string>
     <string name="offline_dressing_room_save_portrait">Salva ritratto</string>
+    <string name="offline_dressing_room_zoom_in_cd">Ingrandisci fotocamera</string>
+    <string name="offline_dressing_room_zoom_out_cd">Riduci zoom fotocamera</string>
     <string name="offline_grid_iar_creator">Creatore: %1$s</string>
     <string name="offline_grid_iar_empty">Nessuna cartella o elemento trovato in questo archivio .iar.</string>
     <string name="offline_grid_iar_import_btn">Importa selezionati</string>
@@ -1552,6 +1558,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Attiva/disattiva strumenti di costruzione</string>
     <string name="shell_desktop_shortcut_upload_asset">Carica asset</string>
     <string name="shell_desktop_shortcut_world_map">Mappa del mondo</string>
+    <string name="shell_desktop_strip_scroll_end">Scorri la barra in avanti</string>
+    <string name="shell_desktop_strip_scroll_start">Scorri la barra indietro</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
     <string name="shell_desktop_window_state_active">Finestra attiva</string>
     <string name="shell_desktop_window_state_minimized">Ridotta a icona</string>

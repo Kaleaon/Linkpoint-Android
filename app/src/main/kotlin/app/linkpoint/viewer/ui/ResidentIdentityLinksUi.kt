@@ -29,6 +29,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -679,10 +681,11 @@ private fun LinkAltPickerDialog(
                 ) {
                     items(filtered, key = { it.id }) { candidate ->
                         ThemedSurface(
+                            onClick = { onSelectAlt(candidate.id) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onSelectAlt(candidate.id) }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("link_alt_candidate", candidate.id),
                         ) {
                             Row(

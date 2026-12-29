@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +50,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1141,6 +1142,7 @@ internal fun MoreHubTile(
         navChrome == NavChrome.CYBERPUNK ||
         navChrome == NavChrome.LEFT_RAIL
     ThemedSurface(
+        onClick = tile.onClick,
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
         containerColor = tileSurfaceColor,
@@ -1150,17 +1152,13 @@ internal fun MoreHubTile(
         tonalElevation = tileElevation,
         shadowElevation = tileElevation,
         applySurfaceTreatment = !hasCustomTileDecor,
+        interactionSource = interactionSource,
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
             .clip(tileShape)
             .then(tileDecor)
-            .audioClickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = tile.onClick,
-            )
+            .semantics { role = Role.Button }
             .testTag(tile.testTag),
     ) {
         Row(
@@ -1856,6 +1854,7 @@ internal fun MoreProfileCard(
             .clip(profileShape),
     ) {
         ThemedSurface(
+            onClick = onClick,
             shape = profileShape,
             containerColor = hubChrome.profileSurfaceColor,
             contentColor = if (isFrostedProfile) LocalContentColor.current else null,
@@ -1864,16 +1863,12 @@ internal fun MoreProfileCard(
             applySurfaceTreatment = look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             tonalElevation = profileElevation,
             shadowElevation = profileElevation,
+            interactionSource = interactionSource,
             modifier =
             Modifier
                 .fillMaxWidth()
                 .then(profileDecor)
-                .audioClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
+                .semantics { role = Role.Button }
                 .testTag("more_item_my_profile"),
         ) {
             val profileCs = MaterialTheme.colorScheme

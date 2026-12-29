@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -54,7 +55,6 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -440,6 +440,7 @@ internal fun NearbyChatOverlayStrip(
                     glassEnabled &&
                     !effectiveHighContrast
             ThemedSurface(
+                onClick = onTapToast,
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
                 containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
@@ -454,6 +455,7 @@ internal fun NearbyChatOverlayStrip(
                     glassEnabled = glassEnabled,
                     highContrast = effectiveHighContrast,
                 ),
+                interactionSource = toastInteractionSource,
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
@@ -467,14 +469,10 @@ internal fun NearbyChatOverlayStrip(
                             pillChromeModifier.clip(shape)
                         },
                     )
-                    .audioClickable(
-                        interactionSource = toastInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClickLabel = openHistoryActionLabel,
-                        onClick = onTapToast,
-                    )
-                    .semantics(mergeDescendants = true) {}
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        onClick(label = openHistoryActionLabel, action = null)
+                    }
                     .testTag("world_chat_toast_item_${toast.entry.id}"),
             ) {
                 FrostedBackdropScope(

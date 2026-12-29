@@ -52,7 +52,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -309,6 +308,8 @@ fun ReportAbuseDialog(
             Box(modifier = Modifier.fillMaxWidth()) {
                 val canSelectCategory = !isSubmitting && submittedResult == null
                 ThemedSurface(
+                    onClick = { categoryMenuOpen = true },
+                    enabled = canSelectCategory,
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
                     border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary else cs.outlineVariant),
@@ -320,10 +321,6 @@ fun ReportAbuseDialog(
                             expanded = categoryMenuOpen,
                             role = Role.DropdownList,
                         )
-                        .audioClickable(
-                            enabled = canSelectCategory,
-                            role = Role.DropdownList,
-                        ) { categoryMenuOpen = true }
                         .testTag("report_abuse_category_selector"),
                 ) {
                     Row(

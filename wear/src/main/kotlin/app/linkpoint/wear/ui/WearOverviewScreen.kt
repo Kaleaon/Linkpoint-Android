@@ -115,7 +115,11 @@ internal fun WearOverviewScreen(
                         norm.onlineFriendsCount,
                     )
                     val summary = if (norm.unreadImCount > 0) {
-                        val imText = stringResource(R.string.wear_unread_im_count, norm.unreadImCount)
+                        val imText = pluralStringResource(
+                            R.plurals.wear_unread_im_count,
+                            norm.unreadImCount,
+                            norm.unreadImCount,
+                        )
                         "$friendsText · $imText"
                     } else {
                         friendsText

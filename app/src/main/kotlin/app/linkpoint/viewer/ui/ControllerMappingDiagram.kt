@@ -7,7 +7,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -753,12 +756,19 @@ private fun ShoulderButtonHotspot(
     val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
     val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
 
+    val hotspotInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
             .clip(MaterialTheme.shapes.medium)
+            .themedInteractiveState(
+                interactionSource = hotspotInteractionSource,
+                shape = MaterialTheme.shapes.medium,
+            )
             .audioSelectable(
                 selected = selected,
+                interactionSource = hotspotInteractionSource,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = mapActionLabel,
                 hapticEffect = HapticEffect.CHIP_TAP,
@@ -1030,12 +1040,19 @@ private fun PadNodeButton(
     val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
     val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
 
+    val chipInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.medium)
+            .themedInteractiveState(
+                interactionSource = chipInteractionSource,
+                shape = MaterialTheme.shapes.medium,
+            )
             .audioSelectable(
                 selected = selected,
+                interactionSource = chipInteractionSource,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = mapActionLabel,
                 hapticEffect = HapticEffect.CHIP_TAP,

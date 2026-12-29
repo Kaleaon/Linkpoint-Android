@@ -925,6 +925,7 @@
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Закрыть ошибку</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Скрыть статус</string>
     <string name="social_chat_group_roster_empty">В этой сессии группы пока нет активных участников.</string>
     <string name="social_chat_group_roster_empty_moderators">В этой групповой сессии нет модераторов.</string>
     <string name="social_chat_group_roster_empty_muted">В этой групповой сессии нет заглушённых участников.</string>
@@ -1150,6 +1151,8 @@
     <string name="social_group_tab_overview">Обзор</string>
     <string name="social_group_tab_roles">Роли</string>
     <string name="social_groups_grid_sent_no_groups">Грид (пока) не отправил список ваших групп.</string>
+    <string name="social_identity_private_note_cleared_notice">Личная заметка очищена</string>
+    <string name="social_identity_unlinked_alt_notice">%1$s отвязан от группы альтов</string>
     <string name="social_info_activate_gesture">Активировать жест</string>
     <string name="social_info_active_group_title_none">Нет активного титула группы</string>
     <string name="social_info_active_group_title_tag">Активный тег титула группы</string>
@@ -1917,6 +1920,10 @@
     <string name="social_rlva_desc_setgroup">Блокировка активной группы</string>
     <string name="social_rlva_desc_setsphere">Сфера обзора активна</string>
     <string name="social_rlva_desc_share">Блокировка передачи</string>
+    <string name="social_rlva_desc_showhovertext">Скрыть всплывающий текст</string>
+    <string name="social_rlva_desc_showhovertextall">Скрыть весь всплывающий текст</string>
+    <string name="social_rlva_desc_showhovertexthud">Скрыть всплывающий текст HUD</string>
+    <string name="social_rlva_desc_showhovertextworld">Скрыть всплывающий текст мира</string>
     <string name="social_rlva_desc_showhud">Скрыть HUD</string>
     <string name="social_rlva_desc_showinv">Блокировка инвентаря</string>
     <string name="social_rlva_desc_showloc">Скрыть местоположение</string>
@@ -1945,6 +1952,8 @@
     <string name="social_rlva_flag_env_locked">Окружение заблокировано</string>
     <string name="social_rlva_flag_fly_locked">Полёт заблокирован</string>
     <string name="social_rlva_flag_ground_sit_locked">Сидение на земле заблокировано</string>
+    <string name="social_rlva_flag_hovertext_hidden">Всплывающий текст скрыт</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">Всплывающий текст HUD скрыт</string>
     <string name="social_rlva_flag_hud_touch_locked">Касание HUD заблокировано</string>
     <string name="social_rlva_flag_huds_hidden">HUD скрыты</string>
     <string name="social_rlva_flag_inventory_locked">Инвентарь заблокирован</string>
@@ -1960,6 +1969,7 @@
     <string name="social_rlva_flag_viewnote_locked">Заметки заблокированы</string>
     <string name="social_rlva_flag_viewscript_locked">Скрипты заблокированы</string>
     <string name="social_rlva_flag_vision_sphere">Сфера зрения</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">Всплывающий текст мира скрыт</string>
     <string name="social_rlva_flag_world_map_locked">Карта мира заблокирована</string>
     <string name="social_rlva_group_locked_notice">Активная группа и титул заблокированы RLVa</string>
     <string name="social_rlva_guard_cam_max">Камера ≤ %1$s</string>
