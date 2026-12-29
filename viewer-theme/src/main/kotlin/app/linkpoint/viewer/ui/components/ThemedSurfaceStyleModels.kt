@@ -471,11 +471,14 @@ data class ArtDecoMetallicStyle(
  *   preferred alpha over [surfaceBackground]), every stop in `gradientStops`, and an opaque
  *   `perimeterColor` are calibrated to meet [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
  *   mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
- * - For translucent surfaces (`0f < alpha < 1f`), `perimeterColor` is calibrated against
- *   [surfaceBackground] composited over both [ColorContrast.BLACK] and [ColorContrast.WHITE]
- *   using [ColorContrast.ensureMinContrastAgainstAll] at the active contrast floor. When
- *   [highContrast] is `true`, that calibrated `perimeterColor` is also applied to `solidColor`,
- *   `subtleColor`, and `gradientStops`, with `useGradient = false`.
+ * - For translucent surfaces (`0f < alpha < 1f`), `solidColor`, `subtleColor` (after compositing
+ *   its preferred alpha over `surfaceBackground.copy(alpha = 1f)`), every stop in `gradientStops`,
+ *   and an opaque `perimeterColor` are calibrated against [surfaceBackground] composited over both
+ *   [ColorContrast.BLACK] and [ColorContrast.WHITE] using
+ *   [ColorContrast.ensureMinContrastAgainstAll] at the active contrast floor. In standard mode,
+ *   multi-stop metallic gradients remain enabled when [metallic] is active and [reducedMotion] is
+ *   `false`. When [highContrast] is `true`, that calibrated `perimeterColor` is applied to
+ *   `solidColor`, `subtleColor`, and `gradientStops`, with `useGradient = false`.
  * - `null`, [Color.Unspecified], and fully transparent (`alpha <= 0f`) surfaces are ignored so
  *   raw accent/metallic colors are preserved without coercing transparent surfaces to black.
  */
@@ -488,28 +491,37 @@ fun resolveArtDecoMetallicStyle(
     surfaceBackground: Color? = null,
 ): ArtDecoMetallicStyle {
     val visibleSurface = surfaceBackground?.takeIf { it != Color.Unspecified && it.alpha > 0f }
-    val calibrationSurface = visibleSurface?.copy(alpha = 1f)
-    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-    fun calibrate(color: Color): Color = if (calibrationSurface != null) {
-        ColorContrast.ensureMinContrast(
-            fg = ColorContrast.compositeOver(color, calibrationSurface),
-            bg = calibrationSurface,
-            minRatio = contrastFloor,
+    val opaqueSurface = visibleSurface?.copy(alpha = 1f)
+    val translucentBackgrounds = visibleSurface?.takeIf { it.alpha < 1f }?.let { surface ->
+        listOf(
+            ColorContrast.compositeOver(surface, ColorContrast.BLACK),
+            ColorContrast.compositeOver(surface, ColorContrast.WHITE),
         )
-    } else {
-        color
+    }
+    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+    fun calibrate(color: Color): Color = when {
+        translucentBackgrounds != null && opaqueSurface != null -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.compositeOver(color, opaqueSurface),
+                backgrounds = translucentBackgrounds,
+                minRatio = contrastFloor,
+            )
+        }
+
+        opaqueSurface != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = ColorContrast.compositeOver(color, opaqueSurface),
+                bg = opaqueSurface,
+                minRatio = contrastFloor,
+            )
+        }
+
+        else -> color
     }
 
     fun applyPerimeter(style: ArtDecoMetallicStyle): ArtDecoMetallicStyle {
-        val surface = visibleSurface ?: return style
-        val backgrounds = if (surface.alpha >= 1f) {
-            listOf(surface.copy(alpha = 1f))
-        } else {
-            listOf(
-                ColorContrast.compositeOver(surface, ColorContrast.BLACK),
-                ColorContrast.compositeOver(surface, ColorContrast.WHITE),
-            )
-        }
+        val surface = opaqueSurface ?: return style
+        val backgrounds = translucentBackgrounds ?: listOf(surface)
         val perimeter = ColorContrast.ensureMinContrastAgainstAll(
             fg = style.solidColor.copy(alpha = 1f),
             backgrounds = backgrounds,
