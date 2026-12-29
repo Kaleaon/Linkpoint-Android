@@ -289,13 +289,12 @@ internal fun GroupNoticeCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = feedback,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("notice_reminder_feedback_${notice.id}"),
+                    ThemedInlineStatusBanner(
+                        message = feedback,
+                        tone = StatusBadgeTone.PRIMARY,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("notice_reminder_feedback_${notice.id}"),
                     )
                     if (showExactAlarmSettingsAction) {
                         ThemedButton(
