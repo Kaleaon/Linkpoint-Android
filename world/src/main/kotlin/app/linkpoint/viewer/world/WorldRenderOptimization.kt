@@ -1787,6 +1787,10 @@ object WorldRenderOptimization {
         }
     }
 
+    /** Dynamic per-primitive `blendOrder` solver for multi-face transparent Filament renderables. */
+    val DynamicBlendOrder: app.linkpoint.viewer.world.DynamicBlendOrder
+        get() = app.linkpoint.viewer.world.DynamicBlendOrder
+
     /**
      * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or
      * `allowTwoPassBlend` transition should trigger a material rebind for a face currently bound

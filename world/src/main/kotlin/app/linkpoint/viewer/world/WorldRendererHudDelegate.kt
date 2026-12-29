@@ -879,6 +879,7 @@ internal class WorldRendererHudDelegate(
                 return false
             }
             scratchTx.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            d.transformRevision++
             d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
             d.worldCenterPos = Vec3(px, py, pz)
             d.worldCenterRot = Quat(qx, qy, qz, qw)
