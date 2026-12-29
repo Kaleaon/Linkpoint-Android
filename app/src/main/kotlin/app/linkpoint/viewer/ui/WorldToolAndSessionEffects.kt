@@ -426,8 +426,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         if (activeTool != ActiveWorldTool.NONE) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {
-            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
-            val _ = runCatching { restoreTarget.requestFocus() }
+            if (!isDesktopFloatersActive || desktopDockedToolOverlayBridge == null) {
+                val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+                val _ = runCatching { restoreTarget.requestFocus() }
+            }
         }
         prevActiveTool = activeTool
     }
@@ -442,8 +444,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         if (camControlsExpanded) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
-            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
-            val _ = runCatching { restoreTarget.requestFocus() }
+            if (!isDesktopFloatersActive || desktopDockedToolOverlayBridge == null) {
+                val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+                val _ = runCatching { restoreTarget.requestFocus() }
+            }
         }
         prevCamControlsExpanded = camControlsExpanded
     }
