@@ -995,22 +995,6 @@ internal const val JOYSTICK_RUN_GUIDE_IDLE_ALPHA: Float = 1.0f
 internal const val JOYSTICK_RUN_GUIDE_ACTIVE_ALPHA: Float = 1.0f
 internal const val JOYSTICK_DIRECTION_TICK_ALPHA: Float = 1.0f
 
-/** Resolved high-contrast colors for [VirtualTouchJoystick] rings, halos, and direction ticks. */
-internal data class JoystickContrastColors(
-    val baseFill: Color,
-    val frostedBaseTint: Color,
-    val outerBorder: Color,
-    val outerHalo: Color,
-    val frostedOuterBorder: Color,
-    val frostedOuterHalo: Color,
-    val runGuideRing: Color,
-    val guideHalo: Color,
-    val directionTick: Color,
-    val tickHalo: Color,
-    val knobBorderColor: Color,
-    val knobCenterDot: Color,
-)
-
 /**
  * Resolves [VirtualTouchJoystick] ring, halo, knob rim, and tick colors so the dual-ring pattern
  * maintains at least [ColorContrast.chromeFloor] (`3.0:1` WCAG AA, `4.5:1` High-Contrast) non-text

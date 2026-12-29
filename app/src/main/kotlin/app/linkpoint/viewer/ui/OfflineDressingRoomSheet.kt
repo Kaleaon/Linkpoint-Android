@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -662,10 +662,11 @@ private fun DressingRoomViewport(
         loadState.thumbnail?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(4f / 5f)
+    ViewportBoundedPreviewContainer(
+        aspectRatio = 4f / 5f,
+        compactHeightFraction = 0.55f,
+        minHeight = 140.dp,
+        previewModifier = Modifier
             .clip(MaterialTheme.shapes.medium)
             .background(cs.surfaceContainerHigh)
             .testTag("offline_dressing_room_viewport"),

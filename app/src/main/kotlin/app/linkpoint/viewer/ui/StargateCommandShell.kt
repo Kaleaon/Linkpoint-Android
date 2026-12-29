@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -35,40 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
-
-/**
- * Exhaustive 7-sector SGC chevron mapping for all 13 [NavDestination] entries in [StargateCommandShell].
- */
-internal enum class StargateChevronSector(
-    val chevronIndex: Int,
-    @param:StringRes val labelRes: Int,
-) {
-    COMMS(chevronIndex = 0, labelRes = R.string.shell_stargate_sector_comms),
-    CONTACTS(chevronIndex = 1, labelRes = R.string.shell_stargate_sector_contacts),
-    CARTOGRAPHY(chevronIndex = 2, labelRes = R.string.shell_stargate_sector_cartography),
-    GATE_ROOM(chevronIndex = 3, labelRes = R.string.shell_stargate_sector_gate_room),
-    ARMORY(chevronIndex = 4, labelRes = R.string.shell_stargate_sector_armory),
-    OPERATIONS(chevronIndex = 5, labelRes = R.string.shell_stargate_sector_operations),
-    COMMAND(chevronIndex = 6, labelRes = R.string.shell_stargate_sector_command),
-    ;
-
-    val chevronNumber: Int
-        get() = chevronIndex + 1
-
-    companion object {
-        const val CHEVRON_COUNT: Int = 7
-
-        fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
-            NavDestination.CHAT -> COMMS
-            NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.GROUPS -> CONTACTS
-            NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
-            NavDestination.WORLD -> GATE_ROOM
-            NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
-            NavDestination.OBJECTS, NavDestination.TRANSACTIONS -> OPERATIONS
-            NavDestination.MUTE_LIST, NavDestination.MORE -> COMMAND
-        }
-    }
-}
 
 private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
 private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
@@ -570,21 +535,6 @@ internal fun StargateCommandShell(
             content = content,
         )
     }
-}
-
-@Composable
-internal fun StargateChevronLockBar(
-    active: Boolean,
-    activeColor: Color,
-    inactiveColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .width(if (active) 18.dp else 8.dp)
-            .height(2.5.dp)
-            .background(if (active) activeColor else inactiveColor),
-    )
 }
 
 @Immutable

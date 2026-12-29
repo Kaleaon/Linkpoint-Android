@@ -574,6 +574,7 @@ internal fun OrbitalHudShell(
     }
 
     val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyModifier, reservedLeadingWidthDp ->
+        val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
         ShellTopBarFrame(
             host = state.host,
             modifier = canopyModifier,
@@ -590,7 +591,12 @@ internal fun OrbitalHudShell(
         ) {
             ShellHeaderRow(
                 state = state,
-                modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.compactSpacing),
+                modifier = Modifier.padding(
+                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    end = LocalLinkpointDensity.current.compactSpacing,
+                    top = if (collapseHeader) 0.dp else 2.dp,
+                    bottom = if (collapseHeader) 0.dp else 2.dp,
+                ),
                 titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
@@ -619,7 +625,7 @@ internal fun OrbitalHudShell(
                         reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
                     )
                 },
-                collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
+                collapseToSingleLine = collapseHeader,
             )
         }
     }

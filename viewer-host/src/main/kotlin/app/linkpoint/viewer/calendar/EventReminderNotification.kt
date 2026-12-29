@@ -337,14 +337,24 @@ object EventReminderNotification {
             zoneId = zoneId,
             locale = locale,
         )
+        val isRezDay = RezDayReminderSupport.isRezDayReminder(reminder)
         val regionLabel = reminder.regionName.ifBlank {
             localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_UNKNOWN_REGION))
         }
-        val bodyText = localized.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_NOTIFICATION_BODY),
-            startTimeFormatted,
-            regionLabel,
-        )
+        val bodyText = if (isRezDay) {
+            reminder.description.ifBlank {
+                localized.getString(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_REZ_DAY_BODY),
+                    startTimeFormatted,
+                )
+            }
+        } else {
+            localized.getString(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_NOTIFICATION_BODY),
+                startTimeFormatted,
+                regionLabel,
+            )
+        }
         val teleportPi = buildTeleportNowPendingIntent(context, reminder)
         val snoozePi = buildSnoozePendingIntent(context, reminder)
         val remainingMs = reminder.startTimeUtcMs - nowMs
@@ -353,10 +363,10 @@ object EventReminderNotification {
             remainingMs > 0L
 
         val primaryActionLabel = localized.getString(
-            if (reminder.hasReadyKit) {
-                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT)
-            } else {
-                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)
+            when {
+                isRezDay -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_SEND_IM)
+                reminder.hasReadyKit -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT)
+                else -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)
             },
         )
         val builder = NotificationCompat.Builder(localized, channelId)

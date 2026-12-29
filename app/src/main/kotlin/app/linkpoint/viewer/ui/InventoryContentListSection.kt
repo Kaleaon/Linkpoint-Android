@@ -368,6 +368,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = f.id == highlightedEntryId,
                         isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
+                        tagEntry = itemTags[f.id],
                         onOpen = {
                             clearActiveSelection()
                             if (filterState.tab == InventoryTab.LIBRARY) {
@@ -418,6 +419,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = i.id == highlightedEntryId,
                         isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
+                        tagEntry = itemTags[i.id],
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },

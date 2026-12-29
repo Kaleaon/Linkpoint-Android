@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1405,50 +1403,3 @@ private fun buildPortraitCalWlSky(): Sky = buildPhototoolsSky(
     hazeHorizon = 0.12,
     starBrightness = 0.0,
 )
-
-private val PhysicsLegendPrimColor = Color(0xFF38BDF8) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Prim fill
-private val PhysicsLegendConvexHullColor = Color(0xFF0566D9) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Convex Hull fill
-private val PhysicsLegendNoneColor = Color(0xFFBDA2FF) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes None fill
-
-/**
- * Compact horizontal color-swatch legend for the Physics Shapes overlay:
- * Prim (cyan `#38BDF8`), Convex Hull (cobalt `#0566D9`), None (lavender `#BDA2FF`).
- */
-@Composable
-internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
-    val look = LocalLinkpointLook.current
-    val swatchShape = look.swatchShape
-    val density = look.densityTokens
-    val entries = listOf(
-        Triple(PhysicsLegendPrimColor, R.string.world_physics_legend_prim, "prim"),
-        Triple(PhysicsLegendConvexHullColor, R.string.world_physics_legend_convex_hull, "convex_hull"),
-        Triple(PhysicsLegendNoneColor, R.string.world_physics_legend_none, "none"),
-    )
-    FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
-        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-    ) {
-        for ((swatchColor, labelRes, tagSuffix) in entries) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                modifier = Modifier.testTag("physics_legend_$tagSuffix"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(swatchShape)
-                        .background(swatchColor),
-                )
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}

@@ -92,6 +92,8 @@ internal fun GroupNotificationRulesSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.group_notif_rules_title),
         sheetState = sheetState,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("group_notif_rules_sheet"),
     ) {

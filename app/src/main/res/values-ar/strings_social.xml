@@ -537,7 +537,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">بطاقة ملاحظة جديدة</string>
     <string name="inventory_action_sheet_close_cd">إغلاق %1$s</string>
+    <string name="inventory_action_tags_and_label">الوسوم والتسمية</string>
+    <string name="inventory_action_tags_and_label_subtitle">أضف وسومًا محلية أو تسمية لونية</string>
     <string name="inventory_action_upload_local_asset">رفع أصل محلي</string>
+    <string name="inventory_color_label_blue">أزرق</string>
+    <string name="inventory_color_label_gray">رمادي</string>
+    <string name="inventory_color_label_green">أخضر</string>
+    <string name="inventory_color_label_none">بلا</string>
+    <string name="inventory_color_label_orange">برتقالي</string>
+    <string name="inventory_color_label_pink">وردي</string>
+    <string name="inventory_color_label_purple">بنفسجي</string>
+    <string name="inventory_color_label_red">أحمر</string>
+    <string name="inventory_color_label_yellow">أصفر</string>
     <string name="inventory_create_bulk_upload_assets">رفع الأصول دفعة واحدة</string>
     <string name="inventory_create_menu">إنشاء</string>
     <string name="inventory_create_menu_title">إنشاء في %1$s</string>
@@ -597,6 +608,7 @@
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
     <string name="inventory_filter_section_permissions">الأذونات (اختيار متعدد)</string>
     <string name="inventory_filter_section_scope">النطاق</string>
+    <string name="inventory_filter_section_tags_and_labels">الوسوم والتسميات</string>
     <string name="inventory_filter_since_logoff">منذ تسجيل الخروج</string>
     <string name="inventory_filter_since_logoff_fallback_summary">لا يوجد تسجيل خروج سابق بعد؛ يتم استخدام وقت تسجيل الدخول الحالي.</string>
     <string name="inventory_filter_since_logoff_summary">منذ انتهاء الجلسة السابقة</string>
@@ -672,6 +684,43 @@
     <string name="inventory_sheet_edit_script">تعديل النص البرمجي</string>
     <string name="inventory_sheet_view_material">عرض المادة</string>
     <string name="inventory_sheet_view_script">عرض النص البرمجي</string>
+    <string name="inventory_smart_collection_apply_action">تطبيق أو مسح المجموعة الذكية</string>
+    <string name="inventory_smart_collection_delete_button">حذف الإعداد المسبق</string>
+    <string name="inventory_smart_collection_deleted_notice">تم حذف المجموعة الذكية \"%1$s\".</string>
+    <string name="inventory_smart_collection_limit_reached">يمكنك حفظ ما يصل إلى %1$d مجموعة ذكية لكل حساب.</string>
+    <string name="inventory_smart_collection_manage_action">إعادة تسمية أو حذف الإعداد المسبق</string>
+    <string name="inventory_smart_collection_manage_title">إدارة المجموعة الذكية</string>
+    <string name="inventory_smart_collection_name_label">اسم الإعداد المسبق</string>
+    <string name="inventory_smart_collection_name_placeholder">مثال: أزياء تمثيل الأدوار</string>
+    <string name="inventory_smart_collection_rename_button">إعادة تسمية</string>
+    <string name="inventory_smart_collection_renamed_notice">تمت إعادة تسمية المجموعة الذكية إلى \"%1$s\".</string>
+    <string name="inventory_smart_collection_save_button">حفظ</string>
+    <string name="inventory_smart_collection_save_helper">يحفظ الفلاتر وترتيب الفرز الحاليين محليًا لهذا الحساب.</string>
+    <string name="inventory_smart_collection_save_preset_button">حفظ الإعداد المسبق</string>
+    <string name="inventory_smart_collection_save_title">حفظ المجموعة الذكية</string>
+    <string name="inventory_smart_collection_saved_notice">تم حفظ المجموعة الذكية \"%1$s\".</string>
+    <string name="inventory_smart_collection_starter_demos">عروض تجريبية للتنظيف</string>
+    <string name="inventory_smart_collection_starter_gifts">هدايا قابلة للنقل</string>
+    <string name="inventory_smart_collection_starter_unpacked">فُكّت حديثًا</string>
+    <string name="inventory_smart_collections_helper">انقر للتطبيق أو المسح. اضغط مطولًا على إعداد مخصص لإعادة التسمية أو الحذف.</string>
+    <string name="inventory_smart_collections_section_title">المجموعات الذكية</string>
+    <string name="inventory_tags_add_button">إضافة</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="zero">%1$d من %2$d وسم</item>
+        <item quantity="one">%1$d من %2$d وسم</item>
+        <item quantity="two">%1$d من %2$d وسمين</item>
+        <item quantity="few">%1$d من %2$d وسوم</item>
+        <item quantity="many">%1$d من %2$d وسمًا</item>
+        <item quantity="other">%1$d من %2$d وسم</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">الوسوم والتسمية: %1$s</string>
+    <string name="inventory_tags_input_label">وسم جديد</string>
+    <string name="inventory_tags_input_placeholder">مثال: رسمي، سايبر، ميش</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">إزالة الوسم %1$s</string>
+    <string name="inventory_tags_section_color_label">تسمية لونية</string>
+    <string name="inventory_tags_section_tags">الوسوم</string>
+    <string name="inventory_tags_suggestions_label">الوسوم الحالية</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="zero">حذف جميع العناصر (%1$d) في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
         <item quantity="one">حذف عنصر واحد (%1$d) في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
@@ -1694,6 +1743,15 @@
     <string name="social_people_detail_section_social">اجتماعي</string>
     <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_follow">متابعة</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="zero">يوم الميلاد بعد %1$d يوم</item>
+        <item quantity="one">يوم الميلاد بعد يوم واحد (%1$d)</item>
+        <item quantity="two">يوم الميلاد بعد يومين (%1$d)</item>
+        <item quantity="few">يوم الميلاد بعد %1$d أيام</item>
+        <item quantity="many">يوم الميلاد بعد %1$d يوماً</item>
+        <item quantity="other">يوم الميلاد بعد %1$d يوم</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">يوم الميلاد اليوم</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1878,6 +1936,22 @@
     <string name="social_profile_edit_classified_listing">تعديل الإعلان المبوب</string>
     <string name="social_profile_edit_display_name">\"إيديت\" \"اسمها\"</string>
     <string name="social_profile_edit_pick">تعديل المكان المميز</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="zero">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+        <item quantity="one">تمت مقابلته مرة واحدة (%1$d) · %2$s · %3$s</item>
+        <item quantity="two">تمت مقابلته مرتين (%1$d) · %2$s · %3$s</item>
+        <item quantity="few">تمت مقابلته %1$d مرات · %2$s · %3$s</item>
+        <item quantity="many">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+        <item quantity="other">تمت مقابلته %1$d مرة · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="zero">تمت مقابلته %1$d مرة · %2$s</item>
+        <item quantity="one">تمت مقابلته مرة واحدة (%1$d) · %2$s</item>
+        <item quantity="two">تمت مقابلته مرتين (%1$d) · %2$s</item>
+        <item quantity="few">تمت مقابلته %1$d مرات · %2$s</item>
+        <item quantity="many">تمت مقابلته %1$d مرة · %2$s</item>
+        <item quantity="other">تمت مقابلته %1$d مرة · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">أدخل معرّف UUID صالحاً لصورة الحياة الواقعية أو اتركه فارغاً.</string>
     <string name="social_profile_err_sl_portrait_uuid">أدخل معرّف UUID صالحاً لصورة SL أو اتركه فارغاً.</string>
     <string name="social_profile_error_delete_classified">تعذر حذف الإعلان المبوب.</string>
@@ -1959,6 +2033,7 @@
         <item quantity="many">%1$d دورًا</item>
         <item quantity="other">%1$d دور</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">مشتركة</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">ملف المجموعة غير متاح لـ %1$s.</string>
     <string name="social_profile_groups_empty">لا توجد مجموعات عامة مدرجة.</string>
@@ -2001,8 +2076,33 @@
     <string name="social_profile_request_tp_sent">تم إرسال طلب الانتقال إلى %1$s.</string>
     <string name="social_profile_resident_profile">الملامح المقيمة</string>
     <string name="social_profile_resident_uuid_clip_label">معرّف UUID للمقيم</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="zero">يوم الميلاد القادم بعد %1$d يوم</item>
+        <item quantity="one">يوم الميلاد القادم بعد يوم واحد (%1$d)</item>
+        <item quantity="two">يوم الميلاد القادم بعد يومين (%1$d)</item>
+        <item quantity="few">يوم الميلاد القادم بعد %1$d أيام</item>
+        <item quantity="many">يوم الميلاد القادم بعد %1$d يوماً</item>
+        <item quantity="other">يوم الميلاد القادم بعد %1$d يوم</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">تذكير بيوم الميلاد</string>
+    <string name="social_profile_rez_day_remind_active">تم ضبط تذكير يوم الميلاد</string>
+    <string name="social_profile_rez_day_remind_state_off">تذكير يوم الميلاد متوقف</string>
+    <string name="social_profile_rez_day_remind_state_on">تم جدولة تذكير يوم الميلاد</string>
+    <string name="social_profile_rez_day_reminder_canceled">تم إلغاء تذكير يوم الميلاد لـ %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">هنّئ %1$s بيوم ميلاده الافتراضي.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">تم ضبط تذكير سنوي بيوم الميلاد لـ %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">يوم ميلاد %1$s الافتراضي</string>
+    <string name="social_profile_rez_day_today">اليوم يوم الميلاد الافتراضي!</string>
     <string name="social_profile_save_pick">حفظ المكان المميز</string>
     <string name="social_profile_share_profile">مشاركة الملف الشخصي</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="zero">%1$d مجموعة مشتركة</item>
+        <item quantity="one">مجموعة مشتركة واحدة (%1$d)</item>
+        <item quantity="two">مجموعتان مشتركتان (%1$d)</item>
+        <item quantity="few">%1$d مجموعات مشتركة</item>
+        <item quantity="many">%1$d مجموعة مشتركة</item>
+        <item quantity="other">%1$d مجموعة مشتركة</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">تعذر الوصول إلى الحافظة.</string>
     <string name="social_profile_status_copied_uuid">تم نسخ معرّف UUID للمقيم إلى الحافظة.</string>

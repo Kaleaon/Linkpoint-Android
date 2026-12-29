@@ -9998,15 +9998,15 @@ class LookTokenAndControlContractTest {
                 "fun resolveThemedTabColors(",
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
                 "internal fun calibrateFrostedControlLook(",
             ),
             "ThemedTab" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
             "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
                 "internal fun resolveDesktopTaskbarControlContentColor(",
             ),
         )
