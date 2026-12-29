@@ -3207,6 +3207,72 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "border = look.borderStroke(\n"
+                    "    color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),\n"
+                    "    width = 1.dp,\n"
+                    ")\n",
+                    "PipBoyInventoryParityHelpers.kt",
+                    rel_ui="PipBoyInventoryParityHelpers.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedVerticalDivider(color = cs.primary.copy(alpha = if (selected) 1f else 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 1f))\n",
+                "PipBoyInventoryTerminal.kt",
+                rel_ui="PipBoyInventoryTerminal.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)\n",
+                "DesignPackShells.kt",
+                rel_ui="DesignPackShells.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(\n"
+                    "    color = cs.primary.copy(alpha = 0.7f),\n"
+                    ")\n",
+                    "components/ThemedHudChrome.kt",
+                    rel_ui="components/ThemedHudChrome.kt",
+                )
+            ),
+            1,
+        )
+        import json
+
+        manifest_path = Path(__file__).resolve().parent / "ui_token_exemption_manifest.json"
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertIn("components/ThemedHudChrome.kt", manifest_data["pip_boy_audited_shared_files"])
+        self.assertEqual(
+            len(
                 find_root_panel_surface_override_violations(
                     "ThemedSurface(role = ThemedSurfaceRole.PANEL, shape = look.cardShape) {}\n",
                     "WardrobeHygieneDrawer.kt",
@@ -3849,6 +3915,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
             allowlists.legacy_fixed_height_container_allowlist,
             allowlists.legacy_ungated_multi_button_row_allowlist,
+            allowlists.legacy_raw_clickable_surface_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -4124,6 +4191,105 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_raw_clickable_safe_list_item_and_surface_guardrails(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiRatchetedTokenAllowlists,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_raw_clickable_safe_list_item_violations,
+            find_raw_clickable_themed_surface_or_card_violations,
+            find_shared_component_missing_themed_interactive_state_violations,
+        )
+
+        offending_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        modifier = Modifier.audioClickable(role = Role.Button) { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(len(find_raw_clickable_safe_list_item_violations(offending_row, "Sample.kt")), 1)
+
+        clean_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        role = Role.Button,\n"
+            "        onClick = { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(find_raw_clickable_safe_list_item_violations(clean_row, "Sample.kt"), [])
+
+        clean_toggle_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        modifier = Modifier\n"
+            "            .themedInteractiveState(interactionSource = src)\n"
+            "            .audioToggleable(value = true, interactionSource = src, indication = null) { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(find_raw_clickable_safe_list_item_violations(clean_toggle_row, "Sample.kt"), [])
+
+        offending_surface = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    ThemedSurface(\n"
+            "        modifier = Modifier.audioClickable(role = Role.Button) { },\n"
+            "    ) { }\n"
+            "    ThemedCard(\n"
+            "        modifier = Modifier.audioSelectable(selected = true) { },\n"
+            "    ) { }\n"
+            "}\n"
+        )
+        self.assertEqual(len(find_raw_clickable_themed_surface_or_card_violations(offending_surface, "Sample.kt")), 2)
+
+        missing_shared = find_shared_component_missing_themed_interactive_state_violations(
+            "package app.linkpoint.viewer.ui.components\nfun Bar() = Unit\n",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt",
+            rel_ui="components/ParcelAudioBar.kt",
+        )
+        self.assertEqual(len(missing_shared), 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            allowlists = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+                legacy_raw_clickable_surface_allowlist={"LegacyScreen.kt": 1},
+            )
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {
+                    "LegacyScreen.kt": offending_surface,
+                    "UnlistedScreen.kt": offending_surface,
+                },
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+                ratcheted_allowlists=allowlists,
+            )
+            legacy_hits = [v for v in violations if "LegacyScreen.kt" in v]
+            self.assertEqual(legacy_hits, [], f"Listed file should be exempt regardless of count: {legacy_hits}")
+            unlisted_hits = [v for v in violations if "UnlistedScreen.kt" in v]
+            self.assertEqual(
+                len(unlisted_hits),
+                2,
+                f"Expected unlisted raw clickable surface violations, got: {violations}",
+            )
 
     def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

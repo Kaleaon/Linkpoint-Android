@@ -643,7 +643,6 @@ class GroupAdminController(
     }
 
     internal val currentMaxCachedGroups: Int get() = groupRoleMembersBacking.capacity
-    internal val currentMaxMembersPerGroup: Int get() = effectiveMaxMembersPerGroup
 
     /** Update cached group and per-group member caps in place (e.g. after runtime device-tier reclassification). */
     fun updateLimits(

@@ -28,8 +28,9 @@ import java.util.UUID
 /**
  * Effective privacy redaction policy for phone-to-watch Wear OS companion snapshots.
  *
- * - [privacyShieldActive] suppresses unread IM threads, nearby avatars, and pending offers while
- *   keeping the watch connected so stale watch caches are cleared immediately.
+ * - [privacyShieldActive] suppresses unread IM threads, nearby avatars, Quick Routines, pending
+ *   offers, and saved outfits while keeping the watch connected so stale watch caches are cleared
+ *   immediately.
  * - [hideNames] redacts resident names via [PrivacyShieldPolicy.redactName] when RLVa `@shownames`
  *   (or Privacy Shield) forbids names.
  * - [hideLocation] redacts location details in teleport lure and teleport request previews via
@@ -169,9 +170,17 @@ object WearCompanionSnapshotMapper {
         routines: List<QuickRoutine>,
         status: QuickRoutineStatus,
         context: Context? = null,
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
     ): WearRoutinesSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearRoutinesSnapshot.EMPTY
+        }
+        if (privacyPolicy.privacyShieldActive) {
+            return WearRoutinesSnapshot(
+                connected = true,
+                routines = emptyList(),
+                runState = WearRoutineRunState.IDLE,
+            )
         }
         val items = routines.map { routine ->
             WearQuickRoutineItem(
@@ -402,9 +411,18 @@ object WearCompanionSnapshotMapper {
     fun mapSavedOutfits(
         connectionState: ConnectionState,
         snapshot: OutfitsInventorySnapshot,
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
     ): WearOutfitsSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearOutfitsSnapshot.EMPTY
+        }
+        if (privacyPolicy.privacyShieldActive) {
+            return WearOutfitsSnapshot(
+                connected = true,
+                activeOutfitId = null,
+                activeOutfitTitle = null,
+                outfits = emptyList(),
+            )
         }
         val outfits = snapshot.savedOutfitFolders.map { folder ->
             WearSavedOutfitItem(

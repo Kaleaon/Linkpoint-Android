@@ -90,7 +90,7 @@ private data class OfflineInventoryStatusMessage(
     val isInfo: Boolean = false,
 )
 
-private data class OpenedOfflineNotecard(
+internal data class OpenedOfflineNotecard(
     val entry: OfflineInventorySearchEntry,
     val bodyText: String,
     val slurls: List<SlurlDestination>,
@@ -669,7 +669,7 @@ private fun OfflineInventoryItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OfflineNotecardReaderSheet(
+internal fun OfflineNotecardReaderSheet(
     notecard: OpenedOfflineNotecard,
     onCopyText: (text: String, label: String, confirmation: String) -> Unit,
     onConnectAndTeleport: (SlurlDestination) -> Unit,

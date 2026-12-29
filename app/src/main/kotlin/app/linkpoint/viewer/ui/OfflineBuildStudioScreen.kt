@@ -41,10 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,7 +76,6 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
@@ -1324,53 +1320,4 @@ internal fun OfflineBuildStudioScreen(
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
     )
-}
-
-@Composable
-private fun OfflineBuildViewportFallbackCard(
-    primCount: Int,
-    selectedCount: Int,
-    fillHeight: Boolean = true,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
-    ThemedCard(
-        modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-            .testTag("offline_build_viewport_fallback_card"),
-    ) {
-        Column(
-            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .verticalScroll(rememberScrollState())
-                .padding(density.cardPadding),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.offline_build_studio_viewport_fallback_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = pluralStringResource(
-                    R.plurals.offline_build_studio_prim_count,
-                    primCount,
-                    primCount,
-                    selectedCount,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }

@@ -15,18 +15,25 @@ class SoundSceneTest {
 
     private class FakeBackend : SoundBackend {
         val calls = ArrayList<Call>()
+        val sourcePoses = ArrayList<Pair<Int, SpatialSourcePose>>()
         override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
             calls += Call("play", channel, soundId, loop, left, right)
         }
         override fun setVolume(channel: Int, left: Float, right: Float) {
             calls += Call("vol", channel, left = left, right = right)
         }
+        override fun setSourcePose(channel: Int, pose: SpatialSourcePose) {
+            sourcePoses += channel to pose
+        }
         override fun stop(channel: Int) {
             calls += Call("stop", channel)
         }
         fun plays() = calls.filter { it.op == "play" }
         fun stops() = calls.filter { it.op == "stop" }
-        fun clear() = calls.clear()
+        fun clear() {
+            calls.clear()
+            sourcePoses.clear()
+        }
     }
 
     private class FakeAssets : SoundAssets {
@@ -1811,5 +1818,51 @@ class SoundSceneTest {
         sounds.stopAll()
         assertFalse(sounds.sourceOverrides.hasOverrides)
         assertEquals(1f, sounds.sourceOverrides.gainFor(idA), 1e-5f)
+    }
+
+    @Test fun movingEmitterComputesDopplerPitchAndResetsVelocityOnTeleportJump() {
+        assets.ready += a
+        sounds.spatialAudioConfig = SpatialAudioConfig(rolloffFactor = 1f, underwaterRolloffFactor = 1f, dopplerFactor = 1f)
+
+        // Tick 1: emitter at 20m east of listener -> initial velocity is zero (pitchRatio == 1f).
+        emitter(1, 120f, 100f, loop(a))
+        sounds.tick(here, world)
+        val initialPose = backend.sourcePoses.last().second
+        assertEquals(1f, initialPose.pitchRatio, 1e-4f)
+
+        // Tick 2: 0.1s later, emitter moved 3.43m closer (34.3 m/s approaching) -> pitchRatio > 1f.
+        now += 100L
+        emitter(1, 116.57f, 100f, loop(a))
+        backend.clear()
+        sounds.tick(here, world)
+        val approachingPose = backend.sourcePoses.last().second
+        assertEquals(343f / (343f - 34.3f), approachingPose.pitchRatio, 1e-2f)
+        assertTrue("Approaching source should shift pitch up", approachingPose.pitchRatio > 1.05f)
+
+        // Tick 3: 0.1s later, emitter teleports 50m away (>= TELEPORT_JUMP_DISTANCE_METERS) -> velocity zeroed.
+        now += 100L
+        emitter(1, 166.57f, 100f, loop(a))
+        backend.clear()
+        sounds.tick(here, world)
+        val teleportPose = backend.sourcePoses.last().second
+        assertEquals("Teleport jump must zero velocity instead of spiking Doppler", 1f, teleportPose.pitchRatio, 1e-4f)
+    }
+
+    @Test fun spatialAudioConfigAndUnderwaterEnvironmentAdjustRolloffAttenuation() {
+        assets.ready += a
+        emitter(1, 105f, 100f, loop(a)) // 5m away
+        sounds.spatialAudioConfig = SpatialAudioConfig(rolloffFactor = 1f, underwaterRolloffFactor = 2f, dopplerFactor = 1f)
+
+        sounds.tick(here, world, AcousticEnvironmentState.DRY)
+        val dryGain = backend.sourcePoses.last().second.gain
+        assertEquals(0.2f, dryGain, 1e-4f)
+
+        now += 100L
+        backend.clear()
+        sounds.tick(here, world, AcousticEnvironmentState(underwaterDepthFactor = 0.8f))
+        val wetGain = backend.sourcePoses.last().second.gain
+        // 1 / (1 + 2 * 4) = 1 / 9
+        assertEquals(1f / 9f, wetGain, 1e-4f)
+        assertTrue("Underwater rolloff multiplier must reduce gain when submerged", wetGain < dryGain)
     }
 }

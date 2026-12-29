@@ -262,6 +262,7 @@ object OfflineColladaExportHelper {
         }
         val faceWarnings = PrimToColladaExporter.inspectFaceLimits(nodes = nodes, detail = detail)
         val pbrWarnings = PrimToColladaExporter.collectPbrWarnings(nodes = nodes)
+        val flexibleWarnings = PrimToColladaExporter.collectFlexibleWarnings(nodes = nodes)
         val singleDaeTextureWarning = if (format == OfflineColladaExportFormat.SINGLE_DAE) {
             collectSingleDaeLocalTextureWarning(
                 prims = prims,
@@ -272,10 +273,11 @@ object OfflineColladaExportHelper {
         } else {
             null
         }
-        val combined = ArrayList<String>(faceWarnings.size + resolverWarnings.size + pbrWarnings.size + 1)
+        val combined = ArrayList<String>(faceWarnings.size + resolverWarnings.size + pbrWarnings.size + flexibleWarnings.size + 1)
         val _ = combined.addAll(faceWarnings)
         val _ = combined.addAll(resolverWarnings)
         val _ = combined.addAll(pbrWarnings)
+        val _ = combined.addAll(flexibleWarnings)
         if (singleDaeTextureWarning != null) {
             combined += singleDaeTextureWarning
         }
