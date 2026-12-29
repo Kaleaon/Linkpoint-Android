@@ -119,6 +119,18 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val basePresetLevel by host.basePresetLevel.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, basePresetLevel) { renderer.basePresetLevel = basePresetLevel }
+    val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, anisotropyLevel) { renderer.anisotropyLevel = anisotropyLevel }
+    val terrainTriplanarEnabled by host.terrainTriplanarEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, terrainTriplanarEnabled) { renderer.terrainTriplanarEnabled = terrainTriplanarEnabled }
+    val volumetricCloudsEnabled by host.volumetricCloudsEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, volumetricCloudsEnabled) { renderer.volumetricCloudsEnabled = volumetricCloudsEnabled }
+    val softShadowPcssEnabled by host.softShadowPcssEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, softShadowPcssEnabled) { renderer.softShadowPcssEnabled = softShadowPcssEnabled }
+    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
@@ -925,12 +937,31 @@ internal fun WorldScreenState.SyncGriefGuardState() {
 internal fun WorldScreenState.SyncAvatarComplexitySettings() {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
-    LaunchedEffect(renderer, maxArc, maxNonImpostorAvatars, avatarOverrides, alwaysShowFriends, friendIds) {
+    LaunchedEffect(
+        renderer,
+        maxArc,
+        maxNonImpostorAvatars,
+        avatarLodFactor,
+        avatarPbrMaterialsMode,
+        avatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar,
+        avatarOverrides,
+        alwaysShowFriends,
+        friendIds,
+    ) {
         renderer.maxNonImpostorAvatars = maxNonImpostorAvatars
+        renderer.avatarLodFactor = avatarLodFactor
+        renderer.avatarPbrMaterialsMode = avatarPbrMaterialsMode
+        renderer.avatarDrawDistanceMeters = avatarDrawDistanceMeters
+        renderer.maxAttachmentsPerAvatar = maxAttachmentsPerAvatar
         renderer.setAvatarComplexitySettings(
             maxArc = maxArc,
             overrides = avatarOverrides,

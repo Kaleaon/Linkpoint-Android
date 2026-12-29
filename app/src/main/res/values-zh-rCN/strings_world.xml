@@ -541,6 +541,7 @@
     <string name="hud_layout_cluster_perf_lag">性能与延迟</string>
     <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_side_toolbar_label">侧边工具栏</string>
     <string name="hud_layout_cluster_sound_radar_label">声音雷达</string>
     <string name="hud_layout_cluster_top_essentials">顶部常用栏</string>
     <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>
@@ -4744,6 +4745,8 @@
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_rlva_minimap_locked_message">当前有效的 RLVa 会话限制了小地图访问。</string>
+    <string name="world_rlva_minimap_locked_title">小地图</string>
     <string name="world_rlva_texture_view_locked_message">当前有效的 RLVa 会话限制了纹理预览。</string>
     <string name="world_rlva_world_map_locked_message">当前有效的 RLVa 会话限制了世界地图访问。</string>
     <string name="world_rlva_world_map_locked_title">世界地图</string>

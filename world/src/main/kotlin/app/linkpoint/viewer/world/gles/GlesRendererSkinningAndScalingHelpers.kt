@@ -839,6 +839,28 @@ internal fun handleGlesPlanarMirrorDisabled(
 }
 
 /**
+ * Pure-Kotlin teardown helper for [GlesWorldRenderer] pass 0 (`waterReflectionPass`) when
+ * [canRunWaterReflection] is `false`. Releases allocated half-resolution water reflection FBO
+ * targets immediately so VRAM is not retained under `BudgetTier.BALANCED` or disabled modes, and
+ * marks the pass skipped when unallocated.
+ */
+internal fun handleGlesWaterPlanarReflectionDisabled(
+    canRunWaterReflection: Boolean,
+    hasAllocatedTargets: Boolean,
+    releaseTargets: () -> Unit,
+    markSkippedThisFrame: () -> Unit,
+): Boolean {
+    if (canRunWaterReflection) return false
+    return if (hasAllocatedTargets) {
+        releaseTargets()
+        true
+    } else {
+        markSkippedThisFrame()
+        false
+    }
+}
+
+/**
  * Outcome of [runGlesDeviceTierSwitch] coordinating EGL context acquisition around runtime
  * [DeviceTier] transitions in [GlesWorldRenderer.drainPendingDeviceTier].
  */

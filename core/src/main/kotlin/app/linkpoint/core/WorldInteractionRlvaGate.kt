@@ -432,24 +432,19 @@ internal class WorldInteractionRlvaGate(
         childId: UUID?,
         rootId: UUID?,
     ): Boolean {
-        if (!rlva.canInteract()) return false
-        if (!rlva.canTouchMe(childId)) return false
-        if (rootId != null && rootId != childId && !rlva.canTouchMe(rootId)) return false
-        if (!rlva.canTouchThis(childId)) return false
-        if (rootId != null && rootId != childId && !rlva.canTouchThis(rootId)) return false
-        val hasDistinctRoot = rootId != null && rootId != childId
-        return when (kind) {
-            TargetKind.HUD -> rlva.canTouchHud(childId, rootId)
-
-            TargetKind.SELF_ATTACHMENT ->
-                rlva.canTouchAttachSelf(childId) || (hasDistinctRoot && rlva.canTouchAttachSelf(rootId))
-
-            TargetKind.OTHER_ATTACHMENT ->
-                rlva.canTouchAttachOther(childId) || (hasDistinctRoot && rlva.canTouchAttachOther(rootId))
-
-            TargetKind.WORLD_OBJECT ->
-                rlva.canTouchWorld(childId) || (hasDistinctRoot && rlva.canTouchWorld(rootId))
+        val scope = when (kind) {
+            TargetKind.HUD -> RlvaEngine.TouchScope.HUD
+            TargetKind.SELF_ATTACHMENT -> RlvaEngine.TouchScope.SELF_ATTACHMENT
+            TargetKind.OTHER_ATTACHMENT -> RlvaEngine.TouchScope.OTHER_ATTACHMENT
+            TargetKind.WORLD_OBJECT -> RlvaEngine.TouchScope.WORLD
         }
+        val candidateIds = when {
+            childId == null && rootId == null -> emptyList()
+            childId == null -> listOf(rootId!!)
+            rootId == null || rootId == childId -> listOf(childId)
+            else -> listOf(childId, rootId)
+        }
+        return rlva.canTouchTarget(scope, candidateIds)
     }
 
     companion object {

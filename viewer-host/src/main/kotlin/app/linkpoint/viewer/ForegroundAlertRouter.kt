@@ -93,6 +93,7 @@ class ForegroundAlertRouter(
     private val moneyChangeSoundThresholdProvider: () -> Int = {
         app.linkpoint.viewer.audio.AudioSettings.DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD
     },
+    private val isPrimaryDoNotDisturb: () -> Boolean = { false },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -615,6 +616,22 @@ class ForegroundAlertRouter(
         dispatch(
             classification,
             bubbleConversationKey = BackgroundNotificationManager.companionGroupNoticeKey(accountScope, notice.groupId),
+            companionAccountScope = accountScope,
+        )
+    }
+
+    /** Routes a companion alt disconnect (auto-reconnect stopped) alert. */
+    fun onCompanionDisconnectAlert(accountScope: String) {
+        if (isPrivacyShieldActive()) return
+        val classification = AlertEventClassifier.classifyCompanionDisconnect()
+        if (classification.respectDoNotDisturb &&
+            (isPrimaryDoNotDisturb() || companionFilterPolicy.isDoNotDisturb(accountScope))
+        ) {
+            return
+        }
+        dispatch(
+            classification,
+            bubbleConversationKey = BackgroundNotificationManager.companionStatusKey(accountScope),
             companionAccountScope = accountScope,
         )
     }

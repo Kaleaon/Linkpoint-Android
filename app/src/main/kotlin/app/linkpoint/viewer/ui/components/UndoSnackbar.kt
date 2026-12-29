@@ -342,24 +342,16 @@ internal fun resolveLinkpointSnackbarStyle(
         listOf(containerColor)
     } else {
         when (look.surfaceTreatment) {
-            SurfaceTreatment.FROSTED -> {
-                val opaqueContainer = containerColor.copy(alpha = 1f)
-                val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-                val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-                val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                    baseTint = opaqueContainer,
-                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                    highlight = highlight,
-                    isLight = isLightBackdrop,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                )
-                listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = frostedTint,
-                    highlight = highlight,
-                    isLight = isLightBackdrop,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                )
-            }
+            SurfaceTreatment.FROSTED -> resolveFrostedSurfaceTreatment(
+                resolvedContainer = containerColor,
+                isLight = ColorContrast.isLightSurface(containerColor),
+                colorScheme = colorScheme,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
+            ).compositeEnvelope
 
             SurfaceTreatment.GLOSS -> {
                 val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)

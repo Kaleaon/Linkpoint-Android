@@ -557,6 +557,7 @@
     <string name="hud_layout_cluster_perf_lag">Performances et latence</string>
     <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
     <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Barres d\'outils latérales</string>
     <string name="hud_layout_cluster_sound_radar_label">Radar sonore</string>
     <string name="hud_layout_cluster_top_essentials">Barre supérieure</string>
     <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>
@@ -5120,6 +5121,8 @@
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>
     <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
+    <string name="world_rlva_minimap_locked_message">L’accès à la mini-carte est actuellement restreint par une session RLVa active.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-carte</string>
     <string name="world_rlva_texture_view_locked_message">L’aperçu des textures est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_message">L’accès à la carte du monde est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_title">Carte du monde</string>

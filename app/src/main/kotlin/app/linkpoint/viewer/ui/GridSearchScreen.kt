@@ -53,7 +53,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
-import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -129,7 +128,7 @@ private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Land Sales, Events, Groups, People, Classifieds).
  */
-private class GridSearchScreenState(
+internal class GridSearchScreenState(
     val host: ViewerHost,
     val ctx: android.content.Context,
     val scope: kotlinx.coroutines.CoroutineScope,
@@ -624,7 +623,7 @@ internal fun shouldStackGridSearchControls(
 }
 
 @Composable
-private fun GridSearchScreenState.SearchQueryTextField(
+internal fun GridSearchScreenState.SearchQueryTextField(
     searchState: GridSearchState,
     localizedTabLabel: String,
     modifier: Modifier = Modifier,
@@ -665,7 +664,7 @@ private fun GridSearchScreenState.SearchQueryTextField(
 }
 
 @Composable
-private fun GridSearchScreenState.SearchActionButtons(
+internal fun GridSearchScreenState.SearchActionButtons(
     isConnected: Boolean,
     searchState: GridSearchState,
     supportsAdvancedFilters: Boolean,
@@ -715,7 +714,7 @@ private fun GridSearchScreenState.SearchActionButtons(
 }
 
 @Composable
-private fun GridSearchScreenState.FilterControlsSection(
+internal fun GridSearchScreenState.FilterControlsSection(
     isConnected: Boolean,
     searchState: GridSearchState,
     localizedTabLabel: String,
@@ -1298,7 +1297,7 @@ private fun GridSearchScreenState.FilterControlsSection(
 }
 
 @Composable
-private fun GridSearchScreenState.ResultsAndPaginationSection(
+internal fun GridSearchScreenState.ResultsAndPaginationSection(
     columnScope: ColumnScope,
     isConnected: Boolean,
     searchState: GridSearchState,
@@ -1950,7 +1949,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
 }
 
 @Composable
-private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
+internal fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
     isConnected: Boolean,
     searchState: GridSearchState,
     parcelFallbackLabel: String,
@@ -2089,289 +2088,6 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                 }
             },
             onDismiss = { selectedPlace = null },
-        )
-    }
-}
-
-@Composable
-private fun GridSearchScreenState.EventInspectorSheetSection(
-    isConnected: Boolean,
-    savedReminders: List<ScheduledEventReminder>,
-    activeGridScope: String,
-    teleportLabel: String,
-) {
-    // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
-    selectedEvent?.let { (info, ownerId) ->
-        val eventDraft = remember(info, activeGridScope, ctx) {
-            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
-        }
-        val existingReminder = eventDraft?.let { draft ->
-            savedReminders.firstOrNull {
-                it.id == draft.id || it.id == "event_${info.eventId}"
-            }
-        }
-        GridSearchEventDetailDialog(
-            info = info,
-            ownerId = ownerId,
-            hasEventDraft = eventDraft != null,
-            hasExistingReminder = existingReminder != null,
-            isConnected = isConnected,
-            onSaveCalendar = {
-                val draft = eventDraft ?: return@GridSearchEventDetailDialog
-                scope.launch {
-                    val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                }
-            },
-            onRemindMe = {
-                val draft = eventDraft ?: return@GridSearchEventDetailDialog
-                eventReminderDraft = draft
-            },
-            onOpenHostProfile = {
-                val hostName = info.creator.ifBlank {
-                    host.session.knownName(ownerId)
-                        ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
-                }
-                selectedEvent = null
-                host.openProfile(ownerId, hostName)
-            },
-            onShowOnMap = {
-                val dest = SlurlDestination(
-                    region = info.simName,
-                    x = info.localX.toInt(),
-                    y = info.localY.toInt(),
-                    z = info.localZ.toInt(),
-                )
-                selectedEvent = null
-                host.openLocationOnMap(dest)
-            },
-            onTeleport = {
-                val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
-                val handle = info.regionHandle
-                if (handle != 0L) {
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = {
-                                statusIsError = true
-                                statusMessage = it
-                            },
-                        ) {
-                            host.session.teleportByRegionHandle(
-                                regionHandle = handle,
-                                x = info.localX,
-                                y = info.localY,
-                                z = info.localZ,
-                                destinationLabel = label,
-                            )
-                        }
-                    ) {
-                        selectedEvent = null
-                    }
-                } else if (info.simName.isNotBlank()) {
-                    if (isConnected) {
-                        selectedEvent = null
-                        host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
-                    } else {
-                        statusIsError = true
-                        statusMessage = disconnectedMsg
-                    }
-                } else {
-                    selectedEvent = null
-                    statusIsError = true
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_destination_coords_unavailable,
-                        LocaleFormatters.isolateBidi(info.name),
-                    )
-                }
-            },
-            onDismiss = { selectedEvent = null },
-        )
-    }
-
-    eventReminderDraft?.let { draft ->
-        val existing = savedReminders.firstOrNull { it.id == draft.id }
-        val readyKitSources = rememberReadyKitPickerSources(host)
-        val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
-        val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
-        val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
-        val permDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
-        EventReminderPickerDialog(
-            draft = draft,
-            existingReminder = existing,
-            onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
-                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                val feedback = resolveReminderScheduleFeedback(
-                    usedExactAlarm = usedExact,
-                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
-                    exactScheduledMessage = scheduledMsg,
-                    approximateScheduledMessage = approximateMsg,
-                    permissionDeniedMessage = permDeniedMsg,
-                )
-                statusIsError = feedback.isError
-                statusMessage = feedback.message
-                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
-                eventReminderDraft = null
-            },
-            onSaveReminder = { lead, kit ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
-                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                val feedback = resolveReminderScheduleFeedback(
-                    usedExactAlarm = usedExact,
-                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
-                    exactScheduledMessage = scheduledMsg,
-                    approximateScheduledMessage = approximateMsg,
-                    permissionDeniedMessage = permDeniedMsg,
-                )
-                statusIsError = feedback.isError
-                statusMessage = feedback.message
-                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
-                eventReminderDraft = null
-            },
-            onCancelReminder = {
-                EventReminderScheduler.cancelReminder(ctx, draft.id)
-                statusIsError = false
-                statusMessage = canceledMsg
-                showExactAlarmSettingsAction = false
-                eventReminderDraft = null
-            },
-            onDismiss = { eventReminderDraft = null },
-            readyKitSources = readyKitSources,
-            initialReadyKitExpanded = existing?.hasReadyKit == true,
-        )
-    }
-}
-
-@Composable
-private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
-    isConnected: Boolean,
-    myGroups: List<GroupInfo>,
-    savedReminders: List<ScheduledEventReminder>,
-    activeGridScope: String,
-    teleportLabel: String,
-) {
-    // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)
-    selectedGroup?.let { profile ->
-        val isMember = myGroups.any { it.id == profile.groupId }
-        val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
-        val canSetGroup = rememberRlvaCanSetGroup(host)
-        GridSearchGroupDetailDialog(
-            profile = profile,
-            isMember = isMember,
-            needsFeeConfirmation = needsFeeConfirmation,
-            isConnected = isConnected,
-            canSetGroup = canSetGroup,
-            groupJoinController = groupJoinController,
-            onOpenFounderProfile = {
-                val founderId = profile.founderId
-                val founderName = host.session.knownName(founderId)
-                    ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
-                selectedGroup = null
-                groupJoinController.cancelFeeConfirmation()
-                host.openProfile(founderId, founderName)
-            },
-            onActivateTag = {
-                var activated = false
-                if (runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            statusIsError = true
-                            statusMessage = it
-                        },
-                    ) {
-                        activated = host.session.activateGroup(profile.groupId)
-                    } && activated
-                ) {
-                    statusIsError = false
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_activated_tag,
-                        LocaleFormatters.isolateBidi(profile.name),
-                    )
-                }
-            },
-            onStartGroupChat = {
-                if (runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            statusIsError = true
-                            statusMessage = it
-                        },
-                    ) {
-                        host.session.startGroupSession(profile.groupId)
-                    }
-                ) {
-                    host.groupTarget.value = profile.groupId to profile.name
-                    statusIsError = false
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_group_chat_started,
-                        LocaleFormatters.isolateBidi(profile.name),
-                    )
-                    selectedGroup = null
-                }
-            },
-            onDispatchJoin = {
-                executeGroupJoin(
-                    scope = scope,
-                    session = host.session,
-                    context = ctx,
-                    profile = profile,
-                    disconnectedMessage = disconnectedMsg,
-                    controller = groupJoinController,
-                    onJoined = { message ->
-                        statusIsError = false
-                        statusMessage = message
-                        selectedGroup = null
-                    },
-                    onFailed = { message ->
-                        statusIsError = true
-                        statusMessage = message
-                    },
-                )
-            },
-            onDismiss = {
-                selectedGroup = null
-                groupJoinController.cancelFeeConfirmation()
-            },
-        )
-    }
-
-    selectedClassified?.let { detail ->
-        val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
-        val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
-        GridSearchClassifiedDetailDialog(
-            detail = detail,
-            isConnected = isConnected,
-            onOpenCreatorProfile = {
-                val creatorId = detail.creatorId
-                val creatorName = host.session.knownName(creatorId)
-                    ?: ctx.getString(R.string.notif_fallback_resident)
-                selectedClassified = null
-                host.openProfile(creatorId, creatorName)
-            },
-            onShowOnMap = {
-                val dest = SlurlDestination(
-                    region = detail.simName,
-                    x = lx.toInt(),
-                    y = ly.toInt(),
-                    z = detail.posGlobalZ.toInt(),
-                )
-                selectedClassified = null
-                host.openLocationOnMap(dest)
-            },
-            onTeleport = {
-                if (isConnected) {
-                    val sim = detail.simName
-                    val tz = detail.posGlobalZ.toFloat()
-                    selectedClassified = null
-                    host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
-                } else {
-                    statusIsError = true
-                    statusMessage = disconnectedMsg
-                }
-            },
-            onDismiss = { selectedClassified = null },
         )
     }
 }

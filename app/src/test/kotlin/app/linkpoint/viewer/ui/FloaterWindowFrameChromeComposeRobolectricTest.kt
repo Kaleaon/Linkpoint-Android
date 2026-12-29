@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -89,6 +91,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -4537,6 +4540,100 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(LpRect(600, expectedY, 220, 360), compactRect)
     }
 
+    @Test
+    fun artDecoFloaterHidesResizeGripIconWhilePreservingPrimaryResizeHandleAndNonArtDecoGrip() {
+        var activeLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var activePaletteKey by mutableStateOf("deco")
+        var floaterRect by mutableStateOf(LpRect(100, 80, 360, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "art_deco_resize",
+                        title = "Inventory",
+                        rect = floaterRect,
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { updated -> floaterRect = updated },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Art Deco geometric stepped floater hides the static 12dp grip icon so the bottom-right L-bracket stays clear.
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_resize").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_resize_grip_art_deco_resize", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // The 16dp bottom-right corner hit target and TalkBack semantics remain intact.
+        val resizeHandleNode = composeRule.onNodeWithTag("floater_resize_art_deco_resize")
+            .assertIsDisplayed()
+        val handleBounds = resizeHandleNode.getUnclippedBoundsInRoot()
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_art_deco_resize")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(16f, handleBounds.width.value, 1f)
+        assertEquals(16f, handleBounds.height.value, 1f)
+        assertEquals(floaterBounds.right.value + 4f, handleBounds.right.value, 1f)
+        assertEquals(floaterBounds.bottom.value + 4f, handleBounds.bottom.value, 1f)
+
+        val semanticsNode = resizeHandleNode.fetchSemanticsNode()
+        val contentDescriptions = semanticsNode.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertTrue(
+            "Art Deco resize handle must keep TalkBack contentDescription",
+            !contentDescriptions.isNullOrEmpty() && contentDescriptions.first().isNotBlank(),
+        )
+        val customActions = semanticsNode.config.getOrNull(SemanticsActions.CustomActions)
+        assertTrue(
+            "Art Deco resize handle must keep TalkBack resize custom actions",
+            !customActions.isNullOrEmpty() && customActions.size == 4,
+        )
+
+        // Dragging the bottom-right corner handle still resizes the Art Deco floater.
+        val initialRect = floaterRect
+        val density = composeRule.density.density
+        val _ = resizeHandleNode.performTouchInput {
+            down(center)
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Art Deco primary resize handle must still resize width (initial=${initialRect.widthDp}, updated=${floaterRect.widthDp})",
+            floaterRect.widthDp > initialRect.widthDp,
+        )
+        assertTrue(
+            "Art Deco primary resize handle must still resize height (initial=${initialRect.heightDp}, updated=${floaterRect.heightDp})",
+            floaterRect.heightDp > initialRect.heightDp,
+        )
+
+        // Non-Art Deco floaters continue rendering the static DragHandle grip icon.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.POLISHED
+            activePaletteKey = "ink"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_resize_art_deco_resize").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_resize_grip_art_deco_resize", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
     private fun pixelLuminance(argb: Int): Double {
         val r = android.graphics.Color.red(argb) / 255.0
         val g = android.graphics.Color.green(argb) / 255.0
@@ -4632,6 +4729,248 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun resolveFloaterElbowBadgeLabelStyle_capsFontScaleAt135AndNormalizesTracking() {
+        val baseStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        val style100 = resolveFloaterElbowBadgeLabelStyle(
+            baseStyle = baseStyle,
+            letterSpacingEm = 0.10f,
+            fontScale = 1.0f,
+        )
+        assertEquals(FontWeight.Bold, style100.fontWeight)
+        assertEquals(11f, style100.fontSize.value, 0.01f)
+        assertEquals(1.1f, style100.letterSpacing.value, 0.01f)
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            val scaled = resolveFloaterElbowBadgeLabelStyle(
+                baseStyle = baseStyle,
+                letterSpacingEm = 0.10f,
+                fontScale = scale,
+            )
+            val effectiveFontSizeDp = scaled.fontSize.value * scale
+            val effectiveTrackingDp = scaled.letterSpacing.value * scale
+            assertEquals(
+                "Expected effective glyph scaling capped at ${LCARS_ELBOW_LABEL_MAX_FONT_SCALE}x for fontScale=$scale",
+                11f * LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+                effectiveFontSizeDp,
+                0.05f,
+            )
+            assertEquals(
+                "Expected normalized tracking in dp for fontScale=$scale",
+                1.1f,
+                effectiveTrackingDp,
+                0.05f,
+            )
+        }
+
+        assertEquals(FLOATER_ELBOW_BADGE_MAX_WIDTH_DP.dp, resolveFloaterElbowBadgeMaxWidth(36.dp))
+        assertEquals(84.dp, resolveFloaterElbowBadgeMaxWidth(84.dp))
+    }
+
+    @Test
+    fun shouldCollapseFloaterCaptionActions_usesMeasuredElbowBadgeWidthAcrossDensities() {
+        val lcarsPalette = Palettes.byKey("lcars_tng")
+        for (densityProfile in listOf(DensityProfile.COMPACT, DensityProfile.STANDARD)) {
+            val lcarsLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = buildLinkpointColorScheme(lcarsPalette, LayoutPacks.LCARS),
+                extra = buildLinkpointExtraColors(lcarsPalette, LayoutPacks.LCARS),
+                compactDensityEnabled = densityProfile == DensityProfile.COMPACT,
+            )
+            val lcarsChrome = lcarsLook.resolveFloaterChrome(isActive = true, isShaded = false)
+            val padding = lcarsLook.lcars.headerHorizontalPadding
+            val minTouchTarget = lcarsLook.densityTokens.minTouchTarget
+
+            // Default null measuredElbowBadgeWidth preserves the static formula on a 340dp floater.
+            assertFalse(
+                "Expected 340dp LCARS floater ($densityProfile) with static badge width to remain inline",
+                shouldCollapseFloaterCaptionActions(
+                    floaterWidthDp = 340.dp,
+                    chrome = lcarsChrome,
+                    minTouchTarget = minTouchTarget,
+                    elbowBadgeHorizontalPadding = padding,
+                    useTrafficLightControls = false,
+                    canMinimise = true,
+                    canClose = true,
+                ),
+            )
+
+            // Passing a larger measured badge width (e.g. 70dp at high font scale) collapses caption buttons.
+            assertTrue(
+                "Expected 340dp LCARS floater ($densityProfile) with 70dp measured badge to collapse",
+                shouldCollapseFloaterCaptionActions(
+                    floaterWidthDp = 340.dp,
+                    chrome = lcarsChrome,
+                    minTouchTarget = minTouchTarget,
+                    elbowBadgeHorizontalPadding = padding,
+                    useTrafficLightControls = false,
+                    canMinimise = true,
+                    canClose = true,
+                    measuredElbowBadgeWidth = 70.dp,
+                ),
+            )
+
+            // Wide enough floater stays inline even with max-width measured badge.
+            assertFalse(
+                "Expected 400dp LCARS floater ($densityProfile) with 70dp measured badge to remain inline",
+                shouldCollapseFloaterCaptionActions(
+                    floaterWidthDp = 400.dp,
+                    chrome = lcarsChrome,
+                    minTouchTarget = minTouchTarget,
+                    elbowBadgeHorizontalPadding = padding,
+                    useTrafficLightControls = false,
+                    canMinimise = true,
+                    canClose = true,
+                    measuredElbowBadgeWidth = 70.dp,
+                ),
+            )
+        }
+
+        // Non-LCARS themes (elbowBadge.visible == false) ignore measuredElbowBadgeWidth.
+        val polishedLayout = LayoutPacks.byKey("polished")
+        val polishedLook = LookResolver.resolve(
+            layout = polishedLayout,
+            colorScheme = buildLinkpointColorScheme(lcarsPalette, polishedLayout),
+            extra = buildLinkpointExtraColors(lcarsPalette, polishedLayout),
+        )
+        val polishedChrome = polishedLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertFalse(polishedChrome.elbowBadge.visible)
+        assertFalse(
+            "Non-LCARS floater must ignore measuredElbowBadgeWidth",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                measuredElbowBadgeWidth = 120.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun lcarsFloaterPreserves64dpTitleAndBoundedBadgeAtHighFontScaleLargeTypeAndRtl() {
+        var floaterWidthDp by mutableIntStateOf(321)
+        var fontScale by mutableFloatStateOf(1.5f)
+        var largeTypeEnabled by mutableStateOf(false)
+        var compactDensityEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var showExtraAction by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_tng"),
+                    layout = LayoutPacks.LCARS,
+                    largeTypeEnabled = largeTypeEnabled,
+                    compactDensityEnabled = compactDensityEnabled,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "lcars_scale",
+                            title = "Subspace Telemetry Console",
+                            rect = LpRect(16, 16, floaterWidthDp, 280),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                            titleBarExtraAction = if (showExtraAction) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 112.dp, height = 32.dp)
+                                            .testTag("lcars_extra_action"),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        ) {
+                            Text(text = "Telemetry Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        data class Case(
+            val widthDp: Int,
+            val scale: Float,
+            val largeType: Boolean,
+            val compact: Boolean,
+            val focused: Boolean,
+            val dir: LayoutDirection,
+            val extraAction: Boolean,
+            val expectOverflow: Boolean? = null,
+        )
+
+        val cases = listOf(
+            Case(321, 1.5f, false, true, true, LayoutDirection.Ltr, false, expectOverflow = true),
+            Case(321, 2.0f, false, true, true, LayoutDirection.Ltr, false, expectOverflow = true),
+            Case(346, 1.5f, false, true, true, LayoutDirection.Ltr, false),
+            Case(346, 2.0f, true, true, true, LayoutDirection.Ltr, false, expectOverflow = true),
+            Case(346, 1.0f, true, false, true, LayoutDirection.Ltr, true, expectOverflow = true),
+            Case(346, 1.5f, true, false, false, LayoutDirection.Rtl, true, expectOverflow = true),
+            Case(385, 2.0f, true, false, true, LayoutDirection.Ltr, false),
+            Case(385, 2.0f, true, true, false, LayoutDirection.Rtl, false),
+        )
+
+        for (c in cases) {
+            composeRule.runOnIdle {
+                floaterWidthDp = c.widthDp
+                fontScale = c.scale
+                largeTypeEnabled = c.largeType
+                compactDensityEnabled = c.compact
+                isFocused = c.focused
+                layoutDirection = c.dir
+                showExtraAction = c.extraAction
+            }
+            composeRule.waitForIdle()
+            // Allow onSizeChanged measurement pass to settle.
+            composeRule.waitForIdle()
+
+            val expectedLabel = if (c.focused) "LCARS" else "SYS"
+            val badgeInteraction = composeRule.onNodeWithTag("floater_elbow_badge_lcars_scale")
+                .assertIsDisplayed()
+            val badgeNode = badgeInteraction.fetchSemanticsNode()
+            val badgeBounds = badgeInteraction.getUnclippedBoundsInRoot()
+            assertEquals(expectedLabel, badgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+            assertTrue(badgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+            assertTrue(
+                "Expected elbow badge width <= ${FLOATER_ELBOW_BADGE_MAX_WIDTH_DP}dp for $c, got ${badgeBounds.width}",
+                badgeBounds.width <= FLOATER_ELBOW_BADGE_MAX_WIDTH_DP.dp + 0.5.dp,
+            )
+
+            val titleBounds = composeRule.onNodeWithTag("floater_title_lcars_scale")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected floater title width >= ${FLOATER_TITLE_MIN_RESERVATION_DP}dp for $c, got ${titleBounds.width}",
+                titleBounds.width >= FLOATER_TITLE_MIN_RESERVATION_DP.dp - 0.5.dp,
+            )
+
+            if (c.expectOverflow == true) {
+                val _ = composeRule.onNodeWithTag("floater_overflow_lcars_scale")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+            }
         }
     }
 }

@@ -210,12 +210,12 @@ internal fun ContactSetFilterBar(
             val swatch = Color(set.colorArgb)
             val chipColors = if (selected) {
                 cs.resolveTintedSurfaceText(
+                    look = look,
                     tintColor = swatch,
                     tintAlpha = 0.24f,
                     preferredContentColor = cs.onSurface,
                     preferredSecondaryContentColor = cs.onSurfaceVariant,
                     preferredBorderColor = swatch,
-                    extraBackdrops = listOf(look.cardContrastSurface),
                     highContrast = highContrast,
                 )
             } else {

@@ -83,8 +83,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -122,6 +124,8 @@ import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
+import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LcarsSweepBar
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -159,112 +163,6 @@ internal val DESKTOP_CHAT_INPUT_MIN_WIDTH = 260.dp
 internal val DESKTOP_CHAT_INPUT_MAX_WIDTH = 340.dp
 internal val DESKTOP_CHAT_INPUT_HEIGHT = 48.dp
 internal val DESKTOP_FLOATER_PILLS_MIN_WIDTH = 120.dp
-private val DESKTOP_FLOATER_PILLS_WIDE_RESERVE = 230.dp
-private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 1200.dp
-private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
-private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 48.dp
-private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
-private val DESKTOP_CHAT_INPUT_FLOOR_WIDTH = 140.dp
-private val DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH = 160.dp
-private val DESKTOP_WIN95_START_BASE_WIDTH = 72.dp
-private val DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE = 44.dp
-
-internal data class DesktopTaskbarWidthCaps(
-    val chatMinWidth: Dp,
-    val chatMaxWidth: Dp,
-    val dockMaxWidth: Dp,
-)
-
-/**
- * Computes the horizontal taskbar width reserve required by an optional leading Start button,
- * Frutiger Aero Start orb, or caller-supplied `leadingContent` slot (including its trailing
- * `Row` item spacing gap).
- */
-internal fun resolveDesktopTaskbarLeadingControlReserve(
-    hasCustomLeadingContent: Boolean,
-    isFrutigerAero: Boolean,
-    isWin95Classic: Boolean,
-    fontScale: Float = 1f,
-    itemSpacing: Dp = 0.dp,
-): Dp {
-    val gap = itemSpacing.coerceAtLeast(0.dp)
-    return when {
-        hasCustomLeadingContent -> DESKTOP_MIN_TARGET_SIZE + gap
-
-        isFrutigerAero -> DESKTOP_MIN_TARGET_SIZE + gap
-
-        isWin95Classic ->
-            DESKTOP_WIN95_START_BASE_WIDTH +
-                ((fontScale - 1f).coerceAtLeast(0f) * DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE.value).dp +
-                gap
-
-        else -> 0.dp
-    }
-}
-
-/**
- * Computes responsive width caps for the unweighted Nearby Chat form and dock buttons strip in
- * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width while all
- * eight default dock buttons fit cleanly at `1024.dp` (including floating-margin themes such as
- * Mac Aqua whose inner width is `1000.dp`).
- *
- * When [leadingControlReserve] is positive (e.g. Win95 Start button, Frutiger Aero Start orb, or
- * custom `leadingContent`), it is deducted before computing `dockMaxWidth`, and any shortfall once
- * `dockMaxWidth` reaches its `160.dp` floor reduces `chatMaxWidth` down to the `140.dp` floor
- * before allowing the floater-pills reserve to drop below [DESKTOP_FLOATER_PILLS_MIN_WIDTH].
- */
-internal fun resolveDesktopTaskbarWidthCaps(
-    taskbarWidth: Dp,
-    fontScale: Float = 1f,
-    extraHorizontalInset: Dp = 0.dp,
-    leadingControlReserve: Dp = 0.dp,
-): DesktopTaskbarWidthCaps {
-    val effectiveTaskbarWidth = (taskbarWidth - extraHorizontalInset.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
-    val normalizedLeadingReserve = leadingControlReserve.coerceAtLeast(0.dp)
-    val baseChatMinWidth = if (effectiveTaskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
-        DESKTOP_CHAT_INPUT_MIN_WIDTH
-    } else {
-        (effectiveTaskbarWidth * 0.24f).coerceIn(DESKTOP_CHAT_INPUT_FLOOR_WIDTH, DESKTOP_CHAT_INPUT_MIN_WIDTH)
-    }
-    val chatWidthRatio = DESKTOP_CHAT_INPUT_MIN_WIDTH.value / DESKTOP_TASKBAR_WIDE_BREAKPOINT.value
-    val baseChatMaxWidth = (effectiveTaskbarWidth * chatWidthRatio)
-        .coerceIn(DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH, DESKTOP_CHAT_INPUT_MAX_WIDTH)
-    val floaterPillsReserve = when {
-        effectiveTaskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_WIDE_RESERVE
-
-        effectiveTaskbarWidth <= DESKTOP_TASKBAR_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_MIN_WIDTH
-
-        else -> {
-            val fraction = (
-                (effectiveTaskbarWidth - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value /
-                    (DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value
-                ).coerceIn(0f, 1f)
-            DESKTOP_FLOATER_PILLS_MIN_WIDTH +
-                (DESKTOP_FLOATER_PILLS_WIDE_RESERVE - DESKTOP_FLOATER_PILLS_MIN_WIDTH) * fraction
-        }
-    }
-    val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
-        ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
-    val rawDockBudget = effectiveTaskbarWidth -
-        normalizedLeadingReserve -
-        baseChatMaxWidth -
-        floaterPillsReserve -
-        camHudReserve -
-        DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
-    val dockShortfall = if (normalizedLeadingReserve > 0.dp) {
-        (DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH - rawDockBudget).coerceAtLeast(0.dp)
-    } else {
-        0.dp
-    }
-    val chatMaxWidth = (baseChatMaxWidth - dockShortfall).coerceAtLeast(DESKTOP_CHAT_INPUT_FLOOR_WIDTH)
-    val chatMinWidth = baseChatMinWidth.coerceAtMost(chatMaxWidth)
-    val dockMaxWidth = rawDockBudget.coerceAtLeast(DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH)
-    return DesktopTaskbarWidthCaps(
-        chatMinWidth = chatMinWidth,
-        chatMaxWidth = chatMaxWidth,
-        dockMaxWidth = dockMaxWidth,
-    )
-}
 
 private val DESKTOP_FROSTED_CAPSULE_RADIUS: Dp = 999.dp
 
@@ -549,11 +447,22 @@ internal fun DesktopMenuBar(
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
-    val barContainerColor = if (isGlossTreatment || useFrostedGlass) {
-        cs.surfaceContainerHigh
+    val barContainerColor = when {
+        showLcarsSweep -> cs.background
+        isGlossTreatment || useFrostedGlass -> cs.surfaceContainerHigh
+        else -> cs.surfaceContainer
+    }
+    val lcarsSweepColors = if (showLcarsSweep) {
+        resolveLcarsDesktopSweepColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            accentBand = menuBarChrome.accentBand,
+            highContrast = state.look.highContrast,
+        )
     } else {
-        cs.surfaceContainer
+        null
     }
     val stargateColors = if (isStargateCommand) {
         stargateTacticalColors(cs, surfaceBackground = barContainerColor)
@@ -594,7 +503,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -669,6 +578,19 @@ internal fun DesktopMenuBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
+                        if (lcarsSweepColors != null) {
+                            val menuCapWidth = (menuBarChrome.elbowWidth * 0.55f)
+                                .coerceIn(look.lcars.sectionCapWidth, menuBarChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
+                            LcarsPillCap(
+                                color = lcarsSweepColors.capColor,
+                                width = menuCapWidth,
+                                height = look.lcars.compactSweepBarHeight,
+                                shape = menuBarChrome.titleCapShape,
+                                modifier = Modifier.clearAndSetSemantics {
+                                    testTag = "desktop_menu_bar_lcars_pill_cap"
+                                },
+                            )
+                        }
                         DesktopMenuButtonsRow(
                             desktopChrome = state.desktopChrome,
                             isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
@@ -685,6 +607,18 @@ internal fun DesktopMenuBar(
                             menuBarWidth = menuBarWidth,
                         )
                     }
+                }
+                if (lcarsSweepColors != null) {
+                    LcarsSweepBar(
+                        height = 6.dp,
+                        primaryColor = lcarsSweepColors.primarySweepColor,
+                        secondaryColor = lcarsSweepColors.secondarySweepColor,
+                        tertiaryColor = lcarsSweepColors.tertiarySweepColor,
+                        endCapShape = menuBarChrome.titleCapShape,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "desktop_menu_bar_lcars_sweep_bar"
+                        },
+                    )
                 }
                 if (stargateColors != null) {
                     ThemedHorizontalDivider(
@@ -1487,11 +1421,29 @@ internal fun DesktopTaskbar(
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val showLcarsSweep = taskbarChrome.showElbowBar
+    val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
+        (taskbarChrome.elbowWidth * 0.67f)
+            .coerceIn(look.lcars.sectionCapWidth, taskbarChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
+    } else {
+        0.dp
+    }
     val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
     val barContainerColor = when {
+        showLcarsSweep -> cs.background
         isSharpBevel -> cs.surface
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
+    }
+    val lcarsSweepColors = if (showLcarsSweep) {
+        resolveLcarsDesktopSweepColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            accentBand = taskbarChrome.accentBand,
+            highContrast = state.look.highContrast,
+        )
+    } else {
+        null
     }
     val stargateColors = if (isStargateCommand) {
         stargateTacticalColors(cs, surfaceBackground = barContainerColor)
@@ -1515,7 +1467,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1615,6 +1567,18 @@ internal fun DesktopTaskbar(
             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (lcarsSweepColors != null) {
+                    LcarsSweepBar(
+                        height = 6.dp,
+                        primaryColor = lcarsSweepColors.primarySweepColor,
+                        secondaryColor = lcarsSweepColors.secondarySweepColor,
+                        tertiaryColor = lcarsSweepColors.tertiarySweepColor,
+                        endCapShape = taskbarChrome.titleCapShape,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "desktop_taskbar_lcars_sweep_bar"
+                        },
+                    )
+                }
                 if (stargateColors != null) {
                     ThemedHorizontalDivider(
                         thickness = chromeRuleWidth,
@@ -1643,6 +1607,8 @@ internal fun DesktopTaskbar(
                         isWin95Classic = isWin95Classic,
                         fontScale = fontScale,
                         itemSpacing = density.listSpacing,
+                        lcarsLeadingCapWidth = lcarsLeadingCapWidth,
+                        hasWin95StartBadge = state.badgeCount(NavDestination.MORE) > 0,
                     )
                     val widthCaps = resolveDesktopTaskbarWidthCaps(
                         taskbarWidth = maxWidth,
@@ -1682,6 +1648,7 @@ internal fun DesktopTaskbar(
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
+                                badgeCount = state.badgeCount(NavDestination.MORE),
                                 highContrast = state.look.highContrast,
                                 minRimRatio = state.look.chromeFloor,
                             )
@@ -1720,7 +1687,7 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
+                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = cs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
@@ -1729,7 +1696,18 @@ internal fun DesktopTaskbar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                ShellTabBadge(count = state.badgeCount(NavDestination.MORE), destination = NavDestination.MORE, active = startSelected)
                             }
+                        } else if (lcarsSweepColors != null && lcarsLeadingCapWidth > 0.dp) {
+                            LcarsPillCap(
+                                color = lcarsSweepColors.capColor,
+                                width = lcarsLeadingCapWidth,
+                                height = 24.dp,
+                                shape = taskbarChrome.titleCapShape,
+                                modifier = Modifier.clearAndSetSemantics {
+                                    testTag = "desktop_taskbar_lcars_pill_cap"
+                                },
+                            )
                         }
 
                         // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)

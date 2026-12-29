@@ -173,6 +173,10 @@ internal fun GraphicsSettingsPanel(
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
@@ -258,11 +262,19 @@ internal fun GraphicsSettingsPanel(
 
     val snapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
 
-    val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
-    val worldPreset = remember(snapshot) {
-        WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    val exactPreset = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.matchingPreset(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
     }
-    val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val worldPreset = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.matchingPreset(
+            snapshot,
+            scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            excludeAntiAliasing = backendCap.isGlesActive,
+        )
+    }
+    val sliderLevel = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.nearestPresetLevel(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+    }
     val presetApplyScope = if (preserveAvatarSettings) {
         GraphicsPresetApplyScope.WORLD_ONLY
     } else {
@@ -824,6 +836,10 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
                     modifier = Modifier.testTag("settings_keep_world_background_toggle"),
                 )
+                GraphicsGeneralPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
             }
 
             GraphicsSettingsTab.MESH_AVATARS -> {
@@ -910,6 +926,20 @@ internal fun GraphicsSettingsPanel(
                     effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
                     governorBadgeLabel = maxNonImpostorsBadgeLabel,
                     badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
+                )
+                AvatarQualityBudgetControls(
+                    avatarLodFactor = avatarLodFactor,
+                    onAvatarLodFactorChange = host::setAvatarLodFactor,
+                    avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                    onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                    avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                    onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                    onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                        thermalProtectionActive ||
+                        effectiveBatterySaver,
+                    testTagPrefix = "settings",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),
@@ -1035,6 +1065,11 @@ internal fun GraphicsSettingsPanel(
                     shadowScale = shadowScale,
                     onSelectShadowDetail = { host.setShadowDetail(it) },
                     onShadowScaleChange = { host.setShadowResolutionScale(it) },
+                )
+                GraphicsLightingPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                    effectiveShadowDetail = effectiveShadowDetail,
                 )
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
@@ -1274,6 +1309,10 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                GraphicsHardwarePromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
                 val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
                     stringResource(
                         xrStatus.runtimeKind.labelRes,
@@ -1946,32 +1985,4 @@ private fun TelemetryPreviewTile(
             )
         }
     }
-}
-
-@Composable
-private fun GraphicsQualityMasterSlider(
-    exactPreset: GraphicsPreset?,
-    sliderLevel: Int,
-    onApplyPreset: (GraphicsPreset) -> Unit,
-) {
-    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
-    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
-        summary = exactPreset?.let { stringResource(it.summaryRes) }
-            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
-        value = sliderLevel.toFloat(),
-        onValueChange = { raw ->
-            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
-        },
-        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
-        steps = GraphicsPreset.entries.size - 2,
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = { v ->
-            val p = GraphicsPreset.byLevel(v.roundToInt())
-            val pLabel = presetLabels[p] ?: p.label
-            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
-        },
-        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
-    )
 }

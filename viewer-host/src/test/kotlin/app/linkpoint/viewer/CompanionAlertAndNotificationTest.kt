@@ -21,11 +21,12 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
-import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutChannel
-import app.linkpoint.viewer.audio.SpokenReadoutItem
+import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
+import app.linkpoint.viewer.audio.SpokenReadoutItem
 import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.PersistedGroupSilence
@@ -2060,6 +2061,228 @@ class CompanionAlertAndNotificationTest {
         // Clearing companion notifications cancels the account-scoped status notification.
         manager.clearCompanionNotifications(scopeAria)
         assertTrue(poster.postedConversations.isEmpty())
+    }
+
+    @Test
+    fun companionDisconnectAlertRespectsWorldAlertsToggleAndPrimaryAndCompanionDnd() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val appInForeground = MutableStateFlow(false)
+        val notifyWorldAlerts = MutableStateFlow(false)
+        var nowMs = 1_700_000_150_000L
+        val scopeAria = "secondlife|aria.trader"
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        var companionAttached = true
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria && companionAttached) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { "secondlife" },
+            primaryGridScopeProvider = { "secondlife" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            clock = { nowMs },
+        )
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = notifyWorldAlerts,
+            poster = poster,
+            clock = { nowMs },
+            companionFilterPolicy = policy,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        // 1. World Alerts disabled suppresses companion disconnect notifications.
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.RETRY_EXHAUSTED,
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // 2. Primary DND ON suppresses companion disconnect notifications even when companion session is detached.
+        notifyWorldAlerts.value = true
+        primarySession.setDoNotDisturb(true)
+        companionAttached = false
+        assertFalse(policy.isDoNotDisturb(scopeAria))
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.KICKED,
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // 3. Companion DND ON suppresses companion disconnect notifications when primary DND is OFF.
+        primarySession.setDoNotDisturb(false)
+        companionAttached = true
+        companionSession.setDoNotDisturb(true)
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.MFA_REQUIRED,
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // 4. With World Alerts ON and both primary and companion DND OFF, rapid consecutive disconnects post with bypassCooldown = true.
+        companionSession.setDoNotDisturb(false)
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.RETRY_EXHAUSTED,
+        )
+        nowMs += 500L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.AUTH_REFUSED,
+            detail = "Invalid password",
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertFalse(poster.postEvents[0].second)
+        assertFalse(poster.postEvents[1].second)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, poster.postEvents[1].first.baseChannel)
+        assertEquals(NotificationDestination.ALT_MONITOR, poster.postEvents[1].first.deepLink.destination)
+    }
+
+    @Test
+    fun foregroundAlertRouterRoutesCompanionDisconnectThroughWorldAlertsAndEnforcesDndAndPrivacyShield() = runTest(UnconfinedTestDispatcher()) {
+        data class CompanionSoundCall(
+            val accountScope: String,
+            val effect: UiSoundEffect,
+            val senderId: UUID?,
+            val respectDoNotDisturb: Boolean,
+            val bypassSystemDnd: Boolean,
+            val channel: AlertBackgroundChannel?,
+            val cooldownBucket: UiSoundCooldownBucket,
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        var companionAttached = true
+        var appInForeground = true
+        var privacyShieldActive = false
+        val openBubbles = mutableSetOf<String>()
+        val bubbleKeysChecked = mutableListOf<String>()
+        val soundCalls = mutableListOf<CompanionSoundCall>()
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria && companionAttached) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { "secondlife" },
+            primaryGridScopeProvider = { "secondlife" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+        )
+
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = MutableStateFlow(emptyList()),
+            playSound = { _, _, _, _, _, _ -> },
+            isPrivacyShieldActive = { privacyShieldActive },
+            isAppInForeground = { appInForeground },
+            isConversationOpenInBubble = { key ->
+                val _ = bubbleKeysChecked.add(key)
+                key in openBubbles
+            },
+            playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
+                val _ = soundCalls.add(
+                    CompanionSoundCall(
+                        accountScope = accountScope,
+                        effect = effect,
+                        senderId = senderId,
+                        respectDoNotDisturb = respectDoNotDisturb,
+                        bypassSystemDnd = bypassSystemDnd,
+                        channel = channel,
+                        cooldownBucket = cooldownBucket,
+                    ),
+                )
+            },
+            companionFilterPolicy = policy,
+            isPrimaryDoNotDisturb = { primarySession.doNotDisturb.value },
+        )
+
+        // 1. Foregrounded with DND and Privacy Shield off plays ALERT on WORLD_ALERTS via playCompanionSound.
+        val classification = AlertEventClassifier.classifyCompanionDisconnect()
+        assertEquals(UiSoundEffect.ALERT, classification.soundEffect)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, classification.backgroundChannel)
+        assertEquals(null, classification.senderId)
+        assertTrue(classification.respectDoNotDisturb)
+        assertFalse(classification.bypassSystemDnd)
+        assertEquals(AlertPriority.HIGH, classification.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, classification.cooldownBucket)
+
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(1, soundCalls.size)
+        assertEquals(
+            CompanionSoundCall(
+                accountScope = scopeAria,
+                effect = UiSoundEffect.ALERT,
+                senderId = null,
+                respectDoNotDisturb = true,
+                bypassSystemDnd = false,
+                channel = AlertBackgroundChannel.WORLD_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.ALERT,
+            ),
+            soundCalls.single(),
+        )
+
+        // 2. Primary DND ON suppresses chime even when companion session is detached.
+        primarySession.setDoNotDisturb(true)
+        companionAttached = false
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(1, soundCalls.size)
+
+        // 3. Companion DND ON suppresses chime when primary DND is OFF.
+        primarySession.setDoNotDisturb(false)
+        companionAttached = true
+        companionSession.setDoNotDisturb(true)
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(1, soundCalls.size)
+
+        // 4. Privacy Shield active suppresses chime.
+        companionSession.setDoNotDisturb(false)
+        privacyShieldActive = true
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(1, soundCalls.size)
+
+        // 5. Backgrounded checks companionStatusKey bubble state before playing.
+        privacyShieldActive = false
+        appInForeground = false
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(1, soundCalls.size)
+        assertEquals(listOf(BackgroundNotificationManager.companionStatusKey(scopeAria)), bubbleKeysChecked)
+
+        val _ = openBubbles.add(BackgroundNotificationManager.companionStatusKey(scopeAria))
+        router.onCompanionDisconnectAlert(scopeAria)
+        assertEquals(2, soundCalls.size)
     }
 
     @Test

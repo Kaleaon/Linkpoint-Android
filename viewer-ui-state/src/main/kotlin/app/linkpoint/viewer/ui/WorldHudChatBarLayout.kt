@@ -22,6 +22,8 @@ fun computeChatBarMaxWidthDp(
     safePaneWidthDp: Dp = Dp.Unspecified,
     desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     measuredTaskbarToggleWidthDp: Dp = Dp.Unspecified,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): Dp {
     val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
         minOf(viewportWidthDp, safePaneWidthDp)
@@ -33,7 +35,7 @@ fun computeChatBarMaxWidthDp(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
         )
-    val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {
+    val available = if (isDesktopViewport && !hasDesktopTaskbar) {
         val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
             desktopCameraHudScale = desktopCameraHudScale,
         )
@@ -45,14 +47,17 @@ fun computeChatBarMaxWidthDp(
         } else {
             desktopCameraHudFallback.taskbarToggleReservedWidthDp
         }
-        HUD_BOTTOM_CLUSTER_EDGE_PADDING +
-            extraHorizontalInsetDp +
-            taskbarToggleReserveDp +
-            HUD_SLOT_HORIZONTAL_GUTTER
+        val baseDesktopReserve = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
+        val startEdge = maxOf(baseDesktopReserve, sideToolbarStartClearanceDp)
+        val endEdge = maxOf(baseDesktopReserve, sideToolbarEndClearanceDp)
+        val taskbarClearance = taskbarToggleReserveDp + HUD_SLOT_HORIZONTAL_GUTTER
+        (effectiveWidthDp - startEdge - endEdge - taskbarClearance * 2).coerceAtLeast(0.dp)
     } else {
-        8.dp + extraHorizontalInsetDp
+        val baseEdge = 8.dp + extraHorizontalInsetDp
+        val startReserve = maxOf(baseEdge, sideToolbarStartClearanceDp)
+        val endReserve = maxOf(baseEdge, sideToolbarEndClearanceDp)
+        (effectiveWidthDp - startReserve - endReserve).coerceAtLeast(0.dp)
     }
-    val available = (effectiveWidthDp - horizontalReservePerSide * 2).coerceAtLeast(0.dp)
     val maxCap = if (
         viewportHeightDp != Dp.Unspecified &&
         viewportHeightDp > 0.dp &&

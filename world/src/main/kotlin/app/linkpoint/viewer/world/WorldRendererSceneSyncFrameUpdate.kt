@@ -250,6 +250,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
             hudRenderer.invalidateTextures()
         }
+        val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+        if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+            lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+            forceSync = true
+        }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
@@ -380,6 +385,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
                 nowNanos = now,
+                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
             )
         }
         val enclosingProbe = enclosingLocalProbeObj
@@ -614,6 +620,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -813,6 +820,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
                 val localId = movedIds[i]
@@ -934,7 +942,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             camY = camPos[1],
                             camZ = camPos[2],
                             currentMeshLod = d.meshLod,
-                            effectiveLodFactor = effectiveLodFactor,
+                            effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
                             isAvatarAttachment = true,
                         )
                     ) {
@@ -1007,6 +1015,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
         } else {
             baseFilter
         }
+        val avatarQuality = resolveAvatarQualityPolicy()
         bgPrepWorker.scheduleIfStale(
             cullingParams = cullingParams,
             scene = session.scene,
@@ -1035,7 +1044,10 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
     }
 }

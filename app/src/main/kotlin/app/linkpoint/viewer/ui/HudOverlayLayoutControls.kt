@@ -43,6 +43,9 @@ import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.HudToolbarDisplayMode
+import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
@@ -239,9 +242,11 @@ fun HudOverlayLayoutControls(
     onVoiceCaptionsScaleChange: (Float) -> Unit = {},
     onHopItineraryScaleChange: (Float) -> Unit = {},
     onSoundRadarScaleChange: (Float) -> Unit = {},
+    onSideToolbarScaleChange: (Float) -> Unit = {},
     tagPrefix: String = "hud_layout",
     showSummary: Boolean = false,
     visibility: HudClusterVisibilitySettings? = null,
+    toolbarLayout: HudToolbarLayoutSettings = HudToolbarLayoutSettings.DEFAULT,
     thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
     previewOrientation: Hud2dLayoutOrientation = currentLinkpointWindowClass().let { windowClass ->
         Hud2dLayoutOrientation.fromViewport(
@@ -285,6 +290,7 @@ fun HudOverlayLayoutControls(
         HudOverlayLayoutPreview(
             settings = normalized,
             visibility = visibility,
+            toolbarLayout = toolbarLayout,
             thumbstickPlacement = thumbstickPlacement,
             previewOrientation = previewOrientation,
             viewportWidthDp = windowClass.widthDp,
@@ -420,6 +426,12 @@ fun HudOverlayLayoutControls(
             value = normalized.soundRadarScale,
             onValueChange = onSoundRadarScaleChange,
             testTag = "${tagPrefix}_sound_radar_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_side_toolbar_label),
+            value = normalized.sideToolbarScale,
+            onValueChange = onSideToolbarScaleChange,
+            testTag = "${tagPrefix}_side_toolbar_scale_slider",
         )
 
         Row(
@@ -983,12 +995,13 @@ internal fun computeHudOverlayPreviewIndicators(
  * Computed schematic block rectangle inside [HudOverlayLayoutPreview] in canvas pixel coordinates.
  */
 internal data class HudOverlayPreviewBlock(
-    val clusterId: Hud2dClusterId,
+    val clusterId: Hud2dClusterId? = null,
     val left: Float,
     val top: Float,
     val width: Float,
     val height: Float,
     val isCircular: Boolean = clusterId == Hud2dClusterId.MOVEMENT_PAD,
+    val toolbarDockEdge: HudToolbarDockEdge? = null,
 ) {
     val right: Float
         get() = left + width
@@ -1048,6 +1061,7 @@ internal fun computeHudOverlayPreviewBlocks(
     canvasWidthPx: Float,
     canvasHeightPx: Float,
     density: Float,
+    toolbarLayout: HudToolbarLayoutSettings = HudToolbarLayoutSettings.DEFAULT,
     viewportWidthDp: Float = 0f,
     viewportHeightDp: Float = 0f,
     isDesktopViewport: Boolean? = null,
@@ -1084,10 +1098,59 @@ internal fun computeHudOverlayPreviewBlocks(
     val safeWidth = previewSafeArea.width
     val safeHeight = previewSafeArea.height
     val stackGap = 3f.dpToPx()
+    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
+    val normalizedToolbar = toolbarLayout.normalized()
+    val leftRailButtons = if (applyOneHandedStacking) emptyList() else normalizedToolbar.buttonsFor(HudToolbarDockEdge.LEFT)
+    val rightRailButtons = if (applyOneHandedStacking) emptyList() else normalizedToolbar.buttonsFor(HudToolbarDockEdge.RIGHT)
+    val railBlocks = ArrayList<HudOverlayPreviewBlock>(2)
+    var clusterInnerLeft = safeLeft
+    var clusterInnerRight = safeRight
+    if (leftRailButtons.isNotEmpty() || rightRailButtons.isNotEmpty()) {
+        val railMaxW = (safeWidth * 0.18f).coerceAtMost(safeWidth * 0.28f)
+        val railMinW = minOf(5f.dpToPx(), railMaxW)
+        val railMaxH = (safeHeight * 0.56f).coerceAtMost(safeHeight)
+        val railMinH = minOf(12f.dpToPx(), railMaxH)
+        fun railSize(buttonCount: Int, mode: HudToolbarDisplayMode): Pair<Float, Float> {
+            val baseW = if (mode == HudToolbarDisplayMode.ICONS_ONLY) 8f else 13f
+            val w = (baseW.dpToPx() * normalized.sideToolbarScale).coerceIn(railMinW, railMaxW)
+            val h = (buttonCount.coerceAtMost(6) * 7f.dpToPx() * normalized.sideToolbarScale).coerceIn(railMinH, railMaxH)
+            return w to h
+        }
+        if (leftRailButtons.isNotEmpty()) {
+            val (w, h) = railSize(leftRailButtons.size, normalizedToolbar.displayModeFor(HudToolbarDockEdge.LEFT))
+            val top = (safeTop + (safeHeight - h) * 0.5f).coerceIn(safeTop, (safeBottom - h).coerceAtLeast(safeTop))
+            railBlocks += HudOverlayPreviewBlock(
+                clusterId = null,
+                left = safeLeft,
+                top = top,
+                width = w,
+                height = h,
+                isCircular = false,
+                toolbarDockEdge = HudToolbarDockEdge.LEFT,
+            )
+            clusterInnerLeft = (safeLeft + w + stackGap).coerceAtMost(safeRight)
+        }
+        if (rightRailButtons.isNotEmpty()) {
+            val (w, h) = railSize(rightRailButtons.size, normalizedToolbar.displayModeFor(HudToolbarDockEdge.RIGHT))
+            val top = (safeTop + (safeHeight - h) * 0.5f).coerceIn(safeTop, (safeBottom - h).coerceAtLeast(safeTop))
+            val left = (safeRight - w).coerceAtLeast(safeLeft)
+            railBlocks += HudOverlayPreviewBlock(
+                clusterId = null,
+                left = left,
+                top = top,
+                width = w,
+                height = h,
+                isCircular = false,
+                toolbarDockEdge = HudToolbarDockEdge.RIGHT,
+            )
+            clusterInnerRight = (left - stackGap).coerceAtLeast(clusterInnerLeft)
+        }
+    }
+    val clusterInnerWidth = (clusterInnerRight - clusterInnerLeft).coerceAtLeast(0f)
 
-    val maxHalfW = ((safeWidth - stackGap * 3f) * 0.48f)
-        .coerceAtLeast(minOf(6f.dpToPx(), safeWidth))
-        .coerceAtMost(safeWidth)
+    val maxHalfW = ((clusterInnerWidth - stackGap * 3f) * 0.48f)
+        .coerceAtLeast(minOf(6f.dpToPx(), clusterInnerWidth))
+        .coerceAtMost(clusterInnerWidth)
 
     fun clusterSizePx(clusterId: Hud2dClusterId): Pair<Float, Float> = when (clusterId) {
         Hud2dClusterId.TOP_ESSENTIALS -> {
@@ -1119,7 +1182,7 @@ internal fun computeHudOverlayPreviewBlocks(
 
         Hud2dClusterId.CHAT_BAR -> {
             val w = (54f.dpToPx() * normalized.chatBarScale)
-                .coerceIn(minOf(24f.dpToPx(), safeWidth), safeWidth)
+                .coerceIn(minOf(24f.dpToPx(), clusterInnerWidth), clusterInnerWidth)
             val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (8f.dpToPx() * normalized.chatBarScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
@@ -1162,7 +1225,7 @@ internal fun computeHudOverlayPreviewBlocks(
 
         Hud2dClusterId.VOICE_CAPTIONS -> {
             val w = (46f.dpToPx() * normalized.voiceCaptionsScale)
-                .coerceIn(minOf(20f.dpToPx(), safeWidth), safeWidth)
+                .coerceIn(minOf(20f.dpToPx(), clusterInnerWidth), clusterInnerWidth)
             val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (8f.dpToPx() * normalized.voiceCaptionsScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
@@ -1180,9 +1243,15 @@ internal fun computeHudOverlayPreviewBlocks(
     }
 
     fun projectRectToBlock(clusterId: Hud2dClusterId, rectDp: HudRect): HudOverlayPreviewBlock {
-        val left = (rectDp.left * scaleX).coerceIn(safeLeft, safeRight)
+        // Remap solver x-coordinates into the rail-inset cluster band so
+        // standard clusters clear active side toolbar rails (identity when
+        // no rails are active).
+        val xScale = if (safeWidth > 0f) clusterInnerWidth / safeWidth else 1f
+        val left = (clusterInnerLeft + (rectDp.left * scaleX - safeLeft) * xScale)
+            .coerceIn(clusterInnerLeft, clusterInnerRight)
         val top = (rectDp.top * scaleY).coerceIn(safeTop, safeBottom)
-        val right = (rectDp.right * scaleX).coerceIn(left, safeRight)
+        val right = (clusterInnerLeft + (rectDp.right * scaleX - safeLeft) * xScale)
+            .coerceIn(left, clusterInnerRight)
         val bottom = (rectDp.bottom * scaleY).coerceIn(top, safeBottom)
         return HudOverlayPreviewBlock(
             clusterId = clusterId,
@@ -1206,7 +1275,6 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.ACTION_CLUSTER,
     )
 
-    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
     if (!applyOneHandedStacking) {
         val customPositions = normalized.clusterPositionsFor(orientation)
         val specs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(renderOrder.size)
@@ -1229,7 +1297,7 @@ internal fun computeHudOverlayPreviewBlocks(
             layoutSettings = normalized,
             thumbstickPlacement = thumbstickPlacement,
         )
-        return specs.mapNotNull { spec ->
+        return railBlocks + specs.mapNotNull { spec ->
             solved[spec.clusterId]?.let { placement ->
                 projectRectToBlock(spec.clusterId, placement.bounds)
             }
@@ -1253,7 +1321,8 @@ internal fun computeHudOverlayPreviewBlocks(
         (safeBottom - moveSize).coerceAtLeast(safeTop),
     )
 
-    val blocks = ArrayList<HudOverlayPreviewBlock>(renderOrder.size)
+    val blocks = ArrayList<HudOverlayPreviewBlock>(renderOrder.size + railBlocks.size)
+    blocks.addAll(railBlocks)
     for (clusterId in renderOrder) {
         if (!isPreviewClusterVisible(clusterId, visibility, isDesktopViewport = effectiveDesktopViewport)) continue
         val (rawW, rawH) = clusterSizePx(clusterId)
@@ -1334,6 +1403,7 @@ private fun HudOverlayLayoutPreview(
     viewportWidthDp: Float,
     viewportHeightDp: Float,
     modifier: Modifier = Modifier,
+    toolbarLayout: HudToolbarLayoutSettings = HudToolbarLayoutSettings.DEFAULT,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -1499,6 +1569,7 @@ private fun HudOverlayLayoutPreview(
                 canvasWidthPx = size.width,
                 canvasHeightPx = size.height,
                 density = density,
+                toolbarLayout = toolbarLayout,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
                 isDesktopViewport = isDesktopViewport,
@@ -1506,15 +1577,30 @@ private fun HudOverlayLayoutPreview(
             for (block in previewBlocks) {
                 val blockColor = when (block.clusterId) {
                     Hud2dClusterId.TOP_ESSENTIALS -> cs.primary.copy(alpha = 0.88f)
+
                     Hud2dClusterId.PERF_LAG -> cs.outline.copy(alpha = 0.72f)
+
                     Hud2dClusterId.MINIMAP -> cs.tertiary.copy(alpha = 0.85f)
+
                     Hud2dClusterId.CHAT_BAR -> cs.secondary.copy(alpha = 0.88f)
+
                     Hud2dClusterId.MOVEMENT_PAD -> cs.primary.copy(alpha = 0.72f)
+
                     Hud2dClusterId.ACTION_CLUSTER -> cs.tertiary.copy(alpha = 0.72f)
+
                     Hud2dClusterId.DESKTOP_CAMERA_HUD -> cs.secondary.copy(alpha = 0.72f)
+
                     Hud2dClusterId.MACRO_STRIP -> cs.secondary.copy(alpha = 0.78f)
+
                     Hud2dClusterId.VOICE_CAPTIONS -> cs.primary.copy(alpha = 0.78f)
+
                     Hud2dClusterId.HOP_ITINERARY -> cs.tertiary.copy(alpha = 0.78f)
+
+                    null -> if (block.toolbarDockEdge == HudToolbarDockEdge.RIGHT) {
+                        cs.tertiary.copy(alpha = 0.68f)
+                    } else {
+                        cs.primary.copy(alpha = 0.68f)
+                    }
                 }
                 if (block.isCircular) {
                     drawRoundRect(

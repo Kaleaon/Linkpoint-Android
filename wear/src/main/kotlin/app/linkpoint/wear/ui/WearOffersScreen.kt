@@ -206,6 +206,7 @@ internal fun WearOffersScreen(
                                 contentColor = palette.onVoiceLive,
                             ),
                             transformation = SurfaceTransformation(transformationSpec),
+                            audioCue = if (offer.requiresAcceptConfirmation) null else WearUiAudioCue.CLICK,
                             label = {
                                 Text(
                                     text = stringResource(R.string.wear_action_accept),
@@ -253,6 +254,7 @@ internal fun WearOffersScreen(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -328,6 +330,7 @@ internal fun WearOffersScreen(
                         containerColor = palette.voiceLive,
                         contentColor = palette.onVoiceLive,
                     ),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_accept),
@@ -344,6 +347,7 @@ internal fun WearOffersScreen(
                 WearAudioCompactButton(
                     onClick = { pendingConfirmOfferId = null },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_cancel),
