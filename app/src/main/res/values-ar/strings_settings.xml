@@ -3543,6 +3543,7 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_reset_button">إعادة تعيين</string>
     <string name="sound_ui_source_android_tone">نغمة النظام</string>
+    <string name="sound_ui_source_android_tone_silent">نغمة النظام · صامت</string>
     <string name="sound_ui_source_custom">صوت &#x2066;SL&#x2069; مخصص</string>
     <string name="sound_ui_source_custom_named">صوت &#x2066;SL&#x2069; مخصص · %1$s</string>
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>

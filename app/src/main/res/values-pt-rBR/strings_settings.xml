@@ -3318,6 +3318,7 @@
     <string name="sound_ui_preview_teleport">Teleporte</string>
     <string name="sound_ui_reset_button">Redefinir</string>
     <string name="sound_ui_source_android_tone">Toque do Android</string>
+    <string name="sound_ui_source_android_tone_silent">Toque do Android · Silencioso</string>
     <string name="sound_ui_source_custom">Som SL personalizado</string>
     <string name="sound_ui_source_custom_named">Som SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Som padrão</string>

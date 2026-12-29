@@ -3393,6 +3393,7 @@
     <string name="sound_ui_preview_teleport">Телепорт</string>
     <string name="sound_ui_reset_button">Сбросить</string>
     <string name="sound_ui_source_android_tone">Звук Android</string>
+    <string name="sound_ui_source_android_tone_silent">Звук Android · Без звука</string>
     <string name="sound_ui_source_custom">Пользовательский звук SL</string>
     <string name="sound_ui_source_custom_named">Звук SL · %1$s</string>
     <string name="sound_ui_source_default_chime">Звук по умолчанию</string>

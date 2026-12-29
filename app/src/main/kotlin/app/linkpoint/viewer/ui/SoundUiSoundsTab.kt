@@ -260,7 +260,8 @@ internal fun SoundUiSoundsTabContent(
                 val customSoundName = customUuid?.let { soundNameByAssetId[it] }
                 val channel = effect.notificationChannelOrNull()
                 val channelToneUri = channel?.let { notificationToneUris[it] }
-                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !Prefs.isSilentNotificationTone(channelToneUri)
+                val isChannelSilent = Prefs.isSilentNotificationTone(channelToneUri)
+                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !isChannelSilent
                 val isExpanded = expandedEffectName == effect.name
 
                 UiSoundEventCard(
@@ -269,6 +270,7 @@ internal fun SoundUiSoundsTabContent(
                     customUuid = customUuid,
                     customSoundName = customSoundName,
                     hasCustomAndroidTone = hasCustomAndroidTone,
+                    isChannelSilent = isChannelSilent,
                     expanded = isExpanded,
                     onToggleExpand = {
                         expandedEffectName = if (isExpanded) null else effect.name
@@ -393,6 +395,7 @@ private fun UiSoundEventCard(
     customUuid: UUID?,
     customSoundName: String?,
     hasCustomAndroidTone: Boolean,
+    isChannelSilent: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -406,7 +409,7 @@ private fun UiSoundEventCard(
     val tagSuffix = effect.name.lowercase()
     val perEventEnabled = effect !in cfg.mutedUiSoundEffects
     val parentEnabled = cfg.effectiveUiOn && cfg.isCategoryEnabled(effect.category)
-    val effectivelyEnabled = parentEnabled && perEventEnabled
+    val effectivelyEnabled = parentEnabled && perEventEnabled && !isChannelSilent
 
     var uuidDraft by remember(effect, customUuid) {
         mutableStateOf(customUuid?.toString().orEmpty())
@@ -426,6 +429,8 @@ private fun UiSoundEventCard(
         !parentEnabled -> stringResource(R.string.sound_ui_source_parent_muted)
 
         !perEventEnabled -> stringResource(R.string.sound_ui_source_muted)
+
+        isChannelSilent -> stringResource(R.string.sound_ui_source_android_tone_silent)
 
         customUuid != null && !customSoundName.isNullOrBlank() ->
             stringResource(R.string.sound_ui_source_custom_named, customSoundName)

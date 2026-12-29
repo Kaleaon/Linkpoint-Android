@@ -3319,6 +3319,7 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Reset</string>
     <string name="sound_ui_source_android_tone">Android tone</string>
+    <string name="sound_ui_source_android_tone_silent">Android tone · Silent</string>
     <string name="sound_ui_source_custom">Custom SL Sound</string>
     <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
     <string name="sound_ui_source_default_chime">Default chime</string>
