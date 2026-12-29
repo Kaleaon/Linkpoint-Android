@@ -985,7 +985,7 @@ class WorldInlineSubViewOverlayTest {
             assertEquals(GraphicsPreset.LOW.pbrMaterialsEnabled, host.graphicsQualitySnapshot.value.pbrMaterialsEnabled)
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.byKey("ink"), layoutPack = LayoutPacks.MODERN) {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.DEFAULT) {
                     WorldInlineSubViewOverlayHost(
                         host = host,
                         worldSubView = "gfx",

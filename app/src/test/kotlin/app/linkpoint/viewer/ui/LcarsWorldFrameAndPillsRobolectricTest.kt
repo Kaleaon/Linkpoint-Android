@@ -2843,7 +2843,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
                 val lcars = LocalLinkpointLook.current.lcars
-                val packGeometry = LocalLinkpointLayout.current.packGeometry
+                val packGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key)
                 expectedOverhang = lcars.elbowOverhang
                 expectedWideInnerRadius = lcars.elbowInnerRadius
                 expectedPanelGap = packGeometry.panelGapDp.dp

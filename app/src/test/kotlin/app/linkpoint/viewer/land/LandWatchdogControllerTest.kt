@@ -705,7 +705,8 @@ class LandWatchdogControllerTest {
 
     @Test
     fun bindIsLazyHydratesOnPanelOrPaymentAndDehydratesOnAggressiveTrim() {
-        val isolatedStore = RentLeaseStore(tempFolder.newFolder("lazy_trim_watchdog"))
+        val accountKey = "secondlife_agni/alice.resident"
+        val isolatedStore = RentLeaseStore(File(app.cacheDir, "lazy_trim_watchdog_${System.nanoTime()}").apply { mkdirs() })
         val rentalBoxId = UUID.randomUUID()
         val persistedLease = RentLeaseRecord(
             id = "lease_lazy_1",

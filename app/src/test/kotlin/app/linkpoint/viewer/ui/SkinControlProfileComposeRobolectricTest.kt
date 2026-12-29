@@ -2316,7 +2316,7 @@ class SkinControlProfileComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrastOverride,
+                highContrastOverride = highContrastOverride,
             ) {
                 Box(modifier = Modifier.width(220.dp)) {
                     SkinSlider(
@@ -2360,7 +2360,14 @@ class SkinControlProfileComposeRobolectricTest {
                         }
                     }
                 }
-                queue.addAll(current.children)
+                val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                    ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+                val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+                for (child in children) {
+                    if (child is LayoutInfo) {
+                        queue.add(child)
+                    }
+                }
             }
             assertTrue(
                 "Disabled LCARS SkinSlider must not apply raw disabled alpha dimming (hc=$hc), found $disabledAlphas",

@@ -4778,7 +4778,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 layout = LayoutPacks.LCARS,
                 colorScheme = buildLinkpointColorScheme(lcarsPalette, LayoutPacks.LCARS),
                 extra = buildLinkpointExtraColors(lcarsPalette, LayoutPacks.LCARS),
-                densityProfile = densityProfile,
+                compactDensityEnabled = densityProfile == DensityProfile.COMPACT,
             )
             val lcarsChrome = lcarsLook.resolveFloaterChrome(isActive = true, isShaded = false)
             val padding = lcarsLook.lcars.headerHorizontalPadding
