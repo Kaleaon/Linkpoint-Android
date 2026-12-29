@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -466,7 +465,6 @@ internal fun ConnectingScreen(
 
 internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
     host: ViewerHost,
