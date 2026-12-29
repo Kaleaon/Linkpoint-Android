@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -135,42 +136,63 @@ class SharedCrowdBudgetPolicyTest {
             ).maxNonImpostorAvatars,
         )
 
-        // Under CONSERVE on STANDARD, ceilings clamp higher numeric caps and UNLIMITED, while lower caps win.
-        val conserveSnap = standardGov.recordFrameTimeNanos(
-            frameDurationNanos = 16_000_000L,
-            targetFps = 60f,
-            batterySaverEnabled = false,
-            thermalPressure = ThermalPressure.THROTTLING,
-        )
-        assertEquals(
-            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = 40,
-            ).maxNonImpostorAvatars,
-        )
-        assertEquals(
-            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
-            ).maxNonImpostorAvatars,
-        )
-        assertEquals(
-            5,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = 5,
-            ).maxNonImpostorAvatars,
-        )
+        // Under CONSERVE on STANDARD and HIGH_END, AUTO and higher numeric caps clamp to the CONSERVE ceiling,
+        // lower numeric caps win, and UNLIMITED stays unrestricted.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val tierPolicy = RenderTierPolicy.forTier(tier)
+            val tierGov = AdaptiveFrameGovernor(deviceTier = tier)
+            val conserveSnap = tierGov.recordFrameTimeNanos(
+                frameDurationNanos = 16_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.THROTTLING,
+            )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = 40,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                5,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = 5,
+                ).maxNonImpostorAvatars,
+            )
+        }
 
-        // On CONSTRAINED, higher numeric caps and UNLIMITED stay clamped to BALANCED (6) and CONSERVE (4).
+        // On CONSTRAINED, AUTO, UNLIMITED, and higher numeric caps stay clamped to BALANCED (6) and CONSERVE (4).
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         val constrainedGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED)
         val constrainedBalanced = constrainedGov.currentSnapshot
+        assertEquals(
+            6,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedBalanced,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            ).maxNonImpostorAvatars,
+        )
         assertEquals(
             6,
             SharedCrowdBudgetPolicy.resolve(
@@ -205,8 +227,93 @@ class SharedCrowdBudgetPolicyTest {
             SharedCrowdBudgetPolicy.resolve(
                 constrainedPolicy,
                 constrainedConserve,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            4,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedConserve,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            4,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedConserve,
                 userMaxNonImpostorAvatars = 20,
             ).maxNonImpostorAvatars,
         )
+    }
+
+    @Test
+    fun `PROTECT_AVATARS lowers world geometry share floor to 0_15 while preserving CONSERVE and CONSTRAINED avatar safety ceilings`() {
+        // STANDARD under CONSERVE + PROTECT_AVATARS lowers world share to 0.15f but keeps CONSERVE avatar ceilings.
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val standardGov = AdaptiveFrameGovernor(
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val standardConserve = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 16_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, standardConserve.tier)
+        val standardResolved = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = standardConserve,
+            userMaxNonImpostorAvatars = 40,
+        )
+        assertEquals(RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE, standardResolved.minWorldGeometryShare, 1e-6f)
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS, standardResolved.maxNonImpostorAvatars)
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS, standardResolved.maxMorphedRemoteAvatars)
+        assertEquals(RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY, standardResolved.exemptMaxAvatarComplexity)
+
+        // CONSTRAINED under BALANCED + PROTECT_AVATARS lowers world share to 0.15f while preserving CONSTRAINED ceilings.
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedGov = AdaptiveFrameGovernor(
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val constrainedBalanced = constrainedGov.currentSnapshot
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, constrainedBalanced.tier)
+        val constrainedBalancedResolved = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = constrainedBalanced,
+            userMaxNonImpostorAvatars = 30,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE,
+            constrainedBalancedResolved.minWorldGeometryShare,
+            1e-6f,
+        )
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS, constrainedBalancedResolved.maxNonImpostorAvatars)
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS, constrainedBalancedResolved.maxMorphedRemoteAvatars)
+        assertEquals(RenderTierPolicy.CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY, constrainedBalancedResolved.exemptMaxAvatarComplexity)
+
+        // CONSTRAINED under CONSERVE + PROTECT_AVATARS still strictly enforces CONSERVE + CONSTRAINED ceilings.
+        val constrainedConserve = constrainedGov.recordFrameTimeNanos(
+            frameDurationNanos = 16_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+        val constrainedConserveResolved = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = constrainedConserve,
+            userMaxNonImpostorAvatars = 30,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE,
+            constrainedConserveResolved.minWorldGeometryShare,
+            1e-6f,
+        )
+        assertTrue(constrainedConserveResolved.maxNonImpostorAvatars <= RenderTierPolicy.CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS)
+        assertTrue(constrainedConserveResolved.maxNonImpostorAvatars <= RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS)
+        assertTrue(constrainedConserveResolved.maxMorphedRemoteAvatars <= RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS)
+        assertTrue(constrainedConserveResolved.exemptMaxAvatarComplexity <= RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY)
     }
 }

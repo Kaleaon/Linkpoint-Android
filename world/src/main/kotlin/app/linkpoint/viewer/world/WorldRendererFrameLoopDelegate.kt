@@ -502,7 +502,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = extAspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -1199,11 +1199,16 @@ internal class WorldRendererFrameLoopDelegate(
                             if (params.isMirror) continue
                             val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
                             if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
-                            val probeWeight = if (candidateObj.localId == cameraProbeId) {
-                                ibl.specularCrossFadeWeight
-                            } else {
-                                1f
-                            }
+                            val isCameraProbe = candidateObj.localId == cameraProbeId
+                            val useNativeIbl = LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                                isCameraProbe = isCameraProbe,
+                                iblInstalled = ibl.installed,
+                                boundReflectionsMatchesProbe = ibl.boundReflections === readyProbe.texture,
+                                isReflectionsTransitioning = ibl.isReflectionsTransitioning,
+                                probeHasSh = readyProbe.shIrradiance != null,
+                                isUsingLocalProbeSh = ibl.isUsingLocalProbeSh,
+                            )
+                            val probeWeight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight()
                             val probeIblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(skyProbeScale, params.ambiance)
                             val probeDiffuseSh = LocalBoxProbeBindingLogic.resolveScaledProbeDiffuseSh(
                                 readyProbe.shIrradiance,
@@ -1227,6 +1232,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 iblIntensity = probeIblIntensity,
                                 weight = probeWeight,
                                 isSphere = !params.isBox,
+                                useNativeIbl = useNativeIbl,
                                 diffuseSh12 = probeDiffuseSh,
                             )
                             val _ = boundProbeIds.add(candidateObj.localId)
@@ -1872,7 +1878,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 renderer.endFrame()
                             }
                             drainDeferredTrimReclaimSkipFrameIfNeeded()
-                            textureDestroyer.onFrameCompleted()
+                            completePostFrameDeferredDestruction()
                         }
                     }
                 } else if (swapChainCoordinator.headlessSwapChain != null) {
@@ -2322,7 +2328,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = aspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,

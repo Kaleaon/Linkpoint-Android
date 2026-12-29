@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
  * The More hub/profile colour, border and badge-shape resolvers and frosted-alpha constants, extracted verbatim from
@@ -30,6 +31,10 @@ internal fun resolveMoreHubTileSubtitleColor(
     preferredSubtitleColor: Color,
     specularHighlight: Color,
     isLight: Boolean,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
     navChrome: NavChrome = NavChrome.BOTTOM_DOCK,
     macAquaPinstripeSecondaryForeground: Color = preferredSubtitleColor,
 ): Color {
@@ -40,14 +45,22 @@ internal fun resolveMoreHubTileSubtitleColor(
             preferredSubtitleColor
         }
     }
+    val opaqueSectionBase = sectionBaseColor.copy(alpha = 1f)
+    val overlaidSectionBase = applyLiquidGlassOverlayTint(
+        tint = opaqueSectionBase,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
     val sectionTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = sectionBaseColor,
+        baseTint = overlaidSectionBase,
         alpha = MORE_SECTION_FROSTED_ALPHA,
         highlight = specularHighlight,
         isLight = isLight,
         refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+        minTextContrast = minTextContrast,
     )
-    val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+    val envelope = listOf(opaqueSectionBase) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = sectionTint,
         highlight = specularHighlight,
         isLight = isLight,
@@ -59,7 +72,7 @@ internal fun resolveMoreHubTileSubtitleColor(
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = preferredSubtitleColor,
         backgrounds = compositedBackgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minTextContrast,
     )
 }
 

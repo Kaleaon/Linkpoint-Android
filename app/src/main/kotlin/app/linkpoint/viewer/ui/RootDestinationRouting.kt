@@ -46,7 +46,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -69,18 +71,23 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
+import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
 
 @Composable
 internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
+    horizontalSplitCockpitActive: Boolean =
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL || splitMode == SplitCockpitMode.BOOK,
     currentPosture: WindowPostureState,
     containerOriginInWindow: Offset,
     containerMaxWidthPx: Float,
@@ -158,9 +165,42 @@ internal fun RootSplitCockpitContent(
                 primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
             }
             val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+            val fallbackWorldPaneBounds = resolveHorizontalSplitWorldPaneBounds(
+                isHorizontalSplitActive = horizontalSplitCockpitActive,
+                containerOriginInWindow = containerOriginInWindow,
+                containerWidthPx = containerMaxWidthPx,
+                containerHeightPx = containerMaxHeightPx,
+                worldWeight = effectiveSplitWeights.primaryWeight,
+                layoutDirection = layoutDirection,
+            )
+            var measuredWorldPaneBounds by remember(horizontalSplitCockpitActive) {
+                mutableStateOf<SplitCockpitWorldPaneBounds?>(null)
+            }
+            val publishedWorldPaneBounds = if (horizontalSplitCockpitActive) {
+                measuredWorldPaneBounds ?: fallbackWorldPaneBounds
+            } else {
+                SplitCockpitWorldPaneBounds(isHorizontalSplitActive = false)
+            }
             Box(
                 paneModifier
                     .testTag("world_split_primary_pane")
+                    .onGloballyPositioned { coords ->
+                        if (horizontalSplitCockpitActive && coords.size.width > 0 && coords.size.height > 0) {
+                            val origin = coords.positionInWindow()
+                            val nextBounds = SplitCockpitWorldPaneBounds(
+                                isHorizontalSplitActive = true,
+                                leftPx = origin.x,
+                                topPx = origin.y,
+                                widthPx = coords.size.width.toFloat(),
+                                heightPx = coords.size.height.toFloat(),
+                            )
+                            if (measuredWorldPaneBounds != nextBounds) {
+                                measuredWorldPaneBounds = nextBounds
+                            }
+                        } else if (!horizontalSplitCockpitActive && measuredWorldPaneBounds != null) {
+                            measuredWorldPaneBounds = null
+                        }
+                    }
                     .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
                     .then(
                         if (primaryCoveredSafeAreaInsets != null) {
@@ -170,9 +210,13 @@ internal fun RootSplitCockpitContent(
                         },
                     ),
             ) {
-                if (mountWorldViewport) {
-                    worldViewport(true, false, toggleZen) {
-                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                CompositionLocalProvider(
+                    LocalSplitCockpitWorldPaneBounds provides publishedWorldPaneBounds,
+                ) {
+                    if (mountWorldViewport) {
+                        worldViewport(true, false, toggleZen) {
+                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                        }
                     }
                 }
             }
@@ -810,7 +854,9 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
     collapseToSingleLine: Boolean = state.isCompactHeight,
+    titleTransform: (String) -> String = { it },
     subscreenTitleTransform: (String) -> String = { it },
+    showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
@@ -829,8 +875,15 @@ internal fun ShellHeaderRow(
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
-    val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform) ?: titleText
-    val effectiveSubtitleText = if (subscreenHeader != null) subscreenHeader.subtitle.orEmpty() else subtitleText
+    val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform)?.let(titleTransform)
+        ?: titleTransform(titleText)
+    val effectiveSubtitleText = if (!showInlineSubtitle) {
+        ""
+    } else if (subscreenHeader != null) {
+        subscreenHeader.subtitle.orEmpty()
+    } else {
+        subtitleText
+    }
     val effectiveLeadingContent: (@Composable () -> Unit)? = if (subscreenHeader != null) {
         {
             ThemedIconButton(

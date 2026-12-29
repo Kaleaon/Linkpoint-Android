@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -14,8 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,7 +112,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                             .testTag("places_favorites_reorder_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SwapVert,
+                            imageVector = LinkpointIcons.Action.Sort,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -260,17 +259,23 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
             }
         }
     } else {
+        val look = LocalLinkpointLook.current
+        val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "places_favorites_quick_header") {
-                headerContent()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    headerContent()
+                }
             }
             item(key = "places_favorites_controls") {
-                controlsRow()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    controlsRow()
+                }
             }
             if (favorites.isEmpty()) {
                 item(key = "places_favorites_empty") {

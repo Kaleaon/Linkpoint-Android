@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -800,12 +801,19 @@ internal fun FloaterWindowFrame(
                             }
 
                             isGeometricSteppedChrome -> {
+                                val opaqueWindowSurface = chrome.windowSurface.copy(alpha = 1f)
+                                val opaqueTitleBarBackground = ColorContrast.compositeOver(
+                                    foreground = titleBarBackground,
+                                    background = opaqueWindowSurface,
+                                )
                                 Modifier
                                     .artDecoSteppedFrame(
                                         fallbackAccent = artDecoAccentColor,
                                         outerStrokeWidth = chrome.borderWidth,
                                         isFocused = isFocused,
-                                        surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
+                                        surfaceBackground = if (shaded) opaqueTitleBarBackground else opaqueWindowSurface,
+                                        topSurfaceBackground = if (shaded) null else opaqueTitleBarBackground,
+                                        topZoneHeight = if (shaded) 0.dp else headerHeightDp,
                                     )
                                     .testTag("floater_art_deco_frame_$panelId")
                             }
@@ -1358,6 +1366,13 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier.testTag("floater_header_divider_$panelId"),
                             )
                         }
+                        val elbowBarWidth = if (chrome.showElbowBar) {
+                            (chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding)
+                        } else {
+                            0.dp
+                        }
+                        val floaterBodyWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2 - elbowBarWidth)
+                            .coerceAtLeast(0.dp)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -1367,7 +1382,7 @@ internal fun FloaterWindowFrame(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
-                                        .width((chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding))
+                                        .width(elbowBarWidth)
                                         .background(chrome.elbowBadge.background)
                                         .testTag("floater_elbow_bar_$panelId"),
                                 )
@@ -1378,7 +1393,11 @@ internal fun FloaterWindowFrame(
                                     .fillMaxHeight()
                                     .testTag("floater_body_$panelId"),
                             ) {
-                                content()
+                                CompositionLocalProvider(
+                                    LocalCompactNavBarAvailableWidth provides floaterBodyWidthDp,
+                                ) {
+                                    content()
+                                }
                             }
                         }
                     }

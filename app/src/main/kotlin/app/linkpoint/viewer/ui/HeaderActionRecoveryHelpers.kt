@@ -18,7 +18,6 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 
 /**
  * Builds the direct Settings recovery action for the compact header overflow menu.
@@ -57,8 +56,9 @@ internal fun AccountHubSettingsListItem(
         supportingContent = { Text(stringResource(R.string.more_settings_subtitle)) },
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("account_hub_settings_button"),
+        role = Role.Button,
+        onClick = onClick,
     )
 }
 
