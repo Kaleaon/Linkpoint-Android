@@ -3,6 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -17,18 +21,29 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -42,6 +57,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.sectionTitleDividerStyle
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -53,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class PressChromeAlignmentRobolectricTest {
@@ -449,6 +466,330 @@ class PressChromeAlignmentRobolectricTest {
             "Press scrollable compact underline width (${underlineBounds.width}) must stay within tab width (${tabBounds.width})",
             underlineBounds.width <= tabBounds.width,
         )
+    }
+
+    private val nonPressPack by lazy { LayoutPacks.ALL.first { it.look.measure == null } }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun setSessionSelfId(session: ViewerSession, selfId: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
+    }
+
+    private fun assertHorizontallyCenteredWithinMeasure(
+        bounds: DpRect,
+        rootBounds: DpRect,
+        label: String,
+        maxMeasureDp: Float = 520f,
+    ) {
+        val width = bounds.width.value
+        assertTrue(
+            "Expected $label width ($width dp) to be > 0 and <= $maxMeasureDp dp",
+            width > 0f && width <= maxMeasureDp + 1f,
+        )
+        val rootCenterX = (rootBounds.left.value + rootBounds.right.value) / 2f
+        val nodeCenterX = (bounds.left.value + bounds.right.value) / 2f
+        assertTrue(
+            "Expected $label center ($nodeCenterX dp) to be centered on root ($rootCenterX dp)",
+            abs(nodeCenterX - rootCenterX) <= 4f,
+        )
+    }
+
+    private fun assertWithinCenteredColumn(
+        bounds: DpRect,
+        rootBounds: DpRect,
+        label: String,
+        measureDp: Float = 520f,
+    ) {
+        val rootCenterX = (rootBounds.left.value + rootBounds.right.value) / 2f
+        val columnLeft = rootCenterX - measureDp / 2f
+        val columnRight = rootCenterX + measureDp / 2f
+        assertTrue(
+            "Expected $label left (${bounds.left.value} dp) >= column left ($columnLeft dp)",
+            bounds.left.value >= columnLeft - 2f,
+        )
+        assertTrue(
+            "Expected $label right (${bounds.right.value} dp) <= column right ($columnRight dp)",
+            bounds.right.value <= columnRight + 2f,
+        )
+    }
+
+    private fun seededInventoryState(): InventoryState {
+        val rootId = UUID.fromString("10000000-0000-0000-0000-000000000001")
+        val clothingId = UUID.fromString("10000000-0000-0000-0000-000000000002")
+        return InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1, 0),
+            ),
+            items = linkedMapOf(
+                rootId to emptyList(),
+                clothingId to emptyList(),
+            ),
+            loaded = setOf(rootId, clothingId),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersInventoryEmptyAndListModeWithin520dpWhileGridExpands() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", InventoryState())
+
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        var layoutMode by mutableStateOf(InventoryLayoutMode.LIST)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                key(layoutMode) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val emptyBounds = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(emptyBounds, rootBounds, "Press empty inventory state")
+
+        setSessionFlow(host.session, "_inventory", seededInventoryState())
+        composeRule.waitForIdle()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(listBounds, rootBounds, "Press inventory list mode")
+
+        composeRule.runOnIdle {
+            host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+            layoutMode = InventoryLayoutMode.GRID
+        }
+        composeRule.waitForIdle()
+
+        val gridBounds = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press inventory grid mode width (${gridBounds.width.value} dp) to exceed 520 dp and fill wide viewport",
+            gridBounds.width.value >= rootBounds.width.value - 4f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackKeepsInventoryListModeAt840dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", seededInventoryState())
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press inventory list width (${listBounds.width.value} dp) to exceed 520 dp and stay <= 840 dp",
+            listBounds.width.value > 520f && listBounds.width.value <= 840f + 1f,
+        )
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = listBounds,
+            rootBounds = rootBounds,
+            label = "non-Press inventory list mode",
+            maxMeasureDp = 840f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersSoundScreenTabStripWithin520dpAndNonPressAllowsUpTo760dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                SoundScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val pressMixerBounds = composeRule.onNodeWithTag("sound_screen_tab_mixer", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressAlertsBounds = composeRule.onNodeWithTag("sound_screen_tab_alerts", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressStripBounds = DpRect(
+            left = pressMixerBounds.left,
+            top = pressMixerBounds.top,
+            right = pressAlertsBounds.right,
+            bottom = pressAlertsBounds.bottom,
+        )
+        assertHorizontallyCenteredWithinMeasure(pressStripBounds, rootBounds, "Press SoundScreenTabStrip")
+
+        composeRule.runOnIdle { activeLayout = nonPressPack }
+        composeRule.waitForIdle()
+
+        val nonPressMixerBounds = composeRule.onNodeWithTag("sound_screen_tab_mixer", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nonPressAlertsBounds = composeRule.onNodeWithTag("sound_screen_tab_alerts", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nonPressStripBounds = DpRect(
+            left = nonPressMixerBounds.left,
+            top = nonPressMixerBounds.top,
+            right = nonPressAlertsBounds.right,
+            bottom = nonPressAlertsBounds.bottom,
+        )
+        assertTrue(
+            "Expected non-Press SoundScreenTabStrip width (${nonPressStripBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            nonPressStripBounds.width.value > 520f && nonPressStripBounds.width.value <= 760f + 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersConferenceSelectionActionBarInFriendsAndRadarWithin520dp() {
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        var barTag by mutableStateOf("radar_conference_action_bar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                ConferenceSelectionActionBar(
+                    selectedCount = 2,
+                    onStart = {},
+                    onCancel = {},
+                    barTestTag = barTag,
+                    buttonTestTag = "conference_start_btn",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val radarBarBounds = composeRule.onNodeWithTag("radar_conference_action_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(radarBarBounds, rootBounds, "Press Radar ConferenceSelectionActionBar")
+
+        composeRule.runOnIdle { barTag = "friends_conference_action_bar" }
+        composeRule.waitForIdle()
+
+        val friendsBarBounds = composeRule.onNodeWithTag("friends_conference_action_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(friendsBarBounds, rootBounds, "Press Friends ConferenceSelectionActionBar")
+
+        composeRule.runOnIdle { activeLayout = nonPressPack }
+        composeRule.waitForIdle()
+
+        val nonPressBarBounds = composeRule.onNodeWithTag("friends_conference_action_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press ConferenceSelectionActionBar width (${nonPressBarBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            nonPressBarBounds.width.value > 520f && nonPressBarBounds.width.value <= 760f + 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersLocalTypingIndicatorRowWithin520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_localTypingPeers", linkedMapOf(peerId to "Elena Vance"))
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.groupTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    ChatScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val typingBounds = composeRule.onNodeWithTag("local_typing_indicator", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertWithinCenteredColumn(typingBounds, rootBounds, "Press LocalTypingIndicatorRow")
+        } finally {
+            setSessionFlow(host.session, "_localTypingPeers", emptyMap<UUID, String>())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersEmptyGroupSessionNoticesWithin520dpWhileKeepingSurfaceFullBleed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val groupId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Editorial Guild", acceptNotices = true)),
+        )
+        setSessionFlow(host.session, "_groupNotices", emptyList<GroupNotice>())
+        host.groupTarget.value = groupId to "Editorial Guild"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_header_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_session_notices_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val noticeSurfaceBounds = composeRule.onNodeWithTag("group_session_notice_list", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected outer group_session_notice_list (${noticeSurfaceBounds.width.value} dp) to remain full-bleed (~1024 dp)",
+            noticeSurfaceBounds.width.value >= rootBounds.width.value - 2f,
+        )
+
+        val emptyNoticeTextBounds = composeRule.onNodeWithText("No notices received", substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertWithinCenteredColumn(emptyNoticeTextBounds, rootBounds, "Press empty group session notice text")
     }
 
     @Test
