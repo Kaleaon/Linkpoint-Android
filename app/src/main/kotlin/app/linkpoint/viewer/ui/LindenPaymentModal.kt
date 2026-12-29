@@ -743,8 +743,8 @@ internal fun PaymentTargetSummaryCard(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Text(
-                text = if (dailyCapLinden > 0) {
+            ThemedInlineStatusBanner(
+                message = if (dailyCapLinden > 0) {
                     stringResource(
                         R.string.commerce_spend_today_with_cap,
                         todayOutflowLinden,
@@ -756,8 +756,13 @@ internal fun PaymentTargetSummaryCard(
                         todayOutflowLinden,
                     )
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                tone = if (exceedsDailyCap) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("payment_daily_spend_summary"),
             )
         }

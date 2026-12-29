@@ -10,8 +10,10 @@ class CatalogOverlaySnapshotSpecTest {
         val spec = CatalogOverlayVisualSnapshotSpec
         val ids = spec.ALL_SNAPSHOT_SURFACE_IDS
         val representative = spec.REPRESENTATIVE_STRESS_SURFACE_IDS
-        val registered = (OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } +
-            OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }).toSet()
+        val registered = (
+            OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } +
+                OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }
+            ).toSet()
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(representative.size, representative.toSet().size)
         assertTrue(registered.containsAll(ids))
