@@ -8747,6 +8747,144 @@ class DesktopChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgesOnOpenAndMinimizedCommunicationPills() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 5)
+                "friends" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false, unreadCount = 120)
+                "groups" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = 0)
+                "notices" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = -3)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("5")
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_friends", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("99+")
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_groups", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_notices", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgeOnStargateLockBarPill() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 4)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("4")
+    }
+
+    @Test
+    fun desktopChrome_disablesOfflineDockButtonsAndWorldMenuActions() {
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val offlineDockButtons = defaultDesktopDockButtons(isConnected = false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                dockButtons = offlineDockButtons,
+                                isConnected = false,
+                                clockText = "14:25",
+                                onDockButtonClick = { clickedDockButtons += it },
+                                onMenuAction = { dispatchedActions += it },
+                            ),
+                        ),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (disabledId in listOf("home", "fly", "sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$disabledId").assertIsNotEnabled()
+        }
+        for (enabledId in listOf("snap", "mini", "inv", "ao", "sun")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$enabledId").assertIsEnabled()
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
+        composeRule.waitForIdle()
+
+        for (disabledItemId in listOf("world_teleport_home", "world_fly", "world_sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$disabledItemId").assertIsNotEnabled()
+        }
+        for (enabledItemId in listOf("world_map", "world_minimap", "world_places", "world_environment", "world_parcel")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$enabledItemId").assertIsEnabled()
+        }
+
+        assertTrue(clickedDockButtons.isEmpty())
+        assertTrue(dispatchedActions.isEmpty())
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

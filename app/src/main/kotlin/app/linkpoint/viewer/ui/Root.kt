@@ -1588,9 +1588,10 @@ internal fun Main(
                             delay(30_000L)
                         }
                     }
-                    val desktopFloaters = remember(layoutState) {
+                    val desktopFloaters = remember(layoutState, destinationBadges) {
                         buildDesktopFloatersFromLayout(
                             layoutState = layoutState,
+                            destinationBadges = destinationBadges,
                         )
                     }
                     val desktopDockButtons = remember(
@@ -1602,6 +1603,7 @@ internal fun Main(
                         desktopModeEnabled,
                         desktopFloaters,
                         destination,
+                        isConnected,
                     ) {
                         val activeIds = resolveDesktopDockActiveIds(
                             isFlying = isFlyingNow,
@@ -1613,7 +1615,10 @@ internal fun Main(
                             desktopFloaters = desktopFloaters,
                             destination = destination,
                         )
-                        defaultDesktopDockButtons(activeIds = activeIds)
+                        defaultDesktopDockButtons(
+                            activeIds = activeIds,
+                            isConnected = isConnected,
+                        )
                     }
                     val desktopChrome = DesktopChromeState(
                         enabled = desktopModeEnabled,
@@ -1622,6 +1627,7 @@ internal fun Main(
                         camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
+                        isConnected = isConnected,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,

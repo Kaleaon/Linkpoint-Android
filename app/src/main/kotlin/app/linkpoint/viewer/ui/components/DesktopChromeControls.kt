@@ -1321,6 +1321,8 @@ internal fun DesktopTaskbarWindowPill(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     useStargateLockBar: Boolean = false,
     lockBarTestTag: String? = null,
+    badgeCount: Int = 0,
+    badgeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1410,6 +1412,7 @@ internal fun DesktopTaskbarWindowPill(
     }
 
     val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val clampedBadgeCount = badgeCount.coerceAtLeast(0)
 
     ThemedSurface(
         modifier = modifier
@@ -1487,14 +1490,25 @@ internal fun DesktopTaskbarWindowPill(
                     inactiveColor = inactiveLockBarColor,
                     modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
                 )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                    color = pillContentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                        color = pillContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (clampedBadgeCount > 0) {
+                        LinkpointBadge(
+                            count = clampedBadgeCount,
+                            tag = badgeTestTag,
+                        )
+                    }
+                }
             }
         } else {
             Row(
@@ -1534,6 +1548,12 @@ internal fun DesktopTaskbarWindowPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (clampedBadgeCount > 0) {
+                    LinkpointBadge(
+                        count = clampedBadgeCount,
+                        tag = badgeTestTag,
+                    )
+                }
             }
         }
     }
