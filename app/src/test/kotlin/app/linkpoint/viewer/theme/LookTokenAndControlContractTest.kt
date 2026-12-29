@@ -9078,14 +9078,14 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR joins FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
-        assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
     }
 

@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeText
+import app.linkpoint.viewer.ui.components.LcarsFloaterElbowRail
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -1380,8 +1381,19 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier.testTag("floater_header_divider_$panelId"),
                             )
                         }
-                        val elbowBarWidth = if (chrome.showElbowBar) {
+                        val elbowSpineWidth = if (chrome.showElbowBar) {
                             (chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding)
+                        } else {
+                            0.dp
+                        }
+                        val elbowInnerRadius = if (chrome.showElbowBar) {
+                            look.lcars.panelSpineInnerRadius.coerceAtLeast(0.dp)
+                        } else {
+                            0.dp
+                        }
+                        val elbowBarWidth = if (chrome.showElbowBar) {
+                            val maxElbowBarWidth = chrome.elbowWidth.coerceAtLeast(elbowSpineWidth)
+                            (elbowSpineWidth + elbowInnerRadius).coerceAtMost(maxElbowBarWidth)
                         } else {
                             0.dp
                         }
@@ -1393,12 +1405,12 @@ internal fun FloaterWindowFrame(
                                 .fillMaxWidth(),
                         ) {
                             if (chrome.showElbowBar) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width(elbowBarWidth)
-                                        .background(chrome.elbowBadge.background)
-                                        .testTag("floater_elbow_bar_$panelId"),
+                                LcarsFloaterElbowRail(
+                                    color = chrome.elbowBadge.background,
+                                    spineWidth = elbowSpineWidth,
+                                    innerRadius = elbowInnerRadius,
+                                    railWidth = elbowBarWidth,
+                                    modifier = Modifier.testTag("floater_elbow_bar_$panelId"),
                                 )
                             }
                             Box(
@@ -1875,9 +1887,11 @@ internal fun FloaterCaptionButton(
 /**
  * Returns whether an expanded desktop floater should emit a separate [ThemedHorizontalDivider]
  * below its titlebar row. Headers that already draw their own bottom rule (`RULE`, `EDITORIAL`,
- * `TERMINAL_BAR`) or omit header rules (`FLAT`) return `false` to prevent double dividers.
+ * `TERMINAL_BAR`), omit header rules (`FLAT`), or join the titlebar badge directly to the body
+ * rail (`LCARS_ELBOW`) return `false` to prevent double or severing dividers.
  */
 internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = headerStyle != DesktopHeaderStyle.FLAT &&
     headerStyle != DesktopHeaderStyle.RULE &&
     headerStyle != DesktopHeaderStyle.EDITORIAL &&
-    headerStyle != DesktopHeaderStyle.TERMINAL_BAR
+    headerStyle != DesktopHeaderStyle.TERMINAL_BAR &&
+    headerStyle != DesktopHeaderStyle.LCARS_ELBOW

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -177,7 +179,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("LCARS", activeExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(activeExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
-        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        val activeExpandedBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+            .getUnclippedBoundsInRoot()
+        val activeExpandedBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeExpandedBodyBounds = composeRule.onNodeWithTag("floater_body_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(activeExpandedBadgeBounds.bottom.value, activeExpandedBarBounds.top.value, 0.5f)
+        assertEquals(activeExpandedBadgeBounds.left.value, activeExpandedBarBounds.left.value, 0.5f)
+        assertTrue(activeExpandedBarBounds.width <= activeExpandedBadgeBounds.width)
+        assertTrue(activeExpandedBarBounds.right <= activeExpandedBodyBounds.left + 0.5.dp)
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
@@ -194,7 +208,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("SYS", inactiveExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(inactiveExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
-        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        val inactiveExpandedBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+            .getUnclippedBoundsInRoot()
+        val inactiveExpandedBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveExpandedBodyBounds = composeRule.onNodeWithTag("floater_body_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(inactiveExpandedBadgeBounds.bottom.value, inactiveExpandedBarBounds.top.value, 0.5f)
+        assertEquals(inactiveExpandedBadgeBounds.left.value, inactiveExpandedBarBounds.left.value, 0.5f)
+        assertTrue(inactiveExpandedBarBounds.width <= inactiveExpandedBadgeBounds.width)
+        assertTrue(inactiveExpandedBarBounds.right <= inactiveExpandedBodyBounds.left + 0.5.dp)
 
         // State 3: Active + Shaded
         composeRule.runOnIdle {
@@ -210,6 +236,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("LCARS", activeShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(activeShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_chat").assertDoesNotExist()
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
             .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
@@ -230,6 +258,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("SYS", inactiveShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(inactiveShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_chat").assertDoesNotExist()
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         // Interactive callbacks remain wired in shaded state
@@ -240,6 +270,96 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, shadeClicks)
         assertEquals(1, minimiseClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun lcarsFloaterElbowRailOmitsDividerAndAlignsFlushInRtlAndShortHeights() {
+        var isFocused by mutableStateOf(true)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 300))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "lcars_rtl",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("lcars_rtl_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        // RTL Active + Expanded
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val activeBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(activeBadgeBounds.bottom.value, activeBarBounds.top.value, 0.5f)
+        assertEquals(activeBadgeBounds.right.value, activeBarBounds.right.value, 0.5f)
+        assertTrue(activeBarBounds.width <= activeBadgeBounds.width)
+        assertTrue(activeBodyBounds.right <= activeBarBounds.left + 0.5.dp)
+
+        // RTL Inactive + Expanded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val inactiveBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(inactiveBadgeBounds.bottom.value, inactiveBarBounds.top.value, 0.5f)
+        assertEquals(inactiveBadgeBounds.right.value, inactiveBarBounds.right.value, 0.5f)
+        assertTrue(inactiveBarBounds.width <= inactiveBadgeBounds.width)
+        assertTrue(inactiveBodyBounds.right <= inactiveBarBounds.left + 0.5.dp)
+
+        // RTL Short floater: concave inner radius clamps safely without clipping body
+        composeRule.runOnIdle {
+            isFocused = true
+            floaterRect = LpRect(40, 40, 260, 56)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val shortBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val shortBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val shortBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(shortBadgeBounds.bottom.value, shortBarBounds.top.value, 0.5f)
+        assertEquals(shortBadgeBounds.right.value, shortBarBounds.right.value, 0.5f)
+        assertTrue(shortBodyBounds.right <= shortBarBounds.left + 0.5.dp)
     }
 
     @Test
