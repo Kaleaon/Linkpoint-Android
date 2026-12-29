@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,7 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -48,11 +47,11 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 
@@ -457,35 +456,13 @@ internal fun PhototoolsScenePresetsStrip(
         // Inline notice when any domain was skipped (RLVa lock, thermal throttling, missing asset/rig, etc.)
         lastApplyResult?.takeIf { it.skippedDomains.isNotEmpty() }?.let { result ->
             val noticeText = formatUnifiedPresetSkippedNotice(result)
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.hudOverlaySurface(look),
-                contentColor = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {}
-                    .linkpointPoliteStatus()
-                    .testTag("phototools_scene_preset_notice"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Info,
-                        contentDescription = null,
-                        tint = cs.secondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = noticeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
+            ThemedInlineStatusBanner(
+                message = noticeText,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Status.Info,
+                textStyle = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.testTag("phototools_scene_preset_notice"),
+                trailingAction = {
                     ThemedIconButton(
                         onClick = { host.clearUnifiedPresetNotice() },
                         modifier = Modifier
@@ -498,8 +475,8 @@ internal fun PhototoolsScenePresetsStrip(
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

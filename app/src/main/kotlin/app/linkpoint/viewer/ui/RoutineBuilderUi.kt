@@ -40,7 +40,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -291,12 +290,11 @@ internal fun RoutineBuilderSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("routine_builder_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
+                .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

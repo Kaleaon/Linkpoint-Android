@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
@@ -642,8 +643,15 @@ fun PlanetScreen(
     ) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
+            val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
             ThemedCard(
-                contentPadding = PaddingValues(LocalLinkpointDensity.current.sectionSpacing),
+                contentPadding = PaddingValues(
+                    horizontal = resolveThemedCardHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = sectionSpacing,
+                    ),
+                    vertical = sectionSpacing,
+                ),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)

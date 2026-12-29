@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -133,6 +134,18 @@ internal fun WorldScreenActiveContent(
     }
     val dockedDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
     val lastNonPeekDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
+    val activeToolState = rememberSaveable { mutableStateOf(ActiveWorldTool.NONE) }
+    val savedBuildStudioTargetSaver = remember(host) {
+        buildStudioTargetSaver(
+            resolveObject = { localId -> host.session.scene.get(localId) },
+            resolveWorldPosition = { obj ->
+                host.session.scene.worldTransform(obj)?.first ?: obj.position
+            },
+        )
+    }
+    val buildStudioTargetState = rememberSaveable(stateSaver = savedBuildStudioTargetSaver) {
+        mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
+    }
 
     val state = remember(renderer, host) {
         WorldScreenState(
@@ -165,6 +178,8 @@ internal fun WorldScreenActiveContent(
             lastNonPeekDetentState = lastNonPeekDetentState,
             initialIsActive = isActive,
             initialLifecycleResumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            activeToolState = activeToolState,
+            buildStudioTargetState = buildStudioTargetState,
         )
     }
 

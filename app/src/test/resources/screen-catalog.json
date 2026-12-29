@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
   "sourceCommit": "e11a36578ad1d6c4220a038972c2d7d135bb3e50",
-  "contentHash": "sha256:948d058eba137df688d8937dbca95bdb251a4da33c5121af2da5cba4e5830b0c",
-  "sourceContentHash": "sha256:948d058eba137df688d8937dbca95bdb251a4da33c5121af2da5cba4e5830b0c",
+  "contentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
+  "sourceContentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
   "screens": [
     {
       "id": "Chat",
@@ -84,8 +84,8 @@
       "reactComponent": "docs/react/src/screens/Radar.jsx",
       "inIndexHtml": true,
       "inScreenRegistry": true,
-      "inTabs": true,
-      "inRail": true,
+      "inTabs": false,
+      "inRail": false,
       "inMoreHub": false,
       "desktopMode": "floater",
       "subViews": [
@@ -174,7 +174,7 @@
       "reactComponent": "docs/react/src/screens/Inventory.jsx",
       "inIndexHtml": true,
       "inScreenRegistry": true,
-      "inTabs": false,
+      "inTabs": true,
       "inRail": true,
       "inMoreHub": true,
       "desktopMode": "floater",
@@ -239,7 +239,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": false,
+      "inRail": true,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [

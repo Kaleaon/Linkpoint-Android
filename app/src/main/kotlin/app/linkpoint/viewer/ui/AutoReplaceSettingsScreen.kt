@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +52,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
@@ -60,19 +64,20 @@ import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -245,10 +250,14 @@ internal fun AutoReplaceSettingsScreen(
                                 contentDescription = stringResource(R.string.settings_auto_replace_back_cd),
                             )
                         }
+                        val topBarTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                        } else {
+                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        }
                         Text(
                             text = stringResource(R.string.settings_auto_replace_screen_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = topBarTitleStyle,
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -363,13 +372,13 @@ internal fun AutoReplaceSettingsScreen(
                 // Optional inline status / validation error banner
                 statusBanner?.let { bannerText ->
                     item(key = "status_banner") {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = if (statusIsError) cs.errorContainer else cs.primaryContainer,
-                            contentColor = if (statusIsError) cs.onErrorContainer else cs.onPrimaryContainer,
-                            useDefaultBorder = false,
+                        ThemedInlineStatusBanner(
+                            message = bannerText,
+                            tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            liveRegionAnnouncement = if (statusIsError) null else bannerText,
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .then(
                                     if (look.cardStackSpacing == 0.dp) {
                                         Modifier.padding(bottom = look.listSpacing)
@@ -377,24 +386,8 @@ internal fun AutoReplaceSettingsScreen(
                                         Modifier
                                     },
                                 )
-                                .testTag("auto_replace_status_banner")
-                                .then(
-                                    if (statusIsError) {
-                                        Modifier.linkpointAssertiveAlert()
-                                    } else {
-                                        Modifier.linkpointPoliteStatus(bannerText)
-                                    },
-                                ),
-                        ) {
-                            Text(
-                                text = bannerText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(
-                                    horizontal = densityTokens.menuItemHorizontalPadding,
-                                    vertical = densityTokens.rowVerticalPadding,
-                                ),
-                            )
-                        }
+                                .testTag("auto_replace_status_banner"),
+                        )
                     }
                 }
 
@@ -411,11 +404,8 @@ internal fun AutoReplaceSettingsScreen(
                                 },
                             ),
                         title = {
-                            Text(
-                                text = stringResource(R.string.settings_auto_replace_lists_header),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.semantics { heading() },
+                            ThemedSectionTitle(
+                                title = stringResource(R.string.settings_auto_replace_lists_header),
                             )
                         },
                         trailing = {
@@ -475,18 +465,12 @@ internal fun AutoReplaceSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                text = stringResource(
+                            ThemedSectionTitle(
+                                title = stringResource(
                                     R.string.settings_auto_replace_entries_in_list,
                                     selectedList.name,
                                 ),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .semantics { heading() },
+                                modifier = Modifier.weight(1f),
                             )
                             ThemedButton(
                                 onClick = {
@@ -589,6 +573,7 @@ private fun AutoReplaceListCard(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     ThemedSurface(
+        onClick = onSelect,
         role = ThemedSurfaceRole.CARD,
         border = if (isSelected) {
             look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
@@ -597,8 +582,10 @@ private fun AutoReplaceListCard(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { selected = isSelected }
-            .audioClickable(role = Role.Button, onClick = onSelect)
+            .semantics {
+                role = Role.Button
+                selected = isSelected
+            }
             .testTag("auto_replace_list_card_${list.name}"),
     ) {
         Row(

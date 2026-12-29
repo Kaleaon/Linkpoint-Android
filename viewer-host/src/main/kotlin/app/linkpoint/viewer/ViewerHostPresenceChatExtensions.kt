@@ -20,14 +20,15 @@ import app.linkpoint.viewer.data.ChatLogAccountScope
 import app.linkpoint.viewer.data.ChatLogExportRequest
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
-import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
+import app.linkpoint.viewer.data.GroupNotificationRule
+import app.linkpoint.viewer.data.GroupNotificationRulesState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
-import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.autoAcceptFriendTp
 import app.linkpoint.viewer.data.autoAwayOnBackground
@@ -58,14 +59,14 @@ import app.linkpoint.viewer.data.clearChatTranslationTargetLanguageOverride
 import app.linkpoint.viewer.data.clearRecentPeople
 import app.linkpoint.viewer.data.loadContactSets
 import app.linkpoint.viewer.data.loadFavoriteLandmarkOrder
-import app.linkpoint.viewer.data.loadGroupChatMuteRules
+import app.linkpoint.viewer.data.loadGroupNotificationRules
 import app.linkpoint.viewer.data.loadProtectedFolderIds
 import app.linkpoint.viewer.data.loadRecentPeople
 import app.linkpoint.viewer.data.loadVipFriendIds
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.saveContactSets
 import app.linkpoint.viewer.data.saveFavoriteLandmarkOrder
-import app.linkpoint.viewer.data.saveGroupChatMuteRules
+import app.linkpoint.viewer.data.saveGroupNotificationRules
 import app.linkpoint.viewer.data.saveProtectedFolderIds
 import app.linkpoint.viewer.data.saveRecentPeople
 import app.linkpoint.viewer.data.saveVipFriendIds
@@ -1129,21 +1130,38 @@ internal fun ViewerHost.silenceGroupImpl(
     nowMs: Long = System.currentTimeMillis(),
 ) {
     synchronized(groupChatSilenceLock) {
-        val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+        val pruned = _groupNotificationRules.value.pruneExpired(nowMs)
+        val existing = pruned.ruleFor(groupId)
         val next = when (duration) {
             GroupSilenceDuration.UNTIL_RELOG -> {
-                val nextPersisted = pruned.persisted - groupId
-                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
-                GroupChatSilenceState(
+                val updatedRule = existing.copy(
+                    deliveryMode = if (existing.deliveryMode == GroupNotificationDeliveryMode.MUTED) {
+                        GroupNotificationDeliveryMode.ALL
+                    } else {
+                        existing.deliveryMode
+                    },
+                    snoozedUntilMs = null,
+                ).normalized(nowMs)
+                val nextPersisted = if (updatedRule.isDefault()) {
+                    pruned.persisted - groupId
+                } else {
+                    pruned.persisted + (groupId to updatedRule)
+                }
+                prefs.saveGroupNotificationRules(nextPersisted, nowMs = nowMs)
+                GroupNotificationRulesState(
                     persisted = nextPersisted,
                     untilRelog = pruned.untilRelog + groupId,
                 )
             }
 
             GroupSilenceDuration.INDEFINITE -> {
-                val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.Indefinite)
-                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
-                GroupChatSilenceState(
+                val updatedRule = existing.copy(
+                    deliveryMode = GroupNotificationDeliveryMode.MUTED,
+                    snoozedUntilMs = null,
+                ).normalized(nowMs)
+                val nextPersisted = pruned.persisted + (groupId to updatedRule)
+                prefs.saveGroupNotificationRules(nextPersisted, nowMs = nowMs)
+                GroupNotificationRulesState(
                     persisted = nextPersisted,
                     untilRelog = pruned.untilRelog - groupId,
                 )
@@ -1153,15 +1171,24 @@ internal fun ViewerHost.silenceGroupImpl(
             GroupSilenceDuration.ONE_HOUR,
             -> {
                 val durationMs = duration.durationMs ?: 0L
-                val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.SnoozedUntil(nowMs + durationMs))
-                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
-                GroupChatSilenceState(
+                val updatedRule = existing.copy(
+                    deliveryMode = if (existing.deliveryMode == GroupNotificationDeliveryMode.MUTED) {
+                        GroupNotificationDeliveryMode.ALL
+                    } else {
+                        existing.deliveryMode
+                    },
+                    snoozedUntilMs = nowMs + durationMs,
+                ).normalized(nowMs)
+                val nextPersisted = pruned.persisted + (groupId to updatedRule)
+                prefs.saveGroupNotificationRules(nextPersisted, nowMs = nowMs)
+                GroupNotificationRulesState(
                     persisted = nextPersisted,
                     untilRelog = pruned.untilRelog - groupId,
                 )
             }
         }
-        _groupChatSilence.value = next
+        _groupNotificationRules.value = next
+        _groupChatSilence.value = next.toLegacySilenceState(nowMs)
     }
     companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
     backgroundNotifications.clearGroupChat(groupId)
@@ -1173,25 +1200,75 @@ internal fun ViewerHost.unmuteGroupImpl(
     nowMs: Long = System.currentTimeMillis(),
 ) {
     synchronized(groupChatSilenceLock) {
-        val pruned = _groupChatSilence.value.pruneExpired(nowMs)
-        val nextPersisted = pruned.persisted - groupId
-        prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
-        _groupChatSilence.value = GroupChatSilenceState(
+        val pruned = _groupNotificationRules.value.pruneExpired(nowMs)
+        val existing = pruned.ruleFor(groupId)
+        val updatedRule = existing.copy(
+            deliveryMode = if (existing.deliveryMode == GroupNotificationDeliveryMode.MUTED) {
+                GroupNotificationDeliveryMode.ALL
+            } else {
+                existing.deliveryMode
+            },
+            snoozedUntilMs = null,
+        ).normalized(nowMs)
+        val nextPersisted = if (updatedRule.isDefault()) {
+            pruned.persisted - groupId
+        } else {
+            pruned.persisted + (groupId to updatedRule)
+        }
+        prefs.saveGroupNotificationRules(nextPersisted, nowMs = nowMs)
+        val next = GroupNotificationRulesState(
             persisted = nextPersisted,
             untilRelog = pruned.untilRelog - groupId,
         )
+        _groupNotificationRules.value = next
+        _groupChatSilence.value = next.toLegacySilenceState(nowMs)
     }
     companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
     session.refreshChatUnreadState()
 }
 
+internal fun ViewerHost.updateGroupNotificationRuleImpl(
+    groupId: UUID,
+    rule: GroupNotificationRule,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    synchronized(groupChatSilenceLock) {
+        val pruned = _groupNotificationRules.value.pruneExpired(nowMs)
+        val normalized = rule.normalized(nowMs)
+        val nextPersisted = if (normalized.isDefault()) {
+            pruned.persisted - groupId
+        } else {
+            pruned.persisted + (groupId to normalized)
+        }
+        prefs.saveGroupNotificationRules(nextPersisted, nowMs = nowMs)
+        val nextUntilRelog = if (normalized.deliveryMode == GroupNotificationDeliveryMode.MUTED) {
+            pruned.untilRelog - groupId
+        } else {
+            pruned.untilRelog
+        }
+        val next = GroupNotificationRulesState(
+            persisted = nextPersisted,
+            untilRelog = nextUntilRelog,
+        )
+        _groupNotificationRules.value = next
+        _groupChatSilence.value = next.toLegacySilenceState(nowMs)
+    }
+    companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
+    if (rule.deliveryMode == GroupNotificationDeliveryMode.MUTED) {
+        backgroundNotifications.clearGroupChat(groupId)
+    }
+    session.refreshChatUnreadState()
+}
+
 internal fun ViewerHost.clearUntilRelogGroupSnoozesImpl() {
     val cleared = synchronized(groupChatSilenceLock) {
-        val current = _groupChatSilence.value
+        val current = _groupNotificationRules.value
         if (current.untilRelog.isEmpty()) {
             false
         } else {
-            _groupChatSilence.value = current.copy(untilRelog = emptySet())
+            val next = current.copy(untilRelog = emptySet())
+            _groupNotificationRules.value = next
+            _groupChatSilence.value = next.toLegacySilenceState()
             true
         }
     }
@@ -1206,12 +1283,14 @@ internal fun ViewerHost.reloadPersistedGroupChatSilenceImpl(
     nowMs: Long = System.currentTimeMillis(),
 ) {
     synchronized(groupChatSilenceLock) {
-        val reloaded = prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
-        val currentUntilRelog = if (clearUntilRelog) emptySet() else _groupChatSilence.value.untilRelog
-        _groupChatSilence.value = GroupChatSilenceState(
+        val reloaded = prefs.loadGroupNotificationRules(gridScope = gridScope, nowMs = nowMs)
+        val currentUntilRelog = if (clearUntilRelog) emptySet() else _groupNotificationRules.value.untilRelog
+        val next = GroupNotificationRulesState(
             persisted = reloaded,
             untilRelog = currentUntilRelog,
         )
+        _groupNotificationRules.value = next
+        _groupChatSilence.value = next.toLegacySilenceState(nowMs)
     }
     companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(gridScope))
     session.refreshChatUnreadState()

@@ -7,6 +7,7 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.data.StreamLibraryCodec
 import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.data.customMusicUrl
+import app.linkpoint.viewer.mediaaudio.CommuteBriefingBridgeState
 import app.linkpoint.viewer.mediaaudio.CommuteBriefingHostController
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
@@ -146,6 +148,14 @@ object ParcelAudioBrowseTree {
     const val MEDIA_ID_PARCEL_MEDIA = "linkpoint_auto_parcel_media"
     const val MEDIA_ID_CUSTOM_RADIO = "linkpoint_auto_custom_radio"
     const val MEDIA_ID_BOOKMARK_PREFIX = "linkpoint_auto_bookmark:"
+
+    /** All browsable parent IDs invalidated when Android Auto labels change locale. */
+    val BROWSABLE_PARENT_IDS: List<String> = listOf(
+        MEDIA_ID_ROOT,
+        MEDIA_ID_CURRENT_PARCEL,
+        MEDIA_ID_CUSTOM_STREAM,
+        MEDIA_ID_FAVORITES,
+    )
 
     fun bookmarkMediaId(bookmarkId: String): String = "$MEDIA_ID_BOOKMARK_PREFIX$bookmarkId"
 
@@ -757,6 +767,19 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         ServiceCompat.startForeground(this, id, notification, fgsType)
     }
 
+    @VisibleForTesting
+    var notifyChildrenChangedCompat: (MediaLibrarySession, String, Int) -> Unit = { session, parentId, itemCount ->
+        session.notifyChildrenChanged(parentId, itemCount, null)
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var destroyed: Boolean = false
+
+    @Volatile
+    private var activeLocaleConfiguration: Configuration? = null
+
     var librarySession: MediaLibrarySession? = null
         private set
 
@@ -789,6 +812,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        destroyed = false
         serviceScope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val appContext = applicationContext
         val router = ParcelAudioAutoCommandRouter(
@@ -870,6 +894,73 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         MediaAudioHostBridge.getCommuteBriefingController(appContext)?.let { briefing ->
             ensureBriefingObserverAttached(briefing)
         }
+        activeInstance = this
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
+            createConfigurationContext(newConfig)
+        } else {
+            this
+        }
+        refreshLocale(refreshContext)
+    }
+
+    /**
+     * Notifies connected Media3 browsers to reload all browsable parent folders and rebuilds any
+     * active or paused Spoken Briefing metadata using [refreshContext].
+     *
+     * Safe to call from any thread and during cold start when `ViewerHost` is not initialized.
+     */
+    fun refreshLocale(refreshContext: Context = applicationContext) {
+        if (destroyed) return
+        activeLocaleConfiguration = runCatching {
+            Configuration(refreshContext.resources.configuration)
+        }.getOrNull()
+        runOnMainThread {
+            applyLocaleRefreshOnMainThread(refreshContext)
+        }
+    }
+
+    private fun runOnMainThread(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            val _ = mainHandler.post(block)
+        }
+    }
+
+    private fun currentLocaleContext(): Context {
+        val config = activeLocaleConfiguration ?: return applicationContext
+        return runCatching {
+            applicationContext.createConfigurationContext(config)
+        }.getOrDefault(applicationContext)
+    }
+
+    private fun applyLocaleRefreshOnMainThread(refreshContext: Context) {
+        if (destroyed) return
+        val session = librarySession
+        if (session != null) {
+            for (parentId in ParcelAudioBrowseTree.BROWSABLE_PARENT_IDS) {
+                val _ = runCatching {
+                    notifyChildrenChangedCompat(session, parentId, Int.MAX_VALUE)
+                }
+            }
+        }
+        val player = bridgePlayer
+        val briefing = MediaAudioHostBridge.getCommuteBriefingController(applicationContext)
+        if (player != null && briefing != null) {
+            val briefingState = briefing.currentState
+            if (briefingState.isActive) {
+                val labels = ParcelAudioBrowseLabels.fromContext(refreshContext)
+                player.updateBriefingState(
+                    isActive = true,
+                    isPlaying = briefingState.isPlaying,
+                    metadata = buildBriefingMetadata(briefingState, labels),
+                )
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -911,6 +1002,11 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        destroyed = true
+        activeLocaleConfiguration = null
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         connectedAutoBrowsers.clear()
         MediaAudioHostBridge.setCarModeMediaBrowserSessionActive(applicationContext, false)
         briefingObserverJob?.cancel()
@@ -1079,28 +1175,35 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         }
     }
 
+    private fun buildBriefingMetadata(
+        briefingState: CommuteBriefingBridgeState,
+        labels: ParcelAudioBrowseLabels,
+    ): MediaMetadata? = if (briefingState.isActive) {
+        MediaMetadata.Builder()
+            .setTitle(labels.commuteBriefingTitle)
+            .setDisplayTitle(labels.commuteBriefingTitle)
+            .setSubtitle(briefingState.activeSubtitle ?: labels.commuteBriefingTitle)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .build()
+    } else {
+        null
+    }
+
     private fun ensureBriefingObserverAttached(briefing: CommuteBriefingHostController) {
         if (briefingObserverJob?.isActive == true) return
         val scope = serviceScope ?: return
-        val player = bridgePlayer ?: return
         briefingObserverJob = scope.launch {
             briefing.stateFlow.collect { briefingState ->
-                val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
-                val metadata = if (briefingState.isActive) {
-                    MediaMetadata.Builder()
-                        .setTitle(labels.commuteBriefingTitle)
-                        .setDisplayTitle(labels.commuteBriefingTitle)
-                        .setSubtitle(briefingState.activeSubtitle ?: labels.commuteBriefingTitle)
-                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                        .build()
-                } else {
-                    null
+                runOnMainThread {
+                    if (destroyed) return@runOnMainThread
+                    val player = bridgePlayer ?: return@runOnMainThread
+                    val labels = ParcelAudioBrowseLabels.fromContext(currentLocaleContext())
+                    player.updateBriefingState(
+                        isActive = briefingState.isActive,
+                        isPlaying = briefingState.isPlaying,
+                        metadata = buildBriefingMetadata(briefingState, labels),
+                    )
                 }
-                player.updateBriefingState(
-                    isActive = briefingState.isActive,
-                    isPlaying = briefingState.isPlaying,
-                    metadata = metadata,
-                )
             }
         }
     }
@@ -1155,7 +1258,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     private fun <T> browseFuture(
         buildResult: (ParcelAudioBrowseSnapshot, ParcelAudioBrowseLabels) -> T,
     ): ListenableFuture<T> {
-        val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+        val labels = ParcelAudioBrowseLabels.fromContext(currentLocaleContext())
         activeHostBrowseSnapshot()?.let { snapshot ->
             return Futures.immediateFuture(buildResult(snapshot, labels))
         }
@@ -1239,7 +1342,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+            val labels = ParcelAudioBrowseLabels.fromContext(currentLocaleContext())
             return Futures.immediateFuture(
                 LibraryResult.ofItem(ParcelAudioBrowseTree.rootItem(labels), params),
             )
@@ -1327,5 +1430,19 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         private const val TAG = "ParcelAudioLibrary"
         private const val REQ_SESSION_ACTIVITY = 4002
         const val TRANSIENT_MEDIA_NOTIFICATION_ID = 5
+
+        @Volatile
+        var activeInstance: ParcelAudioMediaLibraryService? = null
+            internal set
+
+        /**
+         * Refreshes Android Auto browse tree subscriptions and any active or paused Spoken
+         * Briefing metadata on the currently running [ParcelAudioMediaLibraryService], if any.
+         *
+         * Safe to invoke from any thread and during cold start when `ViewerHost` is uninitialized.
+         */
+        fun refreshActiveLocale(context: Context) {
+            activeInstance?.refreshLocale(context)
+        }
     }
 }

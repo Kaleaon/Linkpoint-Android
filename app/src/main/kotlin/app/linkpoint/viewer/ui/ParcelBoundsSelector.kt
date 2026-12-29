@@ -67,9 +67,11 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -268,24 +270,13 @@ internal fun ParcelBoundsSelectorSection(
         )
 
         if (isConnected && !canDivideOrJoin) {
-            ThemedSurface(
-                containerColor = cs.secondaryContainer,
-                contentColor = cs.onSecondaryContainer,
-                shape = MaterialTheme.shapes.small,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_bounds_unauthorized_notice"),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_parcel_bounds_unauthorized),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSecondaryContainer,
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_parcel_bounds_unauthorized),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                liveRegionMode = null,
+                modifier = Modifier.testTag("parcel_bounds_unauthorized_notice"),
+            )
         }
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)

@@ -992,6 +992,7 @@ class ThemedModalChromeContractTest {
         "InventoryLinkManagerSheet.kt",
         "qr/QrPairingSheet.kt",
         "PhototoolsDrawer.kt",
+        "PhototoolsVideoCaptureBarRow.kt",
         "PhototoolsEnvironmentTab.kt",
         "PhototoolsLookTab.kt",
         "SecurityBiometricSettingsPanel.kt",

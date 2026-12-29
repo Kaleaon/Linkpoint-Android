@@ -5,6 +5,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.StudioPlanCodec
@@ -22,6 +23,7 @@ import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.ui.OfflineBuildStudioState
+import app.linkpoint.viewer.ui.bakeEditableMeshesForProject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +98,21 @@ class OfflineBuildStudioController(
     private data class JournalDrainResult(
         val capturedWatermarkSequence: Long,
         val firstPostCaptureSequence: Long?,
+    )
+
+    private data class AutosaveCapture(
+        val prims: List<LocalScenePrim>,
+        val editableMeshes: Map<Long, EditableStudioMesh>,
+        val workspaceSettings: PfsWorkspaceSettings,
+        val taskAssetTexts: Map<UUID, String>,
+        val capturedOrdinal: Long,
+    )
+
+    private data class ProjectSnapshotInputs(
+        val prims: List<LocalScenePrim>,
+        val editableMeshes: Map<Long, EditableStudioMesh>,
+        val workspaceSettings: PfsWorkspaceSettings,
+        val taskAssetTexts: Map<UUID, String>,
     )
 
     private val ioMutex = Mutex()
@@ -236,21 +253,29 @@ class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    // Capture the scene, workspace settings, and pending journal ordinal together on the scene owner.
-                    val (prims, workspaceSettings, capturedOrdinal) = withContext(mainDispatcher) {
+                    // Capture the scene, editable meshes, workspace settings, staged text assets, and pending journal ordinal together on the scene owner.
+                    val capture = withContext(mainDispatcher) {
                         synchronized(journalStateLock) {
-                            Triple(
-                                state.buildLocalScenePrims(),
-                                state.snapshotWorkspaceSettings(),
-                                nextPendingJournalOrdinal.get(),
+                            AutosaveCapture(
+                                prims = state.buildLocalScenePrims(),
+                                editableMeshes = state.editableMeshSnapshot(),
+                                workspaceSettings = state.snapshotWorkspaceSettings(),
+                                taskAssetTexts = state.taskAssetTextsSnapshot(),
+                                capturedOrdinal = nextPendingJournalOrdinal.get(),
                             )
                         }
                     }
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims, workspaceSettings)
+                    val project = buildProjectSnapshot(
+                        projectName = DEFAULT_PROJECT_NAME,
+                        prims = capture.prims,
+                        workspaceSettings = capture.workspaceSettings,
+                        editableMeshes = capture.editableMeshes,
+                        taskAssetTexts = capture.taskAssetTexts,
+                    )
                     val store = projectStore()
                     val drainBeforeSave = drainPendingJournalEntriesLocked(
                         store = store,
-                        captureOrdinal = capturedOrdinal,
+                        captureOrdinal = capture.capturedOrdinal,
                     )
                     val watermark = drainBeforeSave.capturedWatermarkSequence
                     val exported = store.saveAtomic(
@@ -662,6 +687,7 @@ class OfflineBuildStudioController(
             assetStore = studioLocalAssetStore,
         )
         val restored = LocalScenePrimMapper.restoreSceneSnapshot(project.prims)
+        val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(project)
         return withContext(mainDispatcher) {
             if ((!guardUserEdits || !userEditedBeforeInit.get()) &&
                 (!guardSessionEdits || !hasActiveSessionJournalEdits())
@@ -676,6 +702,7 @@ class OfflineBuildStudioController(
                     faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                     linkOrderByLocalId = restored.linkOrderByLocalId,
                     primNameByLocalId = restored.primNameByLocalId,
+                    taskAssetTextByAssetId = restoredTaskAssetTexts,
                 )
                 state.restoreWorkspaceSettings(project.workspaceSettings)
                 syncJournalBaseline(project.prims)
@@ -693,19 +720,33 @@ class OfflineBuildStudioController(
     }
 
     private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val (prims, workspaceSettings) = withContext(mainDispatcher) {
-            state.buildLocalScenePrims() to state.snapshotWorkspaceSettings()
+        val inputs = withContext(mainDispatcher) {
+            ProjectSnapshotInputs(
+                prims = state.buildLocalScenePrims(),
+                editableMeshes = state.editableMeshSnapshot(),
+                workspaceSettings = state.snapshotWorkspaceSettings(),
+                taskAssetTexts = state.taskAssetTextsSnapshot(),
+            )
         }
-        return buildProjectSnapshot(projectName, prims, workspaceSettings)
+        return buildProjectSnapshot(
+            projectName = projectName,
+            prims = inputs.prims,
+            workspaceSettings = inputs.workspaceSettings,
+            editableMeshes = inputs.editableMeshes,
+            taskAssetTexts = inputs.taskAssetTexts,
+        )
     }
 
     private fun buildProjectSnapshot(
         projectName: String,
         prims: List<LocalScenePrim>,
         workspaceSettings: PfsWorkspaceSettings,
+        editableMeshes: Map<Long, EditableStudioMesh> = emptyMap(),
+        taskAssetTexts: Map<UUID, String> = emptyMap(),
     ): PrimforgeProject {
+        val (bakedPrims, bakedMeshAssets) = bakeEditableMeshesForProject(prims, editableMeshes)
         val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
-            prims = prims,
+            prims = bakedPrims,
             pbrMaterials = retainedPbrMaterials,
         )
         val livePbrMaterials = liveRefs.pbrMaterials
@@ -717,13 +758,21 @@ class OfflineBuildStudioController(
             }
         }
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-            prims = prims,
+            prims = bakedPrims,
             textureStore = studioLocalAssetStore,
             pbrMaterials = livePbrMaterials,
         )
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveRetainedAssets.size + textureAssets.size)
+        val taskTextAssets = PrimforgeProjectCodec.collectTaskInventoryTextAssets(
+            prims = bakedPrims,
+            taskAssetTexts = taskAssetTexts,
+        )
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+            liveRetainedAssets.size + textureAssets.size + bakedMeshAssets.size + taskTextAssets.size,
+        )
         mergedAssets.putAll(liveRetainedAssets)
         mergedAssets.putAll(textureAssets)
+        mergedAssets.putAll(bakedMeshAssets)
+        mergedAssets.putAll(taskTextAssets)
         val baseManifest = retainedManifest
         val effectiveName = if (
             projectName == DEFAULT_PROJECT_NAME &&
@@ -742,7 +791,7 @@ class OfflineBuildStudioController(
         return PrimforgeProject(
             manifest = manifest,
             regionName = effectiveName,
-            prims = prims,
+            prims = bakedPrims,
             pbrMaterials = livePbrMaterials,
             assets = mergedAssets,
             workspaceSettings = workspaceSettings,

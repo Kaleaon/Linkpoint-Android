@@ -742,6 +742,10 @@ internal object PostUnpackTriageLogic {
         if (inv.isUserProtectedFolder(folder.id)) {
             return "Protected folder \"${folder.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
         }
+        val protectedAncestor = inv.firstProtectedAncestor(folder.id)
+        if (protectedAncestor != null) {
+            return "Folder \"${folder.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be modified. Unprotect \"${protectedAncestor.name}\" first."
+        }
         val protectedDescendant = inv.firstProtectedDescendant(folder.id)
         if (protectedDescendant != null) {
             return "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."

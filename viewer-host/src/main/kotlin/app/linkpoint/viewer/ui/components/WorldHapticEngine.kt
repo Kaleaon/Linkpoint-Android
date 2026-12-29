@@ -93,6 +93,23 @@ sealed class WorldHapticEvent {
     ) : WorldHapticEvent() {
         override val bucket: WorldHapticBucket = WorldHapticBucket.MUSIC_BEAT
     }
+
+    /** Crisp detent emitted when avatar heading enters the ±12° spatial bearing-lock cone. */
+    data object BearingLockDetent : WorldHapticEvent() {
+        override val bucket: WorldHapticBucket = WorldHapticBucket.WAYFINDING
+    }
+
+    /** Distance-scaled proximity pulse emitted while aligned within ±30° of an active spatial target. */
+    data class ProximityPulse(
+        val closeness: Float = 0.5f,
+    ) : WorldHapticEvent() {
+        override val bucket: WorldHapticBucket = WorldHapticBucket.WAYFINDING
+    }
+
+    /** Distinct double-tap emitted once when arriving within 4 meters of an active spatial target. */
+    data object ArrivalConfirm : WorldHapticEvent() {
+        override val bucket: WorldHapticBucket = WorldHapticBucket.WAYFINDING
+    }
 }
 
 /** Cooldown bucket for per-event throttling in [WorldHapticEngine]. */
@@ -107,6 +124,7 @@ enum class WorldHapticBucket(val defaultCooldownMs: Long) {
     GIZMO_AXIS_SELECT(60L),
     GIZMO_SNAP_DETENT(35L),
     MUSIC_BEAT(240L),
+    WAYFINDING(80L),
 }
 
 /**
@@ -120,6 +138,8 @@ data class WorldHapticSettings(
     val quietMode: Boolean = false,
     val musicBeatHapticsEnabled: Boolean = false,
     val musicBeatHapticsIntensity: Float = DEFAULT_MUSIC_BEAT_INTENSITY,
+    val wayfindingHapticsEnabled: Boolean = false,
+    val wayfindingHapticsIntensity: Float = DEFAULT_WAYFINDING_INTENSITY,
 ) {
     /**
      * Effective amplitude multiplier in `[0f, 1f]` for discrete world events. Returns `0f` whenever
@@ -140,9 +160,20 @@ data class WorldHapticSettings(
         return musicBeatHapticsIntensity.coerceIn(0f, 1f)
     }
 
+    /**
+     * Effective amplitude multiplier in `[0f, 1f]` for spatial compass and proximity wayfinding
+     * guidance. Controlled independently of discrete [worldHapticsEnabled] while still respecting
+     * [masterHapticsEnabled] and [quietMode].
+     */
+    fun effectiveWayfindingIntensity(): Float {
+        if (!masterHapticsEnabled || !wayfindingHapticsEnabled || quietMode) return 0f
+        return wayfindingHapticsIntensity.coerceIn(0f, 1f)
+    }
+
     companion object {
         const val DEFAULT_INTENSITY: Float = 0.8f
         const val DEFAULT_MUSIC_BEAT_INTENSITY: Float = 0.7f
+        const val DEFAULT_WAYFINDING_INTENSITY: Float = 0.8f
     }
 }
 
@@ -279,11 +310,14 @@ class WorldHapticEngine(
     private val thermalThrottlingProvider: () -> Boolean = { false },
     private val maxMusicBeatBurstEvents: Int = DEFAULT_MAX_MUSIC_BEAT_BURST_EVENTS,
     private val musicBeatBurstWindowMs: Long = DEFAULT_BURST_WINDOW_MS,
+    private val maxWayfindingBurstEvents: Int = DEFAULT_MAX_WAYFINDING_BURST_EVENTS,
+    private val wayfindingBurstWindowMs: Long = DEFAULT_BURST_WINDOW_MS,
 ) {
     private val lock = Any()
     private val lastBucketDispatchMs = HashMap<WorldHapticBucket, Long>()
     private val recentDispatchTimestamps = ArrayDeque<Long>()
     private val recentMusicBeatTimestamps = ArrayDeque<Long>()
+    private val recentWayfindingTimestamps = ArrayDeque<Long>()
 
     @Volatile private var lastRumbledGamepadId: Int? = null
 
@@ -302,9 +336,23 @@ class WorldHapticEngine(
     }
 
     /**
+     * Fast check used by [WayfindingHapticSessionObserver] to suspend proximity pulse scheduling
+     * whenever wayfinding haptics are disabled or suppressed by lifecycle, DND, Quiet Mode,
+     * battery saver, thermal throttling, or OS haptic toggles.
+     */
+    fun isWayfindingDispatchAllowed(): Boolean {
+        if (!isAppInForeground()) return false
+        if (doNotDisturbProvider()) return false
+        if (batterySaverProvider()) return false
+        if (thermalThrottlingProvider()) return false
+        if (settingsProvider().effectiveWayfindingIntensity() <= 0f) return false
+        return backend.isSystemHapticsEnabled()
+    }
+
+    /**
      * Synthesizes and dispatches tactile feedback for [event], enforcing user settings,
      * Do Not Disturb, foreground state, system haptic toggles, power/thermal gating for
-     * continuous music beats, per-event cooldowns, isolated burst rate limits, and
+     * continuous music beats and wayfinding, per-event cooldowns, isolated burst rate limits, and
      * active-gamepad routing with phone fallback.
      */
     fun dispatch(event: WorldHapticEvent): WorldHapticDispatchResult {
@@ -312,16 +360,17 @@ class WorldHapticEngine(
         if (doNotDisturbProvider()) return WorldHapticDispatchResult.SUPPRESSED_DO_NOT_DISTURB
 
         val isMusicBeat = event.bucket == WorldHapticBucket.MUSIC_BEAT
-        if (isMusicBeat) {
+        val isWayfinding = event.bucket == WorldHapticBucket.WAYFINDING
+        if (isMusicBeat || isWayfinding) {
             if (batterySaverProvider()) return WorldHapticDispatchResult.SUPPRESSED_BATTERY_SAVER
             if (thermalThrottlingProvider()) return WorldHapticDispatchResult.SUPPRESSED_THERMAL
         }
 
         val settings = settingsProvider()
-        val effectiveIntensity = if (isMusicBeat) {
-            settings.effectiveMusicBeatIntensity()
-        } else {
-            settings.effectiveIntensity()
+        val effectiveIntensity = when {
+            isMusicBeat -> settings.effectiveMusicBeatIntensity()
+            isWayfinding -> settings.effectiveWayfindingIntensity()
+            else -> settings.effectiveIntensity()
         }
         if (effectiveIntensity <= 0f) return WorldHapticDispatchResult.SUPPRESSED_SETTINGS
         if (!backend.isSystemHapticsEnabled()) return WorldHapticDispatchResult.SUPPRESSED_SYSTEM_HAPTICS
@@ -343,6 +392,17 @@ class WorldHapticEngine(
                 }
                 lastBucketDispatchMs[event.bucket] = nowMs
                 recentMusicBeatTimestamps.addLast(nowMs)
+            } else if (isWayfinding) {
+                while (recentWayfindingTimestamps.isNotEmpty() &&
+                    (nowMs - recentWayfindingTimestamps.first()) >= wayfindingBurstWindowMs
+                ) {
+                    val _ = recentWayfindingTimestamps.removeFirst()
+                }
+                if (recentWayfindingTimestamps.size >= maxWayfindingBurstEvents) {
+                    return WorldHapticDispatchResult.THROTTLED_BURST
+                }
+                lastBucketDispatchMs[event.bucket] = nowMs
+                recentWayfindingTimestamps.addLast(nowMs)
             } else {
                 while (recentDispatchTimestamps.isNotEmpty() &&
                     (nowMs - recentDispatchTimestamps.first()) >= burstWindowMs
@@ -446,6 +506,7 @@ class WorldHapticEngine(
     companion object {
         const val DEFAULT_MAX_BURST_EVENTS: Int = 5
         const val DEFAULT_MAX_MUSIC_BEAT_BURST_EVENTS: Int = 4
+        const val DEFAULT_MAX_WAYFINDING_BURST_EVENTS: Int = 5
         const val DEFAULT_BURST_WINDOW_MS: Long = 1_000L
 
         /**
@@ -789,6 +850,85 @@ class WorldHapticEngine(
                             lightMotor = WaveformPattern(
                                 timingsMs = longArrayOf(0L, 20L),
                                 amplitudes = intArrayOf(0, toAmplitude(s * 0.55f)),
+                            ),
+                        ),
+                    )
+                }
+
+                WorldHapticEvent.BearingLockDetent -> {
+                    val s = (0.70f * gain).coerceIn(0.08f, 1f)
+                    val primaryAmp = toAmplitude(s)
+                    SynthesizedWorldPattern(
+                        primitives = listOf(
+                            PrimitiveStep(HapticPrimitive.CLICK, scale = s, delayMs = 0),
+                        ),
+                        waveform = WaveformPattern(
+                            timingsMs = longArrayOf(0L, 16L),
+                            amplitudes = intArrayOf(0, primaryAmp),
+                        ),
+                        oneShot = OneShotPulse(durationMs = 16L, amplitude = primaryAmp),
+                        gamepadRumble = GamepadRumblePattern(
+                            heavyMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, 14L),
+                                amplitudes = intArrayOf(0, toAmplitude(s * 0.25f)),
+                            ),
+                            lightMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, 20L),
+                                amplitudes = intArrayOf(0, toAmplitude(s * 0.8f)),
+                            ),
+                        ),
+                    )
+                }
+
+                is WorldHapticEvent.ProximityPulse -> {
+                    val safeCloseness = if (event.closeness.isFinite()) event.closeness.coerceIn(0.2f, 1f) else 0.5f
+                    val s = ((0.35f + safeCloseness * 0.40f) * gain).coerceIn(0.08f, 1f)
+                    val pulseMs = (12L + (safeCloseness * 10f).roundToInt()).coerceIn(12L, 22L)
+                    val primaryAmp = toAmplitude(s)
+                    SynthesizedWorldPattern(
+                        primitives = listOf(
+                            PrimitiveStep(HapticPrimitive.TICK, scale = s, delayMs = 0),
+                        ),
+                        waveform = WaveformPattern(
+                            timingsMs = longArrayOf(0L, pulseMs),
+                            amplitudes = intArrayOf(0, primaryAmp),
+                        ),
+                        oneShot = OneShotPulse(durationMs = pulseMs, amplitude = primaryAmp),
+                        gamepadRumble = GamepadRumblePattern(
+                            heavyMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, pulseMs),
+                                amplitudes = intArrayOf(0, toAmplitude(s * 0.2f)),
+                            ),
+                            lightMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, pulseMs + 4L),
+                                amplitudes = intArrayOf(0, toAmplitude(s * 0.65f)),
+                            ),
+                        ),
+                    )
+                }
+
+                WorldHapticEvent.ArrivalConfirm -> {
+                    val s = (0.85f * gain).coerceIn(0.08f, 1f)
+                    val firstAmp = toAmplitude(s * 0.8f)
+                    val secondAmp = toAmplitude(s)
+                    SynthesizedWorldPattern(
+                        primitives = listOf(
+                            PrimitiveStep(HapticPrimitive.CLICK, scale = (s * 0.82f).coerceIn(0.05f, 1f), delayMs = 0),
+                            PrimitiveStep(HapticPrimitive.CLICK, scale = s, delayMs = 70),
+                        ),
+                        waveform = WaveformPattern(
+                            timingsMs = longArrayOf(0L, 20L, 60L, 28L),
+                            amplitudes = intArrayOf(0, firstAmp, 0, secondAmp),
+                        ),
+                        oneShot = OneShotPulse(durationMs = 32L, amplitude = secondAmp),
+                        gamepadRumble = GamepadRumblePattern(
+                            heavyMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, 24L, 60L, 32L),
+                                amplitudes = intArrayOf(0, toAmplitude(s * 0.45f), 0, toAmplitude(s * 0.65f)),
+                            ),
+                            lightMotor = WaveformPattern(
+                                timingsMs = longArrayOf(0L, 24L, 60L, 32L),
+                                amplitudes = intArrayOf(0, firstAmp, 0, secondAmp),
                             ),
                         ),
                     )

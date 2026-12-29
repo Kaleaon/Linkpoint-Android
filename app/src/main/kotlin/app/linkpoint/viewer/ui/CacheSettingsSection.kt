@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -45,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
@@ -61,7 +59,6 @@ import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -83,15 +80,11 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -255,27 +248,15 @@ internal fun CacheOperationStatusBanner(
     state: CacheOperationState,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     when (state) {
         CacheOperationState.Idle -> Unit
 
         is CacheOperationState.Running -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(state.label, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = state.label,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(
                         modifier = Modifier
                             .size(16.dp)
@@ -283,83 +264,33 @@ internal fun CacheOperationStatusBanner(
                         variant = CrystalLoaderVariant.Inline,
                         contentDescription = null,
                     )
-                    Text(
-                        text = state.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.label,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
 
         is CacheOperationState.Succeeded -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(state.message, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.CheckCircle,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.primary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = state.message,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.CheckCircle,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.message,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
 
         is CacheOperationState.Failed -> {
-            ThemedSurface(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .linkpointAssertiveAlert(state.message, mergeDescendants = true)
-                    .testTag("settings_cache_operation_banner"),
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        tint = cs.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = state.message,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionAnnouncement = state.message,
+                modifier = modifier.testTag("settings_cache_operation_banner"),
+            )
         }
     }
 }

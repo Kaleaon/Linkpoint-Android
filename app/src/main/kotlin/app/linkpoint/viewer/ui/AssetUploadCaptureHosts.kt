@@ -33,9 +33,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.CancellationException
@@ -66,6 +68,10 @@ internal fun BuildStudioPbrScannerCard(
     val pbrCameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        onGranted = { showPbrScannerDialog = true },
+        onDenied = {
+            onStatus(pbrContext.getString(R.string.upload_camera_permission_denied), true)
+        },
     )
     val activeLocalPbrBinding =
         remember(localPbrBindings, liveObject.localId, faceIdx, inspectionFaceIdx) {
@@ -98,30 +104,22 @@ internal fun BuildStudioPbrScannerCard(
                 color = cs.onSurface,
             )
             if (activeLocalPbrEntry != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_pbr_local_badge),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSecondaryContainer,
-                        )
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_build_studio_pbr_local_badge),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.testTag("build_pbr_local_banner"),
+                    bottomAction = {
                         Text(
                             text = activeLocalPbrEntry.displayName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSecondaryContainer,
+                            color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
+                    },
+                )
             }
             ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -132,12 +130,7 @@ internal fun BuildStudioPbrScannerCard(
                         if (!hasCameraHardware(pbrContext)) {
                             onStatus(pbrContext.getString(R.string.upload_camera_unavailable), true)
                         } else {
-                            pbrCameraPermissionRequester.request(
-                                onGranted = { showPbrScannerDialog = true },
-                                onDenied = {
-                                    onStatus(pbrContext.getString(R.string.upload_camera_permission_denied), true)
-                                },
-                            )
+                            pbrCameraPermissionRequester.request()
                         }
                     },
                     variant = ThemedButtonVariant.TONAL,

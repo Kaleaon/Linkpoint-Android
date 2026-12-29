@@ -54,11 +54,9 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,13 +76,12 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -760,42 +758,23 @@ internal fun AppearanceEditorTab(
                             }
                         }
                         if (wearableLoadFailed) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.TILE,
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                                borderColor = cs.error,
-                                modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Status.ErrorOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = cs.error,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onErrorContainer,
-                                        modifier = Modifier.weight(1f).linkpointAssertiveAlert(),
-                                    )
+                            ThemedInlineStatusBanner(
+                                message = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
+                                tone = StatusBadgeTone.ERROR,
+                                icon = LinkpointIcons.Status.ErrorOutline,
+                                modifier = Modifier.testTag("appearance_load_error_banner"),
+                                trailingAction = {
                                     ThemedButton(
                                         onClick = { loadRetryNonce++ },
-                                        modifier =
-                                        Modifier
+                                        modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("appearance_load_retry_button"),
                                         variant = ThemedButtonVariant.TEXT,
                                     ) {
                                         Text(stringResource(R.string.settings_outfits_appearance_retry))
                                     }
-                                }
-                            }
+                                },
+                            )
                         }
                         AppearanceEditorSyncStatusBanner(
                             syncState = syncState,
