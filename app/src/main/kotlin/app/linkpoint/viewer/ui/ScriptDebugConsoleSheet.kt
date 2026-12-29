@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -657,7 +658,15 @@ fun ScriptDebugConsoleSheet(
                                 .fillMaxWidth()
                                 .then(
                                     if (isErrorKind) {
-                                        Modifier.background(lp.warn.copy(alpha = 0.08f))
+                                        Modifier.background(
+                                            AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                                                parentSurface = cs.surface,
+                                                tintSource = lp.warn,
+                                                blendFraction = 0.08f,
+                                                rawText = cs.onSurface,
+                                                highContrast = look.highContrast,
+                                            ).containerColor,
+                                        )
                                     } else {
                                         Modifier
                                     },
