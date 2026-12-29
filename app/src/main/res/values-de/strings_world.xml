@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
     <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s umschalten</string>
-    <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars</string>
+    <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars (Ansicht %1$s, %2$s). Nutzen Sie die Körperzonenliste darunter für Tastatur- oder Schaltersteuerung.</string>
     <string name="alpha_body_map_channel_eyes">Augen-Alpha</string>
     <string name="alpha_body_map_channel_hair">Haar-Alpha</string>
     <string name="alpha_body_map_channel_head">Kopf-Alpha</string>
     <string name="alpha_body_map_channel_lower">Unterkörper-Alpha</string>
     <string name="alpha_body_map_channel_upper">Oberkörper-Alpha</string>
+    <string name="alpha_body_map_chip_state_hidden">Ausgeblendet</string>
+    <string name="alpha_body_map_chip_state_visible">Sichtbar</string>
     <string name="alpha_body_map_close_cd">Alpha-Körperkarte schließen</string>
     <string name="alpha_body_map_confirm_title">Alpha-Maske speichern &amp; tragen</string>
     <string name="alpha_body_map_confirm_upload_action">Hochladen &amp; tragen</string>
@@ -16,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Mit einem Grid verbinden, um Alpha-Masken hochzuladen und zu tragen.</string>
     <string name="alpha_body_map_mirror_lr">L/R spiegeln</string>
     <string name="alpha_body_map_no_channels">Keine Zonen ausgeblendet</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Das getragene Alpha-Kleidungsstück konnte nicht geladen werden. Versuche es erneut oder speichere als neue Kopie.</string>
     <string name="alpha_body_map_preset_clear_all">Alle zurücksetzen</string>
     <string name="alpha_body_map_preset_hide_arms">Arme ausblenden</string>
     <string name="alpha_body_map_preset_hide_feet">Füße ausblenden</string>
@@ -36,8 +39,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" gespeichert und angezogen</string>
     <string name="alpha_body_map_title">Alpha-Körperkarte</string>
     <string name="alpha_body_map_undo_cd">Rückgängig</string>
+    <string name="alpha_body_map_upload_cached_channels">Bereits hochgeladen (wiederverwendet): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Hochzuladende Kanäle: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Upload-Gebühr wird geprüft…</string>
+    <string name="alpha_body_map_upload_cost_reused">Upload-Gebühr: L$0 (alle Kanäle bereits hochgeladen)</string>
     <string name="alpha_body_map_upload_cost_summary">Upload-Gebühr: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Alpha-Masken werden hochgeladen…</string>
     <string name="alpha_body_map_view_back">Hinten</string>
@@ -65,6 +70,11 @@
     <string name="alpha_body_map_zone_thigh_right">Rechter Oberschenkel</string>
     <string name="alpha_body_map_zone_upper_arm_left">Linker Oberarm</string>
     <string name="alpha_body_map_zone_upper_arm_right">Rechter Oberarm</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d Zone ausgeblendet</item>
+        <item quantity="other">%1$d Zonen ausgeblendet</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Körperzonen</string>
     <string name="automation_add_step_button">Schritt zur Routine hinzufügen</string>
     <string name="automation_add_step_section_title">Schritt hinzufügen</string>
     <string name="automation_back_cd">Zurück</string>
@@ -4460,7 +4470,6 @@
     <string name="world_phototools_fog_density">Nebeldichte</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Vorschau</string>
     <string name="world_phototools_fov">Sichtfeld (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES aktiv · Dynamische Auflösung, Sky IBL und Spotprojektoren erfordern Filament PBR</string>
     <string name="world_phototools_god_rays">Lichtstrahlen</string>
     <string name="world_phototools_highlights">Lichter</string>
     <string name="world_phototools_indoor_shelter_summary">Blendet Niederschlag unter festen Decken und unter Wasser aus</string>
@@ -4487,7 +4496,8 @@
     <string name="world_phototools_precipitation_intensity">Niederschlagsintensität</string>
     <string name="world_phototools_quality_aa_label">Kantenglättung</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR wird für SSAO, TAA/MSAA und SSR-Überschreibungen benötigt.</string>
+    <string name="world_phototools_quality_es2_note">SSAO und SSR erfordern OpenGL ES 3.0+; Kantenglättung erfordert Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Kantenglättungs-Überschreibungen erfordern Filament PBR; SSAO und SSR bleiben unter OpenGL ES 3.0 aktiv.</string>
     <string name="world_phototools_quality_overrides">Snapshot-Qualitätsüberschreibungen</string>
     <string name="world_phototools_quality_ssao_label">Umgebungsverschluss (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts Reflexionen für Snapshots (erfordert Dynamic Sky IBL)</string>
@@ -5097,6 +5107,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Eigene Stream-URL überschreiben (optional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Gesamtbudget: %1$s (bis zu 100 GB in Einstellungen)</string>
     <string name="world_sound_disk_caches_panel_title">Sound- &amp; Streaming-Festplattencaches</string>
+    <string name="world_sound_doppler_factor">Dopplereffekt</string>
     <string name="world_sound_ears_avatar_summary">3D-Panning folgt Position &amp; Blickrichtung deines Avatars</string>
     <string name="world_sound_ears_camera_summary">3D-Panning folgt Position &amp; Blickrichtung deiner Kamera</string>
     <string name="world_sound_enter_an_http_or_https">Geben Sie eine http:// oder https://stream-URL ein.</string>
@@ -5182,6 +5193,7 @@
     <string name="world_sound_recent_tracks_title">Zuletzt gehörte Titel</string>
     <string name="world_sound_region_command">Kommandobereich Region: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\" bei %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Entfernungsabfall</string>
     <string name="world_sound_save_bookmark">Lesezeichen speichern</string>
     <string name="world_sound_spatial_status_active">Aktiv · Kopfhörer mit Kopfverfolgung verbunden (5.1 OS-Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">Aus · Verwendet Stereo-Panning mit konstanter Leistung.</string>
@@ -5221,6 +5233,7 @@
     <string name="world_sound_track_share">Titel teilen</string>
     <string name="world_sound_track_share_cd">%1$s teilen</string>
     <string name="world_sound_track_share_chooser">Titel teilen</string>
+    <string name="world_sound_underwater_rolloff_factor">Unterwasser-Abfall</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
     <string name="world_sound_uuid_clip_label">Sound-UUID</string>

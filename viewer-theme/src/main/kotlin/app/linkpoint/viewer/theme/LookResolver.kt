@@ -115,6 +115,20 @@ object LookResolver {
     fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose native controls
+     * (text fields, progress indicators) keep Aqua structural identity even when high-contrast
+     * mode downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaControls(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose desktop taskbar
+     * preserves floating dock geometry and rounded control radii even when high-contrast mode
+     * downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaFloatingDock(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
@@ -171,7 +185,12 @@ object LookResolver {
      * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
      */
     fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
-        2.dp
+        val bevel = resolveRetroControlBevel(layout)
+        if (bevel.enabled && bevel.doubleBevel) {
+            bevel.thickness * 2
+        } else {
+            bevel.thickness
+        }
     } else {
         0.dp
     }
@@ -1345,6 +1364,8 @@ object LookResolver {
             flatOverlayChrome = flatOverlayChrome,
             surfaceTreatment = surfaceTreatment,
             chromeProfile = chromeProfile,
+            usesMacAquaControls = usesMacAquaControls(layout),
+            usesMacAquaFloatingDock = usesMacAquaFloatingDock(layout),
             headerBackground = headerBg,
             headerForeground = headerFg,
             headerDividerColor = headerDividerColor,

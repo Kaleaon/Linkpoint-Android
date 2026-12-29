@@ -1656,13 +1656,19 @@ class ThemeAndLayoutTest {
                         )
                         val overSurface = ColorContrast.compositeOver(tint, scheme.surface)
                         val overSurfaceHigh = ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh)
+                        val overSurfaceHighest = ColorContrast.compositeOver(tint, scheme.surfaceContainerHighest)
                         val toneAccent = when (tone) {
                             ContainerTone.PRIMARY -> scheme.primary
                             ContainerTone.SECONDARY -> scheme.secondary
                             ContainerTone.TERTIARY -> scheme.tertiary
                             ContainerTone.ERROR -> scheme.error
                         }
-                        for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
+                        val backdrops = listOf(
+                            "surface" to overSurface,
+                            "surfaceContainerHigh" to overSurfaceHigh,
+                            "surfaceContainerHighest" to overSurfaceHighest,
+                        )
+                        for ((bgName, compositedBg) in backdrops) {
                             assertContrast(
                                 "$tag onSurface on subtleContainerTint($tone, $variantName) over $bgName",
                                 scheme.onSurface,
@@ -2382,11 +2388,47 @@ class ThemeAndLayoutTest {
                     )
                     assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.ROUNDED, pack.desktopAdaptation.windowChrome.cornerStyle)
-                    assertEquals(18.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(16.dp, pack.desktopAdaptation.windowChrome.panelRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(16.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(10.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertEquals(Color(0x38000000), pack.desktopAdaptation.windowChrome.shadow.color)
+                    assertEquals(Color(0x40000000), pack.desktopAdaptation.menuBar.dropdownShadow.color)
+                    assertEquals(Color(0x33000000), pack.desktopAdaptation.cameraHud.shadow.color)
+                    for (shadow in listOf(
+                        pack.desktopAdaptation.windowChrome.shadow,
+                        pack.desktopAdaptation.menuBar.dropdownShadow,
+                        pack.desktopAdaptation.cameraHud.shadow,
+                    )) {
+                        assertEquals("FRUTIGER_AERO desktop shadow red channel must be neutral black", 0f, shadow.color.red, 0f)
+                        assertEquals("FRUTIGER_AERO desktop shadow green channel must be neutral black", 0f, shadow.color.green, 0f)
+                        assertEquals("FRUTIGER_AERO desktop shadow blue channel must be neutral black", 0f, shadow.color.blue, 0f)
+                    }
                     assertFalse("FRUTIGER_AERO layout must disable LCARS sweep elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
+
+                    val aeroAuroraDa = requireNotNull(Palettes.byKey("aero_aurora").desktopAdaptation)
+                    assertEquals(DesktopHeaderStyle.GLASS, aeroAuroraDa.windowChrome.headerStyle)
+                    assertEquals(26.dp, aeroAuroraDa.windowChrome.titleBarHeight)
+                    assertEquals(16.dp, aeroAuroraDa.windowChrome.panelRadius)
+                    assertEquals(12.dp, aeroAuroraDa.windowChrome.controlRadius)
+                    assertEquals(DesktopTextTransform.NONE, aeroAuroraDa.menuBar.textTransform)
+                    assertEquals(12.dp, aeroAuroraDa.menuBar.dropdownRadius)
+                    assertEquals(12.dp, aeroAuroraDa.taskbar.buttonRadius)
+                    assertEquals(12.dp, aeroAuroraDa.taskbar.quickChatBorderRadius)
+                    assertEquals(16.dp, aeroAuroraDa.cameraHud.panelRadius)
+                    assertEquals(10.dp, aeroAuroraDa.cameraHud.buttonRadius)
+                    for (shadow in listOf(
+                        aeroAuroraDa.windowChrome.shadow,
+                        aeroAuroraDa.menuBar.dropdownShadow,
+                        aeroAuroraDa.cameraHud.shadow,
+                    )) {
+                        assertEquals("aero_aurora desktop shadow red channel must be neutral black", 0f, shadow.color.red, 0f)
+                        assertEquals("aero_aurora desktop shadow green channel must be neutral black", 0f, shadow.color.green, 0f)
+                        assertEquals("aero_aurora desktop shadow blue channel must be neutral black", 0f, shadow.color.blue, 0f)
+                    }
+                    assertNotNull("aero palette must retain desktopAdaptation", Palettes.byKey("aero").desktopAdaptation)
                 }
 
                 LayoutPacks.RULE_RAIL.key -> {
@@ -4349,6 +4391,119 @@ class ThemeAndLayoutTest {
                 cs.inverseSurface,
                 style.containerColor,
             )
+        }
+    }
+
+    @Test
+    fun canonicalM3ColorSchemeOverridesMatchLinkpointDesignWhenNotForceVoidOrHighContrast() {
+        val m3Layout = LayoutPacks.M3_EXPRESSIVE
+        assertFalse("M3_EXPRESSIVE must not force OLED void background", m3Layout.useVoidBackground)
+
+        val lightPalette = Palettes.byKey("material_design")
+        assertNotNull("material_design must carry canonical colorScheme overrides", lightPalette.colorScheme)
+        val lightScheme = buildLinkpointColorScheme(lightPalette, m3Layout, highContrast = false)
+        assertEquals(Color(0xFFCAC7D2), lightScheme.secondaryContainer)
+        assertEquals(Color(0xFF21005D), lightScheme.onSecondaryContainer)
+        assertEquals(Color(0xFFDBC8CE), lightScheme.tertiaryContainer)
+        assertEquals(Color(0xFF21005D), lightScheme.onTertiaryContainer)
+        assertEquals(Color(0xFFFFDAD6), lightScheme.errorContainer)
+        assertEquals(Color(0xFF410002), lightScheme.onErrorContainer)
+        assertEquals(Color(0xFFE7E0EC), lightScheme.surfaceVariant)
+        assertEquals(Color(0xFF877A93), lightScheme.outline)
+
+        val darkPalette = Palettes.byKey("material_design_dark")
+        assertNotNull("material_design_dark must carry canonical colorScheme overrides", darkPalette.colorScheme)
+        val darkScheme = buildLinkpointColorScheme(darkPalette, m3Layout, highContrast = false)
+        assertEquals(Color(0xFF4C3B68), darkScheme.secondaryContainer)
+        assertEquals(Color(0xFFFFFFFF), darkScheme.onSecondaryContainer)
+        assertEquals(Color(0xFFB8305B), darkScheme.tertiaryContainer)
+        assertEquals(Color(0xFFFFFFFF), darkScheme.onTertiaryContainer)
+        assertEquals(Color(0xFF93000A), darkScheme.errorContainer)
+        assertEquals(Color(0xFFFFDAD6), darkScheme.onErrorContainer)
+        assertEquals(Color(0xFF49454F), darkScheme.surfaceVariant)
+        assertEquals(Color(0xFFA7A3AE), darkScheme.outline)
+    }
+
+    @Test
+    fun nullColorSchemeOverridesAndForceVoidRetainFallbackSynthesisAndContrast() {
+        val m3Layout = LayoutPacks.M3_EXPRESSIVE
+        val voidLayout = LayoutPacks.LCARS
+        assertTrue("LCARS must enable useVoidBackground", voidLayout.useVoidBackground)
+
+        for (key in listOf("material_design", "material_design_dark")) {
+            val canonical = Palettes.byKey(key)
+            val withoutOverrides = PaletteDef(
+                key = "${canonical.key}_no_cs",
+                name = canonical.name,
+                light = canonical.light,
+                note = canonical.note,
+                c = canonical.c,
+                surfaceDim = canonical.surfaceDim,
+                surfaceContainerLowest = canonical.surfaceContainerLowest,
+                surfaceContainerLow = canonical.surfaceContainerLow,
+                surfaceContainer = canonical.surfaceContainer,
+                surfaceContainerHigh = canonical.surfaceContainerHigh,
+                surfaceContainerHighest = canonical.surfaceContainerHighest,
+                surfaceBright = canonical.surfaceBright,
+                effects = canonical.effects,
+                desktopAdaptation = canonical.desktopAdaptation,
+                colorScheme = null,
+            )
+
+            val canonicalScheme = buildLinkpointColorScheme(canonical, m3Layout, highContrast = false)
+            val fallbackScheme = buildLinkpointColorScheme(withoutOverrides, m3Layout, highContrast = false)
+            assertNotEquals(
+                "$key without colorScheme overrides must use blend synthesis for secondaryContainer",
+                canonicalScheme.secondaryContainer,
+                fallbackScheme.secondaryContainer,
+            )
+            assertNotEquals(
+                "$key without colorScheme overrides must use blend synthesis for surfaceVariant",
+                canonicalScheme.surfaceVariant,
+                fallbackScheme.surfaceVariant,
+            )
+            assertEquals(
+                "$key without colorScheme overrides must map outline to onSurfaceVariant",
+                fallbackScheme.onSurfaceVariant,
+                fallbackScheme.outline,
+            )
+            assertContrast("$key fallback onSecondaryContainer", fallbackScheme.onSecondaryContainer, fallbackScheme.secondaryContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key fallback onTertiaryContainer", fallbackScheme.onTertiaryContainer, fallbackScheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key fallback onErrorContainer", fallbackScheme.onErrorContainer, fallbackScheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key fallback outline vs surface", fallbackScheme.outline, fallbackScheme.surface, ColorContrast.WCAG_AA_CHROME)
+
+            // Under forceVoid=true, canonical colorScheme overrides must be ignored in favor of void-safe synthesis.
+            val voidCanonicalScheme = buildLinkpointColorScheme(canonical, voidLayout, highContrast = false)
+            val voidFallbackScheme = buildLinkpointColorScheme(withoutOverrides, voidLayout, highContrast = false)
+            assertEquals(
+                "$key under forceVoid must match fallback secondaryContainer",
+                voidFallbackScheme.secondaryContainer,
+                voidCanonicalScheme.secondaryContainer,
+            )
+            assertEquals(
+                "$key under forceVoid must match fallback tertiaryContainer",
+                voidFallbackScheme.tertiaryContainer,
+                voidCanonicalScheme.tertiaryContainer,
+            )
+            assertEquals(
+                "$key under forceVoid must match fallback errorContainer",
+                voidFallbackScheme.errorContainer,
+                voidCanonicalScheme.errorContainer,
+            )
+            assertEquals(
+                "$key under forceVoid must match fallback surfaceVariant",
+                voidFallbackScheme.surfaceVariant,
+                voidCanonicalScheme.surfaceVariant,
+            )
+            assertEquals(
+                "$key under forceVoid must match fallback outline",
+                voidFallbackScheme.outline,
+                voidCanonicalScheme.outline,
+            )
+            assertContrast("$key void onSecondaryContainer", voidCanonicalScheme.onSecondaryContainer, voidCanonicalScheme.secondaryContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key void onTertiaryContainer", voidCanonicalScheme.onTertiaryContainer, voidCanonicalScheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key void onErrorContainer", voidCanonicalScheme.onErrorContainer, voidCanonicalScheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("$key void outline vs background", voidCanonicalScheme.outline, voidCanonicalScheme.background, ColorContrast.WCAG_AA_CHROME)
         }
     }
 

@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
     <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара</string>
+    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара (вид: %1$s, %2$s). Используйте список зон тела ниже для управления с клавиатуры или переключателей.</string>
     <string name="alpha_body_map_channel_eyes">Альфа глаз</string>
     <string name="alpha_body_map_channel_hair">Альфа волос</string>
     <string name="alpha_body_map_channel_head">Альфа головы</string>
     <string name="alpha_body_map_channel_lower">Альфа низа</string>
     <string name="alpha_body_map_channel_upper">Альфа верха</string>
+    <string name="alpha_body_map_chip_state_hidden">Скрыто</string>
+    <string name="alpha_body_map_chip_state_visible">Видимо</string>
     <string name="alpha_body_map_close_cd">Закрыть карту альфа-зон</string>
     <string name="alpha_body_map_confirm_title">Сохранить и надеть альфа-маску</string>
     <string name="alpha_body_map_confirm_upload_action">Загрузить и надеть</string>
@@ -16,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Подключитесь к гриду, чтобы загрузить и надеть альфа-маски.</string>
     <string name="alpha_body_map_mirror_lr">Зеркало Л/П</string>
     <string name="alpha_body_map_no_channels">Нет скрытых зон</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Не удалось загрузить надетый альфа-слой. Повторите попытку или сохраните как новую копию.</string>
     <string name="alpha_body_map_preset_clear_all">Очистить всё</string>
     <string name="alpha_body_map_preset_hide_arms">Скрыть руки</string>
     <string name="alpha_body_map_preset_hide_feet">Скрыть стопы</string>
@@ -38,8 +41,10 @@
     <string name="alpha_body_map_saved_status">Сохранено и надето «%1$s»</string>
     <string name="alpha_body_map_title">Карта альфа-зон тела</string>
     <string name="alpha_body_map_undo_cd">Отменить</string>
+    <string name="alpha_body_map_upload_cached_channels">Уже загружено (повторно используется): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Каналы для загрузки: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Проверка стоимости загрузки…</string>
+    <string name="alpha_body_map_upload_cost_reused">Стоимость загрузки: L$0 (все каналы уже загружены)</string>
     <string name="alpha_body_map_upload_cost_summary">Стоимость загрузки: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Загрузка альфа-масок…</string>
     <string name="alpha_body_map_view_back">Сзади</string>
@@ -67,6 +72,13 @@
     <string name="alpha_body_map_zone_thigh_right">Правое бедро</string>
     <string name="alpha_body_map_zone_upper_arm_left">Левое предплечье (верх)</string>
     <string name="alpha_body_map_zone_upper_arm_right">Правое предплечье (верх)</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">Скрыта %1$d зона</item>
+        <item quantity="few">Скрыты %1$d зоны</item>
+        <item quantity="many">Скрыто %1$d зон</item>
+        <item quantity="other">Скрыто %1$d зон</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Зоны тела</string>
     <string name="automation_add_step_button">Добавить шаг в сценарий</string>
     <string name="automation_add_step_section_title">Добавить шаг</string>
     <string name="automation_back_cd">Назад</string>
@@ -4812,7 +4824,6 @@
     <string name="world_phototools_fog_density">Плотность тумана</string>
     <string name="world_phototools_force_sky_aurora_preview">Принудительный предпросмотр сияния</string>
     <string name="world_phototools_fov">Поле зрения (FOV)</string>
-    <string name="world_phototools_gles_notice">Активен OpenGL ES · Динамическое разрешение, Sky IBL и прожекторы требуют Filament PBR</string>
     <string name="world_phototools_god_rays">Объёмные лучи</string>
     <string name="world_phototools_highlights">Света</string>
     <string name="world_phototools_indoor_shelter_summary">Скрывает осадки под сплошными потолками и под водой</string>
@@ -4839,7 +4850,8 @@
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
-    <string name="world_phototools_quality_gles_note">Для SSAO, TAA/MSAA и SSR требуется Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO и SSR требуют OpenGL ES 3.0+; сглаживание требует Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Переопределение сглаживания требует Filament PBR; SSAO и SSR остаются активными в OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Настройки качества снимков</string>
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>
@@ -5475,6 +5487,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Свой URL потока (необязательно)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Общий бюджет: %1$s (до 100 ГБ в Настройках)</string>
     <string name="world_sound_disk_caches_panel_title">Дисковые кэши звука и потоков</string>
+    <string name="world_sound_doppler_factor">Эффект Доплера</string>
     <string name="world_sound_ears_avatar_summary">3D-панорамирование следует за положением и поворотом аватара</string>
     <string name="world_sound_ears_camera_summary">3D-панорамирование следует за положением и направлением камеры</string>
     <string name="world_sound_enter_an_http_or_https">Введите URL потока http:// или https://.</string>
@@ -5564,6 +5577,7 @@
     <string name="world_sound_recent_tracks_title">Недавние треки</string>
     <string name="world_sound_region_command">Команда региона: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" на %1$.0f с"</string>
+    <string name="world_sound_rolloff_factor">Затухание с расстоянием</string>
     <string name="world_sound_save_bookmark">Сохранить закладку</string>
     <string name="world_sound_spatial_status_active">Активно · Подключены наушники с трекингом головы (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Выкл. · Панорамирование стерео постоянной мощности.</string>
@@ -5603,6 +5617,7 @@
     <string name="world_sound_track_share">Поделиться треком</string>
     <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
+    <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>

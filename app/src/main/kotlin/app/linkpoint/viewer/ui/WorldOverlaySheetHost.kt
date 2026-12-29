@@ -27,6 +27,7 @@ import app.linkpoint.viewer.setVisualComfortSmoothSkyLightning
 import app.linkpoint.viewer.setVisualComfortStrobeRateCap
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
@@ -51,6 +52,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
                     onDismiss = { toolbarButtonsPickerEdge = null },
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                 )
             }
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
@@ -78,7 +80,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             reducedMotion = worldReducedMotion,
                         ),
                     )
-                } else if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
+                } else if (
+                    !showSnapshotPreview &&
+                    activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET &&
+                    (activeTool != ActiveWorldTool.VOICE_MIXER || (!isSplitCockpitDocked && !isDesktopFloatersActive))
+                ) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {
@@ -268,7 +274,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     ),
                             ) {
                                 when (activeTool) {
-                                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
+                                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive) {
                                         VoiceControlsSheet(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },

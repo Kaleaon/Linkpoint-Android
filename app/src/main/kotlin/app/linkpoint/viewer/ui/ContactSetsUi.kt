@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,8 +70,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveTintedSurfaceText
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -90,12 +95,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
 import java.util.UUID
 
@@ -146,38 +153,22 @@ internal fun rememberContrastSafeContactColor(
  * is preserved across light and dark themes.
  */
 @Composable
-internal fun ContactSetBadge(
-    set: ContactSet,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
+internal fun ContactSetBadge(set: ContactSet, modifier: Modifier = Modifier) {
     val swatch = Color(set.colorArgb)
-    ThemedSurface(
+    val look = LocalLinkpointLook.current
+    ThemedTintedBadge(
+        text = set.name,
+        tintColor = swatch,
+        tintAlpha = 0.16f,
+        preferredContentColor = MaterialTheme.colorScheme.onSurface,
+        showBorder = true,
+        fontWeight = FontWeight.SemiBold,
+        horizontalPadding = 7.dp,
         modifier = modifier,
-        shape = LocalLinkpointLook.current.badgeShape,
-        containerColor = swatch.copy(alpha = 0.16f),
-        border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.60f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(LocalLinkpointLook.current.swatchShape)
-                    .background(swatch),
-            )
-            Text(
-                text = set.name,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+        leadingContent = {
+            Box(Modifier.size(7.dp).clip(look.swatchShape).background(swatch))
+        },
+    )
 }
 
 /**
@@ -193,6 +184,8 @@ internal fun ContactSetFilterBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val friendKeys = remember(friends) {
         friends.mapNotNull { ContactSets.normalizeUuid(it.id) }.toHashSet()
     }
@@ -218,13 +211,29 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
+            val chipColors = if (selected) {
+                cs.resolveTintedSurfaceText(
+                    tintColor = swatch,
+                    tintAlpha = 0.24f,
+                    preferredContentColor = cs.onSurface,
+                    preferredSecondaryContentColor = cs.onSurfaceVariant,
+                    preferredBorderColor = swatch,
+                    extraBackdrops = listOf(look.cardContrastSurface),
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
             ThemedSurface(
-                shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
+                shape = look.badgeShape,
+                containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
+                border = look.borderStroke(
+                    color = chipColors?.borderColor ?: cs.outlineVariant,
+                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(LocalLinkpointLook.current.badgeShape)
+                    .clip(look.badgeShape)
                     .semantics { this.selected = selected }
                     .audioClickable(
                         role = Role.Button,
@@ -237,19 +246,19 @@ internal fun ContactSetFilterBar(
                 Row(
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(LocalLinkpointLook.current.swatchShape)
+                            .clip(look.swatchShape)
                             .background(swatch),
                     )
                     Text(
                         text = "${set.name} ($memberCount)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = cs.onSurface,
+                        color = chipColors?.contentColor ?: cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -257,7 +266,7 @@ internal fun ContactSetFilterBar(
                         Icon(
                             imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
-                            tint = cs.onSurfaceVariant,
+                            tint = chipColors?.secondaryContentColor ?: cs.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -1145,6 +1154,7 @@ internal fun ContactSetsManagerContent(
                     ) {
                         items(sortedFriends, key = { it.id }) { friend ->
                             val isMember = friend.id in selectedIds
+                            val rowInteractionSource = remember(friend.id) { MutableInteractionSource() }
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
@@ -1163,11 +1173,10 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointFocusRingIndicator(rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
+                                    .themedInteractiveState(interactionSource = rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
                                     .semantics { selected = isMember }
-                                    .audioToggleable(
-                                        value = isMember,
-                                        role = Role.Checkbox,
-                                    ) { next ->
+                                    .audioToggleable(value = isMember, interactionSource = rowInteractionSource, indication = LocalIndication.current, role = Role.Checkbox) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
                                     .testTagForPersonId("contact_set_member_toggle", friend.id),

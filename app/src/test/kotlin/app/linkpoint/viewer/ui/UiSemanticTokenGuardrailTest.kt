@@ -142,6 +142,7 @@ class UiSemanticTokenGuardrailTest {
     private data class SharedUiTokenExemptionManifest(
         val schemaVersion: Int,
         val rawMap: Map<String, Any>,
+        val uiKotlinSourceRoots: List<String>,
         val decorativeOrGlassGatedSurfaceFillCounts: Map<String, Int>,
         val verifiedContainerAlphaExemptionFiles: Set<String>,
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
@@ -150,13 +151,15 @@ class UiSemanticTokenGuardrailTest {
         val trackedLiveRegressionBudgets: Map<String, Int>,
     )
 
-    private fun Map<String, Any>.requireStringSet(key: String): Set<String> {
+    private fun Map<String, Any>.requireStringList(key: String): List<String> {
         val raw = this[key] as? List<*> ?: error("Manifest key '$key' must be a JSON string array")
         return raw.map { item ->
             (item as? String)?.takeIf { it.isNotBlank() }
                 ?: error("Manifest key '$key' contains invalid entry: $item")
-        }.toSet()
+        }
     }
+
+    private fun Map<String, Any>.requireStringSet(key: String): Set<String> = requireStringList(key).toSet()
 
     private fun Map<String, Any>.requireIntMap(key: String): Map<String, Int> {
         val raw = this[key] as? Map<*, *> ?: error("Manifest key '$key' must be a JSON object")
@@ -183,6 +186,7 @@ class UiSemanticTokenGuardrailTest {
         SharedUiTokenExemptionManifest(
             schemaVersion = version,
             rawMap = root,
+            uiKotlinSourceRoots = root.requireStringList("ui_kotlin_source_roots"),
             decorativeOrGlassGatedSurfaceFillCounts = root.requireIntMap("decorative_or_glass_gated_surface_fill_counts"),
             verifiedContainerAlphaExemptionFiles = root.requireStringSet("verified_container_alpha_exemption_files"),
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
@@ -202,6 +206,7 @@ class UiSemanticTokenGuardrailTest {
         val legacyFixedHeightContainerAllowlist: Map<String, Int>,
         val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
+        val legacyRawClickableSurfaceAllowlist: Map<String, Int>,
     )
 
     private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
@@ -218,6 +223,7 @@ class UiSemanticTokenGuardrailTest {
             legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
             legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
+            legacyRawClickableSurfaceAllowlist = root.requireIntMap("legacy_raw_clickable_surface_allowlist"),
         )
     }
 
@@ -227,6 +233,16 @@ class UiSemanticTokenGuardrailTest {
         val uiDirs = resolveUiDirs()
         val manifest = sharedManifest
         assertEquals("Expected ui_token_exemption_manifest.json schema_version == 1", 1, manifest.schemaVersion)
+        assertTrue(
+            "Manifest list 'ui_kotlin_source_roots' should not be empty",
+            manifest.uiKotlinSourceRoots.isNotEmpty(),
+        )
+        for (relRoot in manifest.uiKotlinSourceRoots) {
+            assertTrue(
+                "Manifest ui_kotlin_source_roots references missing directory: $relRoot",
+                File(repoRoot, relRoot).isDirectory,
+            )
+        }
 
         val requiredUiFileListKeys = listOf(
             "raw_black_white_exempt_files",
@@ -287,16 +303,16 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun resolveViewerThemeUiDir(): File {
-        val candidates = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    private fun resolveUiDirs(): List<File> {
+        val repoRoot = resolveRepoRoot()
+        return sharedManifest.uiKotlinSourceRoots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
-
-    private fun resolveUiDirs(): List<File> = listOf(resolveUiDir(), resolveViewerThemeUiDir())
 
     private fun resolveWidgetsDir(): File {
         val candidates = listOf(
@@ -316,7 +332,7 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate $moduleName/src/main/kotlin directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = (listOf(uiDir) + resolveUiDirs())
         .distinctBy { it.canonicalFile }
         .flatMap { dir ->
             dir.walkTopDown()
@@ -348,7 +364,9 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyUnshapedModalExemptFiles = emptySet<String>()
 
-    private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
+    private val rawBlackWhiteRegex = Regex(
+        """\bColor\.(White|Black|DarkGray|Gray|LightGray|Red|Green|Blue|Yellow|Cyan|Magenta)\b""",
+    )
     private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
     private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
     private val semanticContainerCopyAlphaRegex = Regex(
@@ -547,7 +565,12 @@ class UiSemanticTokenGuardrailTest {
         """^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b""",
     )
     private val arrangementSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(""")
-    private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
+    private val literalSpacedByRegex = Regex(
+        """\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?""" +
+            """(?:\d+(?:\.\d+)?\.dp\b""" +
+            """|if\s*\((?:[^()]|\([^()]*\))*\)\s*(?:\{\s*)?""" +
+            """(?:\d+(?:\.\d+)?\.dp\b|(?:[^,()]|\([^()]*\))+?\belse\s+(?:\{\s*)?\d+(?:\.\d+)?\.dp\b))""",
+    )
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
     private val densityTokenRefRegex = Regex(
         """\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
@@ -2121,25 +2144,88 @@ class UiSemanticTokenGuardrailTest {
     }
 
     private fun findLiteralSpacedByViolations(relPath: String, lines: List<String>): List<String> {
-        val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
+        val codeLines = lines.map { line ->
             val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            val codeOnly = inlineCommentStripRegex.replace(line, "")
-            var match = literalSpacedByRegex.find(codeOnly)
-            if (match != null) {
-                val prevLine = if (idx > 0) lines[idx - 1] else ""
-                val exempted = inlineLiteralSpacingExemptionRegex.find(line) != null ||
-                    inlineLiteralSpacingExemptionRegex.find(prevLine) != null
-                if (!exempted) {
-                    while (match != null) {
-                        violations += "$relPath:${idx + 1}: $trimmed"
-                        match = match.next()
-                    }
-                }
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                ""
+            } else {
+                inlineCommentStripRegex.replace(line, "")
             }
         }
+        val joined = codeLines.joinToString("\n")
+        val violations = mutableListOf<String>()
+        var match = literalSpacedByRegex.find(joined)
+        while (match != null) {
+            var idx = 0
+            for (pos in 0 until match.range.first) {
+                if (joined[pos] == '\n') idx++
+            }
+            val rawLine = lines[idx]
+            val prevLine = if (idx > 0) lines[idx - 1] else ""
+            val exempted = inlineLiteralSpacingExemptionRegex.find(rawLine) != null ||
+                inlineLiteralSpacingExemptionRegex.find(prevLine) != null
+            if (!exempted) {
+                violations += "$relPath:${idx + 1}: ${rawLine.trim()}"
+            }
+            match = match.next()
+        }
         return violations
+    }
+
+    @Test
+    fun hardcodedColorAndConditionalSpacedByGuardrailsRejectSyntheticRegressions() {
+        val colorSample = listOf(
+            "val c1 = Color.Black",
+            "val c2 = Color.DarkGray",
+            "val c3 = Color.Gray",
+            "val c4 = Color.LightGray",
+            "val c5 = Color.White",
+            "val c6 = Color.Red",
+            "val c7 = Color.Green",
+            "val c8 = Color.Blue",
+            "val c9 = Color.Yellow",
+            "val c10 = Color.Cyan",
+            "val c11 = Color.Magenta",
+            "val okTransparent = Color.Transparent",
+            "val okUnspecified = Color.Unspecified",
+            "val okExempt = Color.DarkGray // guardrail-allow-hardcoded-color: chart swatch",
+            "// Color.DarkGray in comment",
+        )
+        val colorViolations = findHardcodedColorViolations("SampleColors.kt", colorSample)
+        assertEquals(
+            "Expected all 11 opaque named Compose colors to be flagged while allowing Transparent/Unspecified/exempted, got: $colorViolations",
+            11,
+            colorViolations.size,
+        )
+        assertTrue(
+            "Expected Color.DarkGray violation on line 2, got: $colorViolations",
+            colorViolations.any { it.startsWith("SampleColors.kt:2:") },
+        )
+
+        val spacedBySample = listOf(
+            "Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else density.listSpacing)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) density.listSpacing else 6.dp)) {}",
+            "Column(",
+            "    verticalArrangement = Arrangement.spacedBy(",
+            "        if (compactBanner) 2.dp else density.listSpacing,",
+            "    ),",
+            ") {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) density.compactSpacing else density.listSpacing)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {} // guardrail-allow-literal-spacing: optical alignment",
+            "// Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {}",
+        )
+        val spacedByViolations = findLiteralSpacedByViolations("SampleSpacing.kt", spacedBySample)
+        assertEquals(
+            "Expected exactly 5 literal/conditional Arrangement.spacedBy violations, got: $spacedByViolations",
+            5,
+            spacedByViolations.size,
+        )
+        assertTrue(
+            "Expected conditional spacedBy violation on line 2, got: $spacedByViolations",
+            spacedByViolations.any { it.startsWith("SampleSpacing.kt:2:") },
+        )
     }
 
     private fun findZeroContentPaddingViolations(relPath: String, lines: List<String>): List<String> {
@@ -3164,6 +3250,106 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[2].startsWith("SampleScreen.kt:7: raw disabled"))
         assertTrue(violations[3].startsWith("SampleScreen.kt:8: raw disabled"))
         assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
+    }
+
+    private val rawDisabledColorAlphaExemptFiles: Set<String>
+        get() = rawDisabledModifierAlphaExemptFiles + "components/ThemedClickableSurfaceState.kt"
+
+    /**
+     * Ratcheted allowlist for pre-existing conditional `Color.copy(alpha = ...)` disabled branches
+     * outside shared control token helpers. Do not add new files or increase counts here.
+     */
+    private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
+        "PipBoyInventoryParityHelpers.kt" to 1,
+        "ScriptDialogInteractionContent.kt" to 1,
+        "WorldTouchCockpit.kt" to 1,
+        "components/ThemedTextFields.kt" to 1,
+    )
+
+    private val inlineColorAlphaExemptionRegex = Regex("""//\s*guardrail-allow-color-alpha:\s*\S+""")
+    private val disabledConditionIdentifierPattern =
+        """\b(?!glassEnabled\b|effectiveGlassEnabled\b)(?:[A-Za-z0-9_]*[Ee]nabled|[A-Za-z0-9_]*[Dd]isabled)\b"""
+    private val inlineConditionalColorAlphaRegex = Regex(
+        """\.copy\s*\(\s*alpha\s*=\s*if\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\)""",
+    )
+    private val conditionalBranchColorAlphaRegex = Regex(
+        """\bif\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\).*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+    private val whenDisabledBranchColorAlphaRegex = Regex(
+        """(?:!\s*)?$disabledConditionIdentifierPattern\s*->.*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+
+    private fun findRawDisabledColorAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            if (inlineColorAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            val isViolation = inlineConditionalColorAlphaRegex.find(codeLine) != null ||
+                conditionalBranchColorAlphaRegex.find(codeLine) != null ||
+                whenDisabledBranchColorAlphaRegex.find(codeLine) != null
+            if (isViolation) {
+                violations += "$relPath:${idx + 1}: raw disabled Color.copy(alpha = ...) -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawDisabledColorAlphaOutsideControlTokenHelpers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDisabledColorAlphaExemptFiles) continue
+            val found = findRawDisabledColorAlphaViolations(relPath, readSourceLines(file))
+            val allowedCount = preExistingRawDisabledColorAlphaAllowlist[relPath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        assertTrue(
+            "Raw disabled Color.copy(alpha = ...) branches found outside control token helpers. " +
+                "Use ThemedControlStateTokens, rememberSliderNumericValueChipColors, or " +
+                "LocalContentColor.current for disabled controls, or annotate verified non-disabled " +
+                "decorative/animated alpha copies with `// guardrail-allow-color-alpha: <reason>`:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDisabledColorAlphaGuardrailFlagsConditionalDisabledBranchesAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleControl(enabled: Boolean, closeEnabled: Boolean, glassEnabled: Boolean, pulseAlpha: Float) {",
+            "    val c1 = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f)",
+            "    val c2 = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)",
+            "    val c3 = cs.outlineVariant.copy(alpha = if (enabled) 0.55f else 0.25f)",
+            "    val c4 = when { !enabled -> cs.outlineVariant.copy(alpha = 0.5f); else -> cs.outlineVariant }",
+            "    val ok1 = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f)",
+            "    val ok2 = if (enabled) aeroBaseTint else stateTokens.hudDisabledContainerColor.copy(alpha = 1f)",
+            "    val ok3 = cs.primary.copy(alpha = pulseAlpha)",
+            "    val ok4 = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.4f) // guardrail-allow-color-alpha: decorative fade",
+            "}",
+        )
+        val violations = findRawDisabledColorAlphaViolations("SampleControl.kt", sampleLines)
+        assertEquals(
+            "Expected lines 3..6 to be flagged and glass/opaque/animation/inline-exempt lines to pass, got: $violations",
+            4,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleControl.kt:3: raw disabled Color.copy"))
+        assertTrue(violations[1].startsWith("SampleControl.kt:4: raw disabled Color.copy"))
+        assertTrue(violations[2].startsWith("SampleControl.kt:5: raw disabled Color.copy"))
+        assertTrue(violations[3].startsWith("SampleControl.kt:6: raw disabled Color.copy"))
     }
 
     private val directDisabledAlphaExemptFiles = setOf(
@@ -4806,5 +4992,233 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
         assertEquals(1, violations.size)
+    }
+
+    private val rawInteractiveModifierRegex = Regex(
+        """\.\s*(?:audioClickable|clickable|audioToggleable|toggleable|audioSelectable|selectable|audioCombinedClickable|combinedClickable)\s*\(""",
+    )
+    private val safeListItemCallRegex = Regex("""\bSafeListItem\s*\(""")
+    private val themedSurfaceOrCardCallRegex = Regex("""\b(ThemedSurface|ThemedCard)\s*\(""")
+    private val modifierNamedArgRegex = Regex("""^\s*modifier\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+
+    private fun extractModifierArgFromCall(argsText: String): String {
+        var depthP = 0
+        var depthB = 0
+        var depthS = 0
+        var start = 0
+        val parts = mutableListOf<String>()
+        for (idx in argsText.indices) {
+            when (argsText[idx]) {
+                '(' -> depthP++
+
+                ')' -> depthP--
+
+                '{' -> depthB++
+
+                '}' -> depthB--
+
+                '[' -> depthS++
+
+                ']' -> depthS--
+
+                ',' -> if (depthP == 0 && depthB == 0 && depthS == 0) {
+                    parts += argsText.substring(start, idx)
+                    start = idx + 1
+                }
+            }
+        }
+        parts += argsText.substring(start)
+        for (part in parts) {
+            val match = modifierNamedArgRegex.matchEntire(part)
+            if (match != null) return match.groupValues[1]
+        }
+        return ""
+    }
+
+    private fun findMatchingParenIndex(text: String, openIdx: Int): Int {
+        var depth = 0
+        for (pos in openIdx until text.length) {
+            when (text[pos]) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth == 0) return pos
+                }
+            }
+        }
+        return -1
+    }
+
+    private fun stripCommentsPreservingNewlines(source: String): String {
+        val sb = StringBuilder(source.length)
+        var i = 0
+        var inStr: Char? = null
+        while (i < source.length) {
+            val ch = source[i]
+            if (inStr != null) {
+                sb.append(' ')
+                if (ch == '\\' && i + 1 < source.length) {
+                    sb.append(' ')
+                    i += 2
+                    continue
+                }
+                if (ch == inStr) inStr = null
+                i++
+                continue
+            }
+            if (ch == '/' && i + 1 < source.length && source[i + 1] == '/') {
+                while (i < source.length && source[i] != '\n') {
+                    sb.append(' ')
+                    i++
+                }
+                continue
+            }
+            if (ch == '/' && i + 1 < source.length && source[i + 1] == '*') {
+                sb.append("  ")
+                i += 2
+                while (i < source.length) {
+                    if (source[i] == '*' && i + 1 < source.length && source[i + 1] == '/') {
+                        sb.append("  ")
+                        i += 2
+                        break
+                    }
+                    sb.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+                continue
+            }
+            if (ch == '"' || ch == '\'') {
+                inStr = ch
+                sb.append(' ')
+                i++
+                continue
+            }
+            sb.append(ch)
+            i++
+        }
+        return sb.toString()
+    }
+
+    private fun findRawClickableCalls(
+        source: String,
+        relPath: String,
+        callRegex: Regex,
+        label: String,
+    ): List<String> {
+        val masked = stripCommentsPreservingNewlines(source)
+        val violations = mutableListOf<String>()
+        for (match in callRegex.findAll(masked)) {
+            val openIdx = match.range.last
+            val closeIdx = findMatchingParenIndex(masked, openIdx)
+            if (closeIdx == -1) continue
+            val modifierArg = extractModifierArgFromCall(masked.substring(openIdx + 1, closeIdx))
+            if (rawInteractiveModifierRegex.containsMatchIn(modifierArg) && "themedInteractiveState" !in modifierArg) {
+                val lineNo = masked.substring(0, match.range.first).count { it == '\n' } + 1
+                violations += "$relPath:$lineNo: $label without themedInteractiveState"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun safeListItemCallSitesDoNotAttachRawInteractiveModifiersWithoutThemedInteractiveState() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
+                val source = file.readText(Charsets.UTF_8)
+                if ("SafeListItem" in source) {
+                    violations += findRawClickableCalls(
+                        source = source,
+                        relPath = relPath,
+                        callRegex = safeListItemCallRegex,
+                        label = "SafeListItem attaches raw click/toggle/select modifier",
+                    )
+                }
+            }
+        assertTrue(
+            "Found SafeListItem call sites attaching raw click/toggle/select modifiers without themedInteractiveState:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawClickableThemedSurfaceAndCardSitesRespectRatchetedAllowlist() {
+        val uiDir = resolveUiDir()
+        val allowlist = sharedRatchetedAllowlists.legacyRawClickableSurfaceAllowlist
+        val observed = linkedMapOf<String, List<String>>()
+        val componentViolations = mutableListOf<String>()
+
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
+                val source = file.readText(Charsets.UTF_8)
+                if ("ThemedSurface" in source || "ThemedCard" in source) {
+                    val hits = findRawClickableCalls(
+                        source = source,
+                        relPath = relPath,
+                        callRegex = themedSurfaceOrCardCallRegex,
+                        label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
+                    )
+                    if (hits.isNotEmpty()) {
+                        if (relPath.startsWith("components/")) {
+                            componentViolations += hits
+                        } else {
+                            observed[relPath] = hits
+                        }
+                    }
+                }
+            }
+
+        assertTrue(
+            "Found raw clickable ThemedSurface/ThemedCard under components/ (zero allowed):\n" +
+                componentViolations.joinToString("\n"),
+            componentViolations.isEmpty(),
+        )
+
+        // Listed files are exempt regardless of hit count (no ceiling);
+        // stale/slack allowlist entries do not fail; unlisted files fail.
+        val failures = mutableListOf<String>()
+        for ((relPath, hits) in observed) {
+            if (relPath !in allowlist) {
+                failures += "$relPath: new raw clickable ThemedSurface/ThemedCard (${hits.size}) not in legacy_raw_clickable_surface_allowlist"
+                failures += hits
+            }
+        }
+        assertTrue(
+            "Raw clickable ThemedSurface/ThemedCard unlisted violations:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun auditedSharedInteractiveComponentsWireThemedInteractiveState() {
+        val uiDir = resolveUiDir()
+        val auditedFiles = listOf(
+            "components/ThemedSegmentedSubViewBar.kt",
+            "components/AccessiblePrecisionSliders.kt",
+            "components/AccessibleToggleAndMenuControls.kt",
+            "components/ParcelAudioBar.kt",
+            "components/ThemedToolChrome.kt",
+            "components/TeleportHistoryDropdown.kt",
+            "components/QuickReplyToastHost.kt",
+            "components/PoseStandControlCard.kt",
+        )
+        val missing = auditedFiles.filter { relPath ->
+            val file = File(uiDir, relPath)
+            !file.isFile || "themedInteractiveState(" !in stripCommentsPreservingNewlines(file.readText(Charsets.UTF_8))
+        }
+        assertTrue(
+            "Expected all audited shared interactive component files to wire themedInteractiveState(...), missing: $missing",
+            missing.isEmpty(),
+        )
     }
 }

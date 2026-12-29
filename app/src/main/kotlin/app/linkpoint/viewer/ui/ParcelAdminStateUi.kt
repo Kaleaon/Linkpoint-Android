@@ -499,7 +499,7 @@ internal fun ParcelAccessResidentSuggestions(
     onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions =
         remember(
@@ -626,12 +626,10 @@ internal fun ParcelTextureSelectorRow(
     val validTextureId = textureId?.takeUnless { it == Messages.NULL_UUID }
     val inventoryName = remember(inventory.items, validTextureId) {
         validTextureId?.let { id ->
-            inventory.items.values
-                .asSequence()
-                .flatten()
-                .firstOrNull { it.assetId == id }
-                ?.name
-                ?.takeIf { it.isNotBlank() }
+            inventory.findItemNameByAssetId(
+                assetId = id,
+                requireNonBlankName = true,
+            )
         }
     }
     val displayTitle = inventoryName

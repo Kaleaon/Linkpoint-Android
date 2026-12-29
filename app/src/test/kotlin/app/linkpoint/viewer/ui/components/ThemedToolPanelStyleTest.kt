@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -137,7 +138,6 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
@@ -169,6 +169,16 @@ class ThemedToolPanelStyleTest {
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
+                if (layout.navChrome == NavChrome.ORBITAL_HUD) {
+                    val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
+                    val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
+                    assertTrue(
+                        "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                } else {
+                    assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                }
 
                 val expectedTopStrip = when (layout.navChrome) {
                     NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
@@ -1175,6 +1185,9 @@ class ThemedToolPanelStyleTest {
             extra = extra,
         )
 
+        val resolvedLook = LookResolver.resolve(pack, cs, extra)
+        assertEquals(SurfaceCornerFrame.ART_DECO_STEPPED_FRAME, resolvedLook.toolPanelChrome.surfaceCornerFrame)
+        assertEquals(PanelSpineStyle.NONE, style.spine)
         assertEquals(PanelDividerStyle.ART_DECO_RULE, style.divider)
         assertEquals(PanelLeadingBadge.ART_DECO_DIAMOND, style.leadingBadge)
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
@@ -2050,7 +2063,7 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+    fun resolveThemedSurfaceStyleAppliesSixDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
         val palette = Palettes.byKey("aqua_pinstripe")
         val aquaPack = LayoutPacks.MAC_AQUA
         val cs = buildLinkpointColorScheme(palette, aquaPack)
@@ -2059,16 +2072,16 @@ class ThemedToolPanelStyleTest {
 
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
         assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
-        assertEquals(4.dp, aquaLook.cardTonalElevation)
-        assertEquals(4.dp, aquaLook.cardShadowElevation)
+        assertEquals(6.dp, aquaLook.cardTonalElevation)
+        assertEquals(6.dp, aquaLook.cardShadowElevation)
 
         val tileStyle = resolveThemedSurfaceStyle(
             look = aquaLook,
             colorScheme = cs,
             role = ThemedSurfaceRole.TILE,
         )
-        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
-        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
+        assertEquals("MAC_AQUA TILE tonalElevation must be 6.dp", 6.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 6.dp", 6.dp, tileStyle.shadowElevation)
 
         val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
         val flatTileStyle = resolveThemedSurfaceStyle(

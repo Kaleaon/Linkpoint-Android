@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -460,11 +461,13 @@ internal fun ChatVoiceCallFeedbackBanner(
     canRetry: Boolean,
     testTag: String,
 ) {
-    LinkpointInlineStatusBanner(
-        feedback = controller.feedback,
-        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
-        onDismiss = controller.dismiss,
-        onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
-        testTag = testTag,
-    )
+    ResponsiveReadingChromeContainer {
+        LinkpointInlineStatusBanner(
+            feedback = controller.feedback,
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+            onDismiss = controller.dismiss,
+            onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
+            testTag = testTag,
+        )
+    }
 }

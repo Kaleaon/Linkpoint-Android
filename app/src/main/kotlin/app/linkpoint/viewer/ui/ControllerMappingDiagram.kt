@@ -787,7 +787,12 @@ private fun ShoulderButtonHotspot(
             .testTag("pad_hotspot_${spec.keyCode}"),
         shape = MaterialTheme.shapes.medium,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = if (selected || pressed) 2.dp else 1.dp),
+        border = LocalLinkpointLook.current.let { look ->
+            look.borderStroke(
+                color = borderColor,
+                width = if (selected || pressed) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+            )
+        },
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (analogPull > 0.02f) {
@@ -1057,7 +1062,12 @@ private fun PadNodeButton(
             .testTag("pad_hotspot_${spec.keyCode}"),
         shape = MaterialTheme.shapes.medium,
         containerColor = bgColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = if (selected || pressed) 2.dp else 1.dp),
+        border = LocalLinkpointLook.current.let { look ->
+            look.borderStroke(
+                color = borderColor,
+                width = if (selected || pressed) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+            )
+        },
     ) {
         Column(
             modifier = Modifier

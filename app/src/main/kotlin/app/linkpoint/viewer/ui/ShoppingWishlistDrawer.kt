@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,14 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -94,6 +94,12 @@ internal fun ShoppingWishlistDrawerHost(
         )
     }
 
+    LaunchedEffect(wishlistState.drawerOpen) {
+        if (wishlistState.drawerOpen) {
+            host.lindenLedger.ensureHydrated()
+        }
+    }
+
     if (wishlistState.drawerOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
@@ -111,7 +117,7 @@ internal fun ShoppingWishlistDrawerHost(
             closeTestTag = "shopping_wishlist_close",
             closeContentDescription = stringResource(R.string.commerce_wishlist_close_cd),
             scrollableBody = false,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
             modifier = Modifier.testTag("shopping_wishlist_drawer"),
         ) {
             ShoppingWishlistDrawerContent(
@@ -355,9 +361,8 @@ internal fun ShoppingWishlistDrawerContent(
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
         ) {
             ShoppingWishlistBudgetCard(rollup = budgetRollup)
@@ -394,10 +399,10 @@ internal fun ShoppingWishlistDrawerContent(
                     }
                 }
             } else {
-                Row(
+                LinkpointHorizontalScrollStrip(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .testTag("shopping_wishlist_category_strip"),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -440,7 +445,7 @@ internal fun ShoppingWishlistDrawerContent(
                         containerWidth = maxWidth,
                         effectiveFontScale = fontScale,
                         maxColumns = 2,
-                        minTwoColumnWidth = 320.dp,
+                        minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),

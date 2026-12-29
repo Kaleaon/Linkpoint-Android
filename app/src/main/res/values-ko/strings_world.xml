@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
-    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
+    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵(%1$s 보기, %2$s). 키보드나 스위치 제어는 아래 신체 부위 목록을 사용하세요.</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
     <string name="alpha_body_map_channel_head">머리 알파</string>
     <string name="alpha_body_map_channel_lower">하체 알파</string>
     <string name="alpha_body_map_channel_upper">상체 알파</string>
+    <string name="alpha_body_map_chip_state_hidden">숨김</string>
+    <string name="alpha_body_map_chip_state_visible">표시</string>
     <string name="alpha_body_map_close_cd">알파 바디 맵 닫기</string>
     <string name="alpha_body_map_confirm_title">알파 마스크 저장 및 착용</string>
     <string name="alpha_body_map_confirm_upload_action">업로드 및 착용</string>
@@ -16,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">알파 마스크를 업로드하고 착용하려면 그리드에 연결하세요.</string>
     <string name="alpha_body_map_mirror_lr">좌우 대칭</string>
     <string name="alpha_body_map_no_channels">숨긴 부위 없음</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">착용 중인 알파를 불러올 수 없습니다. 다시 시도하거나 새 사본으로 저장하세요.</string>
     <string name="alpha_body_map_preset_clear_all">모두 지우기</string>
     <string name="alpha_body_map_preset_hide_arms">팔 숨기기</string>
     <string name="alpha_body_map_preset_hide_feet">발 숨기기</string>
@@ -35,8 +38,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" 저장 및 착용 완료</string>
     <string name="alpha_body_map_title">알파 바디 맵</string>
     <string name="alpha_body_map_undo_cd">실행 취소</string>
+    <string name="alpha_body_map_upload_cached_channels">이미 업로드됨(재사용): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">업로드 채널: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">업로드 비용 확인 중…</string>
+    <string name="alpha_body_map_upload_cost_reused">업로드 비용: L$0 (모든 채널이 이미 업로드됨)</string>
     <string name="alpha_body_map_upload_cost_summary">업로드 비용: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">알파 마스크 업로드 중…</string>
     <string name="alpha_body_map_view_back">뒷면</string>
@@ -64,6 +69,10 @@
     <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
     <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
     <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d개 부위 숨김</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">신체 부위</string>
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
@@ -4284,7 +4293,6 @@
     <string name="world_phototools_fog_density">Fog 조밀도</string>
     <string name="world_phototools_force_sky_aurora_preview">포스 스카이 오로라 미리보기</string>
     <string name="world_phototools_fov">시계 (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES 활성 · 동적 해상도, 스카이 IBL, 스팟 프로젝터는 Filament PBR가 필요합니다.</string>
     <string name="world_phototools_god_rays">신의 Rays</string>
     <string name="world_phototools_highlights">밝은 영역</string>
     <string name="world_phototools_indoor_shelter_summary">단단한 천장 아래 및 수중에서 강수를 숨깁니다</string>
@@ -4311,7 +4319,8 @@
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
+    <string name="world_phototools_quality_es2_note">SSAO와 SSR은 OpenGL ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_gles_note">안티앨리어싱 재정의에는 Filament PBR이 필요하며, SSAO와 SSR은 OpenGL ES 3.0에서 계속 활성화됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>
@@ -4908,6 +4917,7 @@
     <string name="world_sound_custom_stream_url_override_optional">사용자 정의 스트림 URL override (선택 사항)</string>
     <string name="world_sound_disk_caches_panel_subtitle">전체 한도: %1$s (설정에서 최대 100 GB)</string>
     <string name="world_sound_disk_caches_panel_title">사운드 및 스트리밍 디스크 캐시</string>
+    <string name="world_sound_doppler_factor">도플러 효과</string>
     <string name="world_sound_ears_avatar_summary">3D 패닝이 아바타 위치와 방향을 따릅니다</string>
     <string name="world_sound_ears_camera_summary">3D 패닝이 카메라 위치와 시선 방향을 따릅니다</string>
     <string name="world_sound_enter_an_http_or_https">http:// 또는 https:// 스트림 URL을 입력하십시오.</string>
@@ -4991,6 +5001,7 @@
     <string name="world_sound_recent_tracks_title">최근 재생 트랙</string>
     <string name="world_sound_region_command">지역 명령: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"%1$.0f s에서\"</string>
+    <string name="world_sound_rolloff_factor">거리 감쇠</string>
     <string name="world_sound_save_bookmark">북마크 저장</string>
     <string name="world_sound_spatial_status_active">활성 · 머리 추적 이어버드 연결됨(5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">꺼짐 · 일정 출력 스테레오 패닝을 사용 중입니다.</string>
@@ -5030,6 +5041,7 @@
     <string name="world_sound_track_share">트랙 공유</string>
     <string name="world_sound_track_share_cd">%1$s 공유</string>
     <string name="world_sound_track_share_chooser">트랙 공유</string>
+    <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
     <string name="world_sound_uuid_clip_label">사운드 UUID</string>

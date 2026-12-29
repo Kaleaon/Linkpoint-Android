@@ -60,6 +60,7 @@ internal inline fun GlesTextureCache.stageToPboAndUpload(
     if (pboId == 0) {
         pboId = glOps.glGenBuffer()
         if (pboId == 0) {
+            drainGlErrors()
             uploadDirectCpu()
             return
         }
@@ -89,6 +90,7 @@ internal inline fun GlesTextureCache.stageToPboAndUpload(
         }
         glOps.glBindBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER, 0)
         pboBound = false
+        drainGlErrors()
         uploadDirectCpu()
     } finally {
         if (pboBound) {

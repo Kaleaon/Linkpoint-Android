@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -1248,5 +1249,149 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithText("Textures").assertIsDisplayed()
         composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
         composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+    }
+
+    @Test
+    fun inventoryHeaderAndBreadcrumbsExposesToolbarBackTagAndSharedDropdownTouchTargets() {
+        val state = sampleState()
+        val uiState = InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { null },
+            setLastFailedRefreshFolderId = {},
+            getNotecardEditorMode = { null },
+            setNotecardEditorMode = {},
+            getLinkManagerRequest = { null },
+            setLinkManagerRequest = {},
+        )
+        val filterState = InventoryFilterState(tab = InventoryTab.ALL)
+        val visible = InventoryActionLogic.resolveVisibleEntries(state, folderId, "", filterState)
+        val tabContext = InventoryActionLogic.resolveTabFolderContext(state, InventoryTab.ALL, folderId, visible)
+        var currentPath = listOf(folderId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryHeaderAndBreadcrumbs(
+                    uiState = uiState,
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    path = currentPath,
+                    libraryPath = emptyList(),
+                    onPathChange = { currentPath = it },
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    isLibraryTab = false,
+                    filterState = filterState,
+                    hasActiveSearch = false,
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    activePath = currentPath,
+                    libraryMissing = false,
+                    current = folderId,
+                    currentFolder = state.folders[folderId],
+                    visible = visible,
+                    tabContext = tabContext,
+                    folders = visible.folders,
+                    items = visible.items,
+                    totalCount = visible.items.size,
+                    indexedCount = visible.items.size,
+                    isLoaded = true,
+                    triggerManualRefresh = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_toolbar_back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(emptyList<UUID>(), currentPath)
+
+        composeRule.onNodeWithTag("inventory_breadcrumb_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_multi_select_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_layout_mode_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        listOf(
+            "inventory_new_folder",
+            "inventory_new_notecard",
+            "inventory_upload_asset",
+            "inventory_menu_protected_folders",
+            "inventory_menu_hygiene",
+            "inventory_menu_broken_links",
+            "inventory_refresh",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun wideInventoryToolbarSharesCanonicalTagsAnd48dpDropdownItemsWithCompactMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("My Favorite Outfits").performClick()
+        composeRule.waitForIdle()
+
+        listOf(
+            "inventory_toolbar_back",
+            "inventory_nav_back",
+            "inventory_nav_forward",
+            "inventory_undo_button",
+            "inventory_redo_button",
+            "inventory_protected_folders_button",
+            "inventory_multi_select_toggle",
+            "inventory_layout_mode_toggle",
+            "inventory_toolbar_new_folder",
+            "inventory_create_menu",
+            "inventory_folder_actions_menu",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+
+        listOf(
+            "inventory_new_folder",
+            "inventory_new_notecard",
+            "inventory_upload_asset",
+            "inventory_menu_protected_folders",
+            "inventory_menu_hygiene",
+            "inventory_menu_broken_links",
+            "inventory_refresh",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
     }
 }
