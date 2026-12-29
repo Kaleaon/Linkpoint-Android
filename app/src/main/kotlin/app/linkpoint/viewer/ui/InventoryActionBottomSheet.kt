@@ -275,9 +275,13 @@ internal fun InventoryActionBottomSheet(
     )
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = target.name,
         paneTitleText = target.name,
+        onClose = onDismiss,
+        closeTestTag = "inventory_action_sheet_close",
+        closeContentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
         sheetState = sheetState,
-        delegateHeaderFocus = true,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -296,10 +300,7 @@ internal fun InventoryActionBottomSheet(
                 isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
                 wornWearableType = wornHeaderEntry?.wearableType,
                 onDismiss = onDismiss,
-            )
-
-            ThemedHorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
+                showTitleAndClose = false,
             )
 
             Column(
@@ -971,7 +972,7 @@ internal fun InventoryActionBottomSheet(
                                     onClick = { onUnpackAndTryOnBox(resolved) },
                                 )
                             }
-                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                            if (caps.canUseItemActions && inv.isFavoriteWearableItem(item)) {
                                 val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
                                     targetId in favoriteWearablesSnapshot.favoriteTargetIds
                                 if (isFavorited || inv.canCreateLinkTo(resolved)) {

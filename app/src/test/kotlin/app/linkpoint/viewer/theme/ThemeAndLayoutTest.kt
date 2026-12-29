@@ -1983,7 +1983,7 @@ class ThemeAndLayoutTest {
                 baseTitleStyle = activeTypography.labelLarge,
                 baseSubtitleStyle = activeTypography.labelSmall,
             )
-            assertEquals(SettingsThemeStyle.formatTitle(pack.name, pack), tile.formattedTitle)
+            assertEquals(SettingsThemeStyle.formatTitle(pack.name, pack, preserveProperNoun = true), tile.formattedTitle)
             assertEquals(pack.displayFontFamily, tile.titleStyle.fontFamily)
             assertEquals(pack.headerLetterSpacing.sp, tile.titleStyle.letterSpacing)
             assertEquals(pack.bodyFontFamily, tile.subtitleStyle.fontFamily)

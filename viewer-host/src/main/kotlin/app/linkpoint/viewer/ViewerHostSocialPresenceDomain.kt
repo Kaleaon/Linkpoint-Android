@@ -49,6 +49,7 @@ interface ViewerHostSocialPresenceDomain {
     val canShowNearby: StateFlow<Boolean>
     val visibleNearby: StateFlow<List<NearbyAvatar>>
     val groupChatSilence: StateFlow<GroupChatSilenceState>
+    val groupNotificationRules: StateFlow<GroupNotificationRulesState>
     fun isGroupMuted(
         groupId: UUID,
         nowMs: Long = System.currentTimeMillis(),
@@ -57,6 +58,11 @@ interface ViewerHostSocialPresenceDomain {
         groupId: UUID,
         nowMs: Long = System.currentTimeMillis(),
     ): GroupSilenceRule?
+    fun groupNotificationRule(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ): GroupNotificationRule
+    fun isGroupUntilRelogSnoozed(groupId: UUID): Boolean
     val contacts: MutableStateFlow<List<Contact>>
     val chatAiDigestEnabled: MutableStateFlow<Boolean>
     val chatAiDigestUnreadThreshold: MutableStateFlow<Int>
@@ -200,6 +206,11 @@ interface ViewerHostSocialPresenceDomain {
         groupId: UUID,
         nowMs: Long = System.currentTimeMillis(),
     )
+    fun updateGroupNotificationRule(
+        groupId: UUID,
+        rule: GroupNotificationRule,
+        nowMs: Long = System.currentTimeMillis(),
+    )
     fun clearUntilRelogGroupSnoozes()
     fun reloadPersistedGroupChatSilence(
         gridScope: String,
@@ -265,8 +276,12 @@ internal class ViewerHostSocialPresenceDomainImpl(
     private val spokenReadout get() = runtime.spokenReadout
     internal val groupChatSilenceLock = Any()
 
+    internal val _groupNotificationRules = MutableStateFlow(
+        GroupNotificationRulesState(persisted = prefs.loadGroupNotificationRules()),
+    )
+
     internal val _groupChatSilence = MutableStateFlow(
-        GroupChatSilenceState(persisted = prefs.loadGroupChatMuteRules()),
+        _groupNotificationRules.value.toLegacySilenceState(),
     )
 
     private val rlvaPolicyScope by lazy {
@@ -315,6 +330,9 @@ internal class ViewerHostSocialPresenceDomainImpl(
     /** Single reactive source of truth for per-group chat mute and timed snooze rules. */
     override val groupChatSilence: StateFlow<GroupChatSilenceState> = _groupChatSilence.asStateFlow()
 
+    /** Single reactive source of truth for structured per-group notification rules. */
+    override val groupNotificationRules: StateFlow<GroupNotificationRulesState> = _groupNotificationRules.asStateFlow()
+
     /** Evaluates whether [groupId] is silenced at [nowMs], lazily pruning expired timed snoozes. */
     override fun isGroupMuted(
         groupId: UUID,
@@ -329,24 +347,52 @@ internal class ViewerHostSocialPresenceDomainImpl(
         nowMs: Long,
     ): GroupSilenceRule? {
         with(host) {
-            val snapshot = _groupChatSilence.value
-            if (!snapshot.hasExpiredPersisted(nowMs)) {
-                return snapshot.activeRuleFor(groupId, nowMs)
+            val snapshot = _groupNotificationRules.value
+            if (!snapshot.hasExpiredSnoozes(nowMs)) {
+                return snapshot.activeSilenceRuleFor(groupId, nowMs)
             }
             val pruned = synchronized(groupChatSilenceLock) {
-                val current = _groupChatSilence.value
-                if (!current.hasExpiredPersisted(nowMs)) {
+                val current = _groupNotificationRules.value
+                if (!current.hasExpiredSnoozes(nowMs)) {
                     current
                 } else {
                     val next = current.pruneExpired(nowMs)
-                    prefs.saveGroupChatMuteRules(next.persisted, nowMs = nowMs)
-                    _groupChatSilence.value = next
+                    prefs.saveGroupNotificationRules(next.persisted, nowMs = nowMs)
+                    _groupNotificationRules.value = next
+                    _groupChatSilence.value = next.toLegacySilenceState(nowMs)
                     next
                 }
             }
-            return pruned.activeRuleFor(groupId, nowMs)
+            return pruned.activeSilenceRuleFor(groupId, nowMs)
         }
     }
+
+    override fun groupNotificationRule(
+        groupId: UUID,
+        nowMs: Long,
+    ): GroupNotificationRule {
+        with(host) {
+            val snapshot = _groupNotificationRules.value
+            if (!snapshot.hasExpiredSnoozes(nowMs)) {
+                return snapshot.ruleFor(groupId)
+            }
+            val pruned = synchronized(groupChatSilenceLock) {
+                val current = _groupNotificationRules.value
+                if (!current.hasExpiredSnoozes(nowMs)) {
+                    current
+                } else {
+                    val next = current.pruneExpired(nowMs)
+                    prefs.saveGroupNotificationRules(next.persisted, nowMs = nowMs)
+                    _groupNotificationRules.value = next
+                    _groupChatSilence.value = next.toLegacySilenceState(nowMs)
+                    next
+                }
+            }
+            return pruned.ruleFor(groupId)
+        }
+    }
+
+    override fun isGroupUntilRelogSnoozed(groupId: UUID): Boolean = groupId in _groupNotificationRules.value.untilRelog
 
     override val contacts = MutableStateFlow(prefs.loadContacts())
 
@@ -1204,6 +1250,14 @@ internal class ViewerHostSocialPresenceDomainImpl(
         nowMs: Long,
     ) = with(host) {
         unmuteGroupImpl(groupId, nowMs)
+    }
+
+    override fun updateGroupNotificationRule(
+        groupId: UUID,
+        rule: GroupNotificationRule,
+        nowMs: Long,
+    ) = with(host) {
+        updateGroupNotificationRuleImpl(groupId, rule, nowMs)
     }
 
     override fun clearUntilRelogGroupSnoozes() = with(host) {

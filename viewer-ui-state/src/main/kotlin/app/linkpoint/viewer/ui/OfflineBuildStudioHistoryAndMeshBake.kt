@@ -1,19 +1,52 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.EditableStudioMesh
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
+
+/** Basic parametric prim shape presets for offline prototyping. */
+enum class OfflinePrimShapePreset(
+    val pathCurve: Int,
+    val profileCurve: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    BOX(0x10, 1, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
+    CYLINDER(0x10, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
+    SPHERE(0x20, 5, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
+    PRISM(0x10, 3, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
+    TORUS(0x20, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
+    ;
+
+    companion object {
+        fun fromParams(params: PrimParams): OfflinePrimShapePreset {
+            val baseProfile = params.profileCurve and 0x0F
+            return entries.firstOrNull {
+                it.pathCurve == params.pathCurve && it.profileCurve == baseProfile
+            } ?: BOX
+        }
+    }
+}
+
+/** Outcome of deleting the current selection in [OfflineBuildStudioState]. */
+data class OfflineDeleteSelectionResult(
+    val deletedCount: Int,
+    val skippedLockedCount: Int,
+)
 
 /** Outcome of attempting to convert a prim or unrigged mesh into an [EditableStudioMesh]. */
 sealed class ConvertEditableMeshResult {
@@ -94,6 +127,8 @@ data class OfflineSceneHistoryEntry(
     val afterPrimNames: Map<Long, String?> = emptyMap(),
     val beforeEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
     val afterEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
+    val beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+    val afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
 ) {
     val affectedPrimCount: Int
         get() = (
@@ -148,6 +183,7 @@ class OfflineSceneHistory(
                 entry.beforeLegacyMaterials == entry.afterLegacyMaterials &&
                 entry.beforeInspectInfo == entry.afterInspectInfo &&
                 entry.beforeTaskInventory == entry.afterTaskInventory &&
+                entry.beforeTaskAssetTexts == entry.afterTaskAssetTexts &&
                 entry.beforeLinkOrder == entry.afterLinkOrder &&
                 entry.beforePrimNames == entry.afterPrimNames &&
                 entry.beforeEditableMeshes == entry.afterEditableMeshes
@@ -215,4 +251,48 @@ fun bakeEditableMeshesForProject(
         prim.copy(sculpt = SculptInfo(assetId = assetId, type = SCULPT_TYPE_MESH_BYTE))
     }
     return bakedPrims to bakedAssets
+}
+
+fun sampleOfflineBuildStudioFaceSwatch(
+    ctx: Context,
+    state: OfflineBuildStudioState,
+    swatchSession: BuildStudioMaterialSwatchSession,
+    hitObj: SimObject,
+    hitFaceIndex: Int,
+    baseMaterialLookup: (UUID) -> GltfMaterial?,
+): BuildStudioStatus {
+    val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
+        ?: return BuildStudioStatus(
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
+            isError = true,
+        )
+    val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
+    val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
+    val label = if (objName != null) {
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
+    } else {
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+    }
+    val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+        obj = liveObj,
+        faceIndex = sampleFaceIdx,
+        scene = state.scene,
+        label = label,
+        sourceObjectName = objName,
+        baseMaterialLookup = baseMaterialLookup,
+    )
+    return when (val addResult = swatchSession.add(sampled)) {
+        is SwatchAddResult.Added -> BuildStudioStatus(
+            message = ctx.getString(
+                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
+                addResult.added.label,
+            ),
+            isError = false,
+        )
+
+        is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+            isError = true,
+        )
+    }
 }

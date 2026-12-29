@@ -173,12 +173,27 @@ internal fun formatInboxRowTimestamp(
 /**
  * Scales this [TextStyle]'s font size and line height multiplicatively by [chatFontSize]
  * so global `largeTypeEnabled` and Android system font scaling continue to compose cleanly.
+ * When [dyslexiaReadingModeEnabled] is `true`, switches to the bundled Atkinson Hyperlegible Next
+ * typeface with expanded letter spacing (`+0.09em`) and at least `1.55x` line height derived from
+ * the scaled font size.
  */
-internal fun TextStyle.scaledBy(chatFontSize: ChatFontSize): TextStyle {
+internal fun TextStyle.scaledBy(
+    chatFontSize: ChatFontSize,
+    dyslexiaReadingModeEnabled: Boolean = false,
+): TextStyle {
     val factor = chatFontSize.scale
-    if (factor == 1.0f) return this
-    return copy(
-        fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
-        lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
-    )
+    val scaled = if (factor == 1.0f) {
+        this
+    } else {
+        copy(
+            fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
+            lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
+            letterSpacing = if (letterSpacing.isSpecified && letterSpacing.isSp) letterSpacing * factor else letterSpacing,
+        )
+    }
+    return if (dyslexiaReadingModeEnabled) {
+        app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(scaled)
+    } else {
+        scaled
+    }
 }

@@ -245,7 +245,6 @@ internal fun SoundUiSoundsTabContent(
                         text = stringResource(R.string.sound_ui_filter_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
                     )
                 }
             }
@@ -323,7 +322,6 @@ internal fun MoneyThresholdCard(
             .testTag("sound_ui_money_threshold_card"),
     ) {
         AdaptiveContentActionRow(
-            modifier = Modifier.padding(density.cardPadding),
             horizontalSpacing = density.listSpacing,
             content = {
                 Column(
@@ -441,9 +439,7 @@ private fun UiSoundEventCard(
             .testTag("sound_ui_event_card_$tagSuffix"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -730,7 +726,7 @@ internal fun UiSoundInventoryPickerDialog(
                             .fillMaxWidth()
                             .heightIn(max = 360.dp)
                             .testTag("sound_ui_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
                     ) {
                         items(
                             items = currentFilteredSounds,
@@ -744,7 +740,6 @@ internal fun UiSoundInventoryPickerDialog(
                                     .testTag("sound_ui_picker_item_$assetId"),
                             ) {
                                 AdaptiveContentActionRow(
-                                    modifier = Modifier.padding(density.compactSpacing),
                                     horizontalSpacing = density.compactSpacing,
                                     content = {
                                         Column(

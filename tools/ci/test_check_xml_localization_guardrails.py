@@ -145,6 +145,53 @@ def _write_minimal_valid_repo(root: Path) -> tuple[Path, Path]:
     return res_dir, allowlist_path
 
 
+_FILLER_BY_LOCALE: dict[str, str] = {
+    "values-es": "Texto de prueba",
+    "values-pt-rBR": "Texto de teste",
+    "values-fr": "Texte de test",
+    "values-de": "Testtext",
+    "values-it": "Testo di prova",
+    "values-ru": "Тестовый текст",
+    "values-ja": "テスト文字列",
+    "values-ko": "테스트 문자열",
+    "values-zh-rCN": "测试文本",
+    "values-ar": "نص تجريبي",
+}
+
+
+def _append_case_string(
+    res_dir: Path,
+    name: str,
+    base_text: str,
+    target_locale: str,
+    target_text: str,
+) -> None:
+    """Append a synthetic string to values/ and all Tier-1 locale catalogs."""
+    placeholders = guard.extract_placeholders(base_text)
+    ph_suffix = " ".join(f"%{idx}${spec}" for idx, spec in sorted(placeholders.items()))
+    sentence_count = max(1, guard.count_sentences(base_text))
+
+    def _append(locale: str, text: str) -> None:
+        xml_file = res_dir / locale / "strings.xml"
+        updated = xml_file.read_text(encoding="utf-8").replace(
+            "</resources>",
+            f'    <string name="{name}">{text}</string>\n</resources>',
+        )
+        xml_file.write_text(updated, encoding="utf-8")
+
+    _append("values", base_text)
+    for locale in guard.TIER1_LOCALES:
+        if locale == target_locale:
+            _append(locale, target_text)
+        else:
+            filler = _FILLER_BY_LOCALE[locale]
+            if ph_suffix:
+                filler = f"{filler} {ph_suffix}"
+            if sentence_count > 1:
+                filler = ". ".join([filler] * sentence_count) + "."
+            _append(locale, filler)
+
+
 class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -456,8 +503,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("bad_fr_headroom", "Minimum Free Disk Space Headroom: %1$s", "values-fr", "Salle de tête d\\'espace disque libre minimum: %1$s"),
             ]
             for name, base_text, target_locale, bad_text in cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, bad_text)
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertNotEqual(result.returncode, 0)
@@ -493,8 +539,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("zh_ultraviolet", "Ambient ultraviolet intensity", "values-zh-rCN", "环境紫外线强度"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, good_text)
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -521,8 +566,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("bad_ar_balance", "Insufficient balance: you need %1$s but have %2$s.", "values-ar", "توازن غير كاف: تحتاج إلى %1$s ولكن لديك %2$s."),
             ]
             for name, base_text, target_locale, bad_text in bad_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, bad_text)
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertNotEqual(result.returncode, 0)
@@ -533,14 +577,6 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             res_dir, _ = _write_minimal_valid_repo(root)
-
-            def append_string(locale: str, name: str, text: str) -> None:
-                xml_file = res_dir / locale / "strings.xml"
-                updated = xml_file.read_text(encoding="utf-8").replace(
-                    "</resources>",
-                    f'    <string name="{name}">{text}</string>\n</resources>',
-                )
-                xml_file.write_text(updated, encoding="utf-8")
 
             good_cases = [
                 ("ok_zh_white_balance", "White Balance", "values-zh-rCN", "白平衡"),
@@ -565,8 +601,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ),
             ]
             for name, base_text, target_locale, good_text in good_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, good_text)
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -596,8 +631,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("bad_pt_parcel_pacote", "You do not have permission to edit this parcel.", "values-pt-rBR", "Você não tem permissão para editar este pacote."),
             ]
             for name, base_text, target_locale, bad_text in bad_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, bad_text)
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertNotEqual(result.returncode, 0)
@@ -608,14 +642,6 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             res_dir, _ = _write_minimal_valid_repo(root)
-
-            def append_string(locale: str, name: str, text: str) -> None:
-                xml_file = res_dir / locale / "strings.xml"
-                updated = xml_file.read_text(encoding="utf-8").replace(
-                    "</resources>",
-                    f'    <string name="{name}">{text}</string>\n</resources>',
-                )
-                xml_file.write_text(updated, encoding="utf-8")
 
             good_cases = [
                 ("ok_de_parcel", "Loading parcel details…", "values-de", "Parzellendetails werden geladen…"),
@@ -630,8 +656,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("ok_pt_parcel_package", "Install package for parcel tools", "values-pt-rBR", "Instalar pacote para ferramentas da parcela"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, good_text)
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -686,8 +711,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("bad_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时引用", "glossary_quote_citation_mistranslation"),
             ]
             for name, base_text, target_locale, bad_text, _ in bad_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, bad_text)
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertNotEqual(result.returncode, 0)
@@ -709,14 +733,6 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             root = Path(tmp)
             res_dir, _ = _write_minimal_valid_repo(root)
 
-            def append_string(locale: str, name: str, text: str) -> None:
-                xml_file = res_dir / locale / "strings.xml"
-                updated = xml_file.read_text(encoding="utf-8").replace(
-                    "</resources>",
-                    f'    <string name="{name}">{text}</string>\n</resources>',
-                )
-                xml_file.write_text(updated, encoding="utf-8")
-
             good_cases = [
                 ("ok_zh_3d_bake", "Baking appearance…", "values-zh-rCN", "正在烘焙外观…"),
                 ("ok_ru_3d_bake", "Baking appearance…", "values-ru", "Запекание внешности…"),
@@ -730,8 +746,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("ok_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时报价"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, good_text)
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -756,8 +771,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("bad_es_inverted", "Preview (draft)", "values-es", ")text("),
             ]
             for name, base_text, target_locale, bad_text in bad_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, bad_text)
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
 
             ar_xml = res_dir / "values-ar/strings.xml"
             ar_xml.write_text(
@@ -779,22 +793,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             root = Path(tmp)
             res_dir, _ = _write_minimal_valid_repo(root)
 
-            def append_string(locale: str, name: str, text: str) -> None:
-                xml_file = res_dir / locale / "strings.xml"
-                updated = xml_file.read_text(encoding="utf-8").replace(
-                    "</resources>",
-                    f'    <string name="{name}">{text}</string>\n</resources>',
-                )
-                xml_file.write_text(updated, encoding="utf-8")
-
             good_cases = [
                 ("ok_ar_lod", "Mesh LOD Factor", "values-ar", "عامل تفاصيل الشبكة (LOD)"),
                 ("ok_ar_pack", "~30 MB offline pack", "values-ar", "حزمة غير متصلة (~30 ميغابايت)"),
                 ("ok_es_size", "Size (m)", "values-es", "Tamaño (m)"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
-                append_string("values", name, base_text)
-                append_string(target_locale, name, good_text)
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -920,6 +925,78 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             malformed_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
             self.assertNotEqual(malformed_res.returncode, 0)
             self.assertIn("[allowlist_syntax]", malformed_res.stderr)
+
+            # Restore allowlist and verify missing translatable string in :wear fails.
+            wear_allowlist.write_text(
+                "[global]\n"
+                "string:wear_radar_distance_m\n"
+                "[values-de]\n"
+                "string:wear_presence_online\n",
+                encoding="utf-8",
+            )
+            fr_xml = wear_res_dir / "values-fr/strings.xml"
+            fr_xml.write_text(
+                fr_xml.read_text(encoding="utf-8").replace(
+                    '    <string name="wear_action_away">Absent</string>\n',
+                    "",
+                ),
+                encoding="utf-8",
+            )
+            missing_wear_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(missing_wear_res.returncode, 0)
+            self.assertIn("[missing_string]", missing_wear_res.stderr)
+            self.assertIn("wear/src/main/res/values-fr/strings.xml:string:wear_action_away", missing_wear_res.stderr)
+
+    def test_rejects_missing_translatable_string(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            de_xml = res_dir / "values-de/strings.xml"
+            de_xml.write_text(
+                de_xml.read_text(encoding="utf-8").replace(
+                    '    <string name="greeting">Hallo %1$s</string>\n',
+                    "",
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[missing_string]", result.stderr)
+            self.assertIn("values-de/strings.xml:string:greeting", result.stderr)
+
+    def test_rejects_missing_plural(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ja_xml = res_dir / "values-ja/strings.xml"
+            ja_xml.write_text(
+                ja_xml.read_text(encoding="utf-8").replace(
+                    '    <plurals name="items_count">\n'
+                    '        <item quantity="other">%1$s には %2$d 個の項目があります</item>\n'
+                    "    </plurals>\n",
+                    "",
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[missing_plural]", result.stderr)
+            self.assertIn("values-ja/strings.xml:plurals:items_count", result.stderr)
+
+    def test_exempts_non_translatable_string_from_missing_key_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                base_xml.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    '    <string name="non_translatable_token" translatable="false">TOKEN-42</string>\n</resources>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_require_wear_fails_when_wear_res_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

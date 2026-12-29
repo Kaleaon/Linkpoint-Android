@@ -6,6 +6,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.data.Prefs
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import java.util.Locale
 import java.util.UUID
 
 /** Custom intent actions and non-sensitive extras used by static and dynamic launcher shortcuts. */
@@ -27,6 +29,10 @@ object LauncherShortcutActions {
     const val ACTION_OPEN_FRIEND_IM = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_IM"
     const val ACTION_OPEN_FRIEND_PROFILE = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_PROFILE"
     const val ACTION_RUN_ROUTINE = "app.linkpoint.viewer.action.SHORTCUT_RUN_ROUTINE"
+    const val ACTION_TOGGLE_VOICE_MUTE = "app.linkpoint.viewer.action.SHORTCUT_TOGGLE_VOICE_MUTE"
+    const val ACTION_OPEN_ONLINE_FRIENDS = "app.linkpoint.viewer.action.SHORTCUT_OPEN_ONLINE_FRIENDS"
+    const val ACTION_OPEN_APP_FEATURE = "app.linkpoint.viewer.action.SHORTCUT_OPEN_APP_FEATURE"
+    const val ACTION_GET_THING = "app.linkpoint.viewer.action.SHORTCUT_GET_THING"
 
     /** Non-sensitive account lookup extras (never store passwords or MFA tokens here). */
     const val EXTRA_GRID_KEY = "app.linkpoint.extra.SHORTCUT_GRID_KEY"
@@ -47,19 +53,37 @@ object LauncherShortcutActions {
 
     const val EXTRA_ROUTINE_ID = "app.linkpoint.extra.SHORTCUT_ROUTINE_ID"
     const val EXTRA_ROUTINE_NAME = "app.linkpoint.extra.SHORTCUT_ROUTINE_NAME"
+    const val EXTRA_FEATURE = "app.linkpoint.extra.SHORTCUT_FEATURE"
+    const val EXTRA_THING_NAME = "app.linkpoint.extra.SHORTCUT_THING_NAME"
+    const val EXTRA_TRIGGER_SOURCE = "app.linkpoint.extra.SHORTCUT_TRIGGER_SOURCE"
+    const val TRIGGER_SOURCE_VOICE_ASSISTANT = "voice_assistant"
+
+    const val CAPABILITY_OPEN_APP_FEATURE = "actions.intent.OPEN_APP_FEATURE"
+    const val CAPABILITY_GET_THING = "actions.intent.GET_THING"
+    const val PARAM_FEATURE = "feature"
+    const val PARAM_THING_NAME = "thing.name"
 
     const val ID_STATIC_TELEPORT_HOME = "static_teleport_home"
     const val ID_STATIC_UPLOAD_TEXTURE = "static_upload_texture"
     const val ID_DYNAMIC_SAVED_ACCOUNT = "dynamic_saved_account"
     const val ID_DYNAMIC_FAVORITE_LANDMARK = "dynamic_favorite_landmark"
     const val ID_PINNED_ROUTINE_PREFIX = "pinned_routine_"
+    const val ID_ASSISTANT_PREFIX = "assistant_"
+    const val ID_ASSISTANT_MUTE_VOICE = "assistant_mute_voice"
+    const val ID_ASSISTANT_ONLINE_FRIENDS = "assistant_online_friends"
+    const val ID_ASSISTANT_ROUTINE_PREFIX = "assistant_routine_"
+    const val ID_ASSISTANT_LANDMARK_PREFIX = "assistant_landmark_"
 }
 
-/** Parsed action from a tapped Android launcher shortcut or AppSearch result intent. */
+/** Parsed action from a tapped Android launcher shortcut, App Actions BII, or AppSearch result intent. */
 sealed class LauncherShortcutAction {
     data object TeleportHome : LauncherShortcutAction()
 
     data object UploadTexture : LauncherShortcutAction()
+
+    data object ToggleVoiceMute : LauncherShortcutAction()
+
+    data object OpenOnlineFriends : LauncherShortcutAction()
 
     data class SwitchAccount(
         val gridKey: String,
@@ -97,8 +121,29 @@ sealed class LauncherShortcutAction {
     data class RunRoutine(
         val routineId: String,
         val routineName: String,
+        val viaVoiceAssistant: Boolean = false,
+    ) : LauncherShortcutAction()
+
+    data class GetThing(
+        val query: String,
     ) : LauncherShortcutAction()
 }
+
+/** App Actions capability binding attached to a dynamic or pinned shortcut. */
+data class ShortcutCapabilityBinding(
+    val capability: String,
+    val parameter: String,
+    val values: List<String>,
+)
+
+/** Snapshot of the last Assistant voice shortcut synchronization pass. */
+data class VoiceShortcutsSyncSummary(
+    val staticCount: Int = LauncherShortcutPlanner.CORE_VOICE_COMMAND_COUNT,
+    val dynamicCount: Int = 0,
+    val syncedRoutineIds: List<String> = emptyList(),
+    val syncedLandmarkNames: List<String> = emptyList(),
+    val lastSyncedAtMs: Long? = null,
+)
 
 /** Pure JVM-testable descriptor for a dynamic launcher shortcut before Android framework wrapping. */
 data class DynamicShortcutSpec(
@@ -109,12 +154,15 @@ data class DynamicShortcutSpec(
     val rank: Int,
     val extras: Map<String, String>,
     val iconKind: ShortcutIconKind,
+    val capabilityBindings: List<ShortcutCapabilityBinding> = emptyList(),
 )
 
 enum class ShortcutIconKind {
     ACCOUNT,
     LANDMARK,
     ROUTINE,
+    VOICE_MUTE,
+    ONLINE_FRIENDS,
 }
 
 /**
@@ -128,11 +176,16 @@ enum class ShortcutIconKind {
 object LauncherShortcutPlanner {
     const val MAX_TOTAL_SHORTCUTS: Int = 4
     const val STATIC_SHORTCUT_COUNT: Int = 2
+    const val CORE_VOICE_COMMAND_COUNT: Int = 4
     const val MAX_DYNAMIC_SHORTCUTS: Int = MAX_TOTAL_SHORTCUTS - STATIC_SHORTCUT_COUNT
     const val RANK_DYNAMIC_SAVED_ACCOUNT: Int = 0
     const val RANK_DYNAMIC_FAVORITE_LANDMARK: Int = 1
+    const val RANK_ASSISTANT_BASE: Int = 10
+    const val MAX_ASSISTANT_ROUTINES: Int = 6
+    const val MAX_ASSISTANT_LANDMARKS: Int = 5
     private const val MAX_SHORT_LABEL_CHARS = 24
     private const val MAX_LONG_LABEL_CHARS = 48
+    private const val MAX_THING_QUERY_CHARS = 128
 
     /** Nil UUID is no identity: it must never name a landmark, outfit or resident. */
     private fun UUID.isNilIdentity(): Boolean = mostSignificantBits == 0L && leastSignificantBits == 0L
@@ -200,13 +253,160 @@ object LauncherShortcutPlanner {
                         LauncherShortcutActions.EXTRA_LANDMARK_NAME to landmarkName,
                     ),
                     iconKind = ShortcutIconKind.LANDMARK,
+                    capabilityBindings = listOf(
+                        ShortcutCapabilityBinding(
+                            capability = LauncherShortcutActions.CAPABILITY_GET_THING,
+                            parameter = LauncherShortcutActions.PARAM_THING_NAME,
+                            values = listOf(landmarkName),
+                        ),
+                    ),
                 )
         }
 
         return planned.take(dynamicBudget)
     }
 
-    /** Pure JVM-testable parser for launcher shortcut and AppSearch deep-link intents. */
+    /**
+     * Plans Assistant-only dynamic shortcuts pushed via `ShortcutManagerCompat.pushDynamicShortcut`
+     * beyond the 4-slot Android launcher menu cap. Uses rank values >= [RANK_ASSISTANT_BASE] so
+     * launcher slots 0..1 (`dynamic_saved_account`, `dynamic_favorite_landmark`) keep priority.
+     *
+     * Never includes passwords, MFA tokens, or raw session credentials, and excludes routines
+     * containing tools disallowed by [QuickRoutineRunner.isToolAllowedInRoutine].
+     */
+    fun planAssistantShortcuts(
+        favoriteLandmarks: List<InventoryItem>,
+        routines: List<QuickRoutine>,
+        muteVoiceShortLabel: String = "Mute Voice",
+        muteVoiceLongLabel: String = "Mute or unmute voice",
+        onlineFriendsShortLabel: String = "Online Friends",
+        onlineFriendsLongLabel: String = "Open online friends",
+        resolveRoutineDisplayName: (QuickRoutine) -> String = { it.name },
+        formatRunRoutineLongLabel: (routineName: String) -> String = { name -> "Run routine: $name" },
+        formatTeleportLandmarkLongLabel: (landmarkName: String) -> String = { name -> "Teleport to $name" },
+    ): List<DynamicShortcutSpec> {
+        val planned = ArrayList<DynamicShortcutSpec>()
+        var nextRank = RANK_ASSISTANT_BASE
+
+        planned += DynamicShortcutSpec(
+            id = LauncherShortcutActions.ID_ASSISTANT_MUTE_VOICE,
+            shortLabel = truncateLabel(muteVoiceShortLabel, MAX_SHORT_LABEL_CHARS),
+            longLabel = truncateLabel(muteVoiceLongLabel, MAX_LONG_LABEL_CHARS),
+            action = LauncherShortcutActions.ACTION_TOGGLE_VOICE_MUTE,
+            rank = nextRank++,
+            extras = emptyMap(),
+            iconKind = ShortcutIconKind.VOICE_MUTE,
+            capabilityBindings = listOf(
+                ShortcutCapabilityBinding(
+                    capability = LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE,
+                    parameter = LauncherShortcutActions.PARAM_FEATURE,
+                    values = listOf("Mute Voice", "Toggle Voice Mute", "Unmute Voice", muteVoiceShortLabel)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
+                ),
+            ),
+        )
+
+        planned += DynamicShortcutSpec(
+            id = LauncherShortcutActions.ID_ASSISTANT_ONLINE_FRIENDS,
+            shortLabel = truncateLabel(onlineFriendsShortLabel, MAX_SHORT_LABEL_CHARS),
+            longLabel = truncateLabel(onlineFriendsLongLabel, MAX_LONG_LABEL_CHARS),
+            action = LauncherShortcutActions.ACTION_OPEN_ONLINE_FRIENDS,
+            rank = nextRank++,
+            extras = emptyMap(),
+            iconKind = ShortcutIconKind.ONLINE_FRIENDS,
+            capabilityBindings = listOf(
+                ShortcutCapabilityBinding(
+                    capability = LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE,
+                    parameter = LauncherShortcutActions.PARAM_FEATURE,
+                    values = listOf("Online Friends", "Friends", onlineFriendsShortLabel)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
+                ),
+            ),
+        )
+
+        val eligibleRoutines = routines
+            .asSequence()
+            .filter { routine ->
+                val cleanId = routine.id.trim()
+                PairingPayloadCodec.isValidRoutineId(cleanId) &&
+                    routine.steps.all { step -> QuickRoutineRunner.isToolAllowedInRoutine(step.toolName) }
+            }
+            .distinctBy { it.id.trim().lowercase(Locale.ROOT) }
+            .take(MAX_ASSISTANT_ROUTINES)
+
+        for (routine in eligibleRoutines) {
+            val cleanId = routine.id.trim()
+            val displayName = resolveRoutineDisplayName(routine).trim().ifBlank { routine.name.trim() }.ifBlank { cleanId }
+            planned += DynamicShortcutSpec(
+                id = assistantRoutineShortcutId(cleanId),
+                shortLabel = truncateLabel(displayName, MAX_SHORT_LABEL_CHARS),
+                longLabel = truncateLabel(formatRunRoutineLongLabel(displayName), MAX_LONG_LABEL_CHARS),
+                action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+                rank = nextRank++,
+                extras = mapOf(
+                    LauncherShortcutActions.EXTRA_ROUTINE_ID to cleanId,
+                    LauncherShortcutActions.EXTRA_ROUTINE_NAME to displayName,
+                    LauncherShortcutActions.EXTRA_TRIGGER_SOURCE to LauncherShortcutActions.TRIGGER_SOURCE_VOICE_ASSISTANT,
+                ),
+                iconKind = ShortcutIconKind.ROUTINE,
+                capabilityBindings = listOf(
+                    ShortcutCapabilityBinding(
+                        capability = LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE,
+                        parameter = LauncherShortcutActions.PARAM_FEATURE,
+                        values = listOf(displayName, "Run $displayName")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct(),
+                    ),
+                ),
+            )
+        }
+
+        val validLandmarks = favoriteLandmarks
+            .asSequence()
+            .filter { item -> item.name.isNotBlank() && item.assetId?.isNilIdentity() == false }
+            .distinctBy { it.assetId!! }
+            .take(MAX_ASSISTANT_LANDMARKS)
+            .toList()
+
+        // Skip index 0 only if it is already covered by ID_DYNAMIC_FAVORITE_LANDMARK, or include
+        // landmarks from index 1 onward in Assistant-only slots so Assistant indexes all top landmarks.
+        for (item in validLandmarks.drop(1)) {
+            val landmarkName = item.name.trim()
+            val assetId = item.assetId!!
+            planned += DynamicShortcutSpec(
+                id = assistantLandmarkShortcutId(assetId),
+                shortLabel = truncateLabel(landmarkName, MAX_SHORT_LABEL_CHARS),
+                longLabel = truncateLabel(formatTeleportLandmarkLongLabel(landmarkName), MAX_LONG_LABEL_CHARS),
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                rank = nextRank++,
+                extras = mapOf(
+                    LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID to assetId.toString(),
+                    LauncherShortcutActions.EXTRA_LANDMARK_NAME to landmarkName,
+                ),
+                iconKind = ShortcutIconKind.LANDMARK,
+                capabilityBindings = listOf(
+                    ShortcutCapabilityBinding(
+                        capability = LauncherShortcutActions.CAPABILITY_GET_THING,
+                        parameter = LauncherShortcutActions.PARAM_THING_NAME,
+                        values = listOf(landmarkName),
+                    ),
+                ),
+            )
+        }
+
+        return planned
+    }
+
+    fun assistantRoutineShortcutId(routineId: String): String = "${LauncherShortcutActions.ID_ASSISTANT_ROUTINE_PREFIX}${routineId.trim()}"
+
+    fun assistantLandmarkShortcutId(assetId: UUID): String = "${LauncherShortcutActions.ID_ASSISTANT_LANDMARK_PREFIX}$assetId"
+
+    /** Pure JVM-testable parser for launcher shortcut, App Actions BII, and AppSearch deep-link intents. */
     fun parseShortcutAction(
         action: String?,
         gridKey: String? = null,
@@ -223,6 +423,9 @@ object LauncherShortcutPlanner {
         friendName: String? = null,
         routineId: String? = null,
         routineName: String? = null,
+        feature: String? = null,
+        thingName: String? = null,
+        triggerSource: String? = null,
         landmarkFallback: String = "Favorite Landmark",
         outfitFallback: String = "Outfit",
         residentFallback: String = "Resident",
@@ -230,6 +433,14 @@ object LauncherShortcutPlanner {
         LauncherShortcutActions.ACTION_TELEPORT_HOME -> LauncherShortcutAction.TeleportHome
 
         LauncherShortcutActions.ACTION_UPLOAD_TEXTURE -> LauncherShortcutAction.UploadTexture
+
+        LauncherShortcutActions.ACTION_TOGGLE_VOICE_MUTE -> LauncherShortcutAction.ToggleVoiceMute
+
+        LauncherShortcutActions.ACTION_OPEN_ONLINE_FRIENDS -> LauncherShortcutAction.OpenOnlineFriends
+
+        LauncherShortcutActions.ACTION_OPEN_APP_FEATURE -> parseOpenAppFeature(feature)
+
+        LauncherShortcutActions.ACTION_GET_THING -> parseGetThing(thingName)
 
         LauncherShortcutActions.ACTION_SWITCH_ACCOUNT -> {
             val cleanGrid = gridKey?.trim().orEmpty()
@@ -309,6 +520,7 @@ object LauncherShortcutPlanner {
                 LauncherShortcutAction.RunRoutine(
                     routineId = cleanRoutineId,
                     routineName = routineName?.trim().orEmpty().ifBlank { cleanRoutineId },
+                    viaVoiceAssistant = triggerSource?.trim() == LauncherShortcutActions.TRIGGER_SOURCE_VOICE_ASSISTANT,
                 )
             } else {
                 null
@@ -316,6 +528,32 @@ object LauncherShortcutPlanner {
         }
 
         else -> null
+    }
+
+    private fun parseOpenAppFeature(rawFeature: String?): LauncherShortcutAction? {
+        val normalized = rawFeature?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
+        if (normalized.isEmpty() || normalized.any { it.isISOControl() }) return null
+        return when (normalized) {
+            "teleport home", "go home", "home" -> LauncherShortcutAction.TeleportHome
+
+            "mute voice", "unmute voice", "toggle voice mute", "mute mic", "mute microphone", "mute" ->
+                LauncherShortcutAction.ToggleVoiceMute
+
+            "online friends", "open online friends", "friends", "who is online" ->
+                LauncherShortcutAction.OpenOnlineFriends
+
+            "upload texture", "upload" -> LauncherShortcutAction.UploadTexture
+
+            else -> null
+        }
+    }
+
+    private fun parseGetThing(rawThingName: String?): LauncherShortcutAction? {
+        val clean = rawThingName?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+        if (clean.isEmpty() || clean.length > MAX_THING_QUERY_CHARS || clean.any { it.isISOControl() }) {
+            return null
+        }
+        return LauncherShortcutAction.GetThing(clean)
     }
 
     fun parseFromIntent(intent: Intent?, context: Context? = null): LauncherShortcutAction? {
@@ -339,6 +577,9 @@ object LauncherShortcutPlanner {
             friendName = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME),
             routineId = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID),
             routineName = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME),
+            feature = intent.getStringExtra(LauncherShortcutActions.EXTRA_FEATURE),
+            thingName = intent.getStringExtra(LauncherShortcutActions.EXTRA_THING_NAME),
+            triggerSource = intent.getStringExtra(LauncherShortcutActions.EXTRA_TRIGGER_SOURCE),
             landmarkFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK) } ?: "Favorite Landmark",
             outfitFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.OFFLINE_HUB_INVENTORY_TYPE_OUTFIT) } ?: "Outfit",
             residentFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT) } ?: "Resident",
@@ -350,6 +591,10 @@ object LauncherShortcutPlanner {
         when (intent.action) {
             LauncherShortcutActions.ACTION_TELEPORT_HOME,
             LauncherShortcutActions.ACTION_UPLOAD_TEXTURE,
+            LauncherShortcutActions.ACTION_TOGGLE_VOICE_MUTE,
+            LauncherShortcutActions.ACTION_OPEN_ONLINE_FRIENDS,
+            LauncherShortcutActions.ACTION_OPEN_APP_FEATURE,
+            LauncherShortcutActions.ACTION_GET_THING,
             LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
             LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
             LauncherShortcutActions.ACTION_EQUIP_OUTFIT,
@@ -372,6 +617,9 @@ object LauncherShortcutPlanner {
                 intent.removeExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_FEATURE)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_THING_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_TRIGGER_SOURCE)
             }
         }
     }
@@ -397,6 +645,13 @@ object LauncherShortcutPlanner {
                 LauncherShortcutActions.EXTRA_ROUTINE_NAME to displayName,
             ),
             iconKind = ShortcutIconKind.ROUTINE,
+            capabilityBindings = listOf(
+                ShortcutCapabilityBinding(
+                    capability = LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE,
+                    parameter = LauncherShortcutActions.PARAM_FEATURE,
+                    values = listOf(displayName, "Run $displayName").distinct(),
+                ),
+            ),
         )
     }
 
@@ -740,7 +995,94 @@ object LauncherShortcutPublisher {
         }
     }
 
-    private fun buildShortcutInfo(
+    /**
+     * Pushes Assistant-only capability-bound dynamic shortcuts (Mute Voice, Online Friends,
+     * eligible Quick Routines, and additional favorite landmarks) via
+     * [ShortcutManagerCompat.pushDynamicShortcut] while preserving launcher slots 0..1.
+     *
+     * When [syncEnabled] is `false`, removes previously pushed `assistant_*` shortcuts instead.
+     */
+    fun publishAssistantShortcuts(
+        context: Context,
+        favoriteLandmarks: List<InventoryItem>,
+        routines: List<QuickRoutine>,
+        syncEnabled: Boolean,
+        clockMs: () -> Long = { System.currentTimeMillis() },
+    ): VoiceShortcutsSyncSummary {
+        val existingAssistantIds = runCatching {
+            ShortcutManagerCompat.getDynamicShortcuts(context)
+                .map { it.id }
+                .filter { it.startsWith(LauncherShortcutActions.ID_ASSISTANT_PREFIX) }
+        }.getOrDefault(emptyList())
+
+        if (!syncEnabled) {
+            if (existingAssistantIds.isNotEmpty()) {
+                val _ = runCatching {
+                    ShortcutManagerCompat.removeDynamicShortcuts(context, existingAssistantIds)
+                    ShortcutManagerCompat.removeLongLivedShortcuts(context, existingAssistantIds)
+                }
+            }
+            return VoiceShortcutsSyncSummary(
+                staticCount = LauncherShortcutPlanner.CORE_VOICE_COMMAND_COUNT,
+                dynamicCount = 0,
+                syncedRoutineIds = emptyList(),
+                syncedLandmarkNames = emptyList(),
+                lastSyncedAtMs = clockMs(),
+            )
+        }
+
+        val localized = LocalizedContextProvider.wrap(context)
+        val specs = LauncherShortcutPlanner.planAssistantShortcuts(
+            favoriteLandmarks = favoriteLandmarks,
+            routines = routines,
+            muteVoiceShortLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_MUTE_VOICE_SHORT)),
+            muteVoiceLongLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_MUTE_VOICE_LONG)),
+            onlineFriendsShortLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_SHORT)),
+            onlineFriendsLongLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_LONG)),
+            resolveRoutineDisplayName = { routine -> LocalizedQuickRoutines.localizedName(localized, routine) },
+            formatRunRoutineLongLabel = { routineName ->
+                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG), routineName)
+            },
+            formatTeleportLandmarkLongLabel = { landmarkName ->
+                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG), landmarkName)
+            },
+        )
+        val desiredIds = specs.mapTo(LinkedHashSet()) { it.id }
+        val staleIds = existingAssistantIds.filter { it !in desiredIds }
+        if (staleIds.isNotEmpty()) {
+            val _ = runCatching {
+                ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)
+                ShortcutManagerCompat.removeLongLivedShortcuts(context, staleIds)
+            }
+        }
+        for (spec in specs) {
+            val shortcutInfo = buildShortcutInfo(context, spec)
+            val _ = runCatching {
+                val _ = ShortcutManagerCompat.pushDynamicShortcut(context, shortcutInfo)
+            }
+        }
+
+        val syncedRoutineIds = specs
+            .filter { it.id.startsWith(LauncherShortcutActions.ID_ASSISTANT_ROUTINE_PREFIX) }
+            .mapNotNull { it.extras[LauncherShortcutActions.EXTRA_ROUTINE_ID] }
+        val syncedLandmarkNames = favoriteLandmarks
+            .asSequence()
+            .filter { item -> item.name.isNotBlank() && item.assetId != null && (item.assetId!!.mostSignificantBits != 0L || item.assetId!!.leastSignificantBits != 0L) }
+            .distinctBy { it.assetId!! }
+            .take(LauncherShortcutPlanner.MAX_ASSISTANT_LANDMARKS)
+            .map { it.name.trim() }
+            .toList()
+
+        return VoiceShortcutsSyncSummary(
+            staticCount = LauncherShortcutPlanner.CORE_VOICE_COMMAND_COUNT,
+            dynamicCount = syncedRoutineIds.size + syncedLandmarkNames.size,
+            syncedRoutineIds = syncedRoutineIds,
+            syncedLandmarkNames = syncedLandmarkNames,
+            lastSyncedAtMs = clockMs(),
+        )
+    }
+
+    internal fun buildShortcutInfo(
         context: Context,
         spec: DynamicShortcutSpec,
     ): ShortcutInfoCompat {
@@ -755,14 +1097,33 @@ object LauncherShortcutPublisher {
             ShortcutIconKind.ACCOUNT -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ACCOUNT)
             ShortcutIconKind.LANDMARK -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_LANDMARK)
             ShortcutIconKind.ROUTINE -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ROUTINE)
+            ShortcutIconKind.VOICE_MUTE -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_MIC_OFF)
+            ShortcutIconKind.ONLINE_FRIENDS -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_FRIENDS)
         }
-        return ShortcutInfoCompat.Builder(context, spec.id)
+        val builder = ShortcutInfoCompat.Builder(context, spec.id)
             .setShortLabel(spec.shortLabel)
             .setLongLabel(spec.longLabel)
             .setRank(spec.rank)
             .setIcon(IconCompat.createWithResource(context, iconRes))
             .setIntent(launchIntent)
-            .build()
+        applyCapabilityBindings(builder, spec.capabilityBindings)
+        return builder.build()
+    }
+
+    // App Actions capability bindings remain required on Android 10-15 via core-google-shortcuts
+    // alongside LinkpointAppFunctionService on Android 16+.
+    @Suppress("DEPRECATION")
+    private fun applyCapabilityBindings(
+        builder: ShortcutInfoCompat.Builder,
+        bindings: List<ShortcutCapabilityBinding>,
+    ) {
+        for (binding in bindings) {
+            val _ = builder.addCapabilityBinding(
+                binding.capability,
+                binding.parameter,
+                binding.values,
+            )
+        }
     }
 
     private fun extractManagedShortcutExtras(intent: Intent): Map<String, String> = buildMap {
@@ -802,12 +1163,29 @@ object LauncherShortcutPublisher {
             routineId = routine.id,
             routineName = localizedRoutineName,
         )
-        val shortcutInfo = ShortcutInfoCompat.Builder(context, spec.id)
+        val builder = ShortcutInfoCompat.Builder(context, spec.id)
             .setShortLabel(spec.shortLabel)
             .setLongLabel(spec.longLabel)
             .setIcon(IconCompat.createWithResource(context, ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ROUTINE)))
             .setIntent(launchIntent)
-            .build()
+        applyCapabilityBindings(builder, spec.capabilityBindings)
+        val shortcutInfo = builder.build()
+        val appContext = context.applicationContext ?: context
+        if (runCatching { Prefs(appContext).voiceShortcutsSyncEnabled }.getOrDefault(false) &&
+            routine.steps.all { step -> QuickRoutineRunner.isToolAllowedInRoutine(step.toolName) }
+        ) {
+            val assistantSpec = spec.copy(
+                id = LauncherShortcutPlanner.assistantRoutineShortcutId(routine.id),
+                rank = LauncherShortcutPlanner.RANK_ASSISTANT_BASE,
+                extras = spec.extras + (
+                    LauncherShortcutActions.EXTRA_TRIGGER_SOURCE to
+                        LauncherShortcutActions.TRIGGER_SOURCE_VOICE_ASSISTANT
+                    ),
+            )
+            val _ = runCatching {
+                val _ = ShortcutManagerCompat.pushDynamicShortcut(context, buildShortcutInfo(context, assistantSpec))
+            }
+        }
         return runCatching {
             ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
         }.getOrDefault(false)
@@ -822,12 +1200,21 @@ object LauncherShortcutPublisher {
 
             LauncherShortcutAction.UploadTexture -> LauncherShortcutActions.ID_STATIC_UPLOAD_TEXTURE
 
+            LauncherShortcutAction.ToggleVoiceMute -> LauncherShortcutActions.ID_ASSISTANT_MUTE_VOICE
+
+            LauncherShortcutAction.OpenOnlineFriends -> LauncherShortcutActions.ID_ASSISTANT_ONLINE_FRIENDS
+
             is LauncherShortcutAction.SwitchAccount -> LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT
 
             is LauncherShortcutAction.TeleportLandmark -> LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK
 
-            is LauncherShortcutAction.RunRoutine -> LauncherShortcutPlanner.pinnedRoutineShortcutId(action.routineId)
+            is LauncherShortcutAction.RunRoutine -> if (action.viaVoiceAssistant) {
+                LauncherShortcutPlanner.assistantRoutineShortcutId(action.routineId)
+            } else {
+                LauncherShortcutPlanner.pinnedRoutineShortcutId(action.routineId)
+            }
 
+            is LauncherShortcutAction.GetThing,
             is LauncherShortcutAction.TeleportLocation,
             is LauncherShortcutAction.EquipOutfit,
             is LauncherShortcutAction.OpenFriendIm,

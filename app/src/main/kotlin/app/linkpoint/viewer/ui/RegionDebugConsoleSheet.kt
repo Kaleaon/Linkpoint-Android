@@ -76,9 +76,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.clampHeightBoundsToViewport
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -455,22 +455,12 @@ fun RegionDebugConsoleSheet(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (unavailableReason != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerHigh,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus()
-                        .testTag("region_debug_console_unavailable_banner"),
-                ) {
-                    Text(
-                        text = unavailableReason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = unavailableReason,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    modifier = Modifier.testTag("region_debug_console_unavailable_banner"),
+                )
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {

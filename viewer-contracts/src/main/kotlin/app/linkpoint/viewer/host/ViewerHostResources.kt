@@ -448,6 +448,7 @@ enum class ViewerHostStringKey(
     QUICK_ROUTINE_STEALTH_AWAY_SUMMARY("Stop movement, set presence to Away, and reset avatar pose"),
     QUICK_ROUTINE_TRIGGER_SOURCE_NFC("NFC tag"),
     QUICK_ROUTINE_TRIGGER_SOURCE_URI("URI link"),
+    QUICK_ROUTINE_TRIGGER_SOURCE_VOICE_ASSISTANT("Google Assistant"),
     SERVICE_ACTION_DISCONNECT("Disconnect"),
     SERVICE_ACTION_DISCONNECT_ALL("Disconnect all"),
     SERVICE_ACTION_EVACUATE("Evacuate"),
@@ -690,6 +691,10 @@ enum class ViewerHostStringKey(
     SHELL_UPDATE_READY_TITLE("Update ready"),
     SHELL_WEAR_SNAPSHOT_SAVE_FAILED("Could not save snapshot on phone"),
     SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE("Open the 3D view on your phone to capture a snapshot"),
+    SHORTCUT_MUTE_VOICE_LONG("Mute or unmute voice"),
+    SHORTCUT_MUTE_VOICE_SHORT("Mute Voice"),
+    SHORTCUT_ONLINE_FRIENDS_LONG("Open online friends"),
+    SHORTCUT_ONLINE_FRIENDS_SHORT("Online Friends"),
     SHORTCUT_RUN_ROUTINE_LONG("Run routine: %1\$s"),
     SHORTCUT_SWITCH_ACCOUNT_LONG("Switch to %1\$s (%2\$s)"),
     SHORTCUT_TELEPORT_LANDMARK_LONG("Teleport to %1\$s"),
@@ -1301,7 +1306,9 @@ enum class ViewerHostDrawableKey {
     IC_QS_VOICE_MIC,
     IC_QS_VOICE_MIC_OFF,
     IC_SHORTCUT_ACCOUNT,
+    IC_SHORTCUT_FRIENDS,
     IC_SHORTCUT_LANDMARK,
+    IC_SHORTCUT_MIC_OFF,
     IC_SHORTCUT_ROUTINE,
 }
 

@@ -2,13 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,11 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -30,17 +24,15 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import kotlin.math.abs
 
@@ -208,45 +200,23 @@ internal fun PhototoolsEnvironmentTabContent(
         modifier = Modifier.testTag("phototools_accordion_env_atmosphere"),
     ) {
         controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
-                contentColor = cs.onSurfaceVariant,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("phototools_postfx_cap_notice"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Info,
-                        contentDescription = null,
-                        tint = cs.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(
-                            when (noticeKey) {
-                                PhototoolsPostFxNoticeKey.BATTERY_SAVER ->
-                                    R.string.settings_graphics_phototools_postfx_battery_saver_notice
+            ThemedInlineStatusBanner(
+                message = stringResource(
+                    when (noticeKey) {
+                        PhototoolsPostFxNoticeKey.BATTERY_SAVER ->
+                            R.string.settings_graphics_phototools_postfx_battery_saver_notice
 
-                                PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
-                                    R.string.settings_graphics_phototools_postfx_thermal_notice
+                        PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
+                            R.string.settings_graphics_phototools_postfx_thermal_notice
 
-                                PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
-                                    R.string.settings_graphics_phototools_postfx_constrained_notice
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
+                        PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
+                            R.string.settings_graphics_phototools_postfx_constrained_notice
+                    },
+                ),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Status.Info,
+                modifier = Modifier.testTag("phototools_postfx_cap_notice"),
+            )
         }
         ThemedChip(
             selected = controlCap.skyAuroraEnabled && auroraSettings.skyAuroraForcePreview,
@@ -380,33 +350,12 @@ internal fun PhototoolsEnvironmentTabContent(
         )
 
         backendCap.phototoolsGlesNotice?.let { noticeText ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
-                contentColor = cs.onSurfaceVariant,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("phototools_gles_notice"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Info,
-                        contentDescription = null,
-                        tint = cs.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = noticeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = noticeText,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Status.Info,
+                modifier = Modifier.testTag("phototools_gles_notice"),
+            )
         }
     }
 
