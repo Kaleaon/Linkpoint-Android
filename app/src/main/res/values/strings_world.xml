@@ -3058,6 +3058,11 @@
     <string name="world_command_palette_voice_state_idle">Idle</string>
     <string name="world_command_palette_voice_state_listening">Listening</string>
     <string name="world_command_palette_voice_stop_cd">Stop listening</string>
+    <string name="world_compass_guidance_chip_cd_locked">Compass guidance locked on target. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_off">Compass guidance off. Tap to enable spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_on">Compass guidance on. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_label">Compass</string>
+    <string name="world_compass_guidance_chip_locked">Compass · Locked</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>

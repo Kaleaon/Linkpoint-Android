@@ -3132,6 +3132,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp Klassik, gebürstete Gunmetal-Fasen mit neongrüner LED-Anzeige und EQ-Balken</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB Mitternachtswelle</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB Welle, ruhige PlayStation-Seidenwellen in Obsidian-Indigo mit Eiscyan und Violett</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensität der Wegführung</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Skaliert die Stärke von Richtungsrasten, Annäherungsimpulsen und Ankunftssignalen</string>
+    <string name="settings_wayfinding_haptics_summary_off">Aus — Baken, verfolgte Freunde und Tourstopps lösen keine Kompass-Haptik aus</string>
+    <string name="settings_wayfinding_haptics_summary_on">Richtungsraste, Annäherungsimpulse und Ankunftssignal für Baken, Freunde und Tourstopps</string>
+    <string name="settings_wayfinding_haptics_title">Haptischer Raumkompass</string>
     <string name="settings_world_haptics_intensity_label">Intensität der Welthaptik</string>
     <string name="settings_world_haptics_intensity_summary">Skaliert die Stärke der Telefon-Wellenformen und des Bluetooth-Gamepad-Rumbles</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Aus — Weltereignis-Vibrationen folgen dem Intensitätsregler und Bitte nicht stören</string>

@@ -3078,6 +3078,11 @@
     <string name="world_command_palette_voice_state_idle">Inattivo</string>
     <string name="world_command_palette_voice_state_listening">In ascolto</string>
     <string name="world_command_palette_voice_stop_cd">Interrompi ascolto</string>
+    <string name="world_compass_guidance_chip_cd_locked">Bussola agganciata al bersaglio. Tocca per mettere in pausa l’aptica spaziale</string>
+    <string name="world_compass_guidance_chip_cd_off">Guida bussola disattivata. Tocca per attivare l’aptica spaziale</string>
+    <string name="world_compass_guidance_chip_cd_on">Guida bussola attivata. Tocca per mettere in pausa l’aptica spaziale</string>
+    <string name="world_compass_guidance_chip_label">Bussola</string>
+    <string name="world_compass_guidance_chip_locked">Bussola · Agganciata</string>
     <string name="world_confirm_delete_action">Elimina</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" è bloccato per evitare modifiche accidentali. Vuoi davvero eliminarlo dalla regione?</string>
     <string name="world_confirm_delete_locked_object_title">Eliminare l\'oggetto bloccato?</string>

@@ -3057,6 +3057,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp 클래식, 브러시드 건메탈 베벨과 상징적 네온그린 LED 및 EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB 미드나이트 웨이브</string>
     <string name="settings_theme_palette_xmb_wave_note">XMB 웨이브, 아이스 시안과 바이올렛이 빛나는 옵시디언 인디고 실크 파동</string>
+    <string name="settings_wayfinding_haptics_intensity_label">길 안내 햅틱 강도</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">방향 고정 진동, 근접 펄스, 도착 신호의 세기를 조절합니다</string>
+    <string name="settings_wayfinding_haptics_summary_off">꺼짐 — 비콘, 추적 중인 친구, 투어 경유지가 나침반 햅틱을 발생시키지 않습니다</string>
+    <string name="settings_wayfinding_haptics_summary_on">비콘, 친구, 투어 경유지에 대해 방향 고정 진동, 근접 펄스, 도착 알림을 제공합니다</string>
+    <string name="settings_wayfinding_haptics_title">촉각 공간 나침반</string>
     <string name="settings_world_haptics_intensity_label">월드 햅틱 강도</string>
     <string name="settings_world_haptics_intensity_summary">월드 이벤트용 휴대전화 파형과 블루투스 게임패드 진동 강도를 조절합니다</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">꺼짐 — 월드 이벤트 진동이 강도 슬라이더와 방해 금지 상태를 따릅니다</string>

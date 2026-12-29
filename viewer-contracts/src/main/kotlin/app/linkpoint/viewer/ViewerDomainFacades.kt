@@ -209,6 +209,9 @@ interface HapticsFacade {
     val worldHapticsQuietMode: StateFlow<Boolean>
     val musicBeatHapticsEnabled: StateFlow<Boolean>
     val musicBeatHapticsIntensity: StateFlow<Float>
+    val wayfindingHapticsEnabled: StateFlow<Boolean>
+    val wayfindingHapticsIntensity: StateFlow<Float>
+    val wayfindingGuidanceState: StateFlow<WayfindingGuidanceState>
 
     fun setHapticFeedbackEnabled(enabled: Boolean)
     fun setWorldHapticsEnabled(enabled: Boolean)
@@ -217,6 +220,8 @@ interface HapticsFacade {
     fun setWorldHapticsQuietMode(enabled: Boolean)
     fun setMusicBeatHapticsEnabled(enabled: Boolean)
     fun setMusicBeatHapticsIntensity(intensity: Float)
+    fun setWayfindingHapticsEnabled(enabled: Boolean)
+    fun setWayfindingHapticsIntensity(intensity: Float)
 }
 
 /**
