@@ -60,6 +60,7 @@ import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -89,6 +90,13 @@ import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
+
+internal fun shouldShowVenueProfileHudChip(
+    venueProfileState: ParcelVenueUiState,
+    activeTool: ActiveWorldTool,
+): Boolean = venueProfileState.savedProfile != null ||
+    venueProfileState.isProfileApplied ||
+    activeTool == ActiveWorldTool.VENUE_PROFILE
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -283,7 +291,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
             }
-            if (venueProfileState.currentLocation?.parcel != null || activeTool == ActiveWorldTool.VENUE_PROFILE) {
+            if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
                     venueProfileState.isProfileApplied ||
                     (venueProfileState.savedProfile != null && venueProfileState.savedProfile?.paused != true)
