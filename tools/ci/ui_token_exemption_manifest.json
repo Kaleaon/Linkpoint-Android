@@ -109,6 +109,7 @@
     "DesignPackShells.kt",
     "PeopleScreens.kt",
     "PipBoyConsoleShell.kt",
+    "components/ThemedHudChrome.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [

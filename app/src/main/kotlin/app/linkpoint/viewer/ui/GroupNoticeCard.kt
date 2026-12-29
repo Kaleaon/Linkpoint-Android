@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -349,7 +346,7 @@ internal fun GroupNoticeCard(
                             .testTag("notice_save_calendar_${notice.id}"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.event_action_save_to_calendar))
                     }
@@ -372,7 +369,7 @@ internal fun GroupNoticeCard(
                             ThemedButtonVariant.OUTLINED
                         },
                     ) {
-                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Comms.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(
@@ -392,7 +389,7 @@ internal fun GroupNoticeCard(
                             .testTag("notice_export_ics_${notice.id}"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.social_info_add_event_ics))
                     }
@@ -405,7 +402,7 @@ internal fun GroupNoticeCard(
                             .testTag("notice_export_ics_${notice.id}"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.social_info_export_ics))
                     }

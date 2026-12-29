@@ -47,6 +47,15 @@ enum class GlowBloomSummaryKey {
     DISABLED,
 }
 
+enum class AdaptiveExposureSummaryKey {
+    UNSUPPORTED_ES2,
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    ENABLED,
+    DISABLED,
+}
+
 enum class BloomStrengthSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
@@ -200,6 +209,12 @@ data class GraphicsControlCapabilities(
     val softShadowPcssEnabled: Boolean = true,
     val softShadowPcssBadgeKey: GraphicsCapabilityBadgeKey? = null,
     val effectsBudgetBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val adaptiveExposureEnabled: Boolean = !backend.isGles2Only && optionalPostFxEnabled,
+    val adaptiveExposureBadgeKey: GraphicsCapabilityBadgeKey? = if (backend.isGles2Only) {
+        GraphicsCapabilityBadgeKey.ES_3_0_PLUS
+    } else {
+        optionalPostFxBadgeKey
+    },
     val governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
     val governorBadgeKey: GraphicsCapabilityBadgeKey? = null,
 ) {
@@ -268,6 +283,17 @@ data class GraphicsControlCapabilities(
         tierPolicy.capOptionalPostFx -> GlowBloomSummaryKey.CONSTRAINED_TIER
         rawGlowOn -> GlowBloomSummaryKey.ENABLED
         else -> GlowBloomSummaryKey.DISABLED
+    }
+
+    fun effectiveAdaptiveExposureChecked(rawEnabled: Boolean): Boolean = adaptiveExposureEnabled && rawEnabled
+
+    fun adaptiveExposureSummaryKey(rawEnabled: Boolean): AdaptiveExposureSummaryKey = when {
+        backend.isGles2Only -> AdaptiveExposureSummaryKey.UNSUPPORTED_ES2
+        batterySaverEnabled -> AdaptiveExposureSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> AdaptiveExposureSummaryKey.THERMAL_THROTTLING
+        tierPolicy.capOptionalPostFx -> AdaptiveExposureSummaryKey.CONSTRAINED_TIER
+        rawEnabled -> AdaptiveExposureSummaryKey.ENABLED
+        else -> AdaptiveExposureSummaryKey.DISABLED
     }
 
     fun isBloomStrengthEnabled(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
@@ -550,6 +576,13 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
+    val adaptiveExposureEnabled = !backend.isGles2Only && optionalPostFxEnabled
+    val adaptiveExposureBadgeKey = if (backend.isGles2Only) {
+        GraphicsCapabilityBadgeKey.ES_3_0_PLUS
+    } else {
+        optionalPostFxBadgeKey
+    }
+
     val effectiveGovernorTier = when {
         batterySaverEnabled || thermalProtectionActive -> AdaptiveFrameGovernor.BudgetTier.CONSERVE
         else -> governorBudgetTier
@@ -615,6 +648,8 @@ fun resolveGraphicsControlCapabilities(
         softShadowPcssEnabled = softShadowPcssEnabled,
         softShadowPcssBadgeKey = softShadowPcssBadgeKey,
         effectsBudgetBadgeKey = effectsBudgetBadgeKey,
+        adaptiveExposureEnabled = adaptiveExposureEnabled,
+        adaptiveExposureBadgeKey = adaptiveExposureBadgeKey,
         governorBudgetTier = effectiveGovernorTier,
         governorBadgeKey = governorBadgeKey,
     )

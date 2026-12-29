@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -369,6 +371,104 @@ class DesktopChromeModelTest {
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
         assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun waiAriaMenuNavigation_tabDismissesOpenDropdownAndHoverHelpersSyncMenusAndItems() {
+        val floaters = defaultDesktopFloaters()
+
+        // Tab is unconsumed when no dropdown is open (allows normal focus traversal out of menubar).
+        val closedState = DesktopMenuNavigationState(focusedMenuIndex = 1, openMenu = null)
+        val closedTab = DesktopMenuNavigationReducer.onKeyDown(closedState, Key.Tab, floaters)
+        assertFalse(closedTab.consumed)
+        assertEquals(closedState, closedTab.state)
+        assertFalse(closedTab.releaseFocus)
+        assertNull(closedTab.sound)
+
+        // Tab closes an open dropdown without restoring header focus, releases focus, and emits close sound.
+        val openView = DesktopMenuNavigationReducer.openMenu(2, floaters)
+        val openTab = DesktopMenuNavigationReducer.onKeyDown(openView, Key.Tab, floaters)
+        assertTrue(openTab.consumed)
+        assertNull(openTab.state.openMenu)
+        assertEquals(-1, openTab.state.activeItemIndex)
+        assertNull(openTab.state.restoreFocusToMenuIndex)
+        assertTrue(openTab.releaseFocus)
+        assertEquals(UiInteractionSound.DRAWER_CLOSE, openTab.sound)
+        assertNull(openTab.invokedAction)
+
+        // Hovering a header while closed must not open a menu.
+        val hoverWhileClosed = DesktopMenuNavigationReducer.onHeaderHover(
+            state = closedState,
+            menuIndex = 0,
+            floaters = floaters,
+        )
+        assertEquals(closedState, hoverWhileClosed)
+
+        // Hovering a sibling header while open switches menus and skips disabled items.
+        val openFile = DesktopMenuNavigationReducer.openMenu(0, floaters)
+        val switchedToEdit = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = 1,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals(DesktopMenuId.EDIT, switchedToEdit.openMenu)
+        assertEquals(1, switchedToEdit.focusedMenuIndex)
+        val editItemsUndoDisabled = buildDesktopMenuItems(
+            DesktopMenuId.EDIT,
+            floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals("edit_redo", editItemsUndoDisabled[switchedToEdit.activeItemIndex].id)
+
+        // Hovering the already-open header is idempotent and preserves activeItemIndex.
+        val editWithSelectionMoved = switchedToEdit.copy(activeItemIndex = 3)
+        val rehoveredEdit = DesktopMenuNavigationReducer.onHeaderHover(
+            state = editWithSelectionMoved,
+            menuIndex = 1,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals(editWithSelectionMoved, rehoveredEdit)
+
+        // onItemHover updates activeItemIndex for interactive items only.
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
+        val snapshotIndex = fileItems.indexOfFirst { it.id == "file_snapshot" }
+        val separatorIndex = fileItems.indexOfFirst { it.isSeparator }
+        assertTrue(snapshotIndex >= 0)
+        assertTrue(separatorIndex >= 0)
+
+        val hoveredInteractive = DesktopMenuNavigationReducer.onItemHover(openFile, snapshotIndex, fileItems)
+        assertEquals(snapshotIndex, hoveredInteractive.activeItemIndex)
+
+        val hoveredSeparator = DesktopMenuNavigationReducer.onItemHover(hoveredInteractive, separatorIndex, fileItems)
+        assertEquals(hoveredInteractive, hoveredSeparator)
+
+        val hoveredOutOfBounds = DesktopMenuNavigationReducer.onItemHover(hoveredInteractive, 999, fileItems)
+        assertEquals(hoveredInteractive, hoveredOutOfBounds)
+
+        val undoIndex = editItemsUndoDisabled.indexOfFirst { it.id == "edit_undo" }
+        assertTrue(undoIndex >= 0)
+        assertFalse(editItemsUndoDisabled[undoIndex].isInteractive)
+        val hoveredDisabled = DesktopMenuNavigationReducer.onItemHover(switchedToEdit, undoIndex, editItemsUndoDisabled)
+        assertEquals(switchedToEdit, hoveredDisabled)
+
+        val hoveredWhileClosed = DesktopMenuNavigationReducer.onItemHover(closedState, 0, fileItems)
+        assertEquals(closedState, hoveredWhileClosed)
+
+        // findHoveredMenuHeaderIndex resolves matching header screen bounds and ignores misses.
+        val headerBounds = listOf(
+            Rect(left = 0f, top = 0f, right = 80f, bottom = 48f),
+            Rect(left = 84f, top = 0f, right = 160f, bottom = 48f),
+            null,
+        )
+        assertEquals(0, findHoveredMenuHeaderIndex(Offset(40f, 24f), headerBounds))
+        assertEquals(1, findHoveredMenuHeaderIndex(Offset(100f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(82f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(200f, 100f), headerBounds))
     }
 
     @Test
