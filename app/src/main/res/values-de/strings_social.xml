@@ -1451,6 +1451,11 @@
     <string name="social_people_detail_section_social">Sozial</string>
     <string name="social_people_detail_section_utilities">Werkzeuge</string>
     <string name="social_people_follow">Folgen</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez-Tag heute</string>
     <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
     <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
     <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
@@ -1627,6 +1632,14 @@
     <string name="social_profile_edit_classified_listing">Kleinanzeige bearbeiten</string>
     <string name="social_profile_edit_display_name">Bearbeiten des Anzeigenamens</string>
     <string name="social_profile_edit_pick">Favorit bearbeiten</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s · %3$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Gib eine gültige Real-Life-Foto-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_err_sl_portrait_uuid">Gib eine gültige SL-Porträt-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_error_delete_classified">Kleinanzeige konnte nicht gelöscht werden.</string>
@@ -1700,6 +1713,7 @@
         <item quantity="one">%1$d Rolle</item>
         <item quantity="other">%1$d Rollen</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Gemeinsam</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Gruppenprofil nicht verfügbar für %1$s.</string>
     <string name="social_profile_groups_empty">Keine öffentlichen Gruppen aufgeführt.</string>
@@ -1742,8 +1756,25 @@
     <string name="social_profile_request_tp_sent">Teleport-Anfrage an %1$s gesendet.</string>
     <string name="social_profile_resident_profile">Bewohnerprofil</string>
     <string name="social_profile_resident_uuid_clip_label">Bewohner-UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Nächster Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Nächster Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">An Rez-Tag erinnern</string>
+    <string name="social_profile_rez_day_remind_active">Rez-Tag-Erinnerung aktiv</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez-Tag-Erinnerung aus</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez-Tag-Erinnerung geplant</string>
+    <string name="social_profile_rez_day_reminder_canceled">Rez-Tag-Erinnerung für %1$s entfernt</string>
+    <string name="social_profile_rez_day_reminder_description">Wünsche %1$s einen schönen Rez-Tag.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Jährliche Rez-Tag-Erinnerung für %1$s eingerichtet</string>
+    <string name="social_profile_rez_day_reminder_title">Rez-Tag von %1$s</string>
+    <string name="social_profile_rez_day_today">Heute ist Rez-Tag!</string>
     <string name="social_profile_save_pick">Favorit speichern</string>
     <string name="social_profile_share_profile">Profil teilen</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d gemeinsame Gruppe</item>
+        <item quantity="other">%1$d gemeinsame Gruppen</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
     <string name="social_profile_status_clipboard_unavailable">Zugriff auf die Zwischenablage nicht möglich.</string>
     <string name="social_profile_status_copied_uuid">Bewohner-UUID in die Zwischenablage kopiert.</string>

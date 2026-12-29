@@ -181,9 +181,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.EVENT_READY_KIT_MISSING_LOOK_NOTICE -> R.string.event_ready_kit_missing_look_notice
         ViewerHostStringKey.EVENT_READY_KIT_MISSING_OUTFIT_NOTICE -> R.string.event_ready_kit_missing_outfit_notice
         ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT -> R.string.event_reminder_action_launch_ready_kit
+        ViewerHostStringKey.EVENT_REMINDER_ACTION_SEND_IM -> R.string.event_reminder_action_send_im
         ViewerHostStringKey.EVENT_REMINDER_ACTION_SNOOZE_10_MIN -> R.string.event_reminder_action_snooze_10_min
         ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW -> R.string.event_reminder_action_teleport_now
         ViewerHostStringKey.EVENT_REMINDER_NOTIFICATION_BODY -> R.string.event_reminder_notification_body
+        ViewerHostStringKey.EVENT_REMINDER_REZ_DAY_BODY -> R.string.event_reminder_rez_day_body
         ViewerHostStringKey.EVENT_REMINDER_UNKNOWN_REGION -> R.string.event_reminder_unknown_region
         ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_DISABLED -> R.string.external_routine_intent_error_disabled
         ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_INVALID_TOKEN -> R.string.external_routine_intent_error_invalid_token

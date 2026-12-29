@@ -251,6 +251,7 @@
     <string name="event_ready_kit_picker_done">Fertig</string>
     <string name="event_reminder_action_edit_kit">Paket bearbeiten</string>
     <string name="event_reminder_action_launch_ready_kit">Startpaket starten</string>
+    <string name="event_reminder_action_send_im">IM senden</string>
     <string name="event_reminder_action_snooze_10_min">10 Min. schlummern</string>
     <string name="event_reminder_action_teleport_now">Jetzt teleportieren</string>
     <string name="event_reminder_cancel_action">Erinnerung löschen</string>
@@ -275,6 +276,7 @@
     <string name="event_reminder_notification_body">Beginnt um %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Benachrichtigungen sind in den Android-Einstellungen deaktiviert. Erinnerung gespeichert, aber Hinweise erscheinen erst nach Freigabe.</string>
     <string name="event_reminder_picker_title">Teleport-Erinnerung planen</string>
+    <string name="event_reminder_rez_day_body">Rez-Tag-Erinnerung · %1$s</string>
     <string name="event_reminder_save_action">Erinnerung speichern</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport-Erinnerung mit ungefährem Zeitpunkt gespeichert. Erlaube Alarme &amp; Erinnerungen in den Android-Einstellungen für genaue Hinweise.</string>
     <string name="event_reminder_scheduled_feedback">Teleport-Erinnerung geplant.</string>
