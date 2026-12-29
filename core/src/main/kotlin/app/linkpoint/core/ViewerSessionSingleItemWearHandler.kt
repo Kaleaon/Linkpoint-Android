@@ -1117,9 +1117,18 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
             onSkippedCofSync()
             return false
         }
+        var syncDecisionReached = false
         val runSync: suspend () -> Boolean = {
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = triggerSync) {
+            var cofMutationSucceeded = false
+            appearanceBakeCoordinator.runCofMutationAndSync(
+                triggerSync = triggerSync,
+                shouldSync = {
+                    syncDecisionReached = true
+                    cofMutationSucceeded || !appearanceBakeCoordinator.isSsaEnabled
+                },
+            ) {
                 val shouldSyncOrder = cofMutation()
+                cofMutationSucceeded = shouldSyncOrder
                 val effectiveOrder = resolveStackableOrderAfterMutation?.invoke() ?: stackableOrderBySlot
                 if (!shouldSyncOrder) {
                     false
@@ -1130,7 +1139,7 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
                 }
             }
         }
-        return if (swallowCofErrors) {
+        val result = if (swallowCofErrors) {
             try {
                 if (timeoutMs != null) {
                     withTimeoutOrNull(timeoutMs) { runSync() } ?: false
@@ -1147,6 +1156,10 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
         } else {
             runSync()
         }
+        if (!syncDecisionReached && triggerSync && !appearanceBakeCoordinator.isSsaEnabled) {
+            syncAppearanceToGrid()
+        }
+        return result
     } finally {
         if (mutationToken != null) {
             releaseWearableLayerOrderMutation(mutationToken)
