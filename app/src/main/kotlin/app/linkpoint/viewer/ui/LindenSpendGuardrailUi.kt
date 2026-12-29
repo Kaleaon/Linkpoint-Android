@@ -53,6 +53,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -104,7 +106,7 @@ internal fun SpendGuardrailBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = containerColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f), containerColor = containerColor),
+        border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(borderColor, alpha = 0.7f), containerColor = containerColor),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Assertive }
@@ -568,7 +570,7 @@ internal fun TransactionLedgerCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(look.tileShape)
-                            .background(accentColor.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.themedSurfaceTint(accentColor, alpha = 0.14f))
                             .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
                         contentAlignment = Alignment.Center,
                     ) {

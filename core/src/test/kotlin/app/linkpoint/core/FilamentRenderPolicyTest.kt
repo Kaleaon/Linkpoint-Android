@@ -3038,4 +3038,130 @@ class FilamentRenderPolicyTest {
             }
         }
     }
+
+    @Test
+    fun `shouldUseWaterPlanarReflectionShadows enforces tier, battery saver, GPU overload, and shadowDetail transitions`() {
+        val normalPolicy = FilamentPowerLoadPolicy()
+        assertTrue(normalPolicy.allowWaterPlanarReflectionShadows)
+
+        // Tier gating: STANDARD and HIGH_END allow shadows when active; CONSTRAINED never does.
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaver = false,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = false,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                powerPolicy = normalPolicy,
+            ),
+        )
+
+        // Power, thermal, GPU overload, and conserve mode shed water reflection shadows then recover.
+        val constrainedPolicies = listOf(
+            FilamentPowerLoadPolicy(gpuOverloaded = true),
+            FilamentPowerLoadPolicy(thermalThrottling = true),
+            FilamentPowerLoadPolicy(conserveMode = true),
+            FilamentPowerLoadPolicy(batterySaverEnabled = true),
+        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (policy in constrainedPolicies) {
+                assertFalse(policy.allowWaterPlanarReflectionShadows)
+                assertFalse(
+                    FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                        sunShadowsActive = true,
+                        deviceTier = tier,
+                        batterySaver = false,
+                        powerPolicy = policy,
+                    ),
+                )
+            }
+            assertFalse(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    sunShadowsActive = true,
+                    deviceTier = tier,
+                    batterySaver = true,
+                    powerPolicy = normalPolicy,
+                ),
+            )
+            // shadowDetail overload: 0 disables, 1..3 enables under normal headroom, sheds on overload/reduction/battery saver.
+            assertFalse(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 0,
+                    deviceTier = tier,
+                ),
+            )
+            assertTrue(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 1,
+                    deviceTier = tier,
+                ),
+            )
+            assertTrue(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 3,
+                    deviceTier = tier,
+                ),
+            )
+            assertFalse(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 3,
+                    deviceTier = tier,
+                    batterySaver = true,
+                ),
+            )
+            assertFalse(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 3,
+                    deviceTier = tier,
+                    gpuOverloaded = true,
+                    powerPolicy = normalPolicy,
+                ),
+            )
+            assertFalse(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 3,
+                    deviceTier = tier,
+                    cascadeReduction = 1,
+                    powerPolicy = normalPolicy,
+                ),
+            )
+            assertTrue(
+                FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                    shadowDetail = 3,
+                    deviceTier = tier,
+                    gpuOverloaded = false,
+                    cascadeReduction = 0,
+                    powerPolicy = normalPolicy,
+                ),
+            )
+        }
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                shadowDetail = 3,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
 }

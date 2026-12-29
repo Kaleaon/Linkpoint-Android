@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -102,12 +103,12 @@ fun LanguagePickerSheet(
         onClose = onDismiss,
         closeTestTag = "language_sheet_close",
         closeContentDescription = stringResource(R.string.settings_language_close_cd),
+        compactBodyHeaderReserve = 240.dp,
         playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 148.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
@@ -116,7 +117,7 @@ fun LanguagePickerSheet(
             modifier = Modifier
                 .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .then(if (!isUnifiedScroll) Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.85f) else Modifier)
+                .then(if (!isUnifiedScroll) Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.72f) else Modifier)
                 .testTag("language_picker_sheet"),
         ) {
             ThemedTextField(

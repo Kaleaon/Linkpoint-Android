@@ -4,9 +4,9 @@ plugins {
     id("linkpoint.android-library")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits linkpoint.kotlin-compile-limiter and kotlin.compose so UI
-    // coordinators, layout solvers, and state models compile without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits linkpoint.kotlin-compile-limiter, kotlin.compose, and
+    // kotlin.serialization so UI coordinators, layout solvers, and state models compile
+    // without Compose or serialization IR overhead.
 }
 
 val isImportBuild = isImportBuild(project)
@@ -37,7 +37,6 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     if (hasViewerUiStateTestFixtures) {
         testFixturesImplementation(project(":viewer-data"))
     }

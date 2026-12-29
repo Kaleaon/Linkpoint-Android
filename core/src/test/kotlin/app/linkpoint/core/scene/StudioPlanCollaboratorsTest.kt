@@ -806,7 +806,7 @@ class StudioPlanCollaboratorsTest {
     }
 
     @Test
-    fun viewerSessionStudioPlanAdapterUsesMaterialFetcherPeekAndRequest() = runBlocking {
+    fun viewerSessionStudioPlanAdapterUsesMaterialFetcherPeekAndRequest() = runTest {
         val gridMatId = UUID.fromString("dddddddd-1000-4000-8000-000000000001")
         val missingMatId = UUID.fromString("dddddddd-1000-4000-8000-000000000002")
         val baseTexId = UUID.fromString("dddddddd-2000-4000-8000-000000000001")
@@ -840,34 +840,29 @@ class StudioPlanCollaboratorsTest {
                 maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val fetcher = MaterialFetcher(
-                http = fakeHttp,
-                scope = scope,
-                capability = { "http://sim.test/cap/viewer-asset" },
-            )
-            val viewerSession = createTestViewerSession(http = fakeHttp, scope = scope)
-            val adapter = ViewerSessionStudioPlanAdapter(viewerSession, materialFetcher = fetcher)
+        val fetcher = MaterialFetcher(
+            http = fakeHttp,
+            scope = backgroundScope,
+            capability = { "http://sim.test/cap/viewer-asset" },
+        )
+        val viewerSession = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+        val adapter = ViewerSessionStudioPlanAdapter(viewerSession, materialFetcher = fetcher)
 
-            val first = adapter.fetchBasePbrMaterial(gridMatId)
-            assertNotNull(first)
-            assertEquals(0.42f, first!!.metallicFactor, 1e-5f)
-            assertEquals(0.68f, first.roughnessFactor, 1e-5f)
-            assertEquals(baseTexId, first.textures[TextureSlot.BASE_COLOR])
-            assertEquals(1, httpFetchCount.get())
+        val first = adapter.fetchBasePbrMaterial(gridMatId)
+        assertNotNull(first)
+        assertEquals(0.42f, first!!.metallicFactor, 1e-5f)
+        assertEquals(0.68f, first.roughnessFactor, 1e-5f)
+        assertEquals(baseTexId, first.textures[TextureSlot.BASE_COLOR])
+        assertEquals(1, httpFetchCount.get())
 
-            // Cached hit via MaterialFetcher.peek incurs zero extra network requests.
-            val second = adapter.fetchBasePbrMaterial(gridMatId)
-            assertNotNull(second)
-            assertEquals(1, httpFetchCount.get())
+        // Cached hit via MaterialFetcher.peek incurs zero extra network requests.
+        val second = adapter.fetchBasePbrMaterial(gridMatId)
+        assertNotNull(second)
+        assertEquals(1, httpFetchCount.get())
 
-            // Unreachable grid material returns null cleanly.
-            assertNull(adapter.fetchBasePbrMaterial(missingMatId))
-            assertEquals(2, httpFetchCount.get())
-        } finally {
-            scope.cancel()
-        }
+        // Unreachable grid material returns null cleanly.
+        assertNull(adapter.fetchBasePbrMaterial(missingMatId))
+        assertEquals(2, httpFetchCount.get())
     }
 
     @Test

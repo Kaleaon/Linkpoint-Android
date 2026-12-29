@@ -48,7 +48,6 @@ dependencies {
     implementation(project(":viewer-contracts"))
     implementation(project(":viewer-data"))
     implementation(libs.androidx.core)
-    implementation(libs.androidx.tracing)
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.kotlinx.coroutines.android)

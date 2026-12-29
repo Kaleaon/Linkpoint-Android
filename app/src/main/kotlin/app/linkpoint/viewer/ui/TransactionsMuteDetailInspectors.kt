@@ -16,6 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
@@ -219,6 +221,9 @@ internal fun MuteListDetailInspector(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isConnectedState by rememberUpdatedState(isConnected)
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
     val blacklist by host.assetBlacklist.collectAsStateWithLifecycle()
 
@@ -311,6 +316,7 @@ internal fun MuteListDetailInspector(
                     ) {
                         ThemedButton(
                             onClick = {
+                                if (!isConnected) return@ThemedButton
                                 val entrySnapshot = liveEntry
                                 if (entrySnapshot == null) {
                                     selectionState.clearMuteSelection()
@@ -328,6 +334,7 @@ internal fun MuteListDetailInspector(
                                         undoLabel = ctx.getString(R.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
+                                        if (!isConnectedState) return@showUndo
                                         try {
                                             host.session.muteEntity(
                                                 id = entrySnapshot.id,
@@ -374,6 +381,7 @@ internal fun MuteListDetailInspector(
                                     )
                                 }
                             },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

@@ -543,4 +543,111 @@ class TabletAdaptiveSizingGuardrailTest {
             violations.size == 1 && violations.single().contains("Bad Else Branch").not() && violations.single().contains("Column"),
         )
     }
+
+    @Test
+    fun scannerFlagsUnconditionalWidePolicyOnSingleColumnContainers() {
+        val source =
+            """
+            @Composable
+            fun BadSingleColumnWideViews(items: List<String>, onClose: () -> Unit) {
+                ResponsiveScreenContainer(widthPolicy = PanelContentWidthPolicy.WIDE_GRID) {
+                    LazyColumn {
+                        items(items) { Text(it) }
+                    }
+                }
+                ResponsiveLazyColumn(widthPolicy = PanelContentWidthPolicy.WIDE_GRID) {
+                    items(items) { Text(it) }
+                }
+                ThemedToolPanel(
+                    title = "Area Search",
+                    onClose = onClose,
+                    widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                ) {
+                    LazyColumn {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+
+            @Composable
+            fun BadFullSpanOnlyGrid(items: List<String>) {
+                val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+                    maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                    lookMeasure = null,
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                )
+                LazyVerticalGrid(
+                    // guardrail-allow-unbounded-adaptive-grid: full-span-only fixture
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    modifier = Modifier.widthIn(max = effectiveMaxWidth),
+                ) {
+                    item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                        LazyRow {
+                            items(items) { Text(it) }
+                        }
+                    }
+                    items(items, span = { GridItemSpan(maxLineSpan) }) {
+                        Text(it)
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadSingleColumnWideViews.kt", source)
+        assertTrue(
+            "Expected all 4 single-column wide containers to be flagged, got (${violations.size}): $violations",
+            violations.size == 4 &&
+                violations.any { it.contains("ResponsiveScreenContainer") && it.contains("WIDE_GRID") } &&
+                violations.any { it.contains("ResponsiveLazyColumn") && it.contains("WIDE_GRID") } &&
+                violations.any { it.contains("ThemedToolPanel") && it.contains("FULL_WORKSPACE") } &&
+                violations.any { it.contains("effectiveResponsiveMaxWidth") && it.contains("WIDE_GRID") } &&
+                violations.all { it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_WIDE_SINGLE_COLUMN_COMMENT) },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsConditionalReadingFallbackTwoPaneGridsAndAllowComment() {
+        val source =
+            """
+            @Composable
+            fun GoodWideAndSingleColumnCases(
+                items: List<String>,
+                isGrid: Boolean,
+                useTwoPane: Boolean,
+            ) {
+                ResponsiveScreenContainer(
+                    widthPolicy = if (isGrid) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
+                ) {
+                    LazyColumn {
+                        items(items) { Text(it) }
+                    }
+                }
+                ResponsiveScreenContainer(
+                    widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                ) {
+                    val isTwoPaneActive = useTwoPane
+                    if (isTwoPaneActive) {
+                        Row {
+                            LazyColumn { items(items) { Text(it) } }
+                            Text("Detail")
+                        }
+                    }
+                }
+                ResponsiveScreenContainer(
+                    // guardrail-allow-wide-single-column: intentional wide table layout
+                    widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                ) {
+                    LazyColumn {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodWideAndSingleColumnCases.kt", source)
+        assertTrue(
+            "Expected conditional READING fallback, two-pane split, and allowlisted single-column wide containers to pass, got: $violations",
+            violations.isEmpty(),
+        )
+    }
 }

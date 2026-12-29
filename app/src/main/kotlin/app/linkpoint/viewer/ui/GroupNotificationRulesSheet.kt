@@ -690,6 +690,7 @@ private fun KeywordChipEditorSection(
             ThemedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
+                accessibilityLabel = heading,
                 placeholder = { Text(placeholder) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

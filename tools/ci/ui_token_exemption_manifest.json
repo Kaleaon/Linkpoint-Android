@@ -180,12 +180,11 @@
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",
     "WorldViewportLabelsAndReticle.kt",
-    "components/FrutigerAeroNativeControls.kt",
     "components/LiquidGlassShaders.kt",
+    "components/RetroBevelAndSurfaceModifiers.kt",
     "components/SkinRadioControl.kt",
     "components/SkinSliderControl.kt",
-    "components/SkinSwitchControl.kt",
-    "components/ThemedSurfacesAndCards.kt"
+    "components/SkinSwitchControl.kt"
   ],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
@@ -196,6 +195,11 @@
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
     "components/SkinNativeControlPalettes.kt": 3
+  },
+  "brutalist_ui_wash_exempt_canvas_overlays": {
+    "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
+    "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
+    "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
   },
   "tracked_live_regression_budgets": {}
 }

@@ -209,6 +209,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
+            ime_branch_swaps_allowlist_path.write_text(
+                "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
             if raw_icons_allowlist_dir.exists():
                 shutil.rmtree(raw_icons_allowlist_dir)
@@ -6859,21 +6865,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app-lint-release", result.stderr)
 
     def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
-        for wf_name, anchor in (
-            ("pss-soak-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("thermal-stability-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
-            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+        for wf_name, anchor, flag_needle in (
+            (
+                "pss-soak-baseline-refresh.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "              --no-configuration-cache \\\n",
+            ),
+            (
+                "thermal-stability-baseline-refresh.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "              --no-configuration-cache \\\n",
+            ),
+            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n", None),
+            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n", None),
+            (
+                "reusable-verify.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "            --no-configuration-cache \\\n",
+            ),
+            (
+                "reusable-verify.yml",
+                ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest",
+                "            --no-configuration-cache \\\n",
+            ),
         ):
             with self.subTest(workflow=wf_name, anchor=anchor.strip()):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                if wf_name == "reusable-verify.yml":
+                if flag_needle is not None:
                     anchor_idx = original.index(anchor)
-                    flag_needle = "            --no-configuration-cache \\\n"
                     flag_idx = original.index(flag_needle, anchor_idx)
                     mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
                 else:
@@ -6961,7 +6982,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         reusable = fixture / ".github/workflows/reusable-verify.yml"
         original = reusable.read_text(encoding="utf-8")
 
-        task_sig_line = '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+        task_sig_line = '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
         self.assertIn(task_sig_line, original)
         reusable.write_text(original.replace(task_sig_line, "", 1), encoding="utf-8")
 
@@ -6979,7 +7000,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "          scope: app-roborazzi\n"
             "          key-version: v4\n"
             "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
-            '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+            '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
             "            build-logic/build\n"
