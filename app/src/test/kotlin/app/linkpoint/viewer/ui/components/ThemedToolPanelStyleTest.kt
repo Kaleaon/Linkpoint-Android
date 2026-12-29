@@ -945,6 +945,16 @@ class ThemedToolPanelStyleTest {
                     activeBorder,
                 )
 
+                pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> assertEquals(
+                    "${pack.key} stateful active LCARS HUD chip must preserve its dual-viewport chip border at active cue thickness",
+                    resolved.borderStroke(
+                        color = chipBorderColor,
+                        width = hudChipActiveCueThickness(pack.navChrome),
+                        enforceContrast = false,
+                    ),
+                    activeBorder,
+                )
+
                 else -> assertEquals(
                     "${pack.key} stateful active HUD chip must preserve its active cue border",
                     BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor),

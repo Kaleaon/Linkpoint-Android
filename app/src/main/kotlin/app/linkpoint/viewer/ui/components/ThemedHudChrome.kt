@@ -1189,7 +1189,7 @@ fun ThemedHudChip(
                     text = displayLabel,
                     style = LocalTextStyle.current.copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                        fontWeight = if (isActive) {
                             FontWeight.Bold
                         } else {
                             FontWeight.Medium
@@ -1343,7 +1343,7 @@ fun ThemedHudChip(
     val effectiveSeparatorBorder = if (
         enabled &&
         recessedColors == null &&
-        !showStatefulActiveCue &&
+        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
         effectiveBorder != null &&
         separatorColor != null
     ) {
@@ -1678,7 +1678,7 @@ fun ThemedHudChip(
                         text = displayLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = resolvedLook.hudChipLabelFontFamily,
-                            fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                             letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = chipFg,
