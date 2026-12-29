@@ -53,9 +53,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,7 +98,6 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -123,8 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -132,7 +126,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -162,270 +155,6 @@ internal fun PresenceStatus.icon(): ImageVector = when (this) {
     PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> LinkpointIcons.Status.DoNotDisturb
-}
-
-/**
- * Compact, theme-faithful Presence indicator pill (Online / Away / Busy) for Chat and Top Bar.
- */
-@Composable
-fun PresenceStatusChip(
-    host: ViewerHost,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
-    val onlineAutoResponseActive =
-        presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
-    val (container, content, border) = when (presence.status) {
-        PresenceStatus.ONLINE -> Triple(
-            cs.primaryContainer,
-            cs.onPrimaryContainer,
-            cs.primary,
-        )
-
-        PresenceStatus.AWAY -> Triple(
-            cs.tertiaryContainer,
-            cs.onTertiaryContainer,
-            cs.tertiary,
-        )
-
-        PresenceStatus.BUSY -> Triple(
-            cs.errorContainer,
-            cs.onErrorContainer,
-            cs.error,
-        )
-    }
-    val statusLabel = presence.status.localizedLabel()
-    val autoResponseActiveState = stringResource(R.string.social_presence_auto_response_active_state)
-    val clickLabel = if (onlineAutoResponseActive) {
-        stringResource(R.string.social_presence_status_chip_action_auto_response, statusLabel)
-    } else {
-        stringResource(R.string.social_presence_status_chip_action, statusLabel)
-    }
-    val interactiveModifier = modifier
-        .defaultMinSize(minHeight = 48.dp)
-        .clip(shape)
-        .semantics {
-            if (onlineAutoResponseActive) {
-                stateDescription = autoResponseActiveState
-            }
-        }
-        .audioClickable(
-            role = Role.Button,
-            onClickLabel = clickLabel,
-            onClick = onClick,
-        )
-        .testTag("presence_status_chip")
-    if (!look.chipsEnabled) {
-        val editorialFg = ColorContrast.ensureMinContrast(border, cs.surface, look.textFloor)
-        Row(
-            modifier = interactiveModifier.padding(
-                horizontal = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-        ) {
-            Icon(
-                imageVector = presence.status.icon(),
-                contentDescription = null,
-                tint = editorialFg,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = editorialFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (onlineAutoResponseActive) {
-                Icon(
-                    imageVector = LinkpointIcons.Comms.Reply,
-                    contentDescription = null,
-                    tint = editorialFg,
-                    modifier = Modifier
-                        .size(14.dp)
-                        .testTag("presence_status_auto_response_badge"),
-                )
-            }
-        }
-        return
-    }
-    ThemedSurface(
-        onClick = onClick,
-        shape = shape,
-        containerColor = container,
-        border = look.borderStroke(color = border),
-        useDefaultBorder = false,
-        modifier =
-        modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(shape)
-            .semantics {
-                role = Role.Button
-                onClick(label = clickLabel, action = null)
-                if (onlineAutoResponseActive) {
-                    stateDescription = autoResponseActiveState
-                }
-            }
-            .testTag("presence_status_chip"),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            Icon(
-                imageVector = presence.status.icon(),
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (onlineAutoResponseActive) {
-                Icon(
-                    imageVector = LinkpointIcons.Comms.Reply,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier
-                        .size(14.dp)
-                        .testTag("presence_status_auto_response_badge"),
-                )
-            }
-        }
-    }
-}
-
-/**
- * Anchored quick status popover triggered by [PresenceStatusChip] for one-tap Online/Away/Busy
- * switching, live Standalone Auto-Response toggling, and navigating to [PresenceSettingsDialog].
- */
-@Composable
-fun PresenceQuickStatusMenu(
-    host: ViewerHost,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
-        PresenceStatusChip(
-            host = host,
-            onClick = { menuExpanded = true },
-        )
-        ThemedDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.testTag("presence_quick_status_menu"),
-        ) {
-            Column(modifier = Modifier.selectableGroup()) {
-                PresenceStatus.entries.forEach { st ->
-                    val isSelected = presence.status == st
-                    ThemedDropdownMenuItem(
-                        text = {
-                            Text(
-                                text = st.localizedLabel(),
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = st.icon(),
-                                contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Confirm,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            host.setPresenceStatus(st)
-                            menuExpanded = false
-                        },
-                        modifier = Modifier
-                            .semantics {
-                                role = Role.RadioButton
-                                selected = isSelected
-                            }
-                            .testTag("presence_popover_status_${st.name.lowercase()}"),
-                    )
-                }
-            }
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.social_presence_standalone_auto_response_title)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Comms.Reply,
-                        contentDescription = null,
-                        tint = if (presence.autoResponseEnabled) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon = {
-                    ThemedSwitch(
-                        checked = presence.autoResponseEnabled,
-                        onCheckedChange = null,
-                    )
-                },
-                onClick = {
-                    host.setAutoResponseEnabled(!presence.autoResponseEnabled)
-                },
-                modifier = Modifier
-                    .semantics {
-                        role = Role.Switch
-                        toggleableState = ToggleableState(presence.autoResponseEnabled)
-                    }
-                    .testTag("presence_popover_auto_response_toggle"),
-            )
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.Settings,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onOpenSettings()
-                },
-                modifier = Modifier
-                    .semantics { role = Role.Button }
-                    .testTag("presence_popover_open_settings"),
-            )
-        }
-    }
 }
 
 /**
