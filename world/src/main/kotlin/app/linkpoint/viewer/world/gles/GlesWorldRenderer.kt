@@ -202,6 +202,7 @@ class GlesWorldRenderer(
     internal var lastItemMirrorActive: Boolean = false
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
+    internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
@@ -356,6 +357,25 @@ class GlesWorldRenderer(
         app.linkpoint.viewer.world.SsaoQuality.DEFAULT
 
     @Volatile override var ssrEnabled: Boolean = false
+
+    @Volatile override var basePresetLevel: Int = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(value) {
+            field = app.linkpoint.viewer.world.RenderSettingBounds.clampBasePresetLevel(value)
+        }
+
+    @Volatile override var anisotropyLevel: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(value) {
+            field = app.linkpoint.viewer.world.RenderSettingBounds.clampAnisotropyLevel(value)
+        }
+
+    @Volatile override var terrainTriplanarEnabled: Boolean = false
+
+    @Volatile override var volumetricCloudsEnabled: Boolean = false
+
+    @Volatile override var softShadowPcssEnabled: Boolean = false
+
+    @Volatile override var effectsBudgetTier: app.linkpoint.viewer.world.EffectsBudgetTier =
+        app.linkpoint.viewer.world.EffectsBudgetTier.DEFAULT
 
     @Volatile override var pbrMaterialsEnabled: Boolean = true
 
@@ -643,6 +663,14 @@ class GlesWorldRenderer(
     internal fun isViewportHoverSuppressed(): Boolean = viewportTouchSuppressed || viewportHoverSuppressed
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
+        set(value) {
+            if (field != value) {
+                field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
+            }
+        }
 
     @Volatile override var selectedLocalIds: Set<Long> = emptySet()
         set(value) {

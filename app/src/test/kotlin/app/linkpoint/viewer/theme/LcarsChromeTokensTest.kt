@@ -62,6 +62,14 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} compactSweepBarHeight must be > 0", tokens.compactSweepBarHeight > 0.dp)
             assertTrue("${layout.key} wideSpineWidth must be > 0", tokens.wideSpineWidth > 0.dp)
             assertTrue("${layout.key} compactSpineWidth must be > 0", tokens.compactSpineWidth > 0.dp)
+            assertTrue(
+                "${layout.key} compactSweepAccentBlockWidth must be > 0",
+                tokens.compactSweepAccentBlockWidth > 0.dp,
+            )
+            assertTrue(
+                "${layout.key} compactSweepEndCapWidth must be > 0",
+                tokens.compactSweepEndCapWidth > 0.dp,
+            )
             assertEquals(
                 "${layout.key} panelSpineTotalWidth must equal wideSpineWidth + panelSpineSweepBarHeight",
                 tokens.wideSpineWidth + tokens.panelSpineSweepBarHeight,
@@ -194,6 +202,18 @@ class LcarsChromeTokensTest {
         assertMonotonic("compactHeaderMinHeight", compact.compactHeaderMinHeight, standard.compactHeaderMinHeight, comfortable.compactHeaderMinHeight)
         assertMonotonic("wideSpineWidth", compact.wideSpineWidth, standard.wideSpineWidth, comfortable.wideSpineWidth)
         assertMonotonic("compactSpineWidth", compact.compactSpineWidth, standard.compactSpineWidth, comfortable.compactSpineWidth)
+        assertMonotonic(
+            "compactSweepAccentBlockWidth",
+            compact.compactSweepAccentBlockWidth,
+            standard.compactSweepAccentBlockWidth,
+            comfortable.compactSweepAccentBlockWidth,
+        )
+        assertMonotonic(
+            "compactSweepEndCapWidth",
+            compact.compactSweepEndCapWidth,
+            standard.compactSweepEndCapWidth,
+            comfortable.compactSweepEndCapWidth,
+        )
         assertMonotonic("dragHandleGap", compact.dragHandleGap, standard.dragHandleGap, comfortable.dragHandleGap)
         assertMonotonic("panelSpineGap", compact.panelSpineGap, standard.panelSpineGap, comfortable.panelSpineGap)
         assertMonotonic(

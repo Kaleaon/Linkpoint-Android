@@ -197,6 +197,30 @@ class SystemHighContrastPropagationTest {
                     "$id controlBorderWidth ${hcLook.controlBorderWidth} must be >= 2.dp",
                     hcLook.controlBorderWidth >= 2.dp,
                 )
+                if (layout.look.card == CardStyle.RULE) {
+                    assertEquals(
+                        "$id standard cardTopRuleWidth must stay 1.dp",
+                        1.dp,
+                        defaultLook.cardTopRuleWidth,
+                    )
+                    assertTrue(
+                        "$id high-contrast cardTopRuleWidth ${hcLook.cardTopRuleWidth} must be >= 2.dp",
+                        hcLook.cardTopRuleWidth >= 2.dp,
+                    )
+                } else {
+                    assertEquals(
+                        "$id non-RULE cardTopRuleWidth must stay 0.dp",
+                        0.dp,
+                        hcLook.cardTopRuleWidth,
+                    )
+                }
+                if (layout.look.card == CardStyle.QUIET) {
+                    assertEquals(
+                        "$id CardStyle.QUIET cardBottomRuleWidth must stay 1.dp",
+                        1.dp,
+                        hcLook.cardBottomRuleWidth,
+                    )
+                }
 
                 assertContrast(
                     "$id tonalButtonContent/tonalButtonContainer",

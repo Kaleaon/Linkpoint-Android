@@ -921,6 +921,10 @@ sealed class ParcelPurchaseSubmissionResult {
         val reason: ParcelPurchaseValidationResult,
     ) : ParcelPurchaseSubmissionResult()
 
+    data class BlockedByRlva(
+        val reason: SessionNoticeReason,
+    ) : ParcelPurchaseSubmissionResult()
+
     data object Disconnected : ParcelPurchaseSubmissionResult()
 }
 

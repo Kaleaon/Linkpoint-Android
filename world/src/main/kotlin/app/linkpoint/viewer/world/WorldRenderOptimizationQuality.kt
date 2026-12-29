@@ -19,7 +19,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import kotlin.math.roundToInt
 
 internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
-    preset: GraphicsPreset,
+    requestedAnisotropyLevel: Float,
     batterySaverEnabled: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     thermalThrottling: Boolean = false,
@@ -37,7 +37,7 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     ) {
         return MIN_ANISOTROPY_LEVEL
     }
-    val base = clampAnisotropyLevel(preset.anisotropyLevel)
+    val base = clampAnisotropyLevel(requestedAnisotropyLevel)
     return when (thermalTier) {
         ThermalHeadroomTier.PRE_THROTTLE -> minOf(base, THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
         else -> base
@@ -101,6 +101,8 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     conserveMode: Boolean = false,
     hasRefractiveMaterials: Boolean = true,
     cubemapCaptureActive: Boolean = false,
+    terrainTriplanarRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).terrainTriplanarEnabled,
+    volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
 ): QualityPostOptionsProfile {
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -189,16 +191,20 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
         deviceTier != DeviceTier.CONSTRAINED &&
         !directionalContactShadowsActive
-    val terrainTriplanarEnabled = !throttled &&
-        clampedPresetLevel >= GraphicsPreset.HIGH.level
+    val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
     val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
+    val triplanarBoundsPreset = if (presetForTriplanar.terrainTriplanarFadeEndMeters > 0f) {
+        presetForTriplanar
+    } else {
+        GraphicsPreset.HIGH
+    }
     val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
-        presetForTriplanar.terrainTriplanarFadeStartMeters
+        triplanarBoundsPreset.terrainTriplanarFadeStartMeters
     } else {
         0f
     }
     val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
-        presetForTriplanar.terrainTriplanarFadeEndMeters
+        triplanarBoundsPreset.terrainTriplanarFadeEndMeters
     } else {
         0f
     }
@@ -209,6 +215,7 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         thermalThrottling = thermalThrottling,
         gpuOverloaded = gpuOverloaded,
         postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsRequested,
     )
     val ssaoRadius = when (effectiveSsao) {
         SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
@@ -277,17 +284,16 @@ internal fun WorldRenderOptimization.resolveCloudShadingTierImpl(
     thermalThrottling: Boolean = false,
     gpuOverloaded: Boolean = false,
     postProcessingSupported: Boolean = true,
+    volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
 ): CloudShadingTier {
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-    val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-    val preset = GraphicsPreset.byLevel(clampedPresetLevel)
     val throttled = batterySaverEnabled ||
         gpuOverloaded ||
         thermalThrottling ||
         deviceTier == DeviceTier.CONSTRAINED ||
         !tierPolicy.allowHeavyPostAndAa ||
         !postProcessingSupported
-    return if (!throttled && preset.volumetricCloudsEnabled) {
+    return if (!throttled && volumetricCloudsRequested) {
         CloudShadingTier.VOLUMETRIC_CIRRUS
     } else {
         CloudShadingTier.LEGACY_SINGLE_TAP

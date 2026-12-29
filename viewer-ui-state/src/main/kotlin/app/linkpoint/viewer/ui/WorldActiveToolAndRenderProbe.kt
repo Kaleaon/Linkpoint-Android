@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import kotlinx.coroutines.Dispatchers
@@ -11,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 const val SHARED_RENDER_PROBE_TIMEOUT_MS: Long = 350L
 
 /**
- * Awaits [ViewerHost.renderBackendProbeJob] on [Dispatchers.Default] up to [timeoutMs] so
+ * Awaits `ViewerHost.renderBackendProbeJob` on [Dispatchers.Default] up to [timeoutMs] so
  * [WorldScreen] reuses the shared GLES/Vulkan/EGL probe result (and any runtime `DeviceTier`
  * reclassification) without running duplicate GPU probes or blocking the main thread.
  */

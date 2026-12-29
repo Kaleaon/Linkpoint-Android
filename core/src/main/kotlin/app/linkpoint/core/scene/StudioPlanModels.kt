@@ -314,9 +314,17 @@ sealed interface StudioPlanRezOutcome {
         val unconfirmedDelinkCount: Int = 0,
         val unconfirmedLinksetCount: Int = 0,
         val skippedLinksetCount: Int = 0,
+        val failedMaterialPrimCount: Int = 0,
+        val failedMediaPrimCount: Int = 0,
     ) : StudioPlanRezOutcome {
         val hasLinksetWarnings: Boolean
             get() = unconfirmedDelinkCount > 0 || unconfirmedLinksetCount > 0 || skippedLinksetCount > 0
+
+        val hasMaterialOrMediaWarnings: Boolean
+            get() = failedMaterialPrimCount > 0 || failedMediaPrimCount > 0
+
+        val hasWarnings: Boolean
+            get() = hasLinksetWarnings || hasMaterialOrMediaWarnings
     }
 
     data class ConflictDetected(

@@ -20,6 +20,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -212,7 +214,7 @@ class RlvaShowNearbyRadarRobolectricTest {
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
         setSessionFlow(app.host.session, "_nearby", listOf(alice))
-        app.host.trackMiniMapAvatar(
+        app.host.startTrackingMiniMapAvatar(
             avatarId = alice.id,
             displayLabel = "Alice Resident",
             position = Vec3(135f, 130f, 25f),
@@ -320,9 +322,8 @@ class RlvaShowNearbyRadarRobolectricTest {
                 localId = 9601L,
                 fullId = avatarId,
                 parentId = 0L,
-                isAvatar = true,
+                pcode = PCode.AVATAR,
                 position = Vec3(131f, 128f, 25f),
-                name = "Alice Resident",
             ),
         )
         app.host.session.scene.putForTest(
@@ -330,9 +331,8 @@ class RlvaShowNearbyRadarRobolectricTest {
                 localId = 9602L,
                 fullId = crateId,
                 parentId = 0L,
-                isAvatar = false,
+                pcode = PCode.PRIM,
                 position = Vec3(132f, 128f, 25f),
-                name = "Supply Crate",
             ),
         )
 
@@ -341,6 +341,13 @@ class RlvaShowNearbyRadarRobolectricTest {
             referencePos = Vec3(128f, 128f, 25f),
             filter = TargetPickerFilter.ALL,
             selfId = null,
+            nameLookup = { id ->
+                when (id) {
+                    avatarId -> "Alice Resident"
+                    crateId -> "Supply Crate"
+                    else -> null
+                }
+            },
             canShowNearby = false,
         )
         assertTrue(restrictedEntries.none { it.isAvatar })
@@ -391,14 +398,19 @@ class RlvaShowNearbyRadarRobolectricTest {
         val tableId = UUID(0L, 9242L)
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(app.host.session, "_agentPosition", Vec3(100f, 100f, 25f))
+        setSessionFlow(app.host.session, "_knownNames", mapOf(avatarId to "Cara Resident"))
+        setSessionFlow(
+            app.host.session,
+            "_objectProperties",
+            mapOf(tableId to ObjectInspectInfo(objectId = tableId, name = "Pine Table")),
+        )
         app.host.session.scene.putForTest(
             SimObject(
                 localId = 601L,
                 fullId = avatarId,
                 parentId = 0L,
-                isAvatar = true,
+                pcode = PCode.AVATAR,
                 position = Vec3(103f, 100f, 25f),
-                name = "Cara Resident",
             ),
         )
         app.host.session.scene.putForTest(
@@ -406,9 +418,8 @@ class RlvaShowNearbyRadarRobolectricTest {
                 localId = 602L,
                 fullId = tableId,
                 parentId = 0L,
-                isAvatar = false,
+                pcode = PCode.PRIM,
                 position = Vec3(105f, 100f, 25f),
-                name = "Pine Table",
             ),
         )
 
