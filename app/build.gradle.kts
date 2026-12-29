@@ -928,6 +928,9 @@ dependencies {
         testImplementation(libs.filament.android)
         testImplementation(libs.androidx.appsearch)
         testImplementation(libs.androidx.biometric)
+        testImplementation(libs.androidx.work.runtime) {
+            isTransitive = false
+        }
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
