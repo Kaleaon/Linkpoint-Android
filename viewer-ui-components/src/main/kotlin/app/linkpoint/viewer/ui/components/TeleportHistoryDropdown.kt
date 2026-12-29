@@ -247,10 +247,6 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                border = resolveTeleportHistoryPanelBorder(
-                    look = LocalLinkpointLook.current,
-                    outlineColor = cs.outlineVariant,
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(panelTag),

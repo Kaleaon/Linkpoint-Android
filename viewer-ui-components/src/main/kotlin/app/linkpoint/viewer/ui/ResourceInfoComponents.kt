@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -225,9 +226,8 @@ fun ObjectWeightsBreakdownCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -351,9 +351,7 @@ fun ParcelScriptInfoSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_script_info_section"),

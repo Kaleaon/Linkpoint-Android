@@ -108,7 +108,7 @@ fun PoseStandControlCard(
                         shape = look.chipShape,
                         containerColor = if (poseStand.active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
-                        borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
+                        borderColor = if (poseStand.active) cs.primary else null,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
@@ -216,7 +216,7 @@ fun PoseStandControlCard(
                         shape = look.chipShape,
                         containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                        borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                        borderColor = if (isSelected) cs.primary else null,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)

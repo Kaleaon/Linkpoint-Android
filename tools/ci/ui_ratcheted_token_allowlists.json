@@ -387,7 +387,6 @@
     "GestureEditorDialog.kt": 2,
     "GestureStepEditorDialogs.kt": 2,
     "GesturesScreen.kt": 1,
-    "GraphicsControlCapabilityUi.kt": 1,
     "GridSearchFiltersSection.kt": 1,
     "GriefGuardOverlays.kt": 1,
     "GroupActiveRoleCard.kt": 1,
@@ -448,7 +447,6 @@
     "RadarPresenceComponents.kt": 3,
     "RegionDebugConsoleSheet.kt": 1,
     "ReportAbuseDialog.kt": 2,
-    "ResourceInfoComponents.kt": 2,
     "RoleplayStudioUi.kt": 2,
     "RootHeaderActions.kt": 2,
     "ScriptEditorAssistantUi.kt": 1,
@@ -474,8 +472,6 @@
     "WorldPerformanceOverlay.kt": 1,
     "WorldStatusBanners.kt": 1,
     "WornAttachmentRowCard.kt": 2,
-    "components/BedtimeWindDownSheet.kt": 2,
-    "components/KeywordAlertBadge.kt": 1,
     "crystal/TeleportModalSheet.kt": 2
   },
   "legacy_themed_surface_outline_variant_border_allowlist": {
@@ -521,7 +517,6 @@
     "EstateTopObjectsSheet.kt": 1,
     "EventReminderDialog.kt": 1,
     "FavoritesBar.kt": 3,
-    "GraphicsControlCapabilityUi.kt": 1,
     "GraphicsSettingsSection.kt": 2,
     "GridSearchFiltersSection.kt": 1,
     "GridSplashPanel.kt": 4,
@@ -595,7 +590,6 @@
     "RegionDebugConsoleSheet.kt": 1,
     "RenderEngineStatusCard.kt": 1,
     "ReportAbuseDialog.kt": 2,
-    "ResourceInfoComponents.kt": 2,
     "RoleplayStudioUi.kt": 6,
     "RootHeaderActions.kt": 2,
     "SavedAccountRow.kt": 1,
@@ -622,11 +616,6 @@
     "WorldPerformanceOverlay.kt": 1,
     "WorldTouchCockpit.kt": 1,
     "WornAttachmentRowCard.kt": 1,
-    "components/BlockKeypad.kt": 1,
-    "components/DesktopChromeControls.kt": 1,
-    "components/PoseStandControlCard.kt": 2,
-    "components/TeleportHistoryDropdown.kt": 1,
-    "components/ThemedDateTimePickers.kt": 1,
     "lens/VisualLensSheet.kt": 3
   },
   "legacy_clip_material_shapes_allowlist": {

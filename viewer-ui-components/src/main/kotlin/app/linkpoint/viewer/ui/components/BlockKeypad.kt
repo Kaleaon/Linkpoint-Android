@@ -987,7 +987,7 @@ private fun BlockKeypadReadoutWell(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLowest,
-        border = look.borderStroke(if (outOfBounds) cs.error else cs.outlineVariant),
+        borderColor = if (outOfBounds) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

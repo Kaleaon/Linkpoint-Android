@@ -438,7 +438,6 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -488,7 +487,6 @@ fun BedtimeWindDownSheetContent(
         // 4. Compact Lock-Screen Media Notification Preview Strip
         ThemedSurface(
             containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bedtime_notification_preview"),
