@@ -90,7 +90,7 @@ import java.util.UUID
  * 2. [ProfileScreen] (`profile_hero_banner`, `profile_hero_portrait`, [resolveProfileHeroBannerColors])
  * 3. [TextureConsoleSheet] (`texture_console_vram_bar`, [resolveTextureConsoleVramSolidColor])
  * 4. [SharedMediaSheet] (`shared_media_video_overlay`, [resolveSharedMediaVideoOverlayColors])
- * 5. [CombatStatusSheetContent] (`combat_status_health_bar`, `combat_status_health_fill`, [resolveCombatStatusHealthSolidColor])
+ * 5. [CombatStatusSheetContent] (`combat_status_health_bar`, [resolveCombatStatusHealthSolidColor])
  */
 @RunWith(RobolectricTestRunner::class)
 class BrutalistSurfaceWireframeGuardsRobolectricTest {
@@ -583,7 +583,7 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
     }
 
     @Test
-    fun combatStatusHealthBar_usesSolidFillAnd1dpBorderedTrackInBrutalistAndGradientInStandard() {
+    fun combatStatusHealthBar_usesSolidFillAnd1dpBorderedTrackInBrutalistAndThemedTrackInStandard() {
         val palette = Palettes.ALL.first()
         var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
         var health by mutableFloatStateOf(72f)
@@ -609,7 +609,7 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Brutalist normal health: 1dp bordered track + opaque solid secondary fill (no Brush)
+        // Brutalist normal health: 1dp bordered ThemedLinearTrack + opaque solid secondary fill (no Brush)
         val brutalistTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -620,17 +620,14 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
             "Brutalist combat_status_health_bar track must have a 1.dp border, got $brutalistTrackBorders",
             brutalistTrackBorders.any { it == 1.dp },
         )
-        val brutalistNormalFillNode = composeRule.onNodeWithTag("combat_status_health_fill")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        val brutalistNormalFillMods = brutalistNormalFillNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val brutalistNormalSubtreeMods = extractSubtreeModifiers(brutalistTrackNode.layoutInfo)
         assertTrue(
-            "Brutalist normal combat_status_health_fill must use solid Color, not Brush.horizontalGradient",
-            extractBackgroundBrushes(brutalistNormalFillMods).isEmpty(),
+            "Brutalist normal combat_status_health_bar must use solid Color, not Brush",
+            extractBackgroundBrushes(brutalistNormalSubtreeMods).isEmpty(),
         )
-        val brutalistNormalColors = extractBackgroundColors(brutalistNormalFillMods)
+        val brutalistNormalColors = extractBackgroundColors(brutalistNormalSubtreeMods)
         assertTrue(
-            "Brutalist normal combat_status_health_fill must paint opaque secondary solid color, got $brutalistNormalColors",
+            "Brutalist normal combat_status_health_bar must paint opaque secondary solid color, got $brutalistNormalColors",
             brutalistNormalColors.any { it == activeColorScheme.secondary && it.alpha == 1f },
         )
 
@@ -638,26 +635,32 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
         health = 20f
         composeRule.waitForIdle()
 
-        val brutalistLowFillNode = composeRule.onNodeWithTag("combat_status_health_fill")
+        val brutalistLowTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
             .assertIsDisplayed()
             .fetchSemanticsNode()
-        val brutalistLowFillMods = brutalistLowFillNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val brutalistLowSubtreeMods = extractSubtreeModifiers(brutalistLowTrackNode.layoutInfo)
         assertTrue(
-            "Brutalist low-health combat_status_health_fill must use solid Color, not Brush.horizontalGradient",
-            extractBackgroundBrushes(brutalistLowFillMods).isEmpty(),
+            "Brutalist low-health combat_status_health_bar must use solid Color, not Brush",
+            extractBackgroundBrushes(brutalistLowSubtreeMods).isEmpty(),
         )
-        val brutalistLowColors = extractBackgroundColors(brutalistLowFillMods)
+        val brutalistLowColors = extractBackgroundColors(brutalistLowSubtreeMods)
         assertTrue(
-            "Brutalist low-health combat_status_health_fill must paint opaque error solid color, got $brutalistLowColors",
+            "Brutalist low-health combat_status_health_bar must paint opaque error solid color, got $brutalistLowColors",
             brutalistLowColors.any { it == activeColorScheme.error && it.alpha == 1f },
         )
 
-        // Brutalist zero health: track stays bordered and fill box is omitted to prevent sliver artifacts
+        // Brutalist zero health: track stays bordered and inner fill box is omitted to prevent sliver artifacts
         health = 0f
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("combat_status_health_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("combat_status_health_fill").assertDoesNotExist()
+        val brutalistZeroTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            "Brutalist zero-health combat_status_health_bar must omit the inner fill box",
+            1,
+            collectSubtreeLayoutInfos(brutalistZeroTrackNode.layoutInfo).size,
+        )
 
         // Brutalist non-finite health (NaN and Infinity): clamps to 100 / 100 and paints normal solid fill
         for (nonFinite in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
@@ -665,23 +668,21 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("combat_status_health_value").assertTextContains("100 / 100")
-            val nonFiniteFillMods = composeRule.onNodeWithTag("combat_status_health_fill")
+            val nonFiniteTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
-                .layoutInfo
-                .getModifierInfo()
-                .map { it.modifier }
+            val nonFiniteSubtreeMods = extractSubtreeModifiers(nonFiniteTrackNode.layoutInfo)
             assertTrue(
-                "Brutalist non-finite ($nonFinite) combat_status_health_fill must not use Brush",
-                extractBackgroundBrushes(nonFiniteFillMods).isEmpty(),
+                "Brutalist non-finite ($nonFinite) combat_status_health_bar must not use Brush",
+                extractBackgroundBrushes(nonFiniteSubtreeMods).isEmpty(),
             )
             assertTrue(
-                "Brutalist non-finite ($nonFinite) combat_status_health_fill must paint opaque normal solid color",
-                extractBackgroundColors(nonFiniteFillMods).any { it == activeColorScheme.secondary && it.alpha == 1f },
+                "Brutalist non-finite ($nonFinite) combat_status_health_bar must paint opaque normal solid color",
+                extractBackgroundColors(nonFiniteSubtreeMods).any { it == activeColorScheme.secondary && it.alpha == 1f },
             )
         }
 
-        // Non-Brutalist (M3 Expressive): borderless track + preserves Brush.horizontalGradient for normal and low health
+        // Non-Brutalist (M3 Expressive): ThemedLinearTrack renders themed border and expected solid warning band
         activePack = LayoutPacks.M3_EXPRESSIVE
         for (sampleHealth in listOf(72f, 20f)) {
             health = sampleHealth
@@ -690,22 +691,14 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
             val standardTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
-            val standardTrackBorders = extractBorderWidthsDp(
-                standardTrackNode.layoutInfo.getModifierInfo().map { it.modifier },
+            val standardSubtreeMods = extractSubtreeModifiers(standardTrackNode.layoutInfo)
+            val expectedFill = resolveCombatStatusHealthSolidColor(
+                isLowHealth = sampleHealth < 35f,
+                colorScheme = activeColorScheme,
             )
             assertTrue(
-                "Non-Brutalist combat_status_health_bar track should remain borderless, got $standardTrackBorders",
-                standardTrackBorders.isEmpty(),
-            )
-            val standardFillMods = composeRule.onNodeWithTag("combat_status_health_fill")
-                .assertIsDisplayed()
-                .fetchSemanticsNode()
-                .layoutInfo
-                .getModifierInfo()
-                .map { it.modifier }
-            assertTrue(
-                "Non-Brutalist combat_status_health_fill (health=$sampleHealth) must preserve Brush.horizontalGradient",
-                extractBackgroundBrushes(standardFillMods).isNotEmpty(),
+                "M3 Expressive combat_status_health_bar (health=$sampleHealth) must paint expected fill color",
+                extractBackgroundColors(standardSubtreeMods).any { it == expectedFill && it.alpha == 1f },
             )
         }
     }
