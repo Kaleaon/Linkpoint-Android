@@ -669,4 +669,122 @@ class OfflineBuildStudioViewportRobolectricTest {
             host.unregisterActiveRenderEngine(parkedRenderer)
         }
     }
+
+    @Test
+    fun onFallbackActivatedFiresOnAggressiveTrimAndNotNormalTrim() {
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent(sequence = 0L, tier = MemoryTrimTier.NORMAL))
+        val session = OfflineBuildStudioSession()
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeBuildStudioRenderer>()
+        var fallbackActivations = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = budget,
+                    cameraState = BuildStudioCameraState.reset(),
+                    onCameraChange = {},
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    onFallbackActivated = { fallbackActivations++ },
+                    trimEventFlow = trimFlow,
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ ->
+                        FakeBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                    fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, fallbackActivations)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Normal trim must not activate 2D fallback", 0, fallbackActivations)
+        assertEquals(listOf(MemoryTrimTier.NORMAL), createdRenderers.first().trimmedTiers)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Aggressive trim must invoke onFallbackActivated", 1, fallbackActivations)
+        assertTrue(createdRenderers.first().destroyCount >= 1)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+    }
+
+    @Test
+    fun onFallbackActivatedFiresOnRendererCreationException() {
+        val session = OfflineBuildStudioSession()
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        var fallbackActivations = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = budget,
+                    cameraState = BuildStudioCameraState.reset(),
+                    onCameraChange = {},
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    onFallbackActivated = { fallbackActivations++ },
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ ->
+                        throw IllegalStateException("Simulated renderer creation failure")
+                    },
+                    fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Renderer creation exception must invoke onFallbackActivated once", 1, fallbackActivations)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+    }
 }
