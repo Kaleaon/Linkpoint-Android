@@ -291,12 +291,16 @@ internal fun HudPrecisionLoupeOverlay(
     ) {
         val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val viewportHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val loupeDiameterPx = with(density) { HUD_LOUPE_DIAMETER_DP.toPx() }
-        val loupeRadiusPx = loupeDiameterPx * 0.5f
         val offsetAbovePx = with(density) { HUD_LOUPE_OFFSET_ABOVE_FINGER_DP.toPx() }
         val edgeMarginPx = with(density) { HUD_LOUPE_EDGE_MARGIN_DP.toPx() }
         val defaultPillClearancePx = with(density) { 56.dp.toPx() }
         val pillClearancePx = maxOf(defaultPillClearancePx, measuredActionPillHeightPx.toFloat())
+        val pillClearanceDp = with(density) { pillClearancePx.toDp() }
+        val availableForLoupeDp = (maxHeight - HUD_LOUPE_EDGE_MARGIN_DP * 2 - pillClearanceDp - 8.dp)
+            .coerceAtLeast(72.dp)
+        val effectiveLoupeDiameterDp = HUD_LOUPE_DIAMETER_DP.coerceAtMost(availableForLoupeDp)
+        val loupeDiameterPx = with(density) { effectiveLoupeDiameterDp.toPx() }
+        val loupeRadiusPx = loupeDiameterPx * 0.5f
         val horizontalHalfExtentPx = maxOf(loupeRadiusPx, measuredGroupWidthPx * 0.5f)
 
         val (centerX, centerY) = computeHudLoupeCenterPx(
@@ -434,7 +438,10 @@ internal fun HudPrecisionLoupeOverlay(
                 .align(AbsoluteAlignment.TopLeft)
                 .absoluteOffset {
                     val left = (centerX - horizontalHalfExtentPx).roundToInt()
-                    val top = (centerY - loupeRadiusPx).roundToInt()
+                    val maxTop = (viewportHeightPx - loupeDiameterPx - pillClearancePx)
+                        .roundToInt()
+                        .coerceAtLeast(0)
+                    val top = (centerY - loupeRadiusPx).roundToInt().coerceIn(0, maxTop)
                     IntOffset(left, top)
                 }
                 .onSizeChanged { size ->
@@ -447,7 +454,7 @@ internal fun HudPrecisionLoupeOverlay(
             Box(
                 contentAlignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(HUD_LOUPE_DIAMETER_DP)
+                    .size(effectiveLoupeDiameterDp)
                     .testTag("world_hud_loupe_circle"),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {

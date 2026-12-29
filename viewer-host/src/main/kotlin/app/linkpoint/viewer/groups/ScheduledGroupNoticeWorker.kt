@@ -3,6 +3,7 @@ package app.linkpoint.viewer.groups
 import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import app.linkpoint.viewer.host.ViewerHostBridge
 
 /**
  * WorkManager [Worker] that triggers due scheduled group notices.
@@ -16,7 +17,7 @@ class ScheduledGroupNoticeWorker(
     workerParams: WorkerParameters,
 ) : Worker(appContext, workerParams) {
     override fun doWork(): Result {
-        val _ = ScheduledGroupNoticeCoordinator.processDueNotices(applicationContext)
+        ViewerHostBridge.processDueScheduledGroupNotices(applicationContext)
         return Result.success()
     }
 }

@@ -493,12 +493,13 @@ internal fun BuildStudioArrayTab(
                     enabled = !isGenerating && !preflight.exceedsLinkDistance,
                     modifier = Modifier.testTag("build_array_auto_link_switch"),
                 )
-                if (preflight.remainingParcelPrims != null) {
+                val remainingParcelPrims = preflight.remainingParcelPrims
+                if (remainingParcelPrims != null) {
                     Text(
                         text = pluralStringResource(
                             R.plurals.world_build_array_parcel_capacity,
-                            preflight.remainingParcelPrims ?: 0,
-                            preflight.remainingParcelPrims ?: 0,
+                            remainingParcelPrims,
+                            remainingParcelPrims,
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,

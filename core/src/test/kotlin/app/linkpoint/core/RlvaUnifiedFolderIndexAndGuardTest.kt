@@ -512,13 +512,16 @@ class RlvaUnifiedFolderIndexAndGuardTest {
 
                 // Zero mutation packets sent to simulator
                 assertTrue("Expected zero simulator mutation packets, saw ${mutationPackets.value}", mutationPackets.value.isEmpty())
-                val gotNotices = awaitUntil(timeoutMs = 2_000L) {
-                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                val matchedNotices = notices.awaitState(
+                    timeoutMs = 2_000L,
+                    what = "at least 10 RlvaInventoryRestricted notices",
+                ) { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
                         .count { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted } >= 10
                 }
-                val rlvaErrorNotices = notices.value.filterIsInstance<ViewerNotice.Error>()
+                val rlvaErrorNotices = matchedNotices.filterIsInstance<ViewerNotice.Error>()
                     .filter { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted }
-                assertTrue("Expected RlvaInventoryRestricted notices, saw ${rlvaErrorNotices.size} (total ${notices.value.size})", gotNotices)
+                assertTrue("Expected RlvaInventoryRestricted notices, saw ${rlvaErrorNotices.size} (total ${matchedNotices.size})", rlvaErrorNotices.size >= 10)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -580,9 +583,11 @@ class RlvaUnifiedFolderIndexAndGuardTest {
 
                 // Send @detachthis=n via dispatchRlvaEffects -> resolves CollarSet and applies canonical detach:collarset
                 val lockEffects = session.rlva.processCommand(collarSceneFullId, "Gold Collar", "@detachthis=n")
-                session.dispatchRlvaEffects(lockEffects)
-                val locked = awaitUntil(timeoutMs = 5_000L) { !session.rlva.canDetachSharedFolder("CollarSet") }
-                assertTrue("Expected @detachthis=n to lock #RLV/CollarSet", locked)
+                session.dispatchRlvaEffects(lockEffects + RlvaEffect.QueryOutfit(channel = 9101))
+                grid.awaitCondition(timeoutMs = 5_000L, what = "RLVa shared effects barrier for @detachthis=n") { g ->
+                    g.chatMessagesWithChannel.any { it.first == 9101 }
+                }
+                assertTrue("Expected @detachthis=n to lock #RLV/CollarSet", !session.rlva.canDetachSharedFolder("CollarSet"))
                 assertTrue(session.rlva.isFolderLocked("CollarSet"))
 
                 // @detachme=force from the collar itself bypasses its own resolved lock
@@ -595,9 +600,11 @@ class RlvaUnifiedFolderIndexAndGuardTest {
 
                 // Release via @detachthis=y
                 val unlockEffects = session.rlva.processCommand(collarSceneFullId, "Gold Collar", "@detachthis=y")
-                session.dispatchRlvaEffects(unlockEffects)
-                val unlocked = awaitUntil(timeoutMs = 5_000L) { session.rlva.canDetachSharedFolder("CollarSet") }
-                assertTrue("Expected @detachthis=y to unlock #RLV/CollarSet", unlocked)
+                session.dispatchRlvaEffects(unlockEffects + RlvaEffect.QueryOutfit(channel = 9102))
+                grid.awaitCondition(timeoutMs = 5_000L, what = "RLVa shared effects barrier for @detachthis=y") { g ->
+                    g.chatMessagesWithChannel.any { it.first == 9102 }
+                }
+                assertTrue("Expected @detachthis=y to unlock #RLV/CollarSet", session.rlva.canDetachSharedFolder("CollarSet"))
             } finally {
                 session.logout()
                 scope.cancel()
@@ -958,11 +965,13 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                 val rlvaNoticeCountBefore = notices.value.filterIsInstance<ViewerNotice.Error>()
                     .count { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted }
                 session.copyInventoryItem(outsideItemId, lockedId)
-                val gotFireAndForgetNotice = awaitUntil(timeoutMs = 2_000L) {
-                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                val _ = notices.awaitState(
+                    timeoutMs = 2_000L,
+                    what = "RlvaInventoryRestricted notice from copyInventoryItem",
+                ) { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
                         .count { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted } > rlvaNoticeCountBefore
                 }
-                assertTrue("Expected RlvaInventoryRestricted notice from copyInventoryItem", gotFireAndForgetNotice)
                 val copyFailedNotices = notices.value.filterIsInstance<ViewerNotice.Error>().filter {
                     val reason = it.typedReason
                     reason is SessionNoticeReason.InventoryMutationFailed && reason.operation == InventoryMutationOp.COPY_ITEM
@@ -1033,14 +1042,5 @@ class RlvaUnifiedFolderIndexAndGuardTest {
         } catch (e: InventoryGuardException) {
             assertEquals(SessionNoticeReason.RlvaInventoryRestricted, e.noticeReason)
         }
-    }
-
-    private suspend fun awaitUntil(timeoutMs: Long, predicate: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return true
-            kotlinx.coroutines.delay(25L)
-        }
-        return predicate()
     }
 }

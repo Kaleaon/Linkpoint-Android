@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
@@ -433,7 +434,7 @@ internal fun ItemRow(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
                             containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
-                            borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            borderColor = MaterialTheme.colorScheme.themedBorderTint(MaterialTheme.colorScheme.primaryContainer, alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(

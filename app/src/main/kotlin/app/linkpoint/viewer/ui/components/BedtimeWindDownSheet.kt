@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
 
@@ -83,7 +82,11 @@ fun SleepTimerChip(
     val performHaptic = rememberHapticPerformer()
     val active = sleepTimerState.isActive
     val chipShape = look.badgeShape
-    val containerColor = if (active) cs.tertiary.copy(alpha = 0.16f) else cs.surfaceContainerHigh
+    val containerColor = if (active) {
+        cs.themedSurfaceTint(cs.tertiary, alpha = 0.16f)
+    } else {
+        cs.surfaceContainerHigh
+    }
     val borderColor = if (active) cs.tertiary else cs.outlineVariant
     val contentColor = if (active) cs.tertiary else cs.onSurfaceVariant
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
@@ -250,7 +253,7 @@ fun BedtimeWindDownSheetContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .compactChromeAdaptiveVerticalScroll()
             .padding(horizontal = density.controlHorizontalPadding, vertical = density.cardPadding)
             .testTag("bedtime_wind_down_content"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),

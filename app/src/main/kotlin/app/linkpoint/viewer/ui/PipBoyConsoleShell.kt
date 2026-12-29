@@ -67,12 +67,13 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
-import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -396,7 +397,6 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
-                            .linkpointFocusable()
                             .onKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) {
                                     false
@@ -590,12 +590,11 @@ internal fun PipBoyConsoleShell(
                         } else {
                             0.dp
                         }
-                        val floatingTelemetryMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
-                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
-                            useStartRail = compactPolicy.useStartRail,
-                            startRailWidthDp = contentLeadingOffsetDp ?: fallbackRailWidthDp,
-                            horizontalPadding = if (!compactPolicy.useStartRail) contentLeadingOffsetDp ?: 0.dp else 0.dp,
-                        )
+                        val splitDividerThicknessDp = resolveThemedDividerStyle(
+                            look = state.look,
+                            style = ThemedDividerStyle.SINGLE,
+                            highContrast = highContrast,
+                        ).thickness
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
@@ -604,7 +603,7 @@ internal fun PipBoyConsoleShell(
                         val overlayInsets = remember(floatingTelemetryInsetDp) {
                             PaddingValues(top = floatingTelemetryInsetDp)
                         }
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
@@ -619,6 +618,34 @@ internal fun PipBoyConsoleShell(
                                     },
                                 ),
                         ) {
+                            // In BOOK posture, bookLeadingPaneWidthDp is window-relative so we subtract
+                            // the docked rail's window offset. In flat WIDE_HORIZONTAL splits, this
+                            // BoxWithConstraints already measures the post-rail split container width,
+                            // so pass useStartRail = false to avoid double-subtracting the docked rail.
+                            val floatingTelemetryMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
+                                resolveBookLeadingPaneCanopyMaxWidth(
+                                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                                    useStartRail = compactPolicy.useStartRail,
+                                    startRailWidthDp = contentLeadingOffsetDp ?: fallbackRailWidthDp,
+                                    horizontalPadding = if (!compactPolicy.useStartRail) contentLeadingOffsetDp ?: 0.dp else 0.dp,
+                                )
+                            } else {
+                                val dividerWidthDp = with(density) { splitDividerThicknessDp.roundToPx().toDp() }
+                                val rawLeadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
+                                    splitMode = state.splitMode,
+                                    isSplitCockpitOpen = state.isSplitCockpitOpen,
+                                    containerWidthDp = maxWidth.takeIf { it.isFinite },
+                                    bookLeadingPaneWidthDp = null,
+                                    dividerWidthDp = dividerWidthDp,
+                                )
+                                val flooredLeadingPaneWidthDp = rawLeadingPaneWidthDp?.let { widthDp ->
+                                    with(density) { kotlin.math.floor(widthDp.toPx().toDouble()).toFloat().toDp() }
+                                }
+                                resolveBookLeadingPaneCanopyMaxWidth(
+                                    bookLeadingPaneWidthDp = flooredLeadingPaneWidthDp,
+                                    useStartRail = false,
+                                )
+                            }
                             // ShellScaffoldFrame's keyboardSafeScaffoldBody already applied and
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear

@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
@@ -70,8 +71,8 @@ import java.util.UUID
  * 2. [AdaptiveSheetPresentation.CENTERED_MODAL] applies IME padding outside the card height cap so
  *    the modal shifts upward above the soft keyboard without shrinking internal card height.
  * 3. Migrated overlays ([SnapshotPreviewSheet], [OfflineDressingRoomSheet], [GridSplashPanel] web
- *    dialog, and [AutoReplaceSettingsDialogHost]) stay within bounded tablet widths at 1024dp and
- *    1280dp.
+ *    dialog, [AutoReplaceSettingsDialogHost], and [MaterialEditorContent]) stay within bounded
+ *    tablet/desktop widths at 768dp, 1024dp, and 1280dp.
  */
 @RunWith(RobolectricTestRunner::class)
 class TabletHudDrawerAndOverlaysComposeRobolectricTest {
@@ -491,6 +492,104 @@ class TabletHudDrawerAndOverlaysComposeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun autoReplaceSettingsDialogHostStaysBoundedAt1280Dp() {
         assertAutoReplaceSettingsDialogHostStaysBounded(expectedMaxWidthDp = 760.dp)
+    }
+
+    private fun assertMaterialEditorStaysBoundedAndTwoColumn(
+        expectedMaxWidthDp: Dp,
+        expectedMinLeftDp: Dp,
+    ) {
+        val materialItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000057"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000057"),
+            name = "Brushed Brass",
+            assetType = InventoryActionLogic.ASSET_MATERIAL,
+            invType = 26,
+            description = "Metallic PBR material",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000057"),
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        var dismissedCount = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MaterialEditorContent(
+                    mode = MaterialEditMode.Edit(materialItem),
+                    materialName = materialItem.name,
+                    onMaterialNameChange = {},
+                    draft = MaterialEditorDraft(metallicFactor = 0.75f),
+                    baselineDraft = MaterialEditorDraft(),
+                    onDraftChange = {},
+                    readOnlyReason = null,
+                    canSaveAs = true,
+                    loading = false,
+                    loadError = null,
+                    onRetryLoad = {},
+                    saving = false,
+                    saveError = null,
+                    textureNames = emptyMap(),
+                    onBrowseTexture = {},
+                    onSave = {},
+                    onSaveAs = {},
+                    onDismiss = { dismissedCount++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogNode = composeRule.onNodeWithTag("material_editor_dialog").assertIsDisplayed()
+        val dialogBounds = dialogNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "MaterialEditorDialog width (${dialogBounds.width}) must stay <= $expectedMaxWidthDp",
+            dialogBounds.width <= expectedMaxWidthDp + 2.dp,
+        )
+        assertTrue(
+            "MaterialEditorDialog must be horizontally centered (left=${dialogBounds.left})",
+            dialogBounds.left >= expectedMinLeftDp,
+        )
+
+        val scrimNode = composeRule.onNodeWithTag("material_editor_scrim").assertExists()
+        val _ = scrimNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Tapping material_editor_scrim must not dismiss MaterialEditorDialog",
+            0,
+            dismissedCount,
+        )
+        val _ = composeRule.onNodeWithTag("material_editor_dialog").assertIsDisplayed()
+
+        val previewBounds = composeRule.onNodeWithTag("material_editor_preview_card").getUnclippedBoundsInRoot()
+        val swatchBounds = composeRule.onNodeWithTag("material_editor_base_color_swatch").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide MaterialEditorDialog must place preview (${previewBounds.right}) to the left of PBR inspector (${swatchBounds.left})",
+            swatchBounds.left >= previewBounds.right - 2.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun materialEditorStaysBoundedAndTwoColumnAt768Dp() {
+        assertMaterialEditorStaysBoundedAndTwoColumn(
+            expectedMaxWidthDp = 720.dp,
+            expectedMinLeftDp = 16.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun materialEditorStaysBoundedAndTwoColumnAt1024Dp() {
+        assertMaterialEditorStaysBoundedAndTwoColumn(
+            expectedMaxWidthDp = 860.dp,
+            expectedMinLeftDp = 70.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun materialEditorStaysBoundedAndTwoColumnAt1280Dp() {
+        assertMaterialEditorStaysBoundedAndTwoColumn(
+            expectedMaxWidthDp = 860.dp,
+            expectedMinLeftDp = 180.dp,
+        )
     }
 
     private fun assertContentReaderDialogWithScrim(
