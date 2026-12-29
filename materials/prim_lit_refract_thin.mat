@@ -15,7 +15,7 @@ material {
     refractionMode : screenspace,
     // Filament excludes MaterialInputs.dispersion for thin refraction
     // (solid-only, v1.82.0); pbr_lit_refract_fragment.glsl guards the
-    // dispersion write with //!ifndef PBR_LIT_REFRACT_THIN, defined
+    // dispersion write with an ifndef PBR_LIT_REFRACT_THIN guard, defined
     // above, so thin-walled faces keep thin-sphere refraction.
     refractionType : thin,
     doubleSided : false,

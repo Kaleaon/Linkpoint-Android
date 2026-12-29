@@ -114,7 +114,6 @@ internal fun AttachmentBudgetMeter(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
         borderColor = if (isFull || isWarning) accentColor else null,
         modifier = modifier
@@ -581,7 +580,6 @@ private fun BodyRegionOccupancyCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
         borderColor = null,
         modifier = Modifier
@@ -687,7 +685,6 @@ private fun UnknownPointOccupancyCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
         borderColor = null,
         modifier = Modifier
@@ -909,7 +906,6 @@ internal fun AttachmentConflictResolverSheet(
                 // Slot conflict mode: amber-tinted list of displaced items + 3 stacked 48dp actions
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                     borderColor = cs.tertiary,
                     modifier = Modifier

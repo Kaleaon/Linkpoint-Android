@@ -326,15 +326,17 @@ internal fun resolveParcelAudioBarSurfaceBorder(
 }
 
 /**
- * Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill or when the active
- * layout's chrome frame already owns the outer perimeter border (e.g. Art Deco stepped frame or
- * Stargate tactical frame).
+ * Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill, when [ThemedSurface]
+ * already draws a four-sided outer [surfaceBorder][resolveParcelAudioBarSurfaceBorder] (e.g.
+ * Terminal wireframes or High Contrast borders), or when the active layout's chrome frame already
+ * owns the outer perimeter border (e.g. Art Deco stepped frame or Stargate tactical frame).
  */
 internal fun shouldShowParcelAudioBarBottomDivider(
     floatingOverlay: Boolean,
     barCornerRadius: Dp,
     frameOwnsOuterBorder: Boolean = false,
-): Boolean = !frameOwnsOuterBorder && !(floatingOverlay && barCornerRadius > 0.dp)
+    hasSurfaceBorder: Boolean = false,
+): Boolean = !frameOwnsOuterBorder && !hasSurfaceBorder && !(floatingOverlay && barCornerRadius > 0.dp)
 
 /**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
@@ -905,6 +907,7 @@ fun ParcelAudioBarContent(
                         floatingOverlay = floatingOverlay,
                         barCornerRadius = barCornerRadius,
                         frameOwnsOuterBorder = look.toolPanelChrome.frameOwnsOuterBorder,
+                        hasSurfaceBorder = surfaceBorder != null,
                     )
                 ) {
                     ThemedHorizontalDivider(

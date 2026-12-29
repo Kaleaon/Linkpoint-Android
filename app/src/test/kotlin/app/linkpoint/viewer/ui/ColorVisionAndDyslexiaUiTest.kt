@@ -184,8 +184,8 @@ class ColorVisionAndDyslexiaUiTest {
     @Test
     fun dyslexiaReadingModeUpdatesChatAndReaderTypographyWithoutClipping() {
         val baseBody = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-        val scaledNormal = baseBody.scaledBy(ChatFontSize.LARGE, dyslexiaReadingModeEnabled = false)
-        val scaledDyslexia = baseBody.scaledBy(ChatFontSize.LARGE, dyslexiaReadingModeEnabled = true)
+        val scaledNormal = baseBody.scaledBy(ChatFontSize.LARGE, minMetadataDp = 0, dyslexiaReadingModeEnabled = false)
+        val scaledDyslexia = baseBody.scaledBy(ChatFontSize.LARGE, minMetadataDp = 0, dyslexiaReadingModeEnabled = true)
         assertEquals(PackFontRegistry.ATKINSON_HYPERLEGIBLE_NEXT, scaledDyslexia.fontFamily)
         assertEquals(scaledNormal.fontSize.value, scaledDyslexia.fontSize.value, 0.001f)
         assertTrue(scaledDyslexia.lineHeight.value >= scaledDyslexia.fontSize.value * 1.5f)

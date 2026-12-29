@@ -1222,14 +1222,14 @@ fun resolveThemedSurfaceContainerColor(
     if (containerColor == null) return defaultContainer
     if (
         allowNeutralCardFillNormalization &&
-        role == ThemedSurfaceRole.CARD &&
+        (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) &&
         (look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET) &&
-        look.cardSurface == Color.Transparent &&
+        defaultContainer == Color.Transparent &&
         containerColor.alpha == 1f &&
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
     ) {
-        return look.cardSurface
+        return defaultContainer
     }
     return containerColor
 }
@@ -1320,7 +1320,8 @@ fun shouldSuppressSurfaceRoleBorder(
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.TILE ->
-            shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+            shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL ->
@@ -1453,6 +1454,7 @@ fun resolveThemedCardSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
     )
 }
 
@@ -1467,6 +1469,7 @@ fun resolveThemedSurfacePolicy(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
@@ -1513,6 +1516,7 @@ fun resolveThemedSurfacePolicy(
         contentColor = contentColor,
         border = effectiveBorder,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = allowSurfaceTreatment,
@@ -1554,6 +1558,8 @@ fun resolveThemedSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
     )
     return style to policy
 }

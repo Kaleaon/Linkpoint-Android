@@ -88,6 +88,7 @@ import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
 import app.linkpoint.viewer.data.loadCameraBookmarks
@@ -546,6 +547,7 @@ class ViewerHostSettingsBackupController(
 
         // Advanced & Storage (preserves disk caches and Keystore secrets)
         host.developerModeEnabled.value = prefs.developerModeEnabled
+        host.keypadModeOverride.value = prefs.keypadModeOverride
         host.performanceMonitorEnabled.value = prefs.performanceMonitorEnabled
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
