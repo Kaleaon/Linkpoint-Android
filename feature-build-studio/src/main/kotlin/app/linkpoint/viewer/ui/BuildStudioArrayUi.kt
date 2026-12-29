@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -20,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.LinksetRules
@@ -30,6 +33,7 @@ import app.linkpoint.core.scene.ProceduralArrayPreflightResult
 import app.linkpoint.core.scene.ProceduralArraySolution
 import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -490,11 +494,15 @@ fun BuildStudioArrayTab(
                     enabled = !isGenerating && !preflight.exceedsLinkDistance,
                     modifier = Modifier.testTag("build_array_auto_link_switch"),
                 )
-                if (preflight.remainingParcelPrims != null) {
+                val remainingParcelPrims = preflight.remainingParcelPrims
+                if (remainingParcelPrims != null) {
                     Text(
-                        text = viewerPluralStringResource("world_build_array_parcel_capacity", "Parcel capacity remaining: %1\$d prim", "Parcel capacity remaining: %1\$d prims",
-                            preflight.remainingParcelPrims ?: 0,
-                            preflight.remainingParcelPrims ?: 0,
+                        text = viewerPluralStringResource(
+                            "world_build_array_parcel_capacity",
+                            "Parcel capacity remaining: %1\$d prim",
+                            "Parcel capacity remaining: %1\$d prims",
+                            remainingParcelPrims,
+                            remainingParcelPrims,
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
@@ -623,6 +631,71 @@ private fun ArrayAnglePresetRow(
     }
 }
 
+private val ARRAY_STEPPER_INLINE_MIN_WIDTH = 360.dp
+private const val ARRAY_STEPPER_STACK_FONT_SCALE = 1.3f
+
+@Composable
+private fun ArrayStepperHeaderRow(
+    label: String,
+    tagPrefix: String,
+    spacing: Dp,
+    controls: @Composable FlowRowScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val fontScale = currentEffectiveFontScale()
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackControls = maxWidth < ARRAY_STEPPER_INLINE_MIN_WIDTH ||
+            fontScale >= ARRAY_STEPPER_STACK_FONT_SCALE
+        if (stackControls) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("${tagPrefix}_label"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = spacing,
+                    verticalSpacing = spacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = true,
+                    content = controls,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${tagPrefix}_label"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = spacing,
+                    verticalSpacing = spacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
+                    content = controls,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ArrayIntStepperSliderRow(
     label: String,
@@ -641,51 +714,39 @@ private fun ArrayIntStepperSliderRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        ArrayStepperHeaderRow(
+            label = label,
+            tagPrefix = tagPrefix,
+            spacing = spacing,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedFlowActionRow(
-                horizontalSpacing = spacing,
-                verticalSpacing = spacing,
+            ThemedButton(
+                onClick = { onValueChange((value - 1).coerceIn(range.first, range.last)) },
+                enabled = enabled && value > range.first,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = decreaseCd }
+                    .testTag("${tagPrefix}_dec"),
             ) {
-                ThemedButton(
-                    onClick = { onValueChange((value - 1).coerceIn(range.first, range.last)) },
-                    enabled = enabled && value > range.first,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = decreaseCd }
-                        .testTag("${tagPrefix}_dec"),
-                ) {
-                    Text("−")
-                }
-                Text(
-                    text = formatArrayDecimal(value.toFloat(), decimals = 0),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("${tagPrefix}_value"),
-                )
-                ThemedButton(
-                    onClick = { onValueChange((value + 1).coerceIn(range.first, range.last)) },
-                    enabled = enabled && value < range.last,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = increaseCd }
-                        .testTag("${tagPrefix}_inc"),
-                ) {
-                    Text("+")
-                }
+                Text("−")
+            }
+            Text(
+                text = formatArrayDecimal(value.toFloat(), decimals = 0),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                modifier = Modifier.testTag("${tagPrefix}_value"),
+            )
+            ThemedButton(
+                onClick = { onValueChange((value + 1).coerceIn(range.first, range.last)) },
+                enabled = enabled && value < range.last,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = increaseCd }
+                    .testTag("${tagPrefix}_inc"),
+            ) {
+                Text("+")
             }
         }
         ThemedSlider(
@@ -726,57 +787,45 @@ private fun ArrayFloatStepperSliderRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        ArrayStepperHeaderRow(
+            label = label,
+            tagPrefix = tagPrefix,
+            spacing = spacing,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedFlowActionRow(
-                horizontalSpacing = spacing,
-                verticalSpacing = spacing,
+            ThemedButton(
+                onClick = {
+                    val next = ((value - step) / step).roundToInt() * step
+                    onValueChange(next.coerceIn(range.start, range.endInclusive))
+                },
+                enabled = enabled && value > range.start + 1e-4f,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = decreaseCd }
+                    .testTag("${tagPrefix}_dec"),
             ) {
-                ThemedButton(
-                    onClick = {
-                        val next = ((value - step) / step).roundToInt() * step
-                        onValueChange(next.coerceIn(range.start, range.endInclusive))
-                    },
-                    enabled = enabled && value > range.start + 1e-4f,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = decreaseCd }
-                        .testTag("${tagPrefix}_dec"),
-                ) {
-                    Text("−")
-                }
-                Text(
-                    text = formatted,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("${tagPrefix}_value"),
-                )
-                ThemedButton(
-                    onClick = {
-                        val next = ((value + step) / step).roundToInt() * step
-                        onValueChange(next.coerceIn(range.start, range.endInclusive))
-                    },
-                    enabled = enabled && value < range.endInclusive - 1e-4f,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = increaseCd }
-                        .testTag("${tagPrefix}_inc"),
-                ) {
-                    Text("+")
-                }
+                Text("−")
+            }
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                modifier = Modifier.testTag("${tagPrefix}_value"),
+            )
+            ThemedButton(
+                onClick = {
+                    val next = ((value + step) / step).roundToInt() * step
+                    onValueChange(next.coerceIn(range.start, range.endInclusive))
+                },
+                enabled = enabled && value < range.endInclusive - 1e-4f,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = increaseCd }
+                    .testTag("${tagPrefix}_inc"),
+            ) {
+                Text("+")
             }
         }
         ThemedSlider(

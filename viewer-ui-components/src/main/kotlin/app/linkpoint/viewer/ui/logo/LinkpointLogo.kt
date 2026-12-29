@@ -55,6 +55,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.cos
 import kotlin.math.floor
@@ -153,20 +156,23 @@ object LinkpointLogoSpec {
 
     /**
      * Resolves lockup title & subtitle colours from theme text tokens (`ink` / `ink2`)
-     * enforcing WCAG AA >= 4.5:1 text contrast against both `bg` and `surf`.
+     * enforcing at least [minContrastRatio] text contrast against both `bg` and `surf`.
      */
-    fun resolveLockupTextColours(colours: LinkpointLogoColours): Pair<Color, Color> {
+    fun resolveLockupTextColours(
+        colours: LinkpointLogoColours,
+        minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    ): Pair<Color, Color> {
         val title = ColorContrast.ensureMinContrastAgainstBoth(
             colours.ink,
             colours.bg,
             colours.surf,
-            ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio,
         )
         val subtitle = ColorContrast.ensureMinContrastAgainstBoth(
             colours.ink2,
             colours.bg,
             colours.surf,
-            ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio,
         )
         return title to subtitle
     }
@@ -174,15 +180,22 @@ object LinkpointLogoSpec {
     /**
      * Computes lockup base font sizes in `.sp` from container width in `dp` WITHOUT dividing
      * by `fontScale`, so Android system font scaling (100%..200%) scales rendered text linearly.
+     * When [minMetadataDp] is positive, raises the subtitle lower bound to at least
+     * `minMetadataDp` (and caps the upper bound at `maxOf(16f, subtitleMinSp)`).
      */
-    fun lockupFontSizesSp(containerWidthDp: Float): Pair<Float, Float> {
+    fun lockupFontSizesSp(
+        containerWidthDp: Float,
+        minMetadataDp: Int = 0,
+    ): Pair<Float, Float> {
         val effectiveWidthDp = if (containerWidthDp.isFinite() && containerWidthDp > 0f) {
             containerWidthDp
         } else {
             256f
         }
         val titleSp = (effectiveWidthDp * 0.074f).coerceIn(14f, 28f)
-        val subtitleSp = (effectiveWidthDp * 0.043f).coerceIn(11f, 16f)
+        val subtitleMinSp = maxOf(11f, minMetadataDp.toFloat())
+        val subtitleMaxSp = maxOf(16f, subtitleMinSp)
+        val subtitleSp = (effectiveWidthDp * 0.043f).coerceIn(subtitleMinSp, subtitleMaxSp)
         return titleSp to subtitleSp
     }
 
@@ -593,9 +606,14 @@ fun LinkpointLogo(
             }
         }
     } else {
-        val (titleColour, subtitleColour) = remember(colours) {
-            LinkpointLogoSpec.resolveLockupTextColours(colours)
+        val textFloor = LocalLinkpointLook.current.textFloor
+        val (titleColour, subtitleColour) = remember(colours, textFloor) {
+            LinkpointLogoSpec.resolveLockupTextColours(
+                colours = colours,
+                minContrastRatio = textFloor,
+            )
         }
+        val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
         val typography = MaterialTheme.typography
         BoxWithConstraints(
             modifier = modifier
@@ -606,7 +624,10 @@ fun LinkpointLogo(
             val hasBoundedWidth = constraints.hasBoundedWidth
             val hasBoundedHeight = constraints.hasBoundedHeight
             val widthDp = if (hasBoundedWidth) maxWidth.value else 256f
-            val (titleSp, subtitleSp) = LinkpointLogoSpec.lockupFontSizesSp(widthDp)
+            val (titleSp, subtitleSp) = LinkpointLogoSpec.lockupFontSizesSp(
+                containerWidthDp = widthDp,
+                minMetadataDp = minMetadataDp,
+            )
             val columnModifier = if (hasBoundedWidth) {
                 Modifier.fillMaxWidth()
             } else {
@@ -664,8 +685,8 @@ fun LinkpointLogo(
                         color = subtitleColour,
                         style = typography.labelMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = subtitleSp.sp,
-                            lineHeight = (subtitleSp * 1.25f).sp,
+                            fontSize = metadataFontSize(subtitleSp.sp),
+                            lineHeight = metadataLineHeight(subtitleSp.sp, (subtitleSp * 1.25f).sp),
                             letterSpacing = 0.12.em,
                         ),
                         textAlign = TextAlign.Center,

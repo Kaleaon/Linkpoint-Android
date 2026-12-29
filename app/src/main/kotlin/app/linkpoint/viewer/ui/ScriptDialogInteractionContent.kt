@@ -43,6 +43,7 @@ import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -434,7 +435,7 @@ private fun ScriptDialogShortcutDeck(
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.primaryContainer.copy(alpha = if (chipEnabled) 0.22f else 0.10f),
+                        containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (chipEnabled) 0.22f else 0.10f),
                         contentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant,
                         border = look.borderStroke(color = cs.primary, enforceContrast = chipEnabled),
                         modifier = Modifier
@@ -504,7 +505,7 @@ private fun ScriptDialogShortcutDeck(
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.primaryContainer.copy(alpha = if (isConnected) 0.20f else 0.10f),
+                        containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (isConnected) 0.20f else 0.10f),
                         contentColor = if (isConnected) cs.primary else cs.onSurfaceVariant,
                         border = look.borderStroke(color = cs.primary, enforceContrast = isConnected),
                         modifier = Modifier

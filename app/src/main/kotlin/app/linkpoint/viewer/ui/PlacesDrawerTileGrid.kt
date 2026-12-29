@@ -78,6 +78,11 @@ internal fun resolvePlacesPanelWidthPolicy(
     else -> PanelContentWidthPolicy.READING
 }
 
+internal fun resolvePlacesWideTileViewActive(
+    isEffectiveTileViewActive: Boolean,
+    windowClass: LinkpointWindowClass,
+): Boolean = isEffectiveTileViewActive && !windowClass.isCompactPhone && !windowClass.isCompactHeight
+
 internal data class PlacesTileViewState(
     val tileView: Boolean,
     val onToggleTileView: () -> Unit,
@@ -124,7 +129,10 @@ internal fun rememberPlacesTileViewState(
         PlacesTab.LANDMARKS -> placesTileView
         PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES -> false
     }
-    val isWideTileViewActive = isEffectiveTileViewActive && !windowClass.isCompactPhone
+    val isWideTileViewActive = resolvePlacesWideTileViewActive(
+        isEffectiveTileViewActive = isEffectiveTileViewActive,
+        windowClass = windowClass,
+    )
     val drawerMaxWidth = resolvePlacesDrawerMaxWidth(
         windowWidthDp = windowWidthDp,
         isTileViewActive = isEffectiveTileViewActive,
@@ -168,7 +176,6 @@ internal fun PlacesLandmarkTileCard(
     ThemedSurface(
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),
@@ -322,7 +329,6 @@ internal fun PlacesHistoryRow(
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)

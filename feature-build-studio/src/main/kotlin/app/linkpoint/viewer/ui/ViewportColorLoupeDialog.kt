@@ -202,6 +202,7 @@ fun ViewportColorLoupeDialog(
                         containerColor = Color(sampledColor.r, sampledColor.g, sampledColor.b, 1f),
                         shape = LocalLinkpointLook.current.badgeShape,
                         borderColor = cs.outline,
+                        allowRuleBorderRouting = false,
                         modifier = Modifier
                             .size(36.dp)
                             .testTag("viewport_loupe_swatch_preview"),
@@ -229,6 +230,7 @@ fun ViewportColorLoupeDialog(
                 containerColor = cs.scrim,
                 shape = MaterialTheme.shapes.medium,
                 borderColor = cs.outlineVariant,
+                allowRuleBorderRouting = false,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = bitmapAspect, compactHeightFraction = 0.45f, minHeight = 120.dp),
             ) {

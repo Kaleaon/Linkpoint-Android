@@ -312,6 +312,37 @@ class CompactChromeAdaptiveGridSection<T>(
     val emptyContent: (@Composable () -> Unit)? = null,
 )
 
+internal const val ADAPTIVE_GRID_FONT_SCALE_MIN: Float = 1.0f
+internal const val ADAPTIVE_GRID_FONT_SCALE_MAX: Float = 2.0f
+
+/**
+ * Pure font-scale sizing helper for adaptive grids. Scales [baseMinSize] proportionally by
+ * [effectiveFontScale] clamped to `1.0f..2.0f` so grids preserve their 1.0x column count on
+ * standard text sizes and smoothly reduce column count as accessibility font scale grows.
+ */
+fun resolveAdaptiveGridMinCellSize(
+    baseMinSize: Dp,
+    effectiveFontScale: Float,
+): Dp {
+    if (!baseMinSize.isSpecified || baseMinSize <= 0.dp) return baseMinSize
+    val safeScale = if (effectiveFontScale.isFinite()) {
+        effectiveFontScale.coerceIn(ADAPTIVE_GRID_FONT_SCALE_MIN, ADAPTIVE_GRID_FONT_SCALE_MAX)
+    } else {
+        ADAPTIVE_GRID_FONT_SCALE_MIN
+    }
+    return (baseMinSize.value * safeScale).dp
+}
+
+/**
+ * Composable helper scaling [baseMinSize] using [currentLinkpointWindowClass]'s
+ * `effectiveFontScale` so adaptive grids collapse to fewer columns as text grows.
+ */
+@Composable
+fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
+    baseMinSize = baseMinSize,
+    effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+)
+
 /**
  * Shared compact-aware adaptive grid container.
  *
@@ -330,9 +361,10 @@ fun <T> CompactChromeAdaptiveGrid(
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
     itemContent: @Composable (T) -> Unit,
 ) {
+    val scaledMinCellSize = adaptiveGridMinCellSize(minCellSize)
     if (LocalCompactChromeUnifiedScroll.current) {
         BoxWithConstraints(modifier = modifier) {
-            val step = (minCellSize + horizontalSpacing).coerceAtLeast(1.dp)
+            val step = (scaledMinCellSize + horizontalSpacing).coerceAtLeast(1.dp)
             val columns = if (maxWidth.isSpecified && maxWidth != Dp.Infinity) {
                 ((maxWidth + horizontalSpacing) / step).toInt().coerceAtLeast(1)
             } else {
@@ -379,7 +411,7 @@ fun <T> CompactChromeAdaptiveGrid(
         }
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = minCellSize),
+            columns = GridCells.Adaptive(minSize = scaledMinCellSize),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),

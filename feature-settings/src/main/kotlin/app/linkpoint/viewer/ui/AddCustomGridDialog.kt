@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -45,11 +46,13 @@ import app.linkpoint.viewer.NsdLanGridDiscoveryClient
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -359,13 +362,12 @@ fun AddCustomGridDialog(
                         )
                     }
                     if (discoveredGrids.isEmpty()) {
-                        Text(
-                            text = viewerStringResource("custom_grid_nearby_scanning", "Searching your Wi-Fi network…"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("custom_grid_nearby_scanning"),
+                        ThemedInlineStatusBanner(
+                            message = viewerStringResource("custom_grid_nearby_scanning", "Searching your Wi-Fi network…"),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("custom_grid_nearby_scanning"),
                         )
                     } else {
                         discoveredGrids.forEachIndexed { index, grid ->
@@ -610,13 +612,12 @@ fun AddCustomGridDialog(
                         valueTestTag = "custom_grid_info_help",
                     )
                     refreshStatusMessage?.let { status ->
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus(status)
-                                .testTag("custom_grid_refresh_status"),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("custom_grid_refresh_status"),
                         )
                     }
                     Text(

@@ -2401,12 +2401,25 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
+                if (layout.key == LayoutPacks.BRUTALIST.key) {
+                    assertEquals("$tag Brutalist SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
+                    assertEquals("$tag Brutalist SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
+                } else {
+                    val expectedSubtle = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
+                    assertEquals("$tag non-Brutalist SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
+                }
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
                 assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
+
+        assertEquals(
+            "Brutalist section titles must resolve SectionTitleDividerKind.SINGLE",
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
     }
 
     @Test
@@ -3360,7 +3373,7 @@ class LookTokenAndControlContractTest {
                     } else {
                         val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
-                        val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                        val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look)
@@ -3391,7 +3404,7 @@ class LookTokenAndControlContractTest {
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
-                    val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                    val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look)
@@ -4537,7 +4550,43 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag ThemedSurface(CARD) with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutSurfacePolicy.surfaceBorder)
                 assertEquals("$tag ThemedCard with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutCardPolicy.surfaceBorder)
 
-                for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
+                val tileRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = ThemedSurfaceRole.TILE,
+                    useDefaultBorder = true,
+                    border = null,
+                    borderColor = null,
+                    colorScheme = scheme,
+                )
+                assertEquals("$tag TILE topRuleWidth", expectedTop, tileRule.topRuleWidth)
+                assertEquals("$tag TILE bottomRuleWidth", expectedBottom, tileRule.bottomRuleWidth)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertEquals("$tag CardStyle.RULE tileSurface must be transparent", Color.Transparent, look.tileSurface)
+                    val highContrastLook = LookResolver.resolve(pack, scheme, extra, highContrast = true)
+                    assertEquals(
+                        "$tag CardStyle.RULE highContrast tileSurface must be opaque surface",
+                        scheme.surface.copy(alpha = 1f),
+                        highContrastLook.tileSurface,
+                    )
+                }
+
+                val (tileStyle, tilePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.TILE,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided borderColor stroke", tileStyle.border)
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided surfaceBorder", tilePolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag TILE must preserve 4-sided borderColor stroke", expectedTintedStroke, tileStyle.border)
+                    assertEquals("$tag TILE must preserve 4-sided surfaceBorder", expectedTintedStroke, tilePolicy.surfaceBorder)
+                }
+
+                for (nonCardRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
                         look = look,
                         role = nonCardRole,
@@ -4557,7 +4606,7 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || (nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    if ((nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided borderColor stroke", nonCardStyle.border)
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {
@@ -9431,9 +9480,41 @@ class LookTokenAndControlContractTest {
                     assertEquals(color, semanticBackdropPolicy.surfaceColor)
                 }
 
-                // Non-CARD roles keep explicit neutral containerColor
+                // TILE normalizes non-semantic neutral fills to Color.Transparent in CardStyle.RULE and preserves them in CardStyle.QUIET
+                val semanticContainerSet = setOf(
+                    scheme.primaryContainer,
+                    scheme.secondaryContainer,
+                    scheme.tertiaryContainer,
+                    scheme.errorContainer,
+                )
+                val expectedTileNeutral = if (look.tileSurface == Color.Transparent && scheme.surfaceContainerLow !in semanticContainerSet) {
+                    Color.Transparent
+                } else {
+                    scheme.surfaceContainerLow
+                }
+                val tileNeutralStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(
+                    "$tag role=TILE neutral containerColor",
+                    expectedTileNeutral,
+                    tileNeutralStyle.containerColor,
+                )
+                val (tilePolicyStyle, tileBackdropPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(expectedTileNeutral, tilePolicyStyle.containerColor)
+                assertEquals(expectedTileNeutral, tileBackdropPolicy.surfaceColor)
+
+                // Non-CARD/TILE roles keep explicit neutral containerColor
                 val nonCardRoles = listOf(
-                    ThemedSurfaceRole.TILE,
                     ThemedSurfaceRole.BADGE,
                     ThemedSurfaceRole.PANEL,
                     ThemedSurfaceRole.VIEWPORT_OVERLAY,

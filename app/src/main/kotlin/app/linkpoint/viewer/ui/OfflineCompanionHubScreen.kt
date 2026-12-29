@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -102,6 +103,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
@@ -229,9 +231,10 @@ internal fun OfflineCompanionHubScreen(
         widthPolicy = widthMode.widthPolicy,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useCompactUnifiedHubScroll =
-                LocalWindowLayoutClass.current.isCompactHeight && selectedTab != OfflineHubTab.BUILD_STUDIO
+                (LocalWindowLayoutClass.current.isCompactHeight || maxHeight < COMPACT_HEIGHT_MIN_DP.dp) &&
+                    selectedTab != OfflineHubTab.BUILD_STUDIO
             val hubHeader: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1487,7 +1490,7 @@ private fun OfflineOutfitsTab(
 
             else -> {
                 ResponsiveLazyTileGrid(
-                    minColumnWidth = 156.dp,
+                    minColumnWidth = adaptiveGridMinCellSize(156.dp),
                     maxColumns = 4,
                     modifier = Modifier
                         .fillMaxWidth()

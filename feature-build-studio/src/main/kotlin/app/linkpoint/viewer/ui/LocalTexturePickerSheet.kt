@@ -267,6 +267,7 @@ fun LocalTexturePickerSheet(
             }
         },
         canDismiss = !isImporting,
+        compactBodyHeaderReserve = 160.dp,
         scrollableBody = false,
         dismissButton = {
             ThemedButton(
@@ -284,13 +285,17 @@ fun LocalTexturePickerSheet(
         confirmButton = {},
     ) {
         val density = LocalLinkpointLook.current.densityTokens
+        val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
+            modifier = if (hostUnifiedScroll) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            },
         ) {
             val availableMaxHeight = maxHeight
-            val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val useUnifiedScroll = !hostUnifiedScroll && constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
             val containerModifier = if (useUnifiedScroll) {
                 Modifier
@@ -437,7 +442,7 @@ fun LocalTexturePickerSheet(
                             .linkpointPoliteStatus()
                             .testTag("local_texture_picker_empty"),
                     )
-                } else if (useUnifiedScroll) {
+                } else if (useUnifiedScroll || hostUnifiedScroll) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),

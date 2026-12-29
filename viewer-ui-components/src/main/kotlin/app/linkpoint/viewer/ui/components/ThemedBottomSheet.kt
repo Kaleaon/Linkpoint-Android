@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -1088,10 +1089,12 @@ private fun ThemedBottomSheetImpl(
                 LocalEmbeddedInFloater provides false,
                 LocalTonalContainerTier provides modalSheetTonalTier,
             ) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,
                     restoreFocusRequester = currentRestoreFocusRequester,
                     focusKey = currentFocusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
@@ -1099,33 +1102,35 @@ private fun ThemedBottomSheetImpl(
                 val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
                     // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
-                    modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (
-                            currentSoftKeyRegistry?.dispatchComposeKeyEvent(
-                                keyEvent,
-                                focusedView = sheetView,
-                                isImeVisible = imeVisible,
-                            ) == true
-                        ) {
-                            true
-                        } else if (
-                            isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
-                            dpadCaptureCoordinator?.tryExitActiveCapture() == true
-                        ) {
-                            true
-                        } else if (
-                            shouldDismissOverlayOnKeyEvent(
-                                keyEvent.key,
-                                keyEvent.type,
-                                currentCanDismiss || currentOnDismissBlocked != null,
-                            )
-                        ) {
-                            currentHandleDismissRequest()
-                            true
-                        } else {
-                            false
-                        }
-                    },
+                    modifier = params.surfaceModifier
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (
+                                currentSoftKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = sheetView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
+                                true
+                            } else if (
+                                isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                                dpadCaptureCoordinator?.tryExitActiveCapture() == true
+                            ) {
+                                true
+                            } else if (
+                                shouldDismissOverlayOnKeyEvent(
+                                    keyEvent.key,
+                                    keyEvent.type,
+                                    currentCanDismiss || currentOnDismissBlocked != null,
+                                )
+                            ) {
+                                currentHandleDismissRequest()
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     contentModifier = if (currentTitle == null && !currentDelegateHeaderFocus) {
                         Modifier
                             .focusRequester(currentHeaderFocusRequester)

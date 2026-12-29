@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -34,6 +36,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -1423,5 +1426,194 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("appearance_live_preview_brutalist_frame").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun tablet840dpRendersSideBySidePreviewAndPackPanesForPalettesAndLayoutsAndKeepsPreviewVisibleWhileScrolling() {
+        assertTwoColumnPalettesAndLayoutsBehavior()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun desktop1280dpRendersSideBySidePreviewAndPackPanesForPalettesAndLayoutsAndKeepsPreviewVisibleWhileScrolling() {
+        assertTwoColumnPalettesAndLayoutsBehavior()
+    }
+
+    @Test
+    fun compactPhoneKeepsSingleColumnStackedLayoutForPalettesAndLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Palettes tab stays single-column below 840dp
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_featured_combos").assertExists()
+
+        // Layouts tab stays single-column below 840dp
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_layouts_two_column_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_layouts_list")
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun widthTransitionBetweenSingleAndTwoColumnPreservesExpandedPaletteState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        app.host.resetCustomTheme()
+
+        var simulatedWidthDp by mutableStateOf(411.dp)
+
+        composeRule.setContent {
+            val baseWindowInfo = LocalWindowInfo.current
+            val density = LocalDensity.current
+            val widthPx = with(density) { simulatedWidthDp.roundToPx() }
+            val heightPx = baseWindowInfo.containerSize.height
+            val fakeWindowInfo = object : WindowInfo by baseWindowInfo {
+                override val containerSize: IntSize
+                    get() = IntSize(widthPx, heightPx)
+            }
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.byKey(layoutKey),
+                ) {
+                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start in single-column mode on Palettes tab and expand all colour preset groups
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("appearance_palettes_list")
+            .performScrollToNode(hasTestTag("colour_presets_expand_all_toggle"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("colour_presets_expand_all_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_list")
+            .performScrollToNode(hasTestTag("palette_ink"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("palette_ink").assertIsDisplayed()
+
+        // Transition to >= 840dp two-column mode: expanded palette state must survive via MovableTwoPaneLayout
+        simulatedWidthDp = 1040.dp
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("palette_ink").assertExists()
+
+        // Transition back to single-column mode: expanded palette state still preserved
+        simulatedWidthDp = 411.dp
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("palette_ink").assertExists()
+    }
+
+    private fun assertTwoColumnPalettesAndLayoutsBehavior() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Palettes tab: side-by-side preview pane and scrolling colour pack list
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
+        val previewPaneBounds = composeRule.onNodeWithTag("appearance_palettes_preview_pane")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val palettesListBounds = composeRule.onNodeWithTag("appearance_palettes_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected palettes preview pane (${previewPaneBounds.left}..${previewPaneBounds.right}) to sit to the left of palettes list (${palettesListBounds.left}..${palettesListBounds.right})",
+            previewPaneBounds.right <= palettesListBounds.left,
+        )
+
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_featured_combos").assertExists()
+
+        // Expand colour packs and scroll the trailing list; LiveDesignPreviewCard stays pinned and visible
+        val _ = composeRule.onNodeWithTag("colour_presets_expand_all_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val lastPalette = Palettes.ALL.last()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_list")
+            .performScrollToNode(hasTestTag("palette_${lastPalette.key}"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+
+        // Layouts tab: side-by-side preview pane and scrolling layout pack list
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_layouts_two_column_row").assertIsDisplayed()
+        val layoutsPreviewBounds = composeRule.onNodeWithTag("appearance_layouts_preview_pane")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val layoutsListBounds = composeRule.onNodeWithTag("appearance_layouts_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected layouts preview pane (${layoutsPreviewBounds.left}..${layoutsPreviewBounds.right}) to sit to the left of layouts list (${layoutsListBounds.left}..${layoutsListBounds.right})",
+            layoutsPreviewBounds.right <= layoutsListBounds.left,
+        )
+
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_large_type_switch").assertExists()
+
+        // Scroll the trailing layout pack list; LiveDesignPreviewCard stays pinned and visible
+        val _ = composeRule.onNodeWithTag("appearance_layouts_list")
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
     }
 }

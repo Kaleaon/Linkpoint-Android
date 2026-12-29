@@ -108,7 +108,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val openSettingsRequested: MutableStateFlow<Boolean>
     val openSettingsTargetKey: MutableStateFlow<String?>
     val developerModeEnabled: MutableStateFlow<Boolean>
-    val keypadModeOverrideEnabled: MutableStateFlow<Boolean>
+    val keypadModeOverride: MutableStateFlow<KeypadModeOverride>
     val softKeyHost: SoftKeyHost
     val performanceMonitorEnabled: MutableStateFlow<Boolean>
     val showLagMeter: MutableStateFlow<Boolean>
@@ -280,7 +280,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
     fun setDeveloperModeEnabled(enabled: Boolean)
-    fun setKeypadModeOverrideEnabled(enabled: Boolean)
+    fun setKeypadModeOverride(override: KeypadModeOverride)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
     fun setShowLagMeter(enabled: Boolean)
     fun updateInputConfig(newConfig: InputConfig)
@@ -624,8 +624,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     override val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
 
-    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
-    override val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+    /** Developer tri-state override controlling keypad / flip-phone navigation and soft-key bar. */
+    override val keypadModeOverride = MutableStateFlow(prefs.keypadModeOverride)
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
     override val softKeyHost = SoftKeyHost(
@@ -1349,11 +1349,11 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         }
     }
 
-    override fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+    override fun setKeypadModeOverride(override: KeypadModeOverride) {
         with(host) {
-            prefs.keypadModeOverrideEnabled = enabled
-            keypadModeOverrideEnabled.value = enabled
-            bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
+            prefs.keypadModeOverride = override
+            keypadModeOverride.value = override
+            bugReporter.recordBreadcrumb("settings", "Keypad mode override set to ${override.storageKey}")
         }
     }
 

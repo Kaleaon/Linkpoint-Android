@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -89,10 +91,10 @@ internal fun ColumnScope.LinkManagerReplaceTab(
         selectedReplaceLinks.isNotEmpty() &&
         (deleteLinksOnly || (!isFolderReplaceBlocked && validReplacement != null))
 
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     LazyColumn(
-        modifier = Modifier
+        modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
             .fillMaxWidth()
-            .weight(1f, fill = false)
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
             .testTag("link_manager_replace_list"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
@@ -396,10 +398,10 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         LazyColumn(
-            modifier = Modifier
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
                 .fillMaxWidth()
-                .weight(1f, fill = false)
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

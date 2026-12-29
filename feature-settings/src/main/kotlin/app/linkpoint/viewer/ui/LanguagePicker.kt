@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -100,19 +102,27 @@ fun LanguagePickerSheet(
         onClose = onDismiss,
         closeTestTag = "language_sheet_close",
         closeContentDescription = viewerStringResource("settings_language_close_cd", "Close language picker"),
+        compactBodyHeaderReserve = 240.dp,
         playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                    },
+                )
                 .testTag("language_picker_sheet"),
         ) {
             ThemedTextField(
@@ -152,9 +162,8 @@ fun LanguagePickerSheet(
                     .testTag("language_sheet_search"),
             )
             LazyColumn(
-                modifier = Modifier
+                modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
-                    .weight(1f)
                     .selectableGroup(),
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

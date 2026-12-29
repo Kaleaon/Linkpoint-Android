@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -156,6 +157,230 @@ fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = B
         1.0f to lighting.bottomCatchlightColor,
     ),
 )
+
+internal data class SkeuomorphFillSheenColors(
+    val topHighlightColor: Color,
+    val bottomShadowColor: Color,
+)
+
+internal fun resolveSkeuomorphFillSheenColors(
+    isLight: Boolean,
+    scrim: Color,
+    surfaceContainerLowest: Color,
+    specularHighlight: Color,
+    highContrast: Boolean = false,
+): SkeuomorphFillSheenColors {
+    if (highContrast) {
+        return SkeuomorphFillSheenColors(
+            topHighlightColor = Color.Transparent,
+            bottomShadowColor = Color.Transparent,
+        )
+    }
+    val highlight = resolveSkeuomorphHighlightColor(
+        isLight = isLight,
+        surfaceContainerLowest = surfaceContainerLowest,
+        specularHighlight = specularHighlight,
+    )
+    return SkeuomorphFillSheenColors(
+        topHighlightColor = highlight.copy(alpha = if (isLight) 0.32f else 0.20f),
+        bottomShadowColor = scrim.copy(alpha = if (isLight) 0.14f else 0.22f),
+    )
+}
+
+internal fun skeuomorphFillSheenBrush(
+    isLight: Boolean,
+    scrim: Color,
+    surfaceContainerLowest: Color,
+    specularHighlight: Color,
+    highContrast: Boolean = false,
+): Brush? {
+    if (highContrast) return null
+    val sheen = resolveSkeuomorphFillSheenColors(
+        isLight = isLight,
+        scrim = scrim,
+        surfaceContainerLowest = surfaceContainerLowest,
+        specularHighlight = specularHighlight,
+        highContrast = false,
+    )
+    return Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to sheen.topHighlightColor,
+            0.5f to Color.Transparent,
+            1.0f to sheen.bottomShadowColor,
+        ),
+    )
+}
+
+internal const val SKEUOMORPH_LINEAR_PROGRESS_TAG = "skin_progress_linear_skeuomorph"
+
+internal data class SkeuomorphProgressFillBounds(
+    val leftPx: Float,
+    val widthPx: Float,
+)
+
+internal fun resolveSkeuomorphLinearProgressFillBounds(
+    trackWidthPx: Float,
+    clampedProgress: Float?,
+    indeterminatePhase: Float,
+    reducedMotion: Boolean,
+    isRtl: Boolean,
+): SkeuomorphProgressFillBounds {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) {
+        return SkeuomorphProgressFillBounds(leftPx = 0f, widthPx = 0f)
+    }
+    if (clampedProgress != null) {
+        val safeProgress = if (clampedProgress.isNaN()) 0f else clampedProgress.coerceIn(0f, 1f)
+        if (safeProgress <= 0f) {
+            return SkeuomorphProgressFillBounds(leftPx = 0f, widthPx = 0f)
+        }
+        val widthPx = (trackWidthPx * safeProgress).coerceIn(0f, trackWidthPx)
+        val leftPx = if (isRtl) trackWidthPx - widthPx else 0f
+        return SkeuomorphProgressFillBounds(leftPx = leftPx, widthPx = widthPx)
+    }
+    val segmentWidth = (trackWidthPx * 0.34f).coerceIn(0f, trackWidthPx)
+    if (reducedMotion) {
+        val leftPx = ((trackWidthPx - segmentWidth) / 2f).coerceAtLeast(0f)
+        return SkeuomorphProgressFillBounds(leftPx = leftPx, widthPx = segmentWidth)
+    }
+    val safePhase = if (indeterminatePhase.isFinite()) indeterminatePhase.coerceIn(0f, 1f) else 0f
+    val totalTravel = trackWidthPx + segmentWidth
+    val rawLeft = if (isRtl) {
+        trackWidthPx - safePhase * totalTravel
+    } else {
+        -segmentWidth + safePhase * totalTravel
+    }
+    val clampedLeft = rawLeft.coerceIn(0f, trackWidthPx)
+    val clampedRight = (rawLeft + segmentWidth).coerceIn(0f, trackWidthPx)
+    return SkeuomorphProgressFillBounds(
+        leftPx = clampedLeft,
+        widthPx = (clampedRight - clampedLeft).coerceAtLeast(0f),
+    )
+}
+
+/**
+ * Skin-native Skeuomorph linear progress indicator rendered inside a recessed tactile groove with
+ * a top-lit beveled fill sheen for determinate progress and a sweeping (or static reduced-motion)
+ * indicator segment for indeterminate progress. Respects [LocalHighContrastEnabled],
+ * [ResolvedLook.highContrast], [rememberReducedMotionEnabled], `ProgressBarRangeInfo` semantics,
+ * and RTL layout mirroring.
+ */
+@Composable
+internal fun SkinSkeuomorphLinearProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val reducedMotion = rememberReducedMotionEnabled()
+    val resolvedShape = look.progressTrackShape
+    val defaultHeight = 12.dp
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else defaultHeight / 2
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
+
+    val clampedProgress = progress?.invoke()?.let { value ->
+        if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+    }
+    val indeterminatePhase = if (clampedProgress == null && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "skeuomorph_linear_progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "skeuomorph_linear_sweep_phase",
+        )
+        animated
+    } else {
+        0f
+    }
+
+    val recessedWellBrush = if (!highContrast) {
+        skeuomorphRecessedWellBrush(
+            resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+                highContrast = false,
+            ),
+        )
+    } else {
+        null
+    }
+    val fillSheenBrush = skeuomorphFillSheenBrush(
+        isLight = lp.isLight,
+        scrim = cs.scrim,
+        surfaceContainerLowest = cs.surfaceContainerLowest,
+        specularHighlight = lp.specularHighlight,
+        highContrast = highContrast,
+    )
+
+    val rangeInfo = if (clampedProgress != null) {
+        ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+    } else {
+        ProgressBarRangeInfo.Indeterminate
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+            }
+            .defaultMinSize(minWidth = 240.dp, minHeight = defaultHeight)
+            .clip(resolvedShape)
+            .background(trackColor)
+            .then(
+                if (recessedWellBrush != null) {
+                    Modifier
+                        .background(recessedWellBrush)
+                        .roundedTactileBevel(
+                            cornerRadius = grooveCornerRadius,
+                            raised = false,
+                            drawRim = false,
+                        )
+                } else {
+                    Modifier
+                },
+            )
+            .themedBorder(color = lp.trackOutline, width = borderWidth, shape = resolvedShape),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag(SKEUOMORPH_LINEAR_PROGRESS_TAG),
+        ) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
+            val isRtl = layoutDirection == LayoutDirection.Rtl
+            val bounds = resolveSkeuomorphLinearProgressFillBounds(
+                trackWidthPx = size.width,
+                clampedProgress = clampedProgress,
+                indeterminatePhase = indeterminatePhase,
+                reducedMotion = reducedMotion,
+                isRtl = isRtl,
+            )
+            if (bounds.widthPx > 0f) {
+                drawRect(
+                    color = color,
+                    topLeft = Offset(bounds.leftPx, 0f),
+                    size = Size(bounds.widthPx, size.height),
+                )
+                if (fillSheenBrush != null) {
+                    drawRect(
+                        brush = fillSheenBrush,
+                        topLeft = Offset(bounds.leftPx, 0f),
+                        size = Size(bounds.widthPx, size.height),
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * Skin-native Retro OS (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) linear progress

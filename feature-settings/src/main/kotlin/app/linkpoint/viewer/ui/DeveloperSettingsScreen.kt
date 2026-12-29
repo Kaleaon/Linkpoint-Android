@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.diagnostics.RenderMetadataOverlayGroup
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -51,6 +53,8 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -87,7 +91,7 @@ fun DeveloperSettingsScreen(
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
     val keypadMode = LocalKeypadMode.current
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
@@ -184,10 +188,16 @@ fun DeveloperSettingsScreen(
                         )
                         SettingsAccentBadge(
                             text = stringResource(
-                                when {
-                                    keypadMode.hardwareDetected -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_hardware_on", "Keypad Hardware: ON")
-                                    keypadModeOverride -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_on", "Keypad Preview: ON")
-                                    else -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_off", "Keypad Preview: OFF")
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_forced_off", "Keypad Mode: FORCED OFF")
+
+                                    KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_on", "Keypad Preview: ON")
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_hardware_on", "Keypad Hardware: ON")
+                                    } else {
+                                        ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_off", "Keypad Preview: OFF")
+                                    }
                                 },
                             ),
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
@@ -274,28 +284,71 @@ fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = viewerStringResource("shell_dev_keypad_mode_title", "Keypad / Flip-Phone Preview"),
                     subtitle = stringResource(
-                        when {
-                            keypadMode.hardwareDetected -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_subtitle", "Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active")
-                            keypadModeOverride -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_active_subtitle", "Forcing compact bottom-tab navigation and SoftKeyBar")
-                            else -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_inactive_subtitle", "Automatic hardware detection")
+                        when (keypadModeOverride) {
+                            KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_active_subtitle", "Forcing compact bottom-tab navigation and SoftKeyBar")
+
+                            KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_forced_off_subtitle", "Keypad mode forced off — standard touch navigation active")
+
+                            KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_subtitle", "Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active")
+                            } else {
+                                ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_inactive_subtitle", "Automatic hardware detection")
+                            }
                         },
                     ),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
                 ) {
-                    ThemedSwitchRow(
-                        title = viewerStringResource("shell_dev_keypad_mode_switch_title", "Force Keypad / Flip-Phone Mode"),
-                        summary = stringResource(
-                            when {
-                                keypadModeOverride -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_enabled_summary", "Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.")
-                                keypadMode.hardwareDetected -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_summary", "Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.")
-                                else -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_disabled_summary", "Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.")
-                            },
-                        ),
-                        checked = keypadModeOverride,
-                        onCheckedChange = host::setKeypadModeOverrideEnabled,
-                        modifier = Modifier.testTag("dev_settings_keypad_mode_toggle"),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dev_settings_keypad_mode_toggle"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = viewerStringResource("shell_dev_keypad_mode_switch_title", "Force Keypad / Flip-Phone Mode"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_enabled_summary", "Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.")
+
+                                    KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_forced_off_summary", "Force Off — disables compact bottom-tab forcing and SoftKeyBar even when keypad hardware is reported.")
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_summary", "Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.")
+                                    } else {
+                                        ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_disabled_summary", "Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.")
+                                    }
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                        ) {
+                            for (mode in KeypadModeOverride.entries) {
+                                val labelRes = when (mode) {
+                                    KeypadModeOverride.AUTO -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_option_auto", "Auto")
+                                    KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_option_force_on", "Force On")
+                                    KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_option_force_off", "Force Off")
+                                }
+                                ThemedChip(
+                                    selected = keypadModeOverride == mode,
+                                    onClick = { host.setKeypadModeOverride(mode) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("dev_settings_keypad_mode_${mode.storageKey}"),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

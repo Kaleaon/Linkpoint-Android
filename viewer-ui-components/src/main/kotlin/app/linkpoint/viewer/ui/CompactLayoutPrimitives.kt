@@ -235,8 +235,24 @@ fun Modifier.adaptiveSheetFillHeight(
     AdaptiveSheetPresentation.CENTERED_MODAL,
     -> this.fillMaxHeight()
 
-    AdaptiveSheetPresentation.BOTTOM_SHEET -> this.fillMaxHeight(bottomSheetFraction)
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+        // Compact-height viewports (short landscape, flip phones) cannot spare
+        // the portrait fraction: fixed chrome above a weighted scroll list
+        // crushes the list viewport below a usable height (Overlay matrix
+        // landscape 640x360 collapsed_node). Grow toward full height there;
+        // taller viewports keep the caller's fraction unchanged.
+        val windowHeight = rememberWindowHeightDp()
+        val effectiveFraction = if (windowHeight > 0.dp && windowHeight < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT) {
+            maxOf(bottomSheetFraction, COMPACT_HEIGHT_SHEET_FRACTION)
+        } else {
+            bottomSheetFraction
+        }
+        this.fillMaxHeight(effectiveFraction)
+    }
 }
+
+/** Bottom-sheet height fraction floor on compact-height viewports. */
+internal const val COMPACT_HEIGHT_SHEET_FRACTION: Float = 0.92f
 
 /**
  * List-sizing mode resolved for scrollable lists inside `ThemedDialog` shells.

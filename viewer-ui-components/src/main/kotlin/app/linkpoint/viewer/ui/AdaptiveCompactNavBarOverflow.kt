@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
 
 val ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH: Dp = 12.dp
@@ -194,7 +195,7 @@ fun Modifier.adaptiveNavBarEdgeFadeMaskModifier(
 /**
  * Computes the available horizontal text width budget (in [Dp]) for each equal-weight compact
  * navigation tab slot after deducting outer bar padding, any leading Start control width,
- * inter-item spacing, and per-tab horizontal padding.
+ * inter-item spacing, per-tab horizontal padding, and any inline per-tab icon or badge widths.
  */
 fun computeCompactNavBarSlotTextBudgetDp(
     availableWidthDp: Dp,
@@ -203,6 +204,8 @@ fun computeCompactNavBarSlotTextBudgetDp(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     leadingReservedWidthDp: Dp = 0.dp,
+    inlineIconReservedWidthDp: Dp = 0.dp,
+    inlineBadgeReservedWidthDp: Dp = 0.dp,
 ): Dp {
     if (itemCount <= 0 || availableWidthDp <= 0.dp) return 0.dp
     val reservedLeadingDp = leadingReservedWidthDp.coerceAtLeast(0.dp)
@@ -213,7 +216,9 @@ fun computeCompactNavBarSlotTextBudgetDp(
             reservedLeadingDp -
             interTabSpacing * interItemGapCount
         ) / itemCount
-    return (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp)
+    val reservedInlineDp = inlineIconReservedWidthDp.coerceAtLeast(0.dp) +
+        inlineBadgeReservedWidthDp.coerceAtLeast(0.dp)
+    return (slotWidthDp - tabHorizontalPadding * 2 - reservedInlineDp).coerceAtLeast(0.dp)
 }
 
 fun <T> extractCompactNavDestinations(items: List<T>): List<NavDestination> = if (items.isNotEmpty() && items.all { it is NavDestination }) {
@@ -235,4 +240,41 @@ fun resolveAdaptiveCompactNavBarScrollable(
     forceNonScroll -> false
     preferNonScrollWhenLabelsFit -> needsOverflowScroll
     else -> thresholdScroll || needsOverflowScroll
+}
+
+internal fun shouldPreferNonScrollFloatingDock(
+    bookDockWidthDp: Dp?,
+    dockAvailableWidthDp: Dp,
+    contentPadding: PaddingValues,
+    layoutDirection: LayoutDirection,
+    interTabSpacing: Dp,
+    itemCount: Int,
+    minTouchTarget: Dp,
+): Boolean {
+    if (bookDockWidthDp != null) return false
+    val resolvedItemCount = itemCount.coerceAtLeast(1)
+    val barHorizontalPadding = contentPadding.calculateStartPadding(layoutDirection) +
+        contentPadding.calculateEndPadding(layoutDirection)
+    val equalSlotWidthDp = (
+        dockAvailableWidthDp - barHorizontalPadding - interTabSpacing * (resolvedItemCount - 1)
+        ) / resolvedItemCount
+    return equalSlotWidthDp >= minTouchTarget
+}
+
+@Composable
+fun shouldPreferNonScrollMicroFloatingDock(
+    bookDockWidthDp: Dp?,
+    dockAvailableWidthDp: Dp,
+    itemCount: Int,
+): Boolean {
+    val densityTokens = LocalLinkpointDensity.current
+    return shouldPreferNonScrollFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        contentPadding = densityTokens.microContentPadding,
+        layoutDirection = LocalLayoutDirection.current,
+        interTabSpacing = densityTokens.microArrangement.spacing,
+        itemCount = itemCount,
+        minTouchTarget = densityTokens.minTouchTarget,
+    )
 }

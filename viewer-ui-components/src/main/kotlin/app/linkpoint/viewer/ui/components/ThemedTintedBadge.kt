@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -56,13 +57,23 @@ fun ThemedTintedBadge(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val effectivePreferredBorderColor = if (isBrutalist) {
+        preferredBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+            ?: tintColor.takeIf { it != Color.Transparent && it != Color.Unspecified }
+            ?: cs.outlineVariant
+    } else {
+        preferredBorderColor
+    }
+    val effectiveUseDefaultBorder = if (isBrutalist) true else useDefaultBorder
+    val effectiveShape = if (isBrutalist) look.badgeShape else shape
     val resolved = cs.resolveTintedSurfaceText(
         look = look,
         tintColor = tintColor,
         tintAlpha = tintAlpha,
         preferredContentColor = preferredContentColor,
         preferredSecondaryContentColor = preferredSecondaryContentColor,
-        preferredBorderColor = preferredBorderColor,
+        preferredBorderColor = effectivePreferredBorderColor,
         extraBackdrops = extraBackdrops,
         highContrast = highContrast,
     )
@@ -71,11 +82,11 @@ fun ThemedTintedBadge(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.BADGE,
-        shape = shape,
+        shape = effectiveShape,
         containerColor = resolved.containerColor,
         contentColor = resolved.contentColor,
         borderColor = resolved.borderColor,
-        useDefaultBorder = useDefaultBorder,
+        useDefaultBorder = effectiveUseDefaultBorder,
     ) {
         if (leadingContent == null && trailingContent == null) {
             Text(

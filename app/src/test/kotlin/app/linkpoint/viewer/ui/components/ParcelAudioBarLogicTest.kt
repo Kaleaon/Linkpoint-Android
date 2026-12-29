@@ -9,6 +9,7 @@ import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -453,6 +454,24 @@ class ParcelAudioBarLogicTest {
 
     @Test
     fun bottomDividerSuppressedOnlyForRoundedFloatingPill() {
+        val palette = Palettes.ALL.first()
+        fun resolveBorderPresent(
+            pack: LayoutPack,
+            floatingOverlay: Boolean,
+            frostedActive: Boolean,
+            highContrast: Boolean = false,
+        ): Boolean {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(layout = pack, colorScheme = cs, extra = extra, highContrast = highContrast)
+            return resolveParcelAudioBarSurfaceBorder(
+                look = look,
+                layout = pack,
+                floatingOverlay = floatingOverlay,
+                frostedActive = frostedActive,
+            ) != null
+        }
+
         val liquidGlassFloatingRadius = resolveParcelAudioBarCornerRadius(
             floatingOverlay = true,
             layout = LayoutPacks.LIQUID_GLASS,
@@ -462,6 +481,7 @@ class ParcelAudioBarLogicTest {
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = true,
                 barCornerRadius = liquidGlassFloatingRadius,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.LIQUID_GLASS, floatingOverlay = true, frostedActive = true),
             ),
         )
 
@@ -474,6 +494,20 @@ class ParcelAudioBarLogicTest {
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = false,
                 barCornerRadius = liquidGlassDockedRadius,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.LIQUID_GLASS, floatingOverlay = false, frostedActive = true),
+            ),
+        )
+        assertFalse(
+            "Docked LIQUID_GLASS with non-null surface border (e.g. High Contrast) must suppress bottom divider",
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = false,
+                barCornerRadius = liquidGlassDockedRadius,
+                hasSurfaceBorder = resolveBorderPresent(
+                    LayoutPacks.LIQUID_GLASS,
+                    floatingOverlay = false,
+                    frostedActive = false,
+                    highContrast = true,
+                ),
             ),
         )
 
@@ -488,6 +522,7 @@ class ParcelAudioBarLogicTest {
                 floatingOverlay = true,
                 barCornerRadius = orbitalFloatingRadius,
                 frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.ORBITAL, floatingOverlay = true, frostedActive = false),
             ),
         )
 
@@ -496,13 +531,68 @@ class ParcelAudioBarLogicTest {
             layout = LayoutPacks.ORBITAL,
         )
         assertEquals(0.dp, orbitalDockedRadius)
-        assertTrue(
+        assertFalse(
+            "Docked ORBITAL draws a four-sided surface border so it must suppress the bottom divider",
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = false,
                 barCornerRadius = orbitalDockedRadius,
                 frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
+                hasSurfaceBorder = resolveBorderPresent(LayoutPacks.ORBITAL, floatingOverlay = false, frostedActive = false),
             ),
         )
+
+        // Terminal (NavChrome.BOTTOM_TERMINAL, CardStyle.BOX) draws a four-sided wireframe border in
+        // docked and floating modes across standard and High Contrast, so it must suppress the divider.
+        val terminalFrameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.TERMINAL).frameOwnsOuterBorder
+        assertFalse(terminalFrameOwnsOuterBorder)
+        for (floating in listOf(false, true)) {
+            val radius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = floating,
+                layout = LayoutPacks.TERMINAL,
+            )
+            assertEquals(0.dp, radius)
+            for (highContrast in listOf(false, true)) {
+                val hasSurfaceBorder = resolveBorderPresent(
+                    LayoutPacks.TERMINAL,
+                    floatingOverlay = floating,
+                    frostedActive = false,
+                    highContrast = highContrast,
+                )
+                assertTrue(
+                    "TERMINAL (floating=$floating, highContrast=$highContrast) must keep a four-sided surface border",
+                    hasSurfaceBorder,
+                )
+                assertFalse(
+                    "TERMINAL (floating=$floating, highContrast=$highContrast) must suppress bottom divider when surfaceBorder is present",
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floating,
+                        barCornerRadius = radius,
+                        frameOwnsOuterBorder = terminalFrameOwnsOuterBorder,
+                        hasSurfaceBorder = hasSurfaceBorder,
+                    ),
+                )
+            }
+        }
+
+        // Borderless docked bars (METRO CardStyle.FLAT, DEFAULT CardStyle.TONAL standard) keep the bottom divider.
+        for (borderlessPack in listOf(LayoutPacks.METRO, LayoutPacks.DEFAULT)) {
+            val hasSurfaceBorder = resolveBorderPresent(
+                borderlessPack,
+                floatingOverlay = false,
+                frostedActive = false,
+                highContrast = false,
+            )
+            assertFalse("${borderlessPack.key} docked standard must have null surfaceBorder", hasSurfaceBorder)
+            assertTrue(
+                "${borderlessPack.key} borderless docked bar must keep bottom divider",
+                shouldShowParcelAudioBarBottomDivider(
+                    floatingOverlay = false,
+                    barCornerRadius = resolveParcelAudioBarCornerRadius(floatingOverlay = false, layout = borderlessPack),
+                    frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(borderlessPack).frameOwnsOuterBorder,
+                    hasSurfaceBorder = hasSurfaceBorder,
+                ),
+            )
+        }
 
         for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
             val frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(frameOwnedPack).frameOwnsOuterBorder
@@ -518,6 +608,7 @@ class ParcelAudioBarLogicTest {
                         floatingOverlay = floating,
                         barCornerRadius = radius,
                         frameOwnsOuterBorder = frameOwnsOuterBorder,
+                        hasSurfaceBorder = false,
                     ),
                 )
             }

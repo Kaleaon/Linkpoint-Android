@@ -250,21 +250,14 @@ fun ThemedChip(
                     doubleBevel = false,
                 )
 
-                isSkeuomorphBevel && look.chipsEnabled -> {
-                    val chipCornerRadius = when {
-                        resolvedShape == RectangleShape -> 0.dp
-                        shape == null -> 999.dp
-                        else -> layout.cornerSmall.coerceAtLeast(10.dp)
-                    }
-                    Modifier
-                        .clip(resolvedShape)
-                        .roundedTactileBevel(
-                            cornerRadius = chipCornerRadius,
-                            raised = !isActiveVisual && !isPressed,
-                            drawRim = false,
-                            enabled = enabled,
-                        )
-                }
+                isSkeuomorphBevel && look.chipsEnabled -> Modifier.skeuomorphRoundedBevelForShape(
+                    shape = resolvedShape,
+                    fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
+                    raised = !isActiveVisual && !isPressed,
+                    drawRim = false,
+                    omitBottomEdgeWhenFlat = false,
+                    enabled = enabled,
+                )
 
                 useFrostedGlass -> frostedChipModifier
 

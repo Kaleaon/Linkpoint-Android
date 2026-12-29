@@ -87,6 +87,37 @@ internal data class WorldInlineSubViewLayout(
 )
 
 /**
+ * Resolves the start and end horizontal paddings (in [Dp]) for [WorldInlineSubViewOverlayHost],
+ * applying [sideToolbarStartClearance] and [sideToolbarEndClearance] to keep the centered inline
+ * CAM/GFX strip clear of active left/right side toolbar dock rails while preserving book-posture
+ * and [trailingDrawerClearance] constraints.
+ */
+internal fun computeWorldInlineSubViewHorizontalPadding(
+    baseHorizontalPad: Dp,
+    sideToolbarStartClearance: Dp,
+    sideToolbarEndClearance: Dp,
+    trailingDrawerClearance: Dp,
+    isBookConstrained: Boolean,
+): Pair<Dp, Dp> {
+    val safeBase = baseHorizontalPad.coerceAtLeast(0.dp)
+    val startPad = if (isBookConstrained) {
+        safeBase
+    } else {
+        maxOf(safeBase, sideToolbarStartClearance.coerceAtLeast(0.dp))
+    }
+    val endPad = if (isBookConstrained) {
+        maxOf(safeBase, sideToolbarEndClearance.coerceAtLeast(0.dp))
+    } else {
+        maxOf(
+            safeBase,
+            trailingDrawerClearance.coerceAtLeast(0.dp),
+            sideToolbarEndClearance.coerceAtLeast(0.dp),
+        )
+    }
+    return startPad to endPad
+}
+
+/**
  * Pure-Kotlin visibility gate for the inline 3D viewport `CAM` / `GFX` sub-view pill and strip.
  * Opt-in via [showInlineCamGfxOverlay], and automatically hides whenever zen mode, PiP, IME,
  * one-handed thumb mode, any blocking/docked sheet or pick overlay, or insufficient vertical

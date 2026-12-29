@@ -610,7 +610,7 @@ jobs:
           scope: app-compile-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -647,6 +647,10 @@ jobs:
             :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
+            :app:compileNativeOpenJpegHost \
+            :app:compileNativeVorbisHost \
+            :app:compileNativeOpenJpegHostBenchmark \
+            :app:compileNativeVorbisHostBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentKotlinCompileModules=2 \
@@ -745,10 +749,8 @@ jobs:
       - name: Set up Android SDK 37
         if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
-
-      - name: Set up Filament matc
-        if: needs.detect-changes.outputs.filament_matc == 'true'
-        uses: ./.github/actions/setup-filament-matc
+        with:
+          include-ndk: false
 
       - name: Set up Gradle
         if: needs.detect-changes.outputs.app == 'true'
@@ -795,7 +797,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -811,7 +813,7 @@ jobs:
           path: .linkpoint-design
           persist-credentials: false
 
-      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -841,10 +843,15 @@ jobs:
             :viewer-ui-components:testDebugUnitTest \
             :feature-build-studio:testDebugUnitTest \
             :feature-settings:testDebugUnitTest \
+            :app:compileDebugKotlin \
+            :core:compileKotlin \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
             :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.maxConcurrentTestModules=2 \
+            -Dorg.gradle.unsafe.isolated-projects=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -924,30 +931,12 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:resolveVerificationDependencies \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --dependency-verification=strict \
             --no-daemon \
             --stacktrace
-
-      - name: Verify Gradle Project Isolation
-        if: needs.detect-changes.outputs.app == 'true'
-        run: |
-          set -euo pipefail
-          ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-cache"
-          rm -rf "${ISOLATED_CACHE_DIR}"
-          ./gradlew \
-            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            --project-cache-dir "${ISOLATED_CACHE_DIR}" \
-            :app:compileDebugKotlin \
-            :core:compileKotlin \
-            -Plinkpoint.enableSpotless=false \
-            -Dorg.gradle.unsafe.isolated-projects=true \
-            --dependency-verification=strict \
-            --build-cache \
-            --no-daemon \
-            --stacktrace
-          rm -rf "${ISOLATED_CACHE_DIR}"
 
   app-unit-tests:
     name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)
@@ -978,9 +967,6 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: false
-
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -1120,9 +1106,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -1164,7 +1147,7 @@ jobs:
           scope: app-roborazzi
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1187,6 +1170,7 @@ jobs:
             -Plinkpoint.roborazziOnly=true \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -1845,6 +1829,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-build)
@@ -1886,7 +1871,6 @@ jobs:
             --dependency-verification=strict \
             --continue \
             --build-cache \
-            --no-daemon \
             --stacktrace || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -1911,8 +1895,11 @@ jobs:
             --dependency-verification=strict \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
-            --no-daemon \
             --dry-run
+
+      - name: Stop Gradle daemon (app-build)
+        if: always()
+        run: ./gradlew --stop || true
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -2877,9 +2864,6 @@ jobs:
         with:
           include-ndk: false
 
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -2921,7 +2905,7 @@ jobs:
           scope: benchmarks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -2951,6 +2935,7 @@ jobs:
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -3106,6 +3091,7 @@ jobs:
             "${GRADLE_ARGS[@]}" \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \

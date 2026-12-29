@@ -1276,6 +1276,7 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
 
     NavChrome.WIN95_CLASSIC,
     NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.SINGLE,
         typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
@@ -1288,7 +1289,6 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
     NavChrome.LIQUID_GLASS,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
-    NavChrome.BRUTALIST,
     NavChrome.SKEUOMORPH,
     -> SectionTitleChromeTokens(
         dividerKind = SectionTitleDividerKind.NONE,

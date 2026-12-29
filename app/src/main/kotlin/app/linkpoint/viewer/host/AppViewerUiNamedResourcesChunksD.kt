@@ -1422,6 +1422,12 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_tp_history_teleport_to_cd" -> R.string.world_tp_history_teleport_to_cd
     "world_wireframe_mode_summary" -> R.string.world_wireframe_mode_summary
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
+    "settings_developer_badge_keypad_forced_off" -> R.string.settings_developer_badge_keypad_forced_off
+    "shell_dev_keypad_mode_forced_off_subtitle" -> R.string.shell_dev_keypad_mode_forced_off_subtitle
+    "shell_dev_keypad_mode_forced_off_summary" -> R.string.shell_dev_keypad_mode_forced_off_summary
+    "shell_dev_keypad_mode_option_auto" -> R.string.shell_dev_keypad_mode_option_auto
+    "shell_dev_keypad_mode_option_force_off" -> R.string.shell_dev_keypad_mode_option_force_off
+    "shell_dev_keypad_mode_option_force_on" -> R.string.shell_dev_keypad_mode_option_force_on
     "world_zen_mode_enter_cd" -> R.string.world_zen_mode_enter_cd
     "world_zen_mode_exit_cd" -> R.string.world_zen_mode_exit_cd
     else -> 0

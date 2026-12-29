@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -1427,11 +1426,6 @@ private fun Modifier.themedTextFieldChromeModifier(
             val layout = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
             val highContrast = LocalHighContrastEnabled.current || look.highContrast
-            val wellCornerRadius = if (resolvedShape == RectangleShape) {
-                0.dp
-            } else {
-                layout.cornerSmall.coerceAtLeast(8.dp)
-            }
             val wellModifier = if (highContrast) {
                 this
             } else {
@@ -1450,10 +1444,13 @@ private fun Modifier.themedTextFieldChromeModifier(
                     drawOutline(outline = outline, brush = wellBrush)
                 }
             }
-            wellModifier.roundedTactileBevel(
-                cornerRadius = wellCornerRadius,
+            wellModifier.skeuomorphRoundedBevelForShape(
+                shape = resolvedShape,
+                fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
                 raised = false,
                 drawRim = false,
+                omitBottomEdgeWhenFlat = false,
+                clipToShape = false,
                 enabled = enabled,
             )
         }

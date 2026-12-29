@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ fun GridConsoleSeverityToggleChip(
         onClick = onClick,
         selected = selected,
         checked = selected,
+        role = Role.Checkbox,
         shape = look.badgeShape,
         accent = activeContainerColor,
         compactHairline = true,

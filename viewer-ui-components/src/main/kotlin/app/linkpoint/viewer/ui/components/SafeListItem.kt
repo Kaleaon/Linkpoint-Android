@@ -277,7 +277,7 @@ fun SafeListItem(
             enabled = enabled,
             containerColor = containerColor,
             contentColor = contentColor,
-            useDefaultBorder = containerColor != Color.Transparent,
+            useDefaultBorder = false,
             interactionSource = interactionSource,
             playInteractionSound = playInteractionSound,
             content = rowContent,
@@ -287,6 +287,7 @@ fun SafeListItem(
             modifier = modifier.fillMaxWidth(),
             containerColor = containerColor,
             contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
+            useDefaultBorder = false,
             content = rowContent,
         )
     }
