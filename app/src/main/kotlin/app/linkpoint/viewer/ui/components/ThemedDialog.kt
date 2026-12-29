@@ -30,12 +30,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
@@ -124,6 +126,7 @@ val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
 internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
 internal const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
+internal const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -144,6 +147,7 @@ internal fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.EDITORIAL -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.TERMINAL -> THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
     },
     backgroundColor = when (tokens.backgroundRole) {
         DialogFooterBackgroundRole.TRANSPARENT -> Color.Transparent
@@ -1203,10 +1207,12 @@ internal fun ThemedDialog(
             LocalInsideModalWindow provides true,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 HingeSafeModalFrame(
@@ -1264,6 +1270,7 @@ internal fun ThemedDialog(
                     val dialogView = LocalView.current
                     val imeVisible = rememberImeVisible()
                     val baseModifier = modifier
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
                         .safeAreaChromePadding()
                         .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
                         .fillMaxWidth()

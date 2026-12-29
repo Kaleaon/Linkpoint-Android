@@ -89,6 +89,17 @@ class OverlayChromeTokensTest {
         assertEquals(DialogFooterBackgroundRole.SURFACE_DIM_TINT, pressFooter.backgroundRole)
         assertEquals(2.dp, pressFooter.horizontalInsetOffset)
 
+        // Terminal & Pip-Boy (TERMINAL_CRT) keep 12.dp header start, terminal footer divider, transparent footer, and 2.dp inset offset.
+        for (crtPack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            val crtHeader = LookResolver.overlayHeaderPaddingFor(crtPack)
+            assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), crtHeader)
+            val crtFooter = LookResolver.dialogFooterChromeFor(crtPack)
+            assertTrue(crtFooter.showDivider)
+            assertEquals(DialogFooterDividerKind.TERMINAL, crtFooter.dividerKind)
+            assertEquals(DialogFooterBackgroundRole.TRANSPARENT, crtFooter.backgroundRole)
+            assertEquals(2.dp, crtFooter.horizontalInsetOffset)
+        }
+
         // Liquid Glass keeps 16.dp header start, no divider, surfaceDim tint, and 2.dp inset offset.
         val liquidGlassHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.LIQUID_GLASS)
         assertEquals(OverlayHeaderPaddingTokens(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), liquidGlassHeader)

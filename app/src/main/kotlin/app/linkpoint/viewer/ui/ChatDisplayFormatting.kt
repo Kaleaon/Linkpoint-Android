@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,11 @@ import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.clampMetadataFontSize
+import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
 import java.util.Locale
@@ -172,28 +178,60 @@ internal fun formatInboxRowTimestamp(
 
 /**
  * Scales this [TextStyle]'s font size and line height multiplicatively by [chatFontSize]
- * so global `largeTypeEnabled` and Android system font scaling continue to compose cleanly.
+ * so global `largeTypeEnabled` and Android system font scaling continue to compose cleanly,
+ * then clamps the result against [minMetadataDp] when positive (raising `sp` font sizes and
+ * scaling `sp` line heights proportionally while preserving `TextUnit.Unspecified` and `em` units).
  * When [dyslexiaReadingModeEnabled] is `true`, switches to the bundled Atkinson Hyperlegible Next
  * typeface with expanded letter spacing (`+0.09em`) and at least `1.55x` line height derived from
- * the scaled font size.
+ * the clamped font size.
  */
 internal fun TextStyle.scaledBy(
     chatFontSize: ChatFontSize,
+    minMetadataDp: Int,
     dyslexiaReadingModeEnabled: Boolean = false,
 ): TextStyle {
     val factor = chatFontSize.scale
-    val scaled = if (factor == 1.0f) {
+    val scaledFontSize = if (factor != 1.0f && fontSize.isSpecified) fontSize * factor else fontSize
+    val scaledLineHeight = if (factor != 1.0f && lineHeight.isSpecified) lineHeight * factor else lineHeight
+    val scaledLetterSpacing = if (factor != 1.0f && letterSpacing.isSpecified && letterSpacing.isSp) {
+        letterSpacing * factor
+    } else {
+        letterSpacing
+    }
+    val clampedFontSize = clampMetadataFontSize(scaledFontSize, minMetadataDp)
+    val clampedLineHeight = clampMetadataLineHeight(scaledFontSize, scaledLineHeight, minMetadataDp)
+    val scaled = if (
+        clampedFontSize == fontSize &&
+        clampedLineHeight == lineHeight &&
+        scaledLetterSpacing == letterSpacing
+    ) {
         this
     } else {
         copy(
-            fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
-            lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
-            letterSpacing = if (letterSpacing.isSpecified && letterSpacing.isSp) letterSpacing * factor else letterSpacing,
+            fontSize = clampedFontSize,
+            lineHeight = clampedLineHeight,
+            letterSpacing = scaledLetterSpacing,
         )
     }
     return if (dyslexiaReadingModeEnabled) {
-        app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(scaled)
+        LayoutPacks.applyDyslexiaReadingStyle(scaled)
     } else {
         scaled
     }
 }
+
+/**
+ * Composable overload of [TextStyle.scaledBy] that automatically enforces the active layout
+ * pack's [LocalLinkpointPackGeometry.current.minMetadataDp] floor and reads
+ * [LocalDyslexiaReadingModeEnabled] by default.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun TextStyle.scaledBy(
+    chatFontSize: ChatFontSize,
+    dyslexiaReadingModeEnabled: Boolean = LocalDyslexiaReadingModeEnabled.current,
+): TextStyle = scaledBy(
+    chatFontSize = chatFontSize,
+    minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+)

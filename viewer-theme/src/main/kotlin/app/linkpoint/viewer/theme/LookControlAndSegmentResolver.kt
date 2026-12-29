@@ -1207,8 +1207,15 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
         horizontalInsetOffset = 0.dp,
     )
 
-    NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.TERMINAL,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
+    NavChrome.BOTTOM_DOCK,
     NavChrome.COMPACT_DOCK,
     NavChrome.CYBERPUNK,
     NavChrome.FRUTIGER_AERO,
@@ -1218,7 +1225,6 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
     NavChrome.M3_EXPRESSIVE,
     NavChrome.MAC_AQUA,
     NavChrome.ORBITAL_HUD,
-    NavChrome.PIP_BOY,
     NavChrome.PSP_XMB,
     NavChrome.SKEUOMORPH,
     NavChrome.STARGATE_COMMAND,

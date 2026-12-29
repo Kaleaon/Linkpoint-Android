@@ -6,7 +6,11 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -96,8 +100,11 @@ import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -110,6 +117,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -4970,6 +4978,215 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("floater_overflow_lcars_scale")
                     .assertIsDisplayed()
                     .assertWidthIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun skeuomorphTitlebarRendersSingleOuterRoundedTactileBevelAcrossPalettesAndShadedStates() {
+        data class Case(
+            val label: String,
+            val paletteKey: String,
+            val highContrast: Boolean,
+            val shaded: Boolean,
+        )
+
+        val cases = listOf(
+            Case("light_unshaded", "midcentury", highContrast = false, shaded = false),
+            Case("light_shaded", "midcentury", highContrast = false, shaded = true),
+            Case("dark_unshaded", "ink", highContrast = false, shaded = false),
+            Case("dark_shaded", "ink", highContrast = false, shaded = true),
+            Case("light_high_contrast_unshaded", "midcentury", highContrast = true, shaded = false),
+            Case("light_high_contrast_shaded", "midcentury", highContrast = true, shaded = true),
+            Case("dark_high_contrast_unshaded", "ink", highContrast = true, shaded = false),
+            Case("dark_high_contrast_shaded", "ink", highContrast = true, shaded = true),
+        )
+
+        var activePaletteKey by mutableStateOf(cases.first().paletteKey)
+        var activeHighContrast by mutableStateOf(cases.first().highContrast)
+        var isShaded by mutableStateOf(cases.first().shaded)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.SKEUOMORPH,
+                    highContrastOverride = activeHighContrast,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    val cs = MaterialTheme.colorScheme
+                    val chrome = look.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = isShaded,
+                    )
+                    val headerHeightDp = maxOf(chrome.titleBarHeight, 48.dp)
+                    val outerHeightDp = if (isShaded) headerHeightDp else 220.dp
+                    val wc = look.desktopAdaptation.windowChrome
+                    val legacyTitleBarCornerRadius = (if (isShaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                        .takeIf { it > 0.dp }
+                        ?: if (isShaded) layout.cornerSmall else layout.cornerMedium
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "skeuo_single_bevel",
+                            title = "Chat",
+                            rect = LpRect(20, 20, 380, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+
+                        // Single-pass reference: outer ThemedSurface draws one raised roundedTactileBevel.
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 420.dp, y = 20.dp)
+                                .size(width = 380.dp, height = outerHeightDp),
+                        ) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.PANEL,
+                                shape = chrome.shape,
+                                containerColor = chrome.windowSurface,
+                                contentColor = cs.onSurface,
+                                border = chrome.border,
+                                borderColor = null,
+                                useDefaultBorder = false,
+                                shadowElevation = 0.dp,
+                                applySurfaceTreatment = true,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier
+                                    .size(width = 380.dp, height = outerHeightDp)
+                                    .testTag("skeuo_ref_single_outer"),
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(headerHeightDp)
+                                            .background(chrome.titleBarBackground)
+                                            .testTag("skeuo_ref_single_titlebar"),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Double-pass reference: outer ThemedSurface plus legacy duplicate titlebar roundedTactileBevel.
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 820.dp, y = 20.dp)
+                                .size(width = 380.dp, height = outerHeightDp),
+                        ) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.PANEL,
+                                shape = chrome.shape,
+                                containerColor = chrome.windowSurface,
+                                contentColor = cs.onSurface,
+                                border = chrome.border,
+                                borderColor = null,
+                                useDefaultBorder = false,
+                                shadowElevation = 0.dp,
+                                applySurfaceTreatment = true,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier
+                                    .size(width = 380.dp, height = outerHeightDp)
+                                    .testTag("skeuo_ref_double_outer"),
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(headerHeightDp)
+                                            .background(chrome.titleBarBackground)
+                                            .roundedTactileBevel(
+                                                cornerRadius = legacyTitleBarCornerRadius,
+                                                bottomCornerRadius = if (isShaded) legacyTitleBarCornerRadius else 0.dp,
+                                                raised = true,
+                                                drawRim = false,
+                                            )
+                                            .testTag("skeuo_ref_double_titlebar"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (c in cases) {
+            composeRule.runOnIdle {
+                activePaletteKey = c.paletteKey
+                activeHighContrast = c.highContrast
+                isShaded = c.shaded
+            }
+            composeRule.waitForIdle()
+
+            val actualBitmap = captureNodeBitmap(rootView, "floater_titlebar_skeuo_single_bevel")
+            val singleRefBitmap = captureNodeBitmap(rootView, "skeuo_ref_single_titlebar")
+            val doubleRefBitmap = captureNodeBitmap(rootView, "skeuo_ref_double_titlebar")
+
+            val midX = actualBitmap.width / 2
+            val topY = 2
+            val bottomY = actualBitmap.height - 3
+            val actualTopLum = pixelLuminance(actualBitmap.getPixel(midX, topY))
+            val actualBottomLum = pixelLuminance(actualBitmap.getPixel(midX, bottomY))
+            if (c.highContrast) {
+                assertEquals(
+                    "${c.label}: high-contrast SKEUOMORPH titlebar must suppress decorative bevel sheen (topLum=$actualTopLum, bottomLum=$actualBottomLum)",
+                    actualTopLum,
+                    actualBottomLum,
+                    0.001,
+                )
+            } else {
+                assertTrue(
+                    "${c.label}: SKEUOMORPH titlebar must keep raised bevel polarity (topLum=$actualTopLum > bottomLum=$actualBottomLum)",
+                    actualTopLum > actualBottomLum,
+                )
+            }
+
+            // Compare unobstructed vertical midline pixels against single-pass vs double-pass references.
+            val sampleYs = listOf(topY, 6, actualBitmap.height / 2, bottomY)
+            var maxDeltaToSingle = 0
+            var maxDeltaToDouble = 0
+            for (y in sampleYs) {
+                val actualPx = actualBitmap.getPixel(midX, y)
+                val singlePx = singleRefBitmap.getPixel(midX, y)
+                val doublePx = doubleRefBitmap.getPixel(midX, y)
+                val deltaSingle = maxOf(
+                    abs(android.graphics.Color.red(actualPx) - android.graphics.Color.red(singlePx)),
+                    abs(android.graphics.Color.green(actualPx) - android.graphics.Color.green(singlePx)),
+                    abs(android.graphics.Color.blue(actualPx) - android.graphics.Color.blue(singlePx)),
+                )
+                val deltaDouble = maxOf(
+                    abs(android.graphics.Color.red(actualPx) - android.graphics.Color.red(doublePx)),
+                    abs(android.graphics.Color.green(actualPx) - android.graphics.Color.green(doublePx)),
+                    abs(android.graphics.Color.blue(actualPx) - android.graphics.Color.blue(doublePx)),
+                )
+                maxDeltaToSingle = maxOf(maxDeltaToSingle, deltaSingle)
+                maxDeltaToDouble = maxOf(maxDeltaToDouble, deltaDouble)
+            }
+
+            assertTrue(
+                "${c.label}: titlebar pixels must match single-pass outer roundedTactileBevel reference (maxDeltaToSingle=$maxDeltaToSingle)",
+                maxDeltaToSingle <= 2,
+            )
+            if (!c.highContrast) {
+                assertTrue(
+                    "${c.label}: titlebar must avoid double-sheen wash from nested roundedTactileBevel (maxDeltaToDouble=$maxDeltaToDouble, maxDeltaToSingle=$maxDeltaToSingle)",
+                    maxDeltaToDouble > maxDeltaToSingle + 3,
+                )
             }
         }
     }
