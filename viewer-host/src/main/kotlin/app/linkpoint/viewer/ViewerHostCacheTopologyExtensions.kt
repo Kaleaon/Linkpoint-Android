@@ -61,6 +61,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     hypergridPassportController.reset()
     pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
+    inventoryOrganizationController.reset()
     roleplayController.resetSessionState()
     clearSessionTransientSkyState()
 }
