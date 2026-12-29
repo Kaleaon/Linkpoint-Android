@@ -4052,23 +4052,44 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="one">%1$d avviso di prestazioni · Compilabile</item>
+        <item quantity="many">%1$d avvisi di prestazioni · Compilabile</item>
+        <item quantity="other">%1$d avvisi di prestazioni · Compilabile</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">Controllo sintassi locale: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">Nessun problema</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">Stato lag · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">Sensore ripetuto rapido (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">Sensori frequenti aumentano il carico del simulatore.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">Timer rapido (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">Timer inferiori a 1 s aumentano il tempo frame del simulatore.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="one">%1$d problema</item>
         <item quantity="many">%1$d problemi</item>
         <item quantity="other">%1$d problemi</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">Riga %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Chiusura \'%1$s\' non corrispondente (atteso \'%2$s\' per \'%3$s\' alla riga %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">\';\' mancante alla fine dell\'istruzione</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">Ascolto aperto sul canale 0</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">Elabora tutta la chat pubblica della regione.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">Filtra proprietario</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">Imposta 2.0s</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">Imposta 1.0s</string>
     <string name="world_lsl_script_editor_lint_severity_error">ERRORE</string>
     <string name="world_lsl_script_editor_lint_severity_warning">AVVISO</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">Pausa in un ciclo (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">Chiamare %1$s in un ciclo blocca le code di eventi.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Il blocco \'repeat\' alla riga %1$d deve essere chiuso con \'until\', non con \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Blocco \'%1$s\' non chiuso (\'%2$s\' mancante)</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' imprevisto senza un\'apertura di blocco corrispondente</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' imprevisto senza un \'repeat\' corrispondente</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' non chiuso (\'%2$s\' mancante)</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Chiusura imprevista \'%1$s\' senza \'%2$s\' corrispondente</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">Crescita lista senza limite (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">Aggiungere elementi in cicli o eventi ripetuti rischia collisioni stack-heap Mono.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">Funzione LSL sconosciuta \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">Funzione SLua sconosciuta \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Commento di blocco \'/*\' non terminato</string>

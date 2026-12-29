@@ -3728,21 +3728,40 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="other">%1$d件のパフォーマンス警告 · コンパイル可能</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">ローカル構文チェック: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">問題なし</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">負荷チェック · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">高速リピートセンサー (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">高頻度のセンサーはシミュレーター負荷を増やします。</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">高速タイマー (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">1秒未満のタイマーはフレーム時間を増加させます。</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d件の問題</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">%1$d行目 · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">閉じ記号 \'%1$s\' が一致しません（%4$d 行目の \'%3$s\' には \'%2$s\' が必要です）</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">文末に \';\' がありません</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">未フィルタのチャンネル0リスナー</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">リージョン内のすべての公開チャットを処理します。</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">オーナー限定にする</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">2.0秒に設定</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">1.0秒に設定</string>
     <string name="world_lsl_script_editor_lint_severity_error">エラー</string>
     <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">ループ内のスリープ (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">ループ内で %1$s を呼ぶとイベントキューが停滞します。</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">%1$d 行目の \'repeat\' ブロックは \'end\' ではなく \'until\' で閉じる必要があります</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">\'%1$s\' ブロックが閉じられていません（\'%2$s\' がありません）</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">対応するブロック開始のない予期しない \'end\' です</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">対応する \'repeat\' のない予期しない \'until\' です</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' が閉じられていません（\'%2$s\' がありません）</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">対応する \'%2$s\' のない予期しない閉じ記号 \'%1$s\' です</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">上限なしのリスト増加 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">ループや反復イベントでの追加はMonoメモリ不足の原因になります。</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">不明な LSL 関数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">不明な SLua 関数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">ブロックコメント \'/*\' が閉じられていません</string>
