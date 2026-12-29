@@ -731,6 +731,12 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS ->
         stringResource(R.string.settings_cache_shared_shopping_wishlists_label)
 
+    AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE ->
+        stringResource(R.string.settings_cache_shared_mute_list_cache_label)
+
+    AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS ->
+        stringResource(R.string.settings_cache_shared_prefs_user_blobs_label)
+
     else ->
         contributorId
             .split('_', '-')

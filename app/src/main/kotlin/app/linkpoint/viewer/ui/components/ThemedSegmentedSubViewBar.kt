@@ -575,7 +575,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onPrimary,
             bg = colorScheme.primary,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segActiveContent
@@ -589,7 +589,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onSurfaceVariant,
             bg = pipBoySurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segInactiveContent
@@ -1004,7 +1004,7 @@ fun <T> ThemedSegmentedSelector(
             if (isPipBoy) {
                 ThemedHorizontalDivider(
                     thickness = pipBoyRuleWidth,
-                    color = cs.primary.copy(alpha = 0.8f),
+                    color = tokens.pipBoyDividerColor,
                 )
             }
             ThemedFrostedGlassHost(
