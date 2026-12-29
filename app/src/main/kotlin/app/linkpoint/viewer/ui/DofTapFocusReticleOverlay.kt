@@ -270,7 +270,7 @@ internal fun DofTapFocusReticleOverlay(
                             ),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.World.FocusCamera,
+                                imageVector = LinkpointIcons.Action.TargetFocus,
                                 contentDescription = null,
                                 tint = if (isTracking) reticleAccent else reticleSecondaryInk,
                                 modifier = Modifier.size(14.dp),
@@ -279,7 +279,7 @@ internal fun DofTapFocusReticleOverlay(
                             Text(
                                 text = stringResource(
                                     if (isTracking) {
-                                        R.string.world_phototools_dof_mode_track_subject
+                                        R.string.world_phototools_dof_track_subject
                                     } else {
                                         R.string.world_phototools_dof_track_subject
                                     },

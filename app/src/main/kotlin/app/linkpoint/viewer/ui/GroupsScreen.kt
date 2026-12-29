@@ -66,7 +66,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1240,10 +1239,10 @@ internal fun PostGroupNoticeDialogContent(
                 }
             }
             if (templateSavedNotice) {
-                ThemedInlineStatusText(
-                    text = stringResource(R.string.group_notice_template_saved),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.group_notice_template_saved),
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_template_saved"),
                 )
