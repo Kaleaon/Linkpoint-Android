@@ -30,6 +30,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 fun wireframeOuterCornerRadius(
     chrome: NavChrome,
@@ -885,7 +886,7 @@ fun MaterialYouPaletteTile(
                         Box(
                             modifier = Modifier
                                 .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )
@@ -947,7 +948,7 @@ fun PaletteRow(
                         Box(
                             modifier = Modifier
                                 .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(Color(palette.c.getValue(k)))
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )

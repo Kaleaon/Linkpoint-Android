@@ -334,7 +334,6 @@ fun AddCustomGridDialog(
             ThemedSurface(
                 shape = look.panelShape,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_grid_nearby_section"),
@@ -387,7 +386,6 @@ fun AddCustomGridDialog(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = look.panelShape,
                                 color = cs.surface,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

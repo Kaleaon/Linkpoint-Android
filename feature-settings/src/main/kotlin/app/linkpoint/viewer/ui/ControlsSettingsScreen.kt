@@ -807,9 +807,8 @@ private fun BindingRow(
 
     ThemedSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),

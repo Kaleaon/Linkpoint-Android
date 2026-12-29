@@ -411,8 +411,7 @@ fun HelpAndGridStatusScreen(
                     modifier = Modifier.testTag("help_grid_status_about_panel"),
                 ) {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_system_info_card"),

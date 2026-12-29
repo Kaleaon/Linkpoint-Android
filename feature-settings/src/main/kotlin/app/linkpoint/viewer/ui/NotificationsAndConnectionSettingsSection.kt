@@ -169,7 +169,6 @@ fun FriendPresenceAlertsSubsection(
         ThemedSurface(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
-            shape = MaterialTheme.shapes.medium,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -383,7 +382,7 @@ fun ConnectionSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .audioClickable(role = Role.Button) {
                     showProxySettingsSheet = true
                 }
@@ -411,7 +410,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = proxyBadgeBg,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_proxy_status_badge"),
             ) {
                 Text(
@@ -461,7 +460,7 @@ fun ConnectionSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .audioClickable(role = Role.Button) {
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
@@ -496,7 +495,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = badgeContainerColor,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -526,7 +525,7 @@ fun ConnectionSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .audioClickable(role = Role.Button) {
                         val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
                         exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
@@ -561,7 +560,7 @@ fun ConnectionSettingsPanel(
                 }
                 ThemedSurface(
                     containerColor = alarmBadgeContainerColor,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(
@@ -645,7 +644,7 @@ fun ConnectionSettingsPanel(
                 )
                 ThemedSurface(
                     containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(

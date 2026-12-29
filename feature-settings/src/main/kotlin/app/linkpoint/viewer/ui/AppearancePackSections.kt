@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 @Composable
 fun rememberMaterialYouPreviewSwatches(): List<Color> {
@@ -186,7 +187,7 @@ fun FeaturedDesignCombosStrip(
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(swatch)
                                         .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = MaterialTheme.shapes.extraSmall),
                                 )
@@ -461,7 +462,7 @@ fun AppearanceColourPackSection(
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )

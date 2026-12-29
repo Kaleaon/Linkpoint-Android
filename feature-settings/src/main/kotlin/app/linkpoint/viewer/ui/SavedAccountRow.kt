@@ -53,13 +53,11 @@ fun SavedAccountRow(
             isMonitored -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
-        border = LocalLinkpointLook.current.borderStroke(
-            color = when {
-                isActive -> cs.primary
-                isMonitored -> cs.secondary
-                else -> cs.outlineVariant
-            },
-        ),
+        borderColor = when {
+            isActive -> cs.primary
+            isMonitored -> cs.secondary
+            else -> null
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

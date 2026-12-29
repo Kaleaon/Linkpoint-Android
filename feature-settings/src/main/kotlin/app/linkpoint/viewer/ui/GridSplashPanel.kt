@@ -326,7 +326,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -372,7 +371,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -557,7 +555,6 @@ fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -740,7 +737,7 @@ fun InfoLinkRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioClickable(role = Role.Button) {
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
@@ -844,7 +841,6 @@ fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
             modifier = Modifier

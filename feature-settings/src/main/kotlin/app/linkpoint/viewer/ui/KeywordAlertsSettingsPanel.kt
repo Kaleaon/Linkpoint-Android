@@ -296,9 +296,8 @@ fun KeywordAlertsSettingsPanel(
             }
         }
         ThemedSurface(
-            shape = MaterialTheme.shapes.medium,
             containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
-            border = LocalLinkpointLook.current.borderStroke(color = if (isPreviewMatch) highlightStyle.bubbleBorder else cs.outlineVariant),
+            borderColor = if (isPreviewMatch) highlightStyle.bubbleBorder else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {

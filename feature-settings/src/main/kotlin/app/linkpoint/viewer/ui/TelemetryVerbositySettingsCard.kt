@@ -49,7 +49,6 @@ fun TelemetryVerbositySettingsCard(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
@@ -110,7 +109,6 @@ fun TelemetryVerbositySettingsCard(
                     shape = look.panelShape,
                     containerColor = cs.surfaceContainerLowest,
                     contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

@@ -277,7 +277,7 @@ fun NotificationsSettingsPanel(
         if (!osNotificationsEnabled) {
             val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
             ThemedSurface(
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = errorColors.container,
                 border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier

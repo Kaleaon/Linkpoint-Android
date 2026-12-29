@@ -84,6 +84,7 @@ import kotlinx.coroutines.launch
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 class DiagnosticsSectionsState(
     val host: ViewerHost,
@@ -533,8 +534,7 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
             if (includeSnapshotAttachment && activeSnapshot != null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("manual_bug_snapshot_preview"),
@@ -553,14 +553,14 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 180.dp)
-                                    .clip(MaterialTheme.shapes.small),
+                                    .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp)
-                                    .clip(MaterialTheme.shapes.small),
+                                    .clip(LocalLinkpointLook.current.tileShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(

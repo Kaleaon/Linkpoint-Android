@@ -177,8 +177,7 @@ fun CrashDetectedDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLowest,
-                borderColor = cs.outlineVariant,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -927,8 +926,7 @@ fun BugReportCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLowest,
-                        borderColor = cs.outlineVariant,
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("bug_card_snapshot_preview_${report.fingerprint}"),
@@ -942,7 +940,7 @@ fun BugReportCard(
                                     .fillMaxWidth()
                                     .heightIn(max = 200.dp)
                                     .padding(6.dp)
-                                    .clip(MaterialTheme.shapes.small),
+                                    .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {
                             Box(
@@ -950,7 +948,7 @@ fun BugReportCard(
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp)
                                     .padding(6.dp)
-                                    .clip(MaterialTheme.shapes.small),
+                                    .clip(LocalLinkpointLook.current.tileShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -967,8 +965,7 @@ fun BugReportCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1001,8 +998,7 @@ fun BugReportCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("bug_card_scene_preview_${report.fingerprint}"),
@@ -1397,9 +1393,8 @@ private fun TelemetryMetricTile(
     val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Column(

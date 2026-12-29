@@ -59,7 +59,7 @@ fun RenderEngineStatusCard(
         borderColor = if (hasRendererExplanation) {
             cs.tertiary
         } else {
-            cs.outlineVariant
+            null
         },
         modifier = Modifier
             .fillMaxWidth()

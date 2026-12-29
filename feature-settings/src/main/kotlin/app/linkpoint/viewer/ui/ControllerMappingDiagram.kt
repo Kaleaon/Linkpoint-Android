@@ -473,7 +473,7 @@ fun VisualGameControllerPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .background(cs.surfaceContainerLow)
                         .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
                 ) {
@@ -648,7 +648,7 @@ fun VisualGameControllerPanel(
             }
             val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             ThemedSurface(
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = statusColors.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -756,7 +756,7 @@ private fun ShoulderButtonHotspot(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .themedInteractiveState(
                 interactionSource = hotspotInteractionSource,
                 shape = MaterialTheme.shapes.medium,
@@ -791,7 +791,6 @@ private fun ShoulderButtonHotspot(
                 )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
         containerColor = container,
         border = LocalLinkpointLook.current.let { look ->
             look.borderStroke(
@@ -1040,7 +1039,7 @@ private fun PadNodeButton(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .themedInteractiveState(
                 interactionSource = chipInteractionSource,
                 shape = MaterialTheme.shapes.medium,
@@ -1073,7 +1072,6 @@ private fun PadNodeButton(
                 )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
         containerColor = bgColor,
         border = LocalLinkpointLook.current.let { look ->
             look.borderStroke(
@@ -1129,9 +1127,8 @@ private fun AnalogStickCard(
 
     ThemedSurface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant),
+        borderColor = if (stickActive) cs.primary else null,
     ) {
         Row(
             modifier = Modifier

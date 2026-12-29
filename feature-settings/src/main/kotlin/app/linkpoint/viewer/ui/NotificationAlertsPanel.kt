@@ -384,7 +384,6 @@ fun NotificationUnreadableToneNotice(
     ThemedSurface(
         containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
             .linkpointAssertiveAlert()
@@ -1042,7 +1041,6 @@ fun NotificationAlertsAndTonesPanel(
             ThemedSurface(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointAssertiveAlert()
