@@ -227,7 +227,10 @@ internal fun ContactSetFilterBar(
             ThemedSurface(
                 shape = look.badgeShape,
                 containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
-                border = look.borderStroke(color = chipColors?.borderColor ?: cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
+                border = look.borderStroke(
+                    color = chipColors?.borderColor ?: cs.outlineVariant,
+                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.badgeShape)
