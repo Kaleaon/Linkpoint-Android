@@ -200,8 +200,9 @@ internal fun AppearanceTexturePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val slotLabel = wearableTextureSlotLabel(activeTextureSlot)
     ThemedDialog(
-        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
+        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, slotLabel),
         onDismissRequest = onDismiss,
         scrollableBody = false,
         confirmButton = {

@@ -36,11 +36,14 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PoseJointSpec
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoPolicyBlockReason
+import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
@@ -825,4 +828,295 @@ fun VideoPolicyBlockReason.labelRes(): Int = when (this) {
     VideoPolicyBlockReason.CONSERVE_BUDGET -> R.string.phototools_video_block_conserve_budget
     VideoPolicyBlockReason.GPU_OVERLOADED -> R.string.phototools_video_block_gpu_overloaded
     VideoPolicyBlockReason.INSUFFICIENT_STORAGE -> R.string.phototools_video_block_insufficient_storage
+}
+
+/**
+ * Maps all 169 official Second Life / OpenSim visual parameter sliders (`VisualParams.ALL_SLIDERS`)
+ * to localized `@StringRes` labels. Reuses `R.string.appearance_wearable_shape_hover_label` for
+ * `VisualParams.PARAM_ID_HOVER` so Body Shape Studio and Appearance Editor stay consistent.
+ */
+@StringRes
+fun visualParamLabelResOrNull(paramId: Int): Int? = when (paramId) {
+    33 -> R.string.appearance_param_shape_height
+    34 -> R.string.appearance_param_shape_body_thickness
+    80 -> R.string.appearance_param_shape_gender_male
+    637 -> R.string.appearance_param_shape_body_fat
+    VisualParams.PARAM_ID_HOVER -> R.string.appearance_wearable_shape_hover_label
+    36 -> R.string.appearance_param_shape_shoulders
+    38 -> R.string.appearance_param_shape_torso_length
+    105 -> R.string.appearance_param_shape_breast_size
+    157 -> R.string.appearance_param_shape_belly_size
+    507 -> R.string.appearance_param_shape_breast_buoyancy
+    649 -> R.string.appearance_param_shape_torso_muscles_female
+    675 -> R.string.appearance_param_shape_hand_size
+    676 -> R.string.appearance_param_shape_love_handles
+    678 -> R.string.appearance_param_shape_torso_muscles_male
+    683 -> R.string.appearance_param_shape_neck_thickness
+    684 -> R.string.appearance_param_shape_breast_cleavage
+    685 -> R.string.appearance_param_shape_pectorals
+    693 -> R.string.appearance_param_shape_arm_length
+    756 -> R.string.appearance_param_shape_neck_length
+    37 -> R.string.appearance_param_shape_hip_width
+    515 -> R.string.appearance_param_shape_foot_size
+    652 -> R.string.appearance_param_shape_leg_muscles
+    692 -> R.string.appearance_param_shape_leg_length
+    753 -> R.string.appearance_param_shape_saddle_bags
+    795 -> R.string.appearance_param_shape_butt_size
+    841 -> R.string.appearance_param_shape_knee_angle
+    842 -> R.string.appearance_param_shape_hip_length
+    879 -> R.string.appearance_param_shape_package
+    1 -> R.string.appearance_param_shape_brow_size
+    10 -> R.string.appearance_param_shape_lower_cheeks
+    14 -> R.string.appearance_param_shape_cheek_bones
+    18 -> R.string.appearance_param_shape_upper_cheeks
+    193 -> R.string.appearance_param_shape_head_shape
+    629 -> R.string.appearance_param_shape_forehead_angle
+    646 -> R.string.appearance_param_shape_egg_head
+    647 -> R.string.appearance_param_shape_head_stretch
+    662 -> R.string.appearance_param_shape_face_shear
+    682 -> R.string.appearance_param_shape_head_size
+    773 -> R.string.appearance_param_shape_head_length
+    21 -> R.string.appearance_param_shape_upper_eyelid_fold
+    23 -> R.string.appearance_param_shape_eye_bags
+    24 -> R.string.appearance_param_shape_eye_opening
+    196 -> R.string.appearance_param_shape_eye_spacing
+    518 -> R.string.appearance_param_shape_eyelash_length
+    650 -> R.string.appearance_param_shape_outer_eye_corner
+    664 -> R.string.appearance_param_shape_eye_pop
+    690 -> R.string.appearance_param_shape_eye_size
+    765 -> R.string.appearance_param_shape_puffy_eyelids
+    769 -> R.string.appearance_param_shape_eye_depth
+    880 -> R.string.appearance_param_shape_inner_eye_corner
+    15 -> R.string.appearance_param_shape_ear_angle
+    22 -> R.string.appearance_param_shape_attached_earlobes
+    35 -> R.string.appearance_param_shape_ear_size
+    796 -> R.string.appearance_param_shape_ear_tips
+    2 -> R.string.appearance_param_shape_nose_size
+    4 -> R.string.appearance_param_shape_nostril_width
+    6 -> R.string.appearance_param_shape_nose_tip_shape
+    11 -> R.string.appearance_param_shape_upper_bridge
+    19 -> R.string.appearance_param_shape_nose_tip_angle
+    20 -> R.string.appearance_param_shape_nose_thickness
+    27 -> R.string.appearance_param_shape_bridge_width
+    517 -> R.string.appearance_param_shape_nose_width
+    656 -> R.string.appearance_param_shape_crooked_nose
+    758 -> R.string.appearance_param_shape_lower_bridge
+    759 -> R.string.appearance_param_shape_nostril_division
+    25 -> R.string.appearance_param_shape_lip_cleft
+    155 -> R.string.appearance_param_shape_lip_width
+    505 -> R.string.appearance_param_shape_lip_thickness
+    506 -> R.string.appearance_param_shape_mouth_position
+    653 -> R.string.appearance_param_shape_lip_fullness
+    659 -> R.string.appearance_param_shape_mouth_corner
+    663 -> R.string.appearance_param_shape_shift_mouth
+    764 -> R.string.appearance_param_shape_lip_cleft_depth
+    799 -> R.string.appearance_param_shape_lip_ratio
+    5 -> R.string.appearance_param_shape_chin_cleft
+    7 -> R.string.appearance_param_shape_chin_angle
+    8 -> R.string.appearance_param_shape_chin_neck
+    12 -> R.string.appearance_param_shape_jowls
+    13 -> R.string.appearance_param_shape_upper_chin_cleft
+    17 -> R.string.appearance_param_shape_jaw_shape
+    185 -> R.string.appearance_param_shape_chin_depth
+    665 -> R.string.appearance_param_shape_jaw_jut
+    760 -> R.string.appearance_param_shape_jaw_angle
+    110 -> R.string.appearance_param_skin_color
+    111 -> R.string.appearance_param_skin_pigment
+    108 -> R.string.appearance_param_skin_tone_hue
+    116 -> R.string.appearance_param_skin_rosy_complexion
+    117 -> R.string.appearance_param_skin_lip_pinkness
+    165 -> R.string.appearance_param_skin_freckles
+    775 -> R.string.appearance_param_skin_body_freckles
+    701 -> R.string.appearance_param_skin_lipstick
+    702 -> R.string.appearance_param_skin_lipgloss
+    703 -> R.string.appearance_param_skin_eyeliner
+    704 -> R.string.appearance_param_skin_blush
+    113 -> R.string.appearance_param_hair_red
+    114 -> R.string.appearance_param_hair_blonde
+    115 -> R.string.appearance_param_hair_white
+    763 -> R.string.appearance_param_hair_volume
+    130 -> R.string.appearance_param_hair_front_fringe
+    131 -> R.string.appearance_param_hair_side_fringe
+    132 -> R.string.appearance_param_hair_back_fringe
+    133 -> R.string.appearance_param_hair_front
+    134 -> R.string.appearance_param_hair_sides
+    750 -> R.string.appearance_param_hair_eyebrow_density
+    98 -> R.string.appearance_param_eyes_lightness
+    99 -> R.string.appearance_param_eyes_color
+    800 -> R.string.appearance_param_shirt_sleeve_length
+    801 -> R.string.appearance_param_shirt_bottom_length
+    802 -> R.string.appearance_param_shirt_collar_front
+    781 -> R.string.appearance_param_shirt_collar_back
+    828 -> R.string.appearance_param_shirt_fit
+    815 -> R.string.appearance_param_pants_length
+    814 -> R.string.appearance_param_pants_waist_height
+    816 -> R.string.appearance_param_pants_fit
+    654 -> R.string.appearance_param_shoes_toe_thickness
+    616 -> R.string.appearance_param_shoes_height
+    198 -> R.string.appearance_param_shoes_heel_height
+    503 -> R.string.appearance_param_shoes_platform_height
+    617 -> R.string.appearance_param_socks_length
+    606 -> R.string.appearance_param_jacket_sleeve_length
+    607 -> R.string.appearance_param_jacket_collar_front
+    608 -> R.string.appearance_param_jacket_length
+    609 -> R.string.appearance_param_jacket_open_front
+    780 -> R.string.appearance_param_jacket_collar_back
+    93 -> R.string.appearance_param_gloves_length
+    844 -> R.string.appearance_param_gloves_finger_length
+    603 -> R.string.appearance_param_undershirt_sleeve_length
+    604 -> R.string.appearance_param_undershirt_bottom_length
+    605 -> R.string.appearance_param_undershirt_collar_front
+    779 -> R.string.appearance_param_undershirt_collar_back
+    619 -> R.string.appearance_param_underpants_length
+    624 -> R.string.appearance_param_underpants_waist_height
+    858 -> R.string.appearance_param_skirt_length
+    859 -> R.string.appearance_param_skirt_slit_front
+    860 -> R.string.appearance_param_skirt_slit_back
+    848 -> R.string.appearance_param_skirt_poofiness
+    10000 -> R.string.appearance_param_physics_breast_mass
+    10001 -> R.string.appearance_param_physics_breast_gravity
+    10002 -> R.string.appearance_param_physics_breast_drag
+    10003 -> R.string.appearance_param_physics_breast_bounce
+    10004 -> R.string.appearance_param_physics_breast_spring
+    10005 -> R.string.appearance_param_physics_breast_gain
+    10006 -> R.string.appearance_param_physics_breast_damping
+    10007 -> R.string.appearance_param_physics_breast_cleavage
+    10008 -> R.string.appearance_param_physics_breast_cleavage_spring
+    10009 -> R.string.appearance_param_physics_breast_cleavage_gain
+    10010 -> R.string.appearance_param_physics_breast_cleavage_damping
+    10029 -> R.string.appearance_param_physics_breast_sway
+    10030 -> R.string.appearance_param_physics_breast_sway_spring
+    10031 -> R.string.appearance_param_physics_breast_sway_gain
+    10032 -> R.string.appearance_param_physics_breast_sway_damping
+    10011 -> R.string.appearance_param_physics_belly_mass
+    10012 -> R.string.appearance_param_physics_belly_gravity
+    10013 -> R.string.appearance_param_physics_belly_drag
+    10014 -> R.string.appearance_param_physics_belly_bounce
+    10015 -> R.string.appearance_param_physics_belly_spring
+    10016 -> R.string.appearance_param_physics_belly_gain
+    10017 -> R.string.appearance_param_physics_belly_damping
+    10018 -> R.string.appearance_param_physics_butt_mass
+    10019 -> R.string.appearance_param_physics_butt_gravity
+    10020 -> R.string.appearance_param_physics_butt_drag
+    10021 -> R.string.appearance_param_physics_butt_bounce
+    10022 -> R.string.appearance_param_physics_butt_bounce_spring
+    10023 -> R.string.appearance_param_physics_butt_bounce_gain
+    10024 -> R.string.appearance_param_physics_butt_bounce_damping
+    10025 -> R.string.appearance_param_physics_butt_sway
+    10026 -> R.string.appearance_param_physics_butt_sway_spring
+    10027 -> R.string.appearance_param_physics_butt_sway_gain
+    10028 -> R.string.appearance_param_physics_butt_sway_damping
+    else -> null
+}
+
+/**
+ * Resolves the localized display label for [spec] when [context] is available, falling back to
+ * canonical English [ShapeSliderSpec.label] for pure-JVM unit tests without an Android runtime.
+ */
+fun visualParamLabel(context: Context?, spec: ShapeSliderSpec): String = if (context != null) {
+    visualParamLabelResOrNull(spec.id)?.let(context::getString) ?: spec.label
+} else {
+    spec.label
+}
+
+/**
+ * Maps all 34 official wearable texture slots (`AvatarTextureSlots.WEARABLE_SLOTS`) to localized
+ * `@StringRes` labels.
+ */
+@StringRes
+fun wearableTextureSlotLabelResOrNull(teIndex: Int): Int? = when (teIndex) {
+    AvatarTextureSlots.HEAD_BODYPAINT -> R.string.appearance_texture_slot_head_bodypaint
+    AvatarTextureSlots.UPPER_BODYPAINT -> R.string.appearance_texture_slot_upper_bodypaint
+    AvatarTextureSlots.LOWER_BODYPAINT -> R.string.appearance_texture_slot_lower_bodypaint
+    AvatarTextureSlots.HAIR -> R.string.appearance_texture_slot_hair
+    AvatarTextureSlots.EYES_IRIS -> R.string.appearance_texture_slot_eyes_iris
+    AvatarTextureSlots.UPPER_SHIRT -> R.string.appearance_texture_slot_upper_shirt
+    AvatarTextureSlots.LOWER_PANTS -> R.string.appearance_texture_slot_lower_pants
+    AvatarTextureSlots.LOWER_SHOES -> R.string.appearance_texture_slot_lower_shoes
+    AvatarTextureSlots.LOWER_SOCKS -> R.string.appearance_texture_slot_lower_socks
+    AvatarTextureSlots.UPPER_JACKET -> R.string.appearance_texture_slot_upper_jacket
+    AvatarTextureSlots.LOWER_JACKET -> R.string.appearance_texture_slot_lower_jacket
+    AvatarTextureSlots.UPPER_GLOVES -> R.string.appearance_texture_slot_upper_gloves
+    AvatarTextureSlots.UPPER_UNDERSHIRT -> R.string.appearance_texture_slot_upper_undershirt
+    AvatarTextureSlots.LOWER_UNDERPANTS -> R.string.appearance_texture_slot_lower_underpants
+    AvatarTextureSlots.SKIRT -> R.string.appearance_texture_slot_skirt
+    AvatarTextureSlots.HEAD_TATTOO -> R.string.appearance_texture_slot_head_tattoo
+    AvatarTextureSlots.UPPER_TATTOO -> R.string.appearance_texture_slot_upper_tattoo
+    AvatarTextureSlots.LOWER_TATTOO -> R.string.appearance_texture_slot_lower_tattoo
+    AvatarTextureSlots.HEAD_ALPHA -> R.string.appearance_texture_slot_head_alpha
+    AvatarTextureSlots.UPPER_ALPHA -> R.string.appearance_texture_slot_upper_alpha
+    AvatarTextureSlots.LOWER_ALPHA -> R.string.appearance_texture_slot_lower_alpha
+    AvatarTextureSlots.EYES_ALPHA -> R.string.appearance_texture_slot_eyes_alpha
+    AvatarTextureSlots.HAIR_ALPHA -> R.string.appearance_texture_slot_hair_alpha
+    AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_head_universal_tattoo
+    AvatarTextureSlots.UPPER_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_upper_universal_tattoo
+    AvatarTextureSlots.LOWER_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_lower_universal_tattoo
+    AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_skirt_universal_tattoo
+    AvatarTextureSlots.HAIR_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_hair_universal_tattoo
+    AvatarTextureSlots.EYES_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_eyes_universal_tattoo
+    AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_left_arm_universal_tattoo
+    AvatarTextureSlots.LEFT_LEG_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_left_leg_universal_tattoo
+    AvatarTextureSlots.AUX1_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_aux1_universal_tattoo
+    AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_aux2_universal_tattoo
+    AvatarTextureSlots.AUX3_UNIVERSAL_TATTOO -> R.string.appearance_texture_slot_aux3_universal_tattoo
+    else -> null
+}
+
+/**
+ * Resolves the localized display label for [slot] when [context] is available, falling back to
+ * canonical English [WearableTextureSlotSpec.label] for pure-JVM unit tests.
+ */
+fun wearableTextureSlotLabel(context: Context?, slot: WearableTextureSlotSpec): String = if (context != null) {
+    wearableTextureSlotLabelResOrNull(slot.teIndex)?.let(context::getString) ?: slot.label
+} else {
+    slot.label
+}
+
+/**
+ * Maps all 30 appearance slider categories (11 shape, 4 physics, and 15 non-physics wearable
+ * categories) to localized `@StringRes` labels.
+ */
+@StringRes
+fun appearanceCategoryLabelResOrNull(category: String): Int? = when (category) {
+    "Arms" -> R.string.settings_outfits_appearance_shape_category_arms
+    "Body" -> R.string.settings_outfits_appearance_shape_category_body
+    "Chin" -> R.string.settings_outfits_appearance_shape_category_chin
+    "Ears" -> R.string.settings_outfits_appearance_shape_category_ears
+    "Extremities" -> R.string.settings_outfits_appearance_shape_category_extremities
+    "Eyes" -> R.string.settings_outfits_appearance_shape_category_eyes
+    "Head" -> R.string.settings_outfits_appearance_shape_category_head
+    "Legs" -> R.string.settings_outfits_appearance_shape_category_legs
+    "Mouth" -> R.string.settings_outfits_appearance_shape_category_mouth
+    "Nose" -> R.string.settings_outfits_appearance_shape_category_nose
+    "Torso" -> R.string.settings_outfits_appearance_shape_category_torso
+    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> R.string.settings_outfits_appearance_physics_cat_breast_bounce
+    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway
+    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> R.string.settings_outfits_appearance_physics_cat_belly_bounce
+    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway
+    "Skin Pigment" -> R.string.appearance_wearable_category_skin_pigment
+    "Facial Detail" -> R.string.appearance_wearable_category_facial_detail
+    "Hair Color" -> R.string.appearance_wearable_category_hair_color
+    "Hair Style" -> R.string.appearance_wearable_category_hair_style
+    "Eyebrows" -> R.string.appearance_wearable_category_eyebrows
+    "Eye Pigment" -> R.string.appearance_wearable_category_eye_pigment
+    "Shirt Fit" -> R.string.appearance_wearable_category_shirt_fit
+    "Pants Fit" -> R.string.appearance_wearable_category_pants_fit
+    "Shoes Fit" -> R.string.appearance_wearable_category_shoes_fit
+    "Socks Fit" -> R.string.appearance_wearable_category_socks_fit
+    "Jacket Fit" -> R.string.appearance_wearable_category_jacket_fit
+    "Gloves Fit" -> R.string.appearance_wearable_category_gloves_fit
+    "Undershirt Fit" -> R.string.appearance_wearable_category_undershirt_fit
+    "Underpants Fit" -> R.string.appearance_wearable_category_underpants_fit
+    "Skirt Fit" -> R.string.appearance_wearable_category_skirt_fit
+    else -> null
+}
+
+/**
+ * Resolves the localized display label for an appearance [category] when [context] is available,
+ * falling back to the canonical English [category] string for pure-JVM unit tests.
+ */
+fun appearanceCategoryLabel(context: Context?, category: String): String = if (context != null) {
+    appearanceCategoryLabelResOrNull(category)?.let(context::getString) ?: category
+} else {
+    category
 }
