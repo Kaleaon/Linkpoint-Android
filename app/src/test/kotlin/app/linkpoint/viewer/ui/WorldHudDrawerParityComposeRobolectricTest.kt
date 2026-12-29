@@ -30,10 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.inventory.InventoryFolder
-import app.linkpoint.core.inventory.InventoryState
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.session.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -328,15 +328,10 @@ class WorldHudDrawerParityComposeRobolectricTest {
                 put(folder.id, folder)
             }
         }
-        val childFolders = mapOf(
-            rootId to listOf(myOutfitsId, cofId),
-            myOutfitsId to outfitIds,
-        )
         return InventoryState(
-            rootFolderId = rootId,
+            rootId = rootId,
             folders = allFolders,
-            childFolders = childFolders,
-            loadedFolders = setOf(rootId, myOutfitsId, cofId),
+            loaded = setOf(rootId, myOutfitsId, cofId),
         )
     }
 

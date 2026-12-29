@@ -252,6 +252,16 @@ class GltfDispersionIridescenceSubsurfaceTest {
             refract.parameters.count { it.type.startsWith("sampler") } <= 9,
         )
 
+        val refractThin = parseExpanded("prim_lit_refract_thin.mat")
+        assertFalse(refractThin.parameters.any { it.name == "uDispersion" })
+        assertTrue(refractThin.parameters.any { it.name == "uIridescenceFactor" })
+        assertTrue(refractThin.parameters.any { it.name == "uIridescenceIor" })
+        assertTrue(refractThin.parameters.any { it.name == "uIridescenceThickness" })
+        assertTrue(
+            "prim_lit_refract_thin must stay within FL1 9-sampler cap",
+            refractThin.parameters.count { it.type.startsWith("sampler") } <= 9,
+        )
+
         val litExt = parseExpanded("prim_lit_ext.mat")
         assertTrue(litExt.parameters.any { it.name == "uIridescenceFactor" })
         assertTrue(litExt.parameters.any { it.name == "uIridescenceIor" })

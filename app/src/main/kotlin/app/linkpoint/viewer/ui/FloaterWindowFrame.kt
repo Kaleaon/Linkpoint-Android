@@ -664,6 +664,10 @@ internal fun FloaterWindowFrame(
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
     var activeResizeEdge by remember(panelId) { mutableStateOf<FloaterResizeEdge?>(null) }
+    val isGeometricSteppedChrome = chrome.isGeometricStepped &&
+        !isSharpBevel &&
+        !chrome.isStargateTacticalFrame &&
+        !chrome.isCyberpunkCornerTicksFrame
 
     Box(
         modifier = modifier
@@ -785,10 +789,6 @@ internal fun FloaterWindowFrame(
             } else {
                 chrome.titleBarBackground
             }
-            val isGeometricSteppedChrome = chrome.isGeometricStepped &&
-                !isSharpBevel &&
-                !chrome.isStargateTacticalFrame &&
-                !chrome.isCyberpunkCornerTicksFrame
             val isMacAquaChrome = chrome.isMacAquaChrome
             val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
             val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
@@ -1487,6 +1487,7 @@ internal fun FloaterWindowFrame(
                 onRectCommit = { currentOnRectCommit?.invoke() },
                 onClose = { currentOnClose() },
                 onMinimise = { currentOnMinimise() },
+                showPrimaryGripIcon = !isGeometricSteppedChrome,
             )
         }
     }

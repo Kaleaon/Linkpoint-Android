@@ -379,6 +379,12 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
     auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
     pbrMaterialsEnabled = pbrMaterialsEnabled.value,
+    basePresetLevel = basePresetLevel.value,
+    anisotropyLevel = anisotropyLevel.value,
+    terrainTriplanarEnabled = terrainTriplanarEnabled.value,
+    volumetricCloudsEnabled = volumetricCloudsEnabled.value,
+    softShadowPcssEnabled = softShadowPcssEnabled.value,
+    effectsBudgetTier = effectsBudgetTier.value,
 )
 
 internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQualitySnapshot> = combine(
@@ -410,6 +416,12 @@ internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQ
         predictiveTexturePreloading,
         auroraSettings,
         pbrMaterialsEnabled,
+        basePresetLevel,
+        anisotropyLevel,
+        terrainTriplanarEnabled,
+        volumetricCloudsEnabled,
+        softShadowPcssEnabled,
+        effectsBudgetTier,
     ),
 ) {
     currentGraphicsSnapshotImpl()
@@ -425,6 +437,7 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
 ) {
     val s = snapshot.clamped()
     if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
+        setBasePresetLevel(s.basePresetLevel)
         setDrawDistanceMeters(s.drawDistanceMeters)
         setMaxDrawnObjects(s.maxDrawnObjects)
         setLodFactor(s.lodFactor)
@@ -445,6 +458,11 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
         setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
         auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
         setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+        setAnisotropyLevel(s.anisotropyLevel)
+        setTerrainTriplanarEnabled(s.terrainTriplanarEnabled)
+        setVolumetricCloudsEnabled(s.volumetricCloudsEnabled)
+        setSoftShadowPcssEnabled(s.softShadowPcssEnabled)
+        setEffectsBudgetTier(s.effectsBudgetTier)
     }
     if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
         setGpuSkinningEnabled(s.gpuSkinningEnabled)

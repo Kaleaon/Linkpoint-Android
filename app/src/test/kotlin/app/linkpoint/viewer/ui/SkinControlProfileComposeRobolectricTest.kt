@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
@@ -2316,7 +2318,7 @@ class SkinControlProfileComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrastOverride,
+                highContrastOverride = highContrastOverride,
             ) {
                 Box(modifier = Modifier.width(220.dp)) {
                     SkinSlider(
@@ -2360,7 +2362,14 @@ class SkinControlProfileComposeRobolectricTest {
                         }
                     }
                 }
-                queue.addAll(current.children)
+                val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                    ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+                val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+                for (child in children) {
+                    if (child is LayoutInfo) {
+                        queue.add(child)
+                    }
+                }
             }
             assertTrue(
                 "Disabled LCARS SkinSlider must not apply raw disabled alpha dimming (hc=$hc), found $disabledAlphas",
@@ -3158,5 +3167,67 @@ class SkinControlProfileComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun winampUncheckedSwitchInvertsToSunkenSingleBevelWhenPressedAndStaysInertWhenDisabled() {
+        var enabled by mutableStateOf(true)
+        var pressed by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("winamp_classic"),
+                layout = LayoutPacks.WINAMP,
+            ) {
+                SkinSwitchIndicator(
+                    checked = false,
+                    enabled = enabled,
+                    pressed = pressed,
+                )
+            }
+        }
+
+        fun switchBevel(): Bevel3DFrameElement {
+            composeRule.waitForIdle()
+            val bevels = composeRule.onNodeWithTag("skin_switch_winamp", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("WINAMP switch must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // At rest: enabled unchecked switch is raised 1.25dp single bevel
+        val restingBevel = switchBevel()
+        assertFalse("Unchecked WINAMP switch must be raised at rest", restingBevel.sunken)
+        assertEquals(1.25.dp, restingBevel.strokeWidth)
+        assertFalse(restingBevel.doubleBevel)
+
+        // Pressed: enabled unchecked switch inverts to sunken 1.25dp single bevel
+        pressed = true
+        val pressedBevel = switchBevel()
+        assertTrue("Enabled unchecked WINAMP switch must invert to sunken while pressed", pressedBevel.sunken)
+        assertEquals(1.25.dp, pressedBevel.strokeWidth)
+        assertFalse(pressedBevel.doubleBevel)
+
+        // Released: enabled unchecked switch returns to raised 1.25dp single bevel
+        pressed = false
+        val releasedBevel = switchBevel()
+        assertFalse("Enabled unchecked WINAMP switch must return to raised on release", releasedBevel.sunken)
+        assertEquals(1.25.dp, releasedBevel.strokeWidth)
+        assertFalse(releasedBevel.doubleBevel)
+
+        // Disabled + pressed: unchecked switch remains raised
+        enabled = false
+        pressed = true
+        val disabledPressedBevel = switchBevel()
+        assertFalse(
+            "Disabled unchecked WINAMP switch must remain raised even when pressed is true",
+            disabledPressedBevel.sunken,
+        )
+        assertEquals(1.25.dp, disabledPressedBevel.strokeWidth)
+        assertFalse(disabledPressedBevel.doubleBevel)
     }
 }

@@ -1955,6 +1955,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_ci_cancel_main.returncode, 0)
         self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci_cancel_main.stderr)
 
+        fixture_ci_top_conc = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_top_conc_path = fixture_ci_top_conc / ".github/workflows/ci.yml"
+        ci_top_conc_path.write_text(
+            ci_content.replace(
+                "jobs:\n",
+                "concurrency:\n  group: ci-shared\n  cancel-in-progress: false\n\njobs:\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        res_ci_top_conc = self._run_guardrails(fixture_ci_top_conc)
+        self.assertNotEqual(res_ci_top_conc.returncode, 0)
+        self.assertIn("ci.yml: must not set top-level concurrency", res_ci_top_conc.stderr)
+
         for case_name, target_pub, replacement_pub, expected_pub_msg in (
             (
                 "publish_top_level_missing",
