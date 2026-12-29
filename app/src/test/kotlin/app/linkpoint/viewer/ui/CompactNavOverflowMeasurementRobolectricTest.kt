@@ -513,6 +513,93 @@ class CompactNavOverflowMeasurementRobolectricTest {
     }
 
     @Test
+    fun floatingGlassDocks_at360dp1x_remainEqualWeightNonScrollableWhenLabelsFit() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        // Swap Inventory for Groups so all six labels fit within the 360dp equal-slot text budget;
+        // verifies PolishedGlassShell matches LiquidGlassShell and ClassicMacAquaShell by staying
+        // non-scrollable instead of tripping the 360dp inner-width threshold.
+        val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
+        val shells = listOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_dock",
+            NavChrome.LIQUID_GLASS to "shell_liquid_glass_dock",
+            NavChrome.MAC_AQUA to "shell_mac_aqua_dock",
+        )
+        var activeChrome by mutableStateOf(shells.first().first)
+        composeRule.setContent {
+            val layoutPack = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(viewportWidthDp = 360.dp, compactItems = fittingSixItems),
+                    ) {
+                        Text("$activeChrome 360dp fitting")
+                    }
+                }
+            }
+        }
+        for ((chrome, barTag) in shells) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag(barTag).assertExists()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+            val scrollableNodes = composeRule.onAllNodes(
+                matcher = hasAnyAncestor(hasTestTag(barTag)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            ).fetchSemanticsNodes()
+            assertTrue(
+                "Expected $chrome ($barTag) to stay non-scrollable at 360dp 1.0x when all six labels fit",
+                scrollableNodes.isEmpty(),
+            )
+            assertBarTextUnclipped(barTag = barTag, expectedDestinations = fittingSixItems)
+        }
+    }
+
+    @Test
+    fun shouldPreferNonScrollFloatingDock_respectsBookPostureAndMinTouchTarget() {
+        val comfortablePadding = androidx.compose.foundation.layout.PaddingValues(6.dp)
+        assertTrue(
+            "360dp phone (336dp inner dock, 49dp equal slots) should allow non-scroll when labels fit",
+            shouldPreferNonScrollFloatingDock(
+                bookDockWidthDp = null,
+                dockAvailableWidthDp = 336.dp,
+                contentPadding = comfortablePadding,
+                layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                interTabSpacing = 6.dp,
+                itemCount = 6,
+                minTouchTarget = 48.dp,
+            ),
+        )
+        assertFalse(
+            "320dp phone (296dp inner dock, < 48dp equal slots) must keep threshold scrolling",
+            shouldPreferNonScrollFloatingDock(
+                bookDockWidthDp = null,
+                dockAvailableWidthDp = 296.dp,
+                contentPadding = comfortablePadding,
+                layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                interTabSpacing = 6.dp,
+                itemCount = 6,
+                minTouchTarget = 48.dp,
+            ),
+        )
+        assertFalse(
+            "Book foldable leading-pane dock must keep threshold scrolling",
+            shouldPreferNonScrollFloatingDock(
+                bookDockWidthDp = 360.dp,
+                dockAvailableWidthDp = 336.dp,
+                contentPadding = comfortablePadding,
+                layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                interTabSpacing = 6.dp,
+                itemCount = 6,
+                minTouchTarget = 48.dp,
+            ),
+        )
+    }
+
+    @Test
     fun compactDockShell_atBorderlineSemiBoldWidth_scrollsWithUnclippedActiveLabels() {
         RuntimeEnvironment.setQualifiers("w540dp-h800dp")
         RuntimeEnvironment.setFontScale(1.0f)

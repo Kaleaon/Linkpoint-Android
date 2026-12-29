@@ -43,12 +43,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -147,6 +149,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         selected: NavDestination = NavDestination.WORLD,
         snack: SnackbarHostState = remember { SnackbarHostState() },
         destinationBadges: Map<NavDestination, Int> = emptyMap(),
+        compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
         subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
@@ -164,6 +167,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = {},
+        compactItems = compactItems,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
@@ -644,6 +648,65 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             lastCornerReach <= dockRadiusDp + 0.5f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun compactDockAt360dpWithFittingLabelsStaysNonScrollable() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MORE,
+                            compactItems = fittingSixItems,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val scrollableNodes = composeRule.onAllNodes(
+            matcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected shell_polished_dock to stay non-scrollable at 360dp 1.0x when all six labels fit",
+            scrollableNodes.isEmpty(),
+        )
+
+        for (dest in fittingSixItems) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                    tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
+        }
     }
 
     @Test

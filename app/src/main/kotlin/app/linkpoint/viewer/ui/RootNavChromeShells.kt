@@ -125,6 +125,11 @@ internal fun PolishedGlassShell(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
+    val polishedPreferNonScrollWhenLabelsFit = shouldPreferNonScrollMicroFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        itemCount = state.navLayout.compactItems.size,
+    )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
@@ -410,6 +415,8 @@ internal fun PolishedGlassShell(
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                     overflowChevronTint = chromeFg,
+                                    overflowTabHorizontalPadding = 2.dp,
+                                    preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                     val badgeCount = state.badgeCount(dest)

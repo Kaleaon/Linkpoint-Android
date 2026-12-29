@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
 
 internal val ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH: Dp = 12.dp
@@ -239,4 +240,41 @@ internal fun resolveAdaptiveCompactNavBarScrollable(
     forceNonScroll -> false
     preferNonScrollWhenLabelsFit -> needsOverflowScroll
     else -> thresholdScroll || needsOverflowScroll
+}
+
+internal fun shouldPreferNonScrollFloatingDock(
+    bookDockWidthDp: Dp?,
+    dockAvailableWidthDp: Dp,
+    contentPadding: PaddingValues,
+    layoutDirection: LayoutDirection,
+    interTabSpacing: Dp,
+    itemCount: Int,
+    minTouchTarget: Dp,
+): Boolean {
+    if (bookDockWidthDp != null) return false
+    val resolvedItemCount = itemCount.coerceAtLeast(1)
+    val barHorizontalPadding = contentPadding.calculateStartPadding(layoutDirection) +
+        contentPadding.calculateEndPadding(layoutDirection)
+    val equalSlotWidthDp = (
+        dockAvailableWidthDp - barHorizontalPadding - interTabSpacing * (resolvedItemCount - 1)
+        ) / resolvedItemCount
+    return equalSlotWidthDp >= minTouchTarget
+}
+
+@Composable
+internal fun shouldPreferNonScrollMicroFloatingDock(
+    bookDockWidthDp: Dp?,
+    dockAvailableWidthDp: Dp,
+    itemCount: Int,
+): Boolean {
+    val densityTokens = LocalLinkpointDensity.current
+    return shouldPreferNonScrollFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        contentPadding = densityTokens.microContentPadding,
+        layoutDirection = LocalLayoutDirection.current,
+        interTabSpacing = densityTokens.microArrangement.spacing,
+        itemCount = itemCount,
+        minTouchTarget = densityTokens.minTouchTarget,
+    )
 }
