@@ -637,6 +637,7 @@ class OverlayMatrixCompletenessTest {
         val COORDINATOR_HOST_PATHS: Set<String> = setOf(
             "GroupsListAndDialogsHost.kt",
             "InventoryContextualActionSheetHost.kt",
+            "InventoryHygieneSheetHost.kt",
             "InventoryModalsHost.kt",
             "SystemDialogSheetHost.kt",
             "WorldOverlaySheetHost.kt",
