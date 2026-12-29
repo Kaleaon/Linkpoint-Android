@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -2682,7 +2683,45 @@ class ThemedToolPanelStyleTest {
             }
         }
 
-        // Non-Stargate packs must keep their existing borderOverride behavior
+        // Art Deco (RULE_RAIL) suppresses flat surfaceBorder and routes solid overrides into stepped rim tinting.
+        val decoCs = buildLinkpointColorScheme(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
+        val decoOverride = BorderStroke(1.5.dp, decoCs.error)
+        val decoGradientOverride = BorderStroke(2.dp, Brush.linearGradient(listOf(decoCs.primary, decoCs.error)))
+        for (glassEnabled in listOf(true, false)) {
+            for (hasContainerColorOverride in listOf(true, false)) {
+                val solidPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.RULE_RAIL,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = decoOverride,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "RULE_RAIL HUD surface must suppress flat surfaceBorder with solid borderOverride (glass=$glassEnabled, overrideBg=$hasContainerColorOverride)",
+                    solidPolicy.surfaceBorder,
+                )
+                assertEquals(decoCs.error, solidPolicy.rimBorderColor)
+                assertEquals(1.5.dp, solidPolicy.rimBorderWidth)
+
+                val gradientPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.RULE_RAIL,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = decoGradientOverride,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "RULE_RAIL HUD surface must suppress flat surfaceBorder even with non-solid brush override",
+                    gradientPolicy.surfaceBorder,
+                )
+                assertNull(gradientPolicy.rimBorderColor)
+                assertEquals(1.dp, gradientPolicy.rimBorderWidth)
+            }
+        }
+
+        // Non-Stargate, non-Art-Deco packs must keep their existing borderOverride behavior
         for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.LCARS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.DEFAULT)) {
             val policy = resolveHudSurfaceBorderPolicy(
                 pack = pack,
@@ -2695,6 +2734,7 @@ class ThemedToolPanelStyleTest {
                 overrideBorder,
                 policy.surfaceBorder,
             )
+            assertNull(policy.rimBorderColor)
         }
     }
 

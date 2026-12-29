@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
@@ -253,7 +254,26 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     val drawDistSync = effectiveDrawDistanceMeters()
     val safeAspectSync = aspect.coerceAtLeast(0.1f)
-    val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoActiveForFrame, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
+    val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+        isEs3 = useEs3Pipeline,
+        fboBroken = postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true,
+        optionalPostAllowed = allowPostSync,
+        pictureInPictureMode = pictureInPictureMode,
+        stereoPreviewEnabled = stereoActiveForFrame,
+        cubemapOverrideActive = activeCubemapPose != null,
+        showWater = syncFilter.showWater,
+        isolatedLocalId = syncFilter.isolatedLocalId,
+        cameraZ = camPos[2],
+        waterHeight = waterHeight,
+        allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+    ) && FilamentRenderPolicy.isWaterVisibleInFrustum(
+        pose = pose,
+        aspect = safeAspectSync.coerceAtLeast(0.2f),
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = drawDistSync,
+        waterHeight = waterHeight,
+        near = CAMERA_NEAR,
+    )
     reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
     val localProbePass = localProbeCapturePass
     val localProbeEligible = localProbePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(

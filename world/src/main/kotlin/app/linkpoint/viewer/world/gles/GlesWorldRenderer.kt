@@ -745,6 +745,7 @@ class GlesWorldRenderer(
         activeLocalProbeUniforms = null
         localProbeCrossFade.reset()
         planarMirrorPass?.invalidateCachedReflection()
+        waterReflectionPass?.invalidateCachedReflection()
     }
     internal var lastSyncNanos = 0L
     internal var lastEnvSyncNanos = 0L

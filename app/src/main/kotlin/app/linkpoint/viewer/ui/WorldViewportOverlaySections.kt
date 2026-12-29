@@ -228,7 +228,17 @@ internal fun WorldScreenState.WorldStandardHudOverlayHost(
             minimapClusters = minimapClusters,
             metrics = metrics,
         )
-        if (!zenMode && hud2dEditLayoutMode) {
+        if (
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = zenMode,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                hudEditLayoutMode = hudEditLayoutMode,
+                activeTool = activeTool,
+                hasSelectedPick = selectedPick != null,
+                camControlsExpanded = camControlsExpanded,
+                chatMiniFeedExpanded = chatMiniFeedExpanded,
+            )
+        ) {
             Hud2dSnapGridOverlay(
                 layoutSettings = hudOverlayLayout,
                 activeDragGuide = active2dDragGuide,

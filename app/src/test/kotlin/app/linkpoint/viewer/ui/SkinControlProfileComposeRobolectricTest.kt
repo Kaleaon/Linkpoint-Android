@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
@@ -94,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveLcarsRadioColors
+import app.linkpoint.viewer.ui.components.resolveLcarsSliderColors
 import app.linkpoint.viewer.ui.components.resolveLcarsSwitchColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
@@ -1918,6 +1920,188 @@ class SkinControlProfileComposeRobolectricTest {
                 assertTrue("Expected positive width for disabled $tag (checked=$checked)", (bounds.right - bounds.left) > 0.dp)
                 assertTrue("Expected positive height for disabled $tag (checked=$checked)", (bounds.bottom - bounds.top) > 0.dp)
             }
+        }
+    }
+
+    @Test
+    fun lcarsSliderDisabledContrastClampedAcrossAll64Palettes() {
+        assertEquals("Expected canonical 64-palette sweep", 64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    scheme = colorScheme,
+                    highContrast = highContrast,
+                )
+                val resolved = LookResolver.resolve(LayoutPacks.LCARS, colorScheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    resolved,
+                    colorScheme,
+                    extra.trackFill,
+                    highContrast = highContrast,
+                )
+                val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+                val opaqueOverSurface: (Color) -> Color = { color ->
+                    if (color.alpha < 1f) {
+                        ColorContrast.blend(surfaceOpaque, color, color.alpha)
+                    } else {
+                        color.copy(alpha = 1f)
+                    }
+                }
+                val surfaceEnvelope = listOf(
+                    "cardSurface" to opaqueOverSurface(resolved.cardSurface),
+                    "background" to opaqueOverSurface(colorScheme.background),
+                    "surface" to surfaceOpaque,
+                    "surfaceContainer" to opaqueOverSurface(colorScheme.surfaceContainer),
+                    "surfaceContainerHigh" to opaqueOverSurface(colorScheme.surfaceContainerHigh),
+                    "surfaceContainerHighest" to opaqueOverSurface(colorScheme.surfaceContainerHighest),
+                )
+                val cardSurfaceOpaque = surfaceEnvelope.first().second
+                val ctx = "${palette.key} highContrast=$highContrast"
+
+                // Enabled LCARS slider colors must stay unchanged.
+                val enabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    highContrast = highContrast,
+                )
+                assertEquals("Enabled LCARS slider thumbFill changed for $ctx", colorScheme.primary, enabledColors.thumbFill)
+                assertEquals("Enabled LCARS slider thumbBorder changed for $ctx", colorScheme.background, enabledColors.thumbBorder)
+                assertEquals("Enabled LCARS slider filledSegmentFill changed for $ctx", colorScheme.primary, enabledColors.filledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentFill changed for $ctx", extra.trackFill, enabledColors.unfilledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentOutline changed for $ctx", extra.trackOutline, enabledColors.unfilledSegmentOutline)
+
+                // Disabled LCARS slider colors must be opaque, visually muted, and contrast-clamped.
+                val disabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = false,
+                    highContrast = highContrast,
+                )
+                assertEquals("Disabled LCARS slider thumbFill must be opaque for $ctx", 1f, disabledColors.thumbFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider thumbBorder must be opaque for $ctx", 1f, disabledColors.thumbBorder.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider filledSegmentFill must be opaque for $ctx", 1f, disabledColors.filledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentFill must be opaque for $ctx", 1f, disabledColors.unfilledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentOutline must be opaque for $ctx", 1f, disabledColors.unfilledSegmentOutline.alpha, 0.0001f)
+
+                if (enabledColors.filledSegmentFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                    assertNotEquals(
+                        "Disabled LCARS slider filledSegmentFill must be muted vs enabled for $ctx",
+                        enabledColors.filledSegmentFill,
+                        disabledColors.filledSegmentFill,
+                    )
+                    assertNotEquals(
+                        "Disabled LCARS slider thumbFill must be muted vs enabled for $ctx",
+                        enabledColors.thumbFill,
+                        disabledColors.thumbFill,
+                    )
+                }
+
+                for ((surfaceName, surfaceColor) in surfaceEnvelope) {
+                    val filledRatio = ColorContrast.contrastRatio(disabledColors.filledSegmentFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider filledSegmentFill contrast ($filledRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        filledRatio >= chromeFloor,
+                    )
+                    val thumbRatio = ColorContrast.contrastRatio(disabledColors.thumbFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider thumbFill contrast ($thumbRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        thumbRatio >= chromeFloor,
+                    )
+                    val outlineRatio = ColorContrast.contrastRatio(disabledColors.unfilledSegmentOutline, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        outlineRatio >= chromeFloor,
+                    )
+                }
+
+                val outlineVsUnfilledRatio = ColorContrast.contrastRatio(
+                    disabledColors.unfilledSegmentOutline,
+                    disabledColors.unfilledSegmentFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineVsUnfilledRatio) over unfilledSegmentFill must be >= $chromeFloor for $ctx",
+                    outlineVsUnfilledRatio >= chromeFloor,
+                )
+
+                val thumbBorderVsFillRatio = ColorContrast.contrastRatio(
+                    disabledColors.thumbBorder,
+                    disabledColors.thumbFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider thumbBorder contrast ($thumbBorderVsFillRatio) over thumbFill must be >= $chromeFloor for $ctx",
+                    thumbBorderVsFillRatio >= chromeFloor,
+                )
+            }
+        }
+
+        var highContrastOverride by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LCARS,
+                highContrast = highContrastOverride,
+            ) {
+                Box(modifier = Modifier.width(220.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("lcars_disabled_slider"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                highContrastOverride = hc
+            }
+            composeRule.waitForIdle()
+            val sliderNode = composeRule.onNodeWithTag("lcars_disabled_slider")
+            val _ = sliderNode.assertExists().assertIsNotEnabled()
+            val thumbBounds = composeRule.onNodeWithTag("skin_slider_thumb_lcars", useUnmergedTree = true)
+                .assertExists()
+                .getBoundsInRoot()
+            assertTrue("Expected positive width for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.right - thumbBounds.left) > 0.dp)
+            assertTrue("Expected positive height for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.bottom - thumbBounds.top) > 0.dp)
+
+            val disabledAlphas = mutableListOf<Float>()
+            val queue = ArrayDeque<LayoutInfo>()
+            queue.add(sliderNode.fetchSemanticsNode().layoutInfo)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                current.getModifierInfo().forEach { info ->
+                    val mod = info.modifier
+                    val alphaField = mod.javaClass.declaredFields.firstOrNull {
+                        it.name == "alpha" && (it.type == Float::class.javaPrimitiveType || it.type == Float::class.java)
+                    }
+                    if (alphaField != null) {
+                        alphaField.isAccessible = true
+                        val alphaValue = alphaField.get(mod) as? Float
+                        if (alphaValue != null && alphaValue < 1f) {
+                            disabledAlphas.add(alphaValue)
+                        }
+                    }
+                }
+                queue.addAll(current.children)
+            }
+            assertTrue(
+                "Disabled LCARS SkinSlider must not apply raw disabled alpha dimming (hc=$hc), found $disabledAlphas",
+                disabledAlphas.isEmpty(),
+            )
         }
     }
 
