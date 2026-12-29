@@ -21,6 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
@@ -435,7 +438,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        val editBounds = composeRule.onNodeWithTag("movement_pad_content").getUnclippedBoundsInRoot()
+        val editBounds = composeRule.onNodeWithTag("movement_pad_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         composeRule.runOnUiThread { editMode = false }
         composeRule.waitForIdle()
@@ -488,7 +491,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_hud_2d_placeholder_chat_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_placeholder_chat_bar", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_hud_2d_drag_handle_chat_bar")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -1160,7 +1163,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
 
         composeRule.waitForIdle()
 
-        val minimapBounds = composeRule.onNodeWithTag("edit_mode_minimap_content").getUnclippedBoundsInRoot()
+        val minimapBounds = composeRule.onNodeWithTag("edit_mode_minimap_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val resetBounds = composeRule.onNodeWithTag("world_hud_2d_edit_reset").getUnclippedBoundsInRoot()
         val doneBounds = composeRule.onNodeWithTag("world_hud_2d_edit_done").getUnclippedBoundsInRoot()
         val minimapRect = HudRect(
@@ -1581,8 +1584,9 @@ class Hud2dLayoutEditorComposeRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // 1. Tapping a live control inside the cluster body must NOT fire in edit mode.
-        val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
+        // 1. Tapping a live control inside the cluster body must NOT fire in edit mode, and child semantics stay hidden.
+        composeRule.onNodeWithTag("inner_cluster_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("inner_cluster_button", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals("Inner HUD control clicks must be suppressed during 2D edit mode", 0, innerButtonClicks)
 
@@ -1690,7 +1694,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        val initialContentBounds = composeRule.onNodeWithTag("shifted_minimap_content").getUnclippedBoundsInRoot()
+        val initialContentBounds = composeRule.onNodeWithTag("shifted_minimap_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         // Badge and TalkBack contentDescription must show resolved cell 4,0 (not stale 6,0).
         val _ = composeRule
@@ -1709,7 +1713,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals("First D-pad Left nudge must commit cell (3,0)", 3 to 0, committedPositions.last().cellIndices())
-        val afterDpadBounds = composeRule.onNodeWithTag("shifted_minimap_content").getUnclippedBoundsInRoot()
+        val afterDpadBounds = composeRule.onNodeWithTag("shifted_minimap_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(
             "D-pad Left nudge must visibly move MINIMAP left (before=${initialContentBounds.left}, after=${afterDpadBounds.left})",
             afterDpadBounds.left < initialContentBounds.left - 1.dp,
@@ -1778,7 +1782,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
 
         composeRule.waitForIdle()
 
-        val contentEditBounds = composeRule.onNodeWithTag("compact_right_cluster_content").getUnclippedBoundsInRoot()
+        val contentEditBounds = composeRule.onNodeWithTag("compact_right_cluster_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val dragSurfaceBounds = composeRule
             .onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.ACTION_CLUSTER.key}")
             .getUnclippedBoundsInRoot()
@@ -1865,7 +1869,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
 
         fun assertPhysicalPlacement(x: Float) {
             val rootBounds = composeRule.onNodeWithTag("rtl_grid_root").getUnclippedBoundsInRoot()
-            val content = composeRule.onNodeWithTag("rtl_cluster_content").getUnclippedBoundsInRoot()
+            val content = composeRule.onNodeWithTag("rtl_cluster_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val expected = WorldHudSlotLayout.resolveClusterBounds(
                 position = Hud2dClusterPosition(x, 0.5f),
                 clusterWidthDp = 64f,
@@ -2173,7 +2177,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        val editBounds = composeRule.onNodeWithTag("upper_center_chat_content").getUnclippedBoundsInRoot()
+        val editBounds = composeRule.onNodeWithTag("upper_center_chat_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
         composeRule.waitForIdle()
@@ -2314,7 +2318,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val _ = composeRule
             .onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}")
             .assertIsDisplayed()
-        val resumedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content").getUnclippedBoundsInRoot()
+        val resumedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(
             "Resumed CHAT_BAR must honor explicit LANDSCAPE top-left position (top=${resumedBounds.top})",
             resumedBounds.top.value < 120f,
@@ -2409,7 +2413,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         // All four secondary placeholders render with >= 48dp drag handles and TalkBack nudge actions.
         for ((clusterId, _) in secondaryClusters) {
             val _ = composeRule
-                .onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}")
+                .onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}", useUnmergedTree = true)
                 .assertIsDisplayed()
             val handleNode = composeRule
                 .onNodeWithTag("world_hud_2d_drag_handle_${clusterId.key}")
@@ -2571,5 +2575,81 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val _ = statusNode.assertContentDescriptionEquals(
             context.getString(R.string.hud_layout_edit_2d_nudge_blocked_left, perfLabel),
         )
+    }
+
+    @Test
+    fun clusterSlotBoxBlocksChildFocusAndHidesChildSemanticsInEditModeWhileKeepingDragAndNudgeAccessible() {
+        var editMode by mutableStateOf(true)
+        var innerClicks = 0
+        var innerFocused = false
+        var committedPosition by mutableStateOf<Hud2dClusterPosition?>(null)
+        val innerFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = editMode,
+                        viewportWidthDp = 400.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        onCommitPosition = { _, pos -> committedPosition = pos },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 200.dp, height = 120.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .focusRequester(innerFocusRequester)
+                                    .onFocusChanged { innerFocused = it.isFocused }
+                                    .clickable { innerClicks++ }
+                                    .testTag("guarded_inner_control"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Child control is hidden from the merged accessibility semantics tree during edit mode.
+        composeRule.onNodeWithTag("guarded_inner_control").assertDoesNotExist()
+
+        // 2. Child control cannot acquire keyboard focus during edit mode.
+        composeRule.runOnIdle {
+            runCatching { innerFocusRequester.requestFocus() }
+        }
+        composeRule.waitForIdle()
+        assertFalse("Child control must not receive keyboard focus during 2D edit mode", innerFocused)
+        assertEquals("Child control must not be clicked during 2D edit mode", 0, innerClicks)
+
+        // 3. Drag surface and corner handle pill remain accessible and functional.
+        val handle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val _ = handle.assertIsDisplayed()
+        val customActions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val nudgeRight = customActions.firstOrNull { it.label.contains("right", ignoreCase = true) }
+        assertNotNull("Corner handle must keep TalkBack nudge-right action", nudgeRight)
+        composeRule.runOnIdle {
+            assertTrue(nudgeRight!!.action())
+        }
+        composeRule.waitForIdle()
+        assertNotNull("TalkBack nudge action must commit updated position", committedPosition)
+        assertEquals(0, innerClicks)
+
+        // 4. Exiting edit mode restores child semantics, focusability, and clickability.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("guarded_inner_control")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("Child control must be clickable after exiting edit mode", 1, innerClicks)
     }
 }

@@ -762,6 +762,8 @@ data class WorldHudOverlayState(
             hasSelectedPick = false,
             camControlsExpanded = false,
             showHoverPopover = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
             chatMiniFeedExpanded = false,
         )
     }
@@ -777,6 +779,8 @@ data class WorldHudOverlayState(
         activeTool = ActiveWorldTool.NONE,
         camControlsExpanded = false,
         showHoverPopover = false,
+        hudEditLayoutMode = false,
+        hud2dEditLayoutMode = false,
         chatMiniFeedExpanded = false,
     )
 
@@ -785,6 +789,8 @@ data class WorldHudOverlayState(
             camControlsExpanded = true,
             activeTool = ActiveWorldTool.NONE,
             hasSelectedPick = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
             chatMiniFeedExpanded = false,
         )
     } else {
@@ -801,10 +807,26 @@ data class WorldHudOverlayState(
             hasSelectedPick = false,
             camControlsExpanded = false,
             showHoverPopover = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
         )
     } else {
         copy(chatMiniFeedExpanded = false)
     }
+
+    fun enterHudEditLayoutMode(): WorldHudOverlayState = copy(
+        hudEditLayoutMode = true,
+        hud2dEditLayoutMode = false,
+        activeTool = ActiveWorldTool.NONE,
+        hasSelectedPick = false,
+        camControlsExpanded = false,
+        showHoverPopover = false,
+        hudMenuOpen = false,
+        diagnosticPickMode = false,
+        chatMiniFeedExpanded = false,
+    )
+
+    fun exitHudEditLayoutMode(): WorldHudOverlayState = copy(hudEditLayoutMode = false)
 
     fun enterHud2dEditLayoutMode(): WorldHudOverlayState = copy(
         hud2dEditLayoutMode = true,
@@ -820,6 +842,22 @@ data class WorldHudOverlayState(
 
     fun exitHud2dEditLayoutMode(): WorldHudOverlayState = copy(hud2dEditLayoutMode = false)
 }
+
+fun shouldShowHud2dSnapGridOverlay(
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    hudEditLayoutMode: Boolean = false,
+    activeTool: ActiveWorldTool = ActiveWorldTool.NONE,
+    hasSelectedPick: Boolean = false,
+    camControlsExpanded: Boolean = false,
+    chatMiniFeedExpanded: Boolean = false,
+): Boolean = !zenMode &&
+    hud2dEditLayoutMode &&
+    !hudEditLayoutMode &&
+    activeTool == ActiveWorldTool.NONE &&
+    !hasSelectedPick &&
+    !camControlsExpanded &&
+    !chatMiniFeedExpanded
 
 /**
  * Single-item priority banner kinds rendered in the Top-Center HUD slot of [WorldScreen].
