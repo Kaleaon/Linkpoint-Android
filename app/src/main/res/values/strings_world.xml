@@ -1928,8 +1928,8 @@
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
-        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="one">%1$d prim uses a mesh, local, or unuploaded sculpt asset, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use mesh, local, or unuploaded sculpt assets, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
@@ -5082,6 +5082,8 @@
     <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
     <string name="world_rlva_location_locked_title">Location Hidden</string>
     <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_rlva_minimap_locked_message">Mini-Map access is currently restricted by an active RLVa session.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-Map</string>
     <string name="world_rlva_texture_view_locked_message">Texture previews are currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_message">World Map access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_title">World Map</string>

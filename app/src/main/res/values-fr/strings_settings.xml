@@ -2292,6 +2292,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Emplacements de la barre compacte</string>
     <string name="settings_nav_layout_description">Réorganisez, échangez ou masquez les destinations de navigation. Monde 3D et Plus (Paramètres) restent accessibles pour la récupération.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Le mode fenêtres flottantes bureau utilise la barre de menus et la barre des tâches. Les modifications sont enregistrées pour les dispositions mobile et rail.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Espace de travail bureau actif</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Masquer %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Déplacer %1$s vers le bas</string>
@@ -2313,6 +2315,7 @@
     <string name="settings_nav_layout_reset_action">Réinitialiser par défaut</string>
     <string name="settings_nav_layout_reset_undo">Disposition de la navigation réinitialisée par défaut</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Aperçu de la disposition hors bureau enregistrée</string>
     <string name="settings_nav_layout_show_cd">Afficher %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
     <string name="settings_nav_layout_status_hidden">Masqué</string>
@@ -2321,6 +2324,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Plus et rail large</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Enregistré · compact et rail</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Enregistré · hub Plus</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Enregistré · rail large</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
     <string name="settings_nav_layout_status_wide_rail">Rail large</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
@@ -3276,8 +3282,10 @@
     <string name="sound_ui_copy_uuid_cd">Copier l\'UUID du son</string>
     <string name="sound_ui_event_alert">Alerte du monde</string>
     <string name="sound_ui_event_chat_message">Message de chat</string>
+    <string name="sound_ui_event_conference_chat_message">Chat de conférence</string>
     <string name="sound_ui_event_friend_offline">Ami hors ligne</string>
     <string name="sound_ui_event_friend_online">Ami en ligne</string>
+    <string name="sound_ui_event_group_chat_message">Chat de groupe</string>
     <string name="sound_ui_event_group_notice">Notice de groupe</string>
     <string name="sound_ui_event_im_received">Message instantané</string>
     <string name="sound_ui_event_inventory_unpacked">Inventaire déballé</string>
@@ -3288,6 +3296,7 @@
     <string name="sound_ui_event_preview_cd">Écouter %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">Déclencheur photo</string>
     <string name="sound_ui_event_teleport">Téléportation</string>
+    <string name="sound_ui_event_vip_friend_im">MI d\'ami VIP</string>
     <string name="sound_ui_filter_clear">Effacer le filtre</string>
     <string name="sound_ui_filter_empty">Aucun son d\'interface ne correspond à votre filtre.</string>
     <string name="sound_ui_filter_placeholder">Filtrer les sons d\'interface</string>
@@ -3315,6 +3324,7 @@
     <string name="sound_ui_preview_teleport">Téléportation</string>
     <string name="sound_ui_reset_button">Réinitialiser</string>
     <string name="sound_ui_source_android_tone">Sonnerie Android</string>
+    <string name="sound_ui_source_android_tone_silent">Sonnerie Android · Silencieux</string>
     <string name="sound_ui_source_custom">Son SL personnalisé</string>
     <string name="sound_ui_source_custom_named">Son SL personnalisé · %1$s</string>
     <string name="sound_ui_source_default_chime">Son par défaut</string>

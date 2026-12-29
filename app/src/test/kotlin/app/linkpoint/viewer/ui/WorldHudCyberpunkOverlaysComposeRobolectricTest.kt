@@ -1145,7 +1145,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
                         onToggle = {},
                     )
                     DirectionalPadButton(
-                        icon = LinkpointIcons.Navigation.ArrowUpward,
+                        icon = LinkpointIcons.Nav.ArrowUpward,
                         label = "Forward",
                         interactionSource = dpadInteraction,
                         onStepClick = {},

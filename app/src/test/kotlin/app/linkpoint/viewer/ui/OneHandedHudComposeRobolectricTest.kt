@@ -928,4 +928,108 @@ class OneHandedHudComposeRobolectricTest {
             state.host.setShowUiInSnapshot(originalShowUi)
         }
     }
+
+    @Test
+    fun oneHandedUtilityRailControlsMatchRailButtonSizeAt140PercentWithoutBannerOverlap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val viewportWidth = 390.dp
+        val viewportHeight = 844.dp
+        val settings = HudOverlayLayoutSettings.DEFAULT
+            .withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+            .copy(topEssentialsScale = 1.40f)
+        val expectedMinSize = computeScaledTouchTargetDp(scale = 1.40f) // 67.2.dp
+        var zenModeActive by mutableStateOf(false)
+        var showTopEssentials by mutableStateOf(true)
+
+        composeRule.setContent {
+            val metrics = buildOneHandedMetrics(
+                widthDp = viewportWidth,
+                heightDp = viewportHeight,
+                layoutSettings = settings,
+                hudVisibility = app.linkpoint.viewer.data.HudClusterVisibility.DEFAULT.copy(
+                    showTopEssentialsBar = showTopEssentials,
+                ),
+                zenMode = zenModeActive,
+                bannerActive = !zenModeActive,
+                bannerHeightDp = 56.dp,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val state = rememberOneHandedTestWorldScreenState(
+                    app = app,
+                    renderer = renderer,
+                    layoutSettings = settings,
+                    hudEditLayoutMode = !zenModeActive,
+                )
+                state.mcpKillSwitchEngaged = true
+                state.zenMode = zenModeActive
+                state.hudVisibility = app.linkpoint.viewer.data.HudClusterVisibility.DEFAULT.copy(
+                    showTopEssentialsBar = showTopEssentials,
+                )
+                Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {
+                    with(state) {
+                        WorldHudTopOverlay(
+                            boxScope = this@Box,
+                            metrics = metrics,
+                            effectiveCanShowHuds = true,
+                            activeTopBanner = if (!zenModeActive) TopCenterBannerKind.HUD_ADJUST else null,
+                            activeQuotaAlert = null,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Standard one-handed rail with MCP kill switch + priority banner
+        composeRule.waitForIdle()
+        val bannerBounds = composeRule.onNodeWithTag("world_top_center_banner_slot")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val railBounds = composeRule.onNodeWithTag("world_one_handed_utility_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Priority banner bottom (${bannerBounds.bottom}) must stay above utility rail top (${railBounds.top})",
+            bannerBounds.bottom <= railBounds.top,
+        )
+        for (tag in listOf(
+            "world_quick_prefs_chip",
+            "world_tools_menu_chip",
+            "world_mcp_kill_switch_chip",
+            "world_zen_toggle",
+            "world_one_handed_swap_button",
+        )) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag height (${bounds.height}) must match railButtonSize ($expectedMinSize)",
+                bounds.height >= expectedMinSize - 1.dp,
+            )
+        }
+
+        // Restore controls mode (top essentials hidden)
+        showTopEssentials = false
+        composeRule.waitForIdle()
+        for (tag in listOf("world_hud_quick_prefs_restore_button", "world_hud_restore_chip")) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag height (${bounds.height}) must match railButtonSize ($expectedMinSize)",
+                bounds.height >= expectedMinSize - 1.dp,
+            )
+        }
+
+        // Zen mode rail controls (mute + notifications)
+        zenModeActive = true
+        composeRule.waitForIdle()
+        for (tag in listOf("world_zen_master_mute_button", "world_zen_notifications_button")) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag height (${bounds.height}) must match railButtonSize ($expectedMinSize)",
+                bounds.height >= expectedMinSize - 1.dp,
+            )
+            assertTrue(
+                "$tag width (${bounds.width}) must match railButtonSize ($expectedMinSize)",
+                bounds.width >= expectedMinSize - 1.dp,
+            )
+        }
+    }
 }

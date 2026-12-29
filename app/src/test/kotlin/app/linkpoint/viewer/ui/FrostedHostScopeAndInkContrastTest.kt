@@ -2247,7 +2247,7 @@ class FrostedHostScopeAndInkContrastTest {
         var highContrastState by mutableStateOf(false)
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = pack, highContrast = highContrastState) {
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = highContrastState) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
                     Box(Modifier.fillMaxSize()) {
                         LiveDesignPreviewCard(
@@ -2277,7 +2277,7 @@ class FrostedHostScopeAndInkContrastTest {
         val palette = findPaletteWithCalibratedSemanticRoles(pack)
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = pack, highContrast = true) {
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = true) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
                     Box(Modifier.fillMaxSize()) {
                         MoreScreen(host = app.host)

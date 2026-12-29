@@ -2,7 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.view.MotionEvent
-import android.view.SurfaceView
+import android.view.TextureView
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.LlMesh
@@ -776,7 +776,7 @@ interface BuildStudioViewportRenderer :
     GpuCacheInvalidatable {
     val gizmoState: StateFlow<ProjectedGizmoState>
 
-    fun attach(surfaceView: SurfaceView)
+    fun attach(textureView: TextureView)
 
     fun setPaused(paused: Boolean)
 

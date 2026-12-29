@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,7 +23,10 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HeaderSoundState
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetContent
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -220,6 +224,51 @@ class UnifiedSoundHeaderComposeRobolectricTest {
         val _ = shortcut.performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("topbar_sound_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun soundSheetMusicMuteButtonEmitsDirectionalToggleAudioWithoutButtonTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialMusicOn = host.audioSettings.value.musicOn
+        val recordedSounds = mutableListOf<UiInteractionSound>()
+
+        try {
+            host.setAudio { it.copy(musicOn = true) }
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                        UnifiedSoundSheetContent(
+                            host = host,
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val muteButton = composeRule.onNodeWithTag("sound_sheet_music_mute_button")
+            val _ = muteButton.performScrollTo().assertIsDisplayed()
+
+            val _ = muteButton.performClick()
+            composeRule.waitForIdle()
+            assertFalse("Clicking music mute button should mute parcel music", host.audioSettings.value.musicOn)
+            assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), recordedSounds)
+
+            val _ = muteButton.performClick()
+            composeRule.waitForIdle()
+            assertTrue("Clicking music mute button again should unmute parcel music", host.audioSettings.value.musicOn)
+            assertEquals(
+                listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON),
+                recordedSounds,
+            )
+            assertFalse(
+                "Music mute button must not emit generic BUTTON_TAP cues",
+                UiInteractionSound.BUTTON_TAP in recordedSounds,
+            )
+        } finally {
+            host.setAudio { it.copy(musicOn = initialMusicOn) }
+        }
     }
 
     @Test
