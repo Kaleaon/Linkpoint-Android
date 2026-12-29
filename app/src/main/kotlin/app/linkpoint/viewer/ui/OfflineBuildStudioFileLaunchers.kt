@@ -97,6 +97,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                                     assetStore = effectiveLocalAssetStore,
                                 )
                                 val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
+                                val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(parsed.project)
                                 withContext(Dispatchers.Main.immediate) {
                                     onFallbackAssetsRestored(
                                         parsed.project.pbrMaterials.toMap(),
@@ -114,6 +115,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                                         faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                         linkOrderByLocalId = restored.linkOrderByLocalId,
                                         primNameByLocalId = restored.primNameByLocalId,
+                                        taskAssetTextByAssetId = restoredTaskAssetTexts,
                                     )
                                     state.restoreWorkspaceSettings(parsed.project.workspaceSettings)
                                 }

@@ -97,6 +97,13 @@ class OfflineBuildStudioController(
         val firstPostCaptureSequence: Long?,
     )
 
+    private data class AutosaveCapture(
+        val prims: List<LocalScenePrim>,
+        val workspaceSettings: PfsWorkspaceSettings,
+        val taskAssetTexts: Map<UUID, String>,
+        val capturedOrdinal: Long,
+    )
+
     private val ioMutex = Mutex()
     private val sessionId: String = UUID.randomUUID().toString()
     private val dirty = AtomicBoolean(false)
@@ -235,21 +242,27 @@ class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    // Capture the scene, workspace settings, and pending journal ordinal together on the scene owner.
-                    val (prims, workspaceSettings, capturedOrdinal) = withContext(mainDispatcher) {
+                    // Capture the scene, workspace settings, staged text assets, and pending journal ordinal together on the scene owner.
+                    val capture = withContext(mainDispatcher) {
                         synchronized(journalStateLock) {
-                            Triple(
-                                state.buildLocalScenePrims(),
-                                state.snapshotWorkspaceSettings(),
-                                nextPendingJournalOrdinal.get(),
+                            AutosaveCapture(
+                                prims = state.buildLocalScenePrims(),
+                                workspaceSettings = state.snapshotWorkspaceSettings(),
+                                taskAssetTexts = state.taskAssetTextsSnapshot(),
+                                capturedOrdinal = nextPendingJournalOrdinal.get(),
                             )
                         }
                     }
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims, workspaceSettings)
+                    val project = buildProjectSnapshot(
+                        projectName = DEFAULT_PROJECT_NAME,
+                        prims = capture.prims,
+                        workspaceSettings = capture.workspaceSettings,
+                        taskAssetTexts = capture.taskAssetTexts,
+                    )
                     val store = projectStore()
                     val drainBeforeSave = drainPendingJournalEntriesLocked(
                         store = store,
-                        captureOrdinal = capturedOrdinal,
+                        captureOrdinal = capture.capturedOrdinal,
                     )
                     val watermark = drainBeforeSave.capturedWatermarkSequence
                     val exported = store.saveAtomic(
@@ -661,6 +674,7 @@ class OfflineBuildStudioController(
             assetStore = studioLocalAssetStore,
         )
         val restored = LocalScenePrimMapper.restoreSceneSnapshot(project.prims)
+        val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(project)
         return withContext(mainDispatcher) {
             if ((!guardUserEdits || !userEditedBeforeInit.get()) &&
                 (!guardSessionEdits || !hasActiveSessionJournalEdits())
@@ -675,6 +689,7 @@ class OfflineBuildStudioController(
                     faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                     linkOrderByLocalId = restored.linkOrderByLocalId,
                     primNameByLocalId = restored.primNameByLocalId,
+                    taskAssetTextByAssetId = restoredTaskAssetTexts,
                 )
                 state.restoreWorkspaceSettings(project.workspaceSettings)
                 syncJournalBaseline(project.prims)
@@ -692,16 +707,21 @@ class OfflineBuildStudioController(
     }
 
     private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val (prims, workspaceSettings) = withContext(mainDispatcher) {
-            state.buildLocalScenePrims() to state.snapshotWorkspaceSettings()
+        val (prims, workspaceSettings, taskAssetTexts) = withContext(mainDispatcher) {
+            Triple(
+                state.buildLocalScenePrims(),
+                state.snapshotWorkspaceSettings(),
+                state.taskAssetTextsSnapshot(),
+            )
         }
-        return buildProjectSnapshot(projectName, prims, workspaceSettings)
+        return buildProjectSnapshot(projectName, prims, workspaceSettings, taskAssetTexts)
     }
 
     private fun buildProjectSnapshot(
         projectName: String,
         prims: List<LocalScenePrim>,
         workspaceSettings: PfsWorkspaceSettings,
+        taskAssetTexts: Map<UUID, String> = emptyMap(),
     ): PrimforgeProject {
         val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
             prims = prims,
@@ -720,9 +740,16 @@ class OfflineBuildStudioController(
             textureStore = studioLocalAssetStore,
             pbrMaterials = livePbrMaterials,
         )
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveRetainedAssets.size + textureAssets.size)
+        val taskTextAssets = PrimforgeProjectCodec.collectTaskInventoryTextAssets(
+            prims = prims,
+            taskAssetTexts = taskAssetTexts,
+        )
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+            liveRetainedAssets.size + textureAssets.size + taskTextAssets.size,
+        )
         mergedAssets.putAll(liveRetainedAssets)
         mergedAssets.putAll(textureAssets)
+        mergedAssets.putAll(taskTextAssets)
         val baseManifest = retainedManifest
         val effectiveName = if (
             projectName == DEFAULT_PROJECT_NAME &&

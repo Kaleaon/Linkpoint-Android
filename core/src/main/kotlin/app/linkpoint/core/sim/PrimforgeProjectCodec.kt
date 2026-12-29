@@ -57,6 +57,8 @@ enum class PfsAssetKind(val defaultExtension: String) {
     SCULPT("sculpt"),
     MESH("llmesh"),
     GLTF_MATERIAL("gltf"),
+    SCRIPT("lsl"),
+    NOTECARD("txt"),
     BINARY("bin"),
 }
 
@@ -568,7 +570,57 @@ object PrimforgeProjectCodec {
         "j2k", "jp2", "png", "jpg", "jpeg", "webp", "tga" -> PfsAssetKind.TEXTURE
         "sculpt" -> PfsAssetKind.SCULPT
         "llmesh", "mesh", "dae" -> PfsAssetKind.MESH
+        "lsl", "slua" -> PfsAssetKind.SCRIPT
+        "txt", "notecard" -> PfsAssetKind.NOTECARD
         else -> PfsAssetKind.BINARY
+    }
+
+    /**
+     * Builds UTF-8 [PfsBundledAsset] entries for staged script and notecard items referenced by
+     * [prims] whose `assetId` has a text payload in [taskAssetTexts].
+     */
+    fun collectTaskInventoryTextAssets(
+        prims: List<LocalScenePrim>,
+        taskAssetTexts: Map<UUID, String>,
+    ): Map<UUID, PfsBundledAsset> {
+        if (taskAssetTexts.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, PfsBundledAsset>()
+        for (prim in prims) {
+            for (item in prim.taskInventory) {
+                if (!item.isScript && !item.isNotecard) continue
+                val assetId = item.assetId ?: continue
+                if (assetId == FaceAppearance.NULL_ID || assetId == FaceAppearance.BLANK_ID) continue
+                if (assetId in out) continue
+                val text = taskAssetTexts[assetId] ?: continue
+                val kind = if (item.isScript) PfsAssetKind.SCRIPT else PfsAssetKind.NOTECARD
+                out[assetId] = PfsBundledAsset(
+                    id = assetId,
+                    extension = kind.defaultExtension,
+                    bytes = text.toByteArray(Charsets.UTF_8),
+                    kind = kind,
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * Extracts UTF-8 text payloads from [project]'s bundled assets for staged scripts and
+     * notecards referenced in [PrimforgeProject.prims].
+     */
+    fun extractTaskInventoryAssetTexts(project: PrimforgeProject): Map<UUID, String> {
+        if (project.assets.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, String>()
+        for (prim in project.prims) {
+            for (item in prim.taskInventory) {
+                if (!item.isScript && !item.isNotecard) continue
+                val assetId = item.assetId ?: continue
+                if (assetId in out) continue
+                val bundled = project.assets[assetId] ?: continue
+                out[assetId] = String(bundled.bytes, Charsets.UTF_8)
+            }
+        }
+        return out
     }
 
     data class LiveAssetReferences(

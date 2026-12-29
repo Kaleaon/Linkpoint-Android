@@ -55,11 +55,16 @@ internal suspend fun buildFallbackPrimforgeProject(
     } else {
         emptyMap()
     }
+    val taskTextAssets = PrimforgeProjectCodec.collectTaskInventoryTextAssets(
+        prims = snapshotPrims,
+        taskAssetTexts = state.taskAssetTextsSnapshot(),
+    )
     val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-        liveRetainedAssets.size + textureAssets.size,
+        liveRetainedAssets.size + textureAssets.size + taskTextAssets.size,
     )
     mergedAssets.putAll(liveRetainedAssets)
     mergedAssets.putAll(textureAssets)
+    mergedAssets.putAll(taskTextAssets)
     return PrimforgeProject(
         manifest = PfsManifest(projectName = projectName),
         regionName = projectName,

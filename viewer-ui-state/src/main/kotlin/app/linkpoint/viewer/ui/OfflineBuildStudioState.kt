@@ -127,6 +127,8 @@ data class OfflineSceneHistoryEntry(
     val afterLinkOrder: Map<Long, Int> = emptyMap(),
     val beforePrimNames: Map<Long, String?> = emptyMap(),
     val afterPrimNames: Map<Long, String?> = emptyMap(),
+    val beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+    val afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
 ) {
     val affectedPrimCount: Int
         get() = (
@@ -179,6 +181,7 @@ class OfflineSceneHistory(
                 entry.beforeLegacyMaterials == entry.afterLegacyMaterials &&
                 entry.beforeInspectInfo == entry.afterInspectInfo &&
                 entry.beforeTaskInventory == entry.afterTaskInventory &&
+                entry.beforeTaskAssetTexts == entry.afterTaskAssetTexts &&
                 entry.beforeLinkOrder == entry.afterLinkOrder &&
                 entry.beforePrimNames == entry.afterPrimNames
         if (unchanged) {
@@ -264,13 +267,16 @@ class OfflineBuildStudioState(
         faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
         linkOrderByLocalId: Map<Long, Int> = emptyMap(),
         primNameByLocalId: Map<Long, String> = emptyMap(),
+        taskAssetTextByAssetId: Map<UUID, String> = emptyMap(),
     ) {
         scene.clear()
         committedSnapshots.clear()
         inspectInfoMap.clear()
         taskInventoryMap.clear()
+        taskAssetTextMap.clear()
         linkOrderMap.clear()
         primNameMap.clear()
+        taskAssetTextMap.putAll(taskAssetTextByAssetId)
         for (prim in prims) {
             scene.putObject(prim)
             committedSnapshots[prim.localId] = prim
@@ -410,6 +416,7 @@ class OfflineBuildStudioState(
 
     private val inspectInfoMap = ConcurrentHashMap<Long, ObjectInspectInfo>()
     private val taskInventoryMap = ConcurrentHashMap<Long, List<TaskInventoryItem>>()
+    private val taskAssetTextMap = ConcurrentHashMap<UUID, String>()
     private val linkOrderMap = ConcurrentHashMap<Long, Int>()
     private val primNameMap = ConcurrentHashMap<Long, String>()
 
@@ -422,6 +429,16 @@ class OfflineBuildStudioState(
     fun taskInventoryFor(localId: Long): List<TaskInventoryItem> {
         val _ = revision
         return taskInventoryMap[localId].orEmpty()
+    }
+
+    fun taskAssetTextFor(assetId: UUID?): String? {
+        val _ = revision
+        return assetId?.let { taskAssetTextMap[it] }
+    }
+
+    fun taskAssetTextsSnapshot(): Map<UUID, String> {
+        val _ = revision
+        return taskAssetTextMap.toMap()
     }
 
     fun linkOrderFor(localId: Long): Int {
@@ -474,6 +491,7 @@ class OfflineBuildStudioState(
         val beforeLegacyMaterials = beforeLegacyMaterialsOverride ?: snapshotLegacyMaterials(idList)
         val beforeInspect = idList.associateWith { inspectInfoMap[it] }
         val beforeContents = idList.associateWith { taskInventoryMap[it].orEmpty() }
+        val beforeAllAssetTexts = taskAssetTextMap.toMap()
         val beforeLinkOrder = idList.associateWith { linkOrderMap[it] ?: 0 }
         val beforePrimNames = idList.associateWith { primNameMap[it] }
         val beforeSelected = selectedLocalIds
@@ -498,6 +516,19 @@ class OfflineBuildStudioState(
         val afterLegacyMaterials = snapshotLegacyMaterials(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
+        val beforeTaskAssetTexts = LinkedHashMap<UUID, String?>()
+        val afterTaskAssetTexts = LinkedHashMap<UUID, String?>()
+        val allAssetKeys = LinkedHashSet<UUID>(beforeAllAssetTexts.keys.size + taskAssetTextMap.size)
+        allAssetKeys.addAll(beforeAllAssetTexts.keys)
+        allAssetKeys.addAll(taskAssetTextMap.keys)
+        for (assetId in allAssetKeys) {
+            val beforeText = beforeAllAssetTexts[assetId]
+            val afterText = taskAssetTextMap[assetId]
+            if (beforeText != afterText) {
+                beforeTaskAssetTexts[assetId] = beforeText
+                afterTaskAssetTexts[assetId] = afterText
+            }
+        }
         val afterLinkOrder = allIds.associateWith { linkOrderMap[it] ?: 0 }
         val afterPrimNames = allIds.associateWith { primNameMap[it] }
 
@@ -507,6 +538,7 @@ class OfflineBuildStudioState(
                 beforeLegacyMaterials != afterLegacyMaterials ||
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents ||
+                beforeTaskAssetTexts != afterTaskAssetTexts ||
                 beforeLinkOrder != afterLinkOrder ||
                 beforePrimNames != afterPrimNames
         if (!changed) return false
@@ -541,6 +573,8 @@ class OfflineBuildStudioState(
             afterLinkOrder = afterLinkOrder,
             beforePrimNames = beforePrimNames,
             afterPrimNames = afterPrimNames,
+            beforeTaskAssetTexts = beforeTaskAssetTexts,
+            afterTaskAssetTexts = afterTaskAssetTexts,
         )
         when (
             classifySceneChange(
@@ -626,6 +660,14 @@ class OfflineBuildStudioState(
 
     fun setTaskInventoryInternal(localId: Long, items: List<TaskInventoryItem>) {
         taskInventoryMap[localId] = items
+    }
+
+    fun setTaskAssetTextInternal(assetId: UUID, text: String?) {
+        if (text == null) {
+            val _ = taskAssetTextMap.remove(assetId)
+        } else {
+            taskAssetTextMap[assetId] = text
+        }
     }
 
     fun setLinkOrderInternal(localId: Long, linkOrder: Int) {
@@ -1550,6 +1592,7 @@ class OfflineBuildStudioState(
             targetTaskInventory = entry.beforeTaskInventory,
             targetLinkOrder = entry.beforeLinkOrder,
             targetPrimNames = entry.beforePrimNames,
+            targetTaskAssetTexts = entry.beforeTaskAssetTexts,
             targetSelectedLocalIds = entry.beforeSelectedLocalIds,
             targetReferenceLocalId = entry.beforeReferenceLocalId,
             targetSelectedFaceIndex = entry.beforeSelectedFaceIndex,
@@ -1570,6 +1613,7 @@ class OfflineBuildStudioState(
             targetTaskInventory = entry.afterTaskInventory,
             targetLinkOrder = entry.afterLinkOrder,
             targetPrimNames = entry.afterPrimNames,
+            targetTaskAssetTexts = entry.afterTaskAssetTexts,
             targetSelectedLocalIds = entry.afterSelectedLocalIds,
             targetReferenceLocalId = entry.afterReferenceLocalId,
             targetSelectedFaceIndex = entry.afterSelectedFaceIndex,
@@ -1628,6 +1672,8 @@ class OfflineBuildStudioState(
         afterLinkOrder: Map<Long, Int> = emptyMap(),
         beforePrimNames: Map<Long, String?> = emptyMap(),
         afterPrimNames: Map<Long, String?> = emptyMap(),
+        beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+        afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
     ) {
         sceneHistory.record(
             OfflineSceneHistoryEntry(
@@ -1654,6 +1700,8 @@ class OfflineBuildStudioState(
                 afterLinkOrder = afterLinkOrder,
                 beforePrimNames = beforePrimNames,
                 afterPrimNames = afterPrimNames,
+                beforeTaskAssetTexts = beforeTaskAssetTexts,
+                afterTaskAssetTexts = afterTaskAssetTexts,
             ),
         )
         historyRevision++
@@ -1670,6 +1718,7 @@ class OfflineBuildStudioState(
         targetTaskInventory: Map<Long, List<TaskInventoryItem>>,
         targetLinkOrder: Map<Long, Int>,
         targetPrimNames: Map<Long, String?>,
+        targetTaskAssetTexts: Map<UUID, String?> = emptyMap(),
         targetSelectedLocalIds: List<Long>,
         targetReferenceLocalId: Long?,
         targetSelectedFaceIndex: Int,
@@ -1729,6 +1778,9 @@ class OfflineBuildStudioState(
         }
         for ((id, name) in targetPrimNames) {
             setPrimNameInternal(id, name)
+        }
+        for ((assetId, text) in targetTaskAssetTexts) {
+            setTaskAssetTextInternal(assetId, text)
         }
         selectedLocalIds = targetSelectedLocalIds.filter { scene.get(it) != null }
         referenceLocalId = targetReferenceLocalId?.takeIf { scene.get(it) != null }
