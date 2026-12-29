@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1363,7 +1364,13 @@ fun NotecardEditorDialog(
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
+                                    ),
+                                    vertical = 6.dp,
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),

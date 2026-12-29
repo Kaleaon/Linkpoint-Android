@@ -1243,7 +1243,6 @@ private fun TransactionsHeroCard(
     }
 
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_hero_card"),

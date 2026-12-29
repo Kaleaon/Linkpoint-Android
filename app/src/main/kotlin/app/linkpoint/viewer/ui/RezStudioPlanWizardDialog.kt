@@ -1007,7 +1007,7 @@ internal fun RezStudioPlanWizardDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             if (!isRunning && !isQueueing) {
                 RezStudioPlanPickerSection(

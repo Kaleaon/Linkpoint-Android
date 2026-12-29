@@ -19,6 +19,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -36,12 +37,19 @@ internal fun SearchResultCard(
     secondaryActionTestTag: String? = null,
     badges: (@Composable FlowRowScope.() -> Unit)? = null,
 ) {
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("grid_search_result_card"),
-        contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+            ),
+            vertical = density.rowVerticalPadding,
+        ),
     ) {
         AdaptiveContentActionRow(
             horizontalSpacing = density.listSpacing,

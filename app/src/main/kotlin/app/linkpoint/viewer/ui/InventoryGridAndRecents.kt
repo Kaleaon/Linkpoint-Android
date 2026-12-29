@@ -305,7 +305,6 @@ internal fun FolderGridCard(
     ThemedCard(
         containerColor = cardContainerColor,
         border = cardBorder,
-        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(focusModifier)
@@ -531,7 +530,6 @@ internal fun ItemGridCard(
     ThemedCard(
         containerColor = cardContainerColor,
         border = cardBorder,
-        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)

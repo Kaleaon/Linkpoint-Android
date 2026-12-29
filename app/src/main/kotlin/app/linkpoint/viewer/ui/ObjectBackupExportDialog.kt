@@ -328,7 +328,7 @@ internal fun ObjectBackupExportDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             if (isExporting && progress != null) {
                 OxpBackupProgressCard(progress = progress!!)
@@ -356,9 +356,7 @@ internal fun ObjectBackupExportDialog(
                             .testTag("oxp_backup_auditing_card"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(density.cardPadding),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -437,9 +435,7 @@ private fun OxpBackupSummaryCard(
             .testTag("oxp_backup_summary_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -515,9 +511,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 .testTag("oxp_backup_restricted_list"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for ((idx, entry) in blockedRows.take(12).withIndex()) {
@@ -563,9 +557,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 .testTag("oxp_backup_permitted_list"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for (prim in report.permittedPrims.take(8)) {
@@ -629,9 +621,7 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             .testTag("oxp_backup_progress_card"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
