@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1560,7 +1557,7 @@ internal fun CameraColorEyedropperDialog(
                                 .testTag("camera_eyedropper_torch_btn"),
                         ) {
                             Icon(
-                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else LinkpointIcons.Status.ScriptsDisabled,
+                                imageVector = if (torchEnabled) LinkpointIcons.Media.CameraFlash else LinkpointIcons.Status.ScriptsDisabled,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1693,7 +1690,7 @@ private fun CameraEyedropperFallbackContent(
                             .testTag("camera_eyedropper_fallback_viewport_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Colorize,
+                            imageVector = LinkpointIcons.Action.Eyedropper,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
