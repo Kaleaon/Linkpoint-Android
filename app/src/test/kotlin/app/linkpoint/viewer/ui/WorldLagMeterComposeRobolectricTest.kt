@@ -1557,7 +1557,7 @@ class WorldLagMeterComposeRobolectricTest {
             lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1.25f, compactBudget = false),
         )
         assertEquals(12.5.dp, lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1.25f, compactBudget = false))
-        assertEquals(0.dp, lagMeterAccentHeight(NavChrome.BOTTOM_BAR, clampedScale = 1f, compactBudget = false))
+        assertEquals(0.dp, lagMeterAccentHeight(NavChrome.BOTTOM_DOCK, clampedScale = 1f, compactBudget = false))
 
         val cyberHeaderHeight = lagMeterCollapsedHeaderContentHeight(
             navChrome = NavChrome.CYBERPUNK,
@@ -1565,7 +1565,7 @@ class WorldLagMeterComposeRobolectricTest {
             compactBudget = true,
         )
         val defaultHeaderHeight = lagMeterCollapsedHeaderContentHeight(
-            navChrome = NavChrome.BOTTOM_BAR,
+            navChrome = NavChrome.BOTTOM_DOCK,
             clampedScale = 1f,
             compactBudget = true,
         )

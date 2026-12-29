@@ -1232,4 +1232,82 @@ class GltfMaterialTest {
         assertArrayEquals(floatArrayOf(0f, 0.5f, 1f), clamped.diffuseTransmissionColorFactor, 1e-5f)
         assertEquals(0f, clamped.dispersion, 0f)
     }
+
+    @Test
+    fun equalsAndHashCodeCoverAllPbrExtensionFieldsAndFloatArrays() {
+        val texA = UUID.fromString("cccccccc-0001-4000-8000-000000000001")
+        val texB = UUID.fromString("cccccccc-0002-4000-8000-000000000002")
+        val texC = UUID.fromString("cccccccc-0003-4000-8000-000000000003")
+        val texD = UUID.fromString("cccccccc-0004-4000-8000-000000000004")
+        val altTex = UUID.fromString("cccccccc-0005-4000-8000-000000000005")
+        val xform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+        val altXform = TextureTransform(offsetU = 0.5f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+
+        val a = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            ior = 1.6f,
+            specularFactor = 0.75f,
+            specularColorFactor = floatArrayOf(0.9f, 0.8f, 0.7f),
+            specularTextureId = texA,
+            specularTextureTransform = xform,
+            specularColorTextureId = texB,
+            specularColorTextureTransform = xform,
+            clearcoatFactor = 0.5f,
+            clearcoatRoughnessFactor = 0.2f,
+            clearcoatNormalScale = 0.8f,
+            sheenColorFactor = floatArrayOf(0.4f, 0.5f, 0.6f),
+            sheenRoughnessFactor = 0.3f,
+            anisotropyStrength = 0.6f,
+            anisotropyRotation = 0.9f,
+            unlit = true,
+            transmissionFactor = 0.7f,
+            transmissionTextureId = texC,
+            transmissionTextureTransform = xform,
+            thicknessFactor = 0.4f,
+            thicknessTextureId = texD,
+            thicknessTextureTransform = xform,
+            attenuationDistance = 2.0f,
+            attenuationColor = floatArrayOf(0.2f, 0.4f, 0.8f),
+        )
+        val b = a.copy(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            specularColorFactor = floatArrayOf(0.9f, 0.8f, 0.7f),
+            sheenColorFactor = floatArrayOf(0.4f, 0.5f, 0.6f),
+            attenuationColor = floatArrayOf(0.2f, 0.4f, 0.8f),
+        )
+
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+
+        val mutatedVariants = listOf(
+            a.copy(ior = 1.33f),
+            a.copy(specularFactor = 0.2f),
+            a.copy(specularColorFactor = floatArrayOf(0.1f, 0.8f, 0.7f)),
+            a.copy(specularTextureId = altTex),
+            a.copy(specularTextureTransform = altXform),
+            a.copy(specularColorTextureId = altTex),
+            a.copy(specularColorTextureTransform = altXform),
+            a.copy(clearcoatFactor = 0.1f),
+            a.copy(clearcoatRoughnessFactor = 0.9f),
+            a.copy(clearcoatNormalScale = 0.2f),
+            a.copy(sheenColorFactor = floatArrayOf(0.9f, 0.5f, 0.6f)),
+            a.copy(sheenRoughnessFactor = 0.8f),
+            a.copy(anisotropyStrength = 0.1f),
+            a.copy(anisotropyRotation = 0.1f),
+            a.copy(unlit = false),
+            a.copy(transmissionFactor = 0.1f),
+            a.copy(transmissionTextureId = altTex),
+            a.copy(transmissionTextureTransform = altXform),
+            a.copy(thicknessFactor = 0.9f),
+            a.copy(thicknessTextureId = altTex),
+            a.copy(thicknessTextureTransform = altXform),
+            a.copy(attenuationDistance = 5.0f),
+            a.copy(attenuationColor = floatArrayOf(0.9f, 0.4f, 0.8f)),
+        )
+        for (variant in mutatedVariants) {
+            assertNotEquals(a, variant)
+        }
+    }
 }

@@ -1264,8 +1264,7 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                 rlva.releaseObject(id)
             }
             if (rlva.enabled && rlvaReleaseIds.isNotEmpty()) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
+                publishRlvaRestrictionsState()
             }
 
             if (gesturesToDeactivate.isNotEmpty()) {

@@ -128,6 +128,7 @@ class StudioPlanRezCoordinator(
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
+            promotedTextureIds = verifiedManifest?.promotedTextureUuids()?.keys.orEmpty(),
         )
     }
 
@@ -196,17 +197,20 @@ class StudioPlanRezCoordinator(
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
                 val matchesLiveCurrent = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV3 = !matchesLiveCurrent &&
+                val matchesLiveV4 = !matchesLiveCurrent &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV4(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV3 = !matchesLiveCurrent && !matchesLiveV4 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV3(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV3 &&
+                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 &&
+                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
                 val remoteChanged = record.lastLivePropertyHash != null &&
-                    !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
+                    !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
@@ -338,6 +342,7 @@ class StudioPlanRezCoordinator(
                 hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
                 hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
                 hasObjectMediaCapability = session.hasObjectMediaCapability,
+                promotedTextureIds = initialPromotedTextures.keys,
             ),
         )
 
@@ -355,6 +360,7 @@ class StudioPlanRezCoordinator(
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
+            promotedTextureIds = initialPromotedTextures.keys,
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
@@ -382,6 +388,7 @@ class StudioPlanRezCoordinator(
         )
         val uploadPlan = preparedUploads.uploadPlan
         val bundledTextureIds = preparedUploads.bundledTextureIds
+        val bundledSculptIds = preparedUploads.bundledSculptIds
         val bundledMaterialIds = preparedUploads.bundledMaterialIds
         val textureUploadQueue = preparedUploads.textureUploadQueue
         val materialUploadQueue = preparedUploads.materialUploadQueue
@@ -594,6 +601,48 @@ class StudioPlanRezCoordinator(
             // Phase 3: Sequential prim rez / in-place reconciliation.
             val pendingMaterials = PendingMaterialBatches()
             val deferredSyncHashTargets = LinkedHashMap<Long, String>()
+            val updatedLiveWorldTransforms = HashMap<Long, Pair<Vec3, Quat>>()
+            val movedOrRotatedLiveParentIds = HashSet<Long>()
+            val compensatedUnchangedLocalIds = HashSet<Long>()
+
+            fun hasMovedLiveAncestor(localId: Long): Boolean {
+                var depth = 0
+                val visited = HashSet<Long>()
+                val _ = visited.add(localId)
+                var parentId = session.scene.get(localId)?.parentId ?: 0L
+                while (parentId != 0L && visited.add(parentId) && depth < 8) {
+                    if (parentId in movedOrRotatedLiveParentIds) return true
+                    parentId = session.scene.get(parentId)?.parentId ?: 0L
+                    depth += 1
+                }
+                return false
+            }
+
+            fun hasWorldTransformChanged(
+                previousPosition: Vec3,
+                previousRotation: Quat,
+                targetPosition: Vec3,
+                targetRotation: Quat,
+            ): Boolean {
+                val dx = targetPosition.x - previousPosition.x
+                val dy = targetPosition.y - previousPosition.y
+                val dz = targetPosition.z - previousPosition.z
+                if (dx * dx + dy * dy + dz * dz > 1e-10f) return true
+                val prevRot = previousRotation.normalized()
+                val nextRot = targetRotation.normalized()
+                val dot = prevRot.x * nextRot.x +
+                    prevRot.y * nextRot.y +
+                    prevRot.z * nextRot.z +
+                    prevRot.w * nextRot.w
+                val sign = if (dot < 0f) -1f else 1f
+                return kotlin.math.abs(prevRot.x - nextRot.x * sign) > 1e-5f ||
+                    kotlin.math.abs(prevRot.y - nextRot.y * sign) > 1e-5f ||
+                    kotlin.math.abs(prevRot.z - nextRot.z * sign) > 1e-5f ||
+                    kotlin.math.abs(prevRot.w - nextRot.w * sign) > 1e-5f
+            }
+
+            val failedMaterialPrimIds = LinkedHashSet<Long>()
+            val failedMediaPrimIds = LinkedHashSet<Long>()
             val phase3Items = linksetReconciler.orderPhase3Items(
                 items = reconcilePlan.items,
                 conflictResolution = conflictResolution,
@@ -605,6 +654,34 @@ class StudioPlanRezCoordinator(
                 when (item.kind) {
                     StudioBuildReconcileActionKind.SKIP_UNCHANGED -> {
                         item.existingLocalId?.let { existingId ->
+                            if (hasMovedLiveAncestor(existingId)) {
+                                currentCoroutineContext().ensureActive()
+                                if (session.state.value != ConnectionState.CONNECTED) {
+                                    return StudioPlanRezOutcome.Interrupted(
+                                        rezzedCount = rezzedCount,
+                                        localIds = trackedLocalIds.toList(),
+                                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(
+                                            rezzedCount = rezzedCount,
+                                            totalPrims = project.prims.size,
+                                        ),
+                                    )
+                                }
+                                val (wirePosition, wireRotation) = propertyApplier.resolveWireTransform(
+                                    localId = existingId,
+                                    targetWorldPosition = item.targetPosition,
+                                    targetWorldRotation = item.targetRotation,
+                                    parentWorldTransformOverrides = updatedLiveWorldTransforms,
+                                )
+                                session.editObjectTransform(
+                                    localId = existingId,
+                                    position = wirePosition,
+                                    rotationXyz = wireRotation.toPackedXyz(),
+                                    scale = null,
+                                )
+                                updatedLiveWorldTransforms[existingId] =
+                                    item.targetPosition to item.targetRotation.normalized()
+                                val _ = compensatedUnchangedLocalIds.add(existingId)
+                            }
                             trackedLocalIds += existingId
                             liveLocalIdsByProjectPrim[prim.localId] = existingId
                         }
@@ -645,6 +722,9 @@ class StudioPlanRezCoordinator(
 
                 if (isInPlaceUpdate && item.existingLocalId != null) {
                     val existingLocalId = item.existingLocalId
+                    val previousWorldTransform = session.scene.get(existingLocalId)?.let { liveObj ->
+                        session.scene.worldTransform(liveObj) ?: (liveObj.position to liveObj.rotation.normalized())
+                    }
                     onProgress(
                         StudioPlanRezProgress(
                             phase = StudioPlanRezPhase.UPDATING_PRIMS,
@@ -673,7 +753,27 @@ class StudioPlanRezCoordinator(
                         projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = true,
                         pendingMaterials = pendingMaterials,
+                        parentWorldTransformOverrides = updatedLiveWorldTransforms,
+                        bundledSculptIds = bundledSculptIds,
                     )
+                    updatedLiveWorldTransforms[existingLocalId] =
+                        item.targetPosition to item.targetRotation.normalized()
+                    if (previousWorldTransform != null &&
+                        hasWorldTransformChanged(
+                            previousPosition = previousWorldTransform.first,
+                            previousRotation = previousWorldTransform.second,
+                            targetPosition = item.targetPosition,
+                            targetRotation = item.targetRotation,
+                        )
+                    ) {
+                        val _ = movedOrRotatedLiveParentIds.add(existingLocalId)
+                    }
+                    if (applyResult.pbrBaseFetchFailed) {
+                        val _ = failedMaterialPrimIds.add(prim.localId)
+                    }
+                    if (applyResult.mediaUpdateFailed) {
+                        val _ = failedMediaPrimIds.add(prim.localId)
+                    }
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {
                         deferredFlagFinalizations += existingLocalId to flags
@@ -827,7 +927,14 @@ class StudioPlanRezCoordinator(
                         projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = false,
                         pendingMaterials = pendingMaterials,
+                        bundledSculptIds = bundledSculptIds,
                     )
+                    if (applyResult.pbrBaseFetchFailed) {
+                        val _ = failedMaterialPrimIds.add(prim.localId)
+                    }
+                    if (applyResult.mediaUpdateFailed) {
+                        val _ = failedMediaPrimIds.add(prim.localId)
+                    }
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {
                         deferredFlagFinalizations += assignedLocalId to flags
@@ -919,6 +1026,7 @@ class StudioPlanRezCoordinator(
                     }
 
                     is MaterialBatchFlushResult.Flushed -> {
+                        val _ = failedMaterialPrimIds.addAll(flushResult.failedMaterialPrimIds)
                         for ((projectPrimId, targetHash) in deferredSyncHashTargets) {
                             if (projectPrimId in flushResult.failedMaterialPrimIds) continue
                             val existingRecord = manifestPrims[projectPrimId] ?: continue
@@ -1209,6 +1317,7 @@ class StudioPlanRezCoordinator(
             // Capture final canonical world-space live hashes after Phase 4 delinking/linking and
             // Phase 5 deferred flag finalization complete, persisting only if any record changed.
             if (syncedProjectPrimIds.isNotEmpty() ||
+                compensatedUnchangedLocalIds.isNotEmpty() ||
                 confirmedLinkedLocalIds.isNotEmpty() ||
                 delinkedLocalIds.isNotEmpty() ||
                 deferredFlagFinalizations.isNotEmpty()
@@ -1223,6 +1332,7 @@ class StudioPlanRezCoordinator(
                         continue
                     }
                     val shouldRefresh = projectPrimId in syncedProjectPrimIds ||
+                        liveLocalId in compensatedUnchangedLocalIds ||
                         liveLocalId in confirmedLinkedLocalIds ||
                         liveLocalId in delinkedLocalIds ||
                         liveLocalId in flagFinalizedLocalIds
@@ -1277,6 +1387,8 @@ class StudioPlanRezCoordinator(
                 unconfirmedDelinkCount = unconfirmedDelinkLocalIds.size,
                 unconfirmedLinksetCount = unconfirmedLinksetCount,
                 skippedLinksetCount = skippedLinksetCount,
+                failedMaterialPrimCount = failedMaterialPrimIds.size,
+                failedMediaPrimCount = failedMediaPrimIds.size,
             )
         } catch (e: PhaseDisconnectedException) {
             StudioPlanRezOutcome.Interrupted(

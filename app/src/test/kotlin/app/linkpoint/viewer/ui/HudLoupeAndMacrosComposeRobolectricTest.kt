@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -1851,5 +1854,73 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             macrosFlow.value = originalMacros
             host.setHudMacroStripVisible(originalMacroStripVisible)
         }
+    }
+
+    @Test
+    fun hudMacroStripScalesHintChipTextAndTouchTargetsAt075x100xAnd140x() {
+        var currentScale by mutableFloatStateOf(0.75f)
+        var macros by mutableStateOf<List<HudTapMacro>>(emptyList())
+        val sampleMacro = HudTapMacro(
+            id = "scale-m1",
+            label = "AO Sit",
+            hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+            hudLabel = "AO HUD",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HudMacroStripOverlay(
+                    macros = macros,
+                    canShowHuds = true,
+                    recordModeEnabled = false,
+                    onTriggerMacro = {},
+                    onToggleRecordMode = {},
+                    onCollapse = {},
+                    scale = currentScale,
+                )
+            }
+        }
+
+        fun readFontSize(tag: String): Float {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            return results.first().layoutInput.style.fontSize.value
+        }
+
+        // Empty hint text scaling at 0.75x, 1.0x, 1.40x
+        composeRule.waitForIdle()
+        val hint075 = readFontSize("world_hud_macro_strip_hint")
+        val add075 = composeRule.onNodeWithTag("world_hud_macro_strip_add").getUnclippedBoundsInRoot()
+        assertTrue("0.75x add button must preserve 48dp floor", add075.height >= 48.dp)
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val hint100 = readFontSize("world_hud_macro_strip_hint")
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val hint140 = readFontSize("world_hud_macro_strip_hint")
+        val add140 = composeRule.onNodeWithTag("world_hud_macro_strip_add").getUnclippedBoundsInRoot()
+        assertTrue("1.40x add button (${add140.height}) must scale above 66dp", add140.height >= 66.dp)
+        assertTrue("Hint text must scale from 0.75x ($hint075) to 1.0x ($hint100)", hint075 < hint100)
+        assertTrue("Hint text must scale from 1.0x ($hint100) to 1.40x ($hint140)", hint100 < hint140)
+
+        // Populated macro chip text scaling at 0.75x, 1.0x, 1.40x
+        macros = listOf(sampleMacro)
+        currentScale = 0.75f
+        composeRule.waitForIdle()
+        val chip075 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val chip100 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val chip140 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        assertTrue("Macro chip text must scale from 0.75x ($chip075) to 1.0x ($chip100)", chip075 < chip100)
+        assertTrue("Macro chip text must scale from 1.0x ($chip100) to 1.40x ($chip140)", chip100 < chip140)
     }
 }

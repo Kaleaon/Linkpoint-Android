@@ -129,24 +129,22 @@ internal fun isClassicAvatarSkinFace(faceIndex: Int): Boolean = faceIndex == Ava
  * `subsurface` shading model when rendered through opaque or masked lit paths.
  *
  * Only known skin bake slots qualify; eye, hair, skirt and arbitrary auxiliary bakes
- * remain standard lit. Excludes HUD faces, fullbright faces, explicit glTF 2.0 PBR materials,
- * legacy Blinn-Phong `RenderMaterials`, and glossy legacy `FaceAppearance.shininess` presets.
+ * remain standard lit. Legacy Blinn-Phong `RenderMaterials` and `FaceAppearance.shininess`
+ * presets remain eligible because both Filament and GLES subsurface shaders evaluate legacy
+ * normal and specular channels alongside subsurface shading. Excludes HUD faces, fullbright
+ * faces, and explicit glTF 2.0 PBR materials.
  */
 internal fun isNonPbrBomSkinFace(
     isBom: Boolean,
     bomSlot: Int?,
     pbr: ResolvedPbr?,
-    legacyMaterial: LegacyMaterial?,
     hud: Boolean = false,
     fullbright: Boolean = false,
-    shininess: Int = 0,
 ): Boolean = isBom &&
     isKnownSkinBakeSlot(bomSlot) &&
     !hud &&
     !fullbright &&
-    pbr == null &&
-    legacyMaterial == null &&
-    (shininess and FaceAppearance.TEM_SHINY_MASK) == 0
+    pbr == null
 
 /**
  * Returns `true` for explicit glTF 2.0 PBR faces authoring `KHR_materials_diffuse_transmission`
@@ -176,12 +174,12 @@ private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
 }
 
 /**
- * Returns `true` when a face must rebind due to a screen-space refraction (`prim_lit_refract`)
- * tier or eligibility transition.
+ * Returns `true` when a face must rebind due to a screen-space refraction (`prim_lit_refract` /
+ * `prim_lit_refract_thin`) tier, thickness-mode, or eligibility transition.
  *
  * Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, non-positive/non-finite
  * transmission) and non-refractable alpha paths (hidden, masked, highlight-transparent) never
- * request an upgrade to `prim_lit_refract`, preventing repeated rebinds on steady-state passes.
+ * request an upgrade to a refractive shader, preventing repeated rebinds on steady-state passes.
  */
 internal fun shouldRebindForRefractTierChange(
     hud: Boolean,
@@ -191,8 +189,10 @@ internal fun shouldRebindForRefractTierChange(
     transmissionFactor: Float,
     appliedShaderPath: String,
     allowLitRefraction: Boolean,
+    thicknessFactor: Float = 0f,
 ): Boolean {
-    val appliedRefract = appliedShaderPath == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    val appliedRefract = appliedShaderPath == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT ||
+        appliedShaderPath == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     val refractEligible = !hud &&
         !fullbright &&
         !isUnlit &&
@@ -200,8 +200,13 @@ internal fun shouldRebindForRefractTierChange(
         transmissionFactor.isFinite() &&
         transmissionFactor > 0f
     if (!refractEligible) return appliedRefract
-    if (appliedRefract) return !allowLitRefraction
-    if (!allowLitRefraction) return false
+    if (!allowLitRefraction) return appliedRefract
+    val expectedRefractPath = if (thicknessFactor.isFinite() && thicknessFactor > 0f) {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    } else {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
+    }
+    if (appliedRefract) return appliedShaderPath != expectedRefractPath
     return when (appliedShaderPath) {
         "",
         "hidden",
@@ -805,6 +810,7 @@ internal fun resolveBaseColorSpaceForFace(
         WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
         WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,

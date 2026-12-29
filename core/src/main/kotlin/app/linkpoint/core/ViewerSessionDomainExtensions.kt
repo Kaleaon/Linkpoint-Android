@@ -946,8 +946,7 @@ internal fun ViewerSession.createAttachmentStateReconciler(): AttachmentStateRec
             rlva.releaseObject(id)
         }
         if (rlva.enabled) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
+            publishRlvaRestrictionsState()
         }
     },
 )

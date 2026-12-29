@@ -577,6 +577,31 @@ object PrimforgeProjectCodec {
     )
 
     /**
+     * Collects all distinct external PBR material UUIDs referenced by [prims] across prim-level
+     * [LocalScenePrim.materialIds], default face `materialId`, and explicit per-face `materialId`
+     * values, omitting [FaceAppearance.NULL_ID] and [FaceAppearance.BLANK_ID].
+     */
+    fun collectReferencedMaterialIds(prims: Collection<LocalScenePrim>): Set<UUID> {
+        val materialIds = LinkedHashSet<UUID>()
+        fun addIfExternal(id: UUID?) {
+            if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
+            materialIds += id
+        }
+        for (prim in prims) {
+            prim.textures?.let { te ->
+                addIfExternal(te.default.materialId)
+                for (faceIdx in te.explicitFaces) {
+                    addIfExternal(te.face(faceIdx).materialId)
+                }
+            }
+            for (matId in prim.materialIds) {
+                addIfExternal(matId)
+            }
+        }
+        return materialIds
+    }
+
+    /**
      * Performs a two-pass reference traversal over [prims] and [pbrMaterials]:
      * 1. Collects all external asset UUIDs referenced directly by [prims] (faces, `materialIds`,
      *    overrides, legacy materials, sculpt/mesh, light image, particles, and optionally
@@ -597,15 +622,9 @@ object PrimforgeProjectCodec {
         for (prim in prims) {
             prim.textures?.let { te ->
                 addIfExternal(te.default.textureId)
-                addIfExternal(te.default.materialId)
                 for (faceIdx in te.explicitFaces) {
-                    val face = te.face(faceIdx)
-                    addIfExternal(face.textureId)
-                    addIfExternal(face.materialId)
+                    addIfExternal(te.face(faceIdx).textureId)
                 }
-            }
-            for (matId in prim.materialIds) {
-                addIfExternal(matId)
             }
             for (override in prim.faceMaterialOverrides.values) {
                 for (texId in override.textures) {
@@ -625,6 +644,7 @@ object PrimforgeProjectCodec {
                 }
             }
         }
+        referenced += collectReferencedMaterialIds(prims)
         val livePbrMaterials = LinkedHashMap<UUID, GltfMaterial>()
         for ((matId, material) in pbrMaterials) {
             if (matId in referenced) {
@@ -632,7 +652,7 @@ object PrimforgeProjectCodec {
             }
         }
         for (material in livePbrMaterials.values) {
-            for (texId in material.textures.values) {
+            for (texId in material.referencedTextureIds()) {
                 addIfExternal(texId)
             }
         }
@@ -642,7 +662,7 @@ object PrimforgeProjectCodec {
         )
     }
 
-    private fun collectMissingAssetIds(
+    internal fun collectMissingAssetIds(
         prims: List<LocalScenePrim>,
         pbrMaterials: Map<UUID, GltfMaterial>,
         bundledIds: Set<UUID>,
@@ -1257,25 +1277,7 @@ object PrimforgeProjectCodec {
     ).sanitized()
 
     /** Utility for comparing two [GltfMaterial] instances by value (including array channels). */
-    fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a.baseColor.contentEquals(b.baseColor) &&
-        a.metallicFactor == b.metallicFactor &&
-        a.roughnessFactor == b.roughnessFactor &&
-        a.emissive.contentEquals(b.emissive) &&
-        a.alphaMode == b.alphaMode &&
-        a.alphaCutoff == b.alphaCutoff &&
-        a.doubleSided == b.doubleSided &&
-        a.textures == b.textures &&
-        a.transforms == b.transforms &&
-        a.normalScale == b.normalScale &&
-        a.occlusionStrength == b.occlusionStrength &&
-        a.emissiveStrength == b.emissiveStrength &&
-        a.iridescenceFactor == b.iridescenceFactor &&
-        a.iridescenceIor == b.iridescenceIor &&
-        a.iridescenceThicknessMinimum == b.iridescenceThicknessMinimum &&
-        a.iridescenceThicknessMaximum == b.iridescenceThicknessMaximum &&
-        a.diffuseTransmissionFactor == b.diffuseTransmissionFactor &&
-        a.diffuseTransmissionColorFactor.contentEquals(b.diffuseTransmissionColorFactor) &&
-        a.dispersion == b.dispersion
+    fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a == b
 }
 
 @Serializable

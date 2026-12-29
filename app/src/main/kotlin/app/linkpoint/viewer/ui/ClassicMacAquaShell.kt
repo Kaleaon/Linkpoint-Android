@@ -36,7 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 
-/**
+/*
  * The Mac OS X Aqua classic shell (MacAquaShell), extracted verbatim from
  * ClassicAppShells.kt so that file stays within its shrinking
  * file-size ratchet budget. Same package; callers unchanged.

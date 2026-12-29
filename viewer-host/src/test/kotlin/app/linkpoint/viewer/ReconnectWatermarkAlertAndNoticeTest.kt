@@ -173,8 +173,8 @@ class ReconnectWatermarkAlertAndNoticeTest {
         assertEquals(
             listOf(
                 UiSoundEffect.IM_RECEIVED,
-                UiSoundEffect.IM_RECEIVED,
-                UiSoundEffect.IM_RECEIVED,
+                UiSoundEffect.GROUP_CHAT_MESSAGE,
+                UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
                 UiSoundEffect.GROUP_NOTICE,
             ),
             sounded,

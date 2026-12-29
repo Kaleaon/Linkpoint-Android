@@ -4070,7 +4070,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land-xhdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun macAquaDesktopTaskbar_preservesFloatingDockGeometryAndButtonRadiusInHighContrastWithoutPorcelainSheen() {
         val aquaPalette = Palettes.byKey("aqua_pinstripe")
         val aquaCs = buildLinkpointColorScheme(aquaPalette, LayoutPacks.MAC_AQUA)

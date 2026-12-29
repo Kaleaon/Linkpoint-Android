@@ -87,8 +87,8 @@ class DeclutterContractsParityTest {
         )
 
         val configuredState = ParcelAudioState(musicUrl = "https://radio.baycity.example/jazz.mp3")
-        assertTrue(
-            "Configured parcel audio stream must show when viewport is unconstrained",
+        assertFalse(
+            "Configured-but-stopped parcel audio stream stays in the unified Sound sheet",
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -101,7 +101,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = (imeMinHeightDp - 1).dp,
-                audioState = configuredState,
+                audioState = configuredState.copy(music = StreamStatus.PLAYING),
             ),
         )
         assertTrue(
@@ -109,7 +109,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = imeMinHeightDp.dp,
-                audioState = configuredState,
+                audioState = configuredState.copy(music = StreamStatus.PLAYING),
             ),
         )
         assertTrue(
