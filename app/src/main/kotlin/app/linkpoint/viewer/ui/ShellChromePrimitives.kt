@@ -1151,6 +1151,26 @@ internal fun resolveShellCompactHeightPolicy(
 }
 
 /**
+ * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
+ * floating start rail instead of a leading-pane bottom dock.
+ *
+ * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
+ * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
+ * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ */
+internal fun shouldUseLiquidGlassBookCompactRail(
+    effectiveNavChrome: NavChrome,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean,
+    isCompactHeight: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+    !keypadActive &&
+    hasBookLeadingPane &&
+    isCompactHeight &&
+    !compactPolicy.useStartRail
+
+/**
  * Resolves whether the active shell should lift [MoreScreen] and nested subscreen
  * navigation into its top app bar instead of letting subscreens render stacked inline headers.
  *
