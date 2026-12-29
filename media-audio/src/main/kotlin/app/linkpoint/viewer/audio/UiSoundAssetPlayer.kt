@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.media.AudioAttributes
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -92,43 +93,6 @@ interface UiSoundAssetPlayer {
     fun stop()
 }
 
-internal fun UiSoundAssetPlayer.tryPlayWithFocus(
-    soundId: UUID,
-    effect: UiSoundEffect,
-    volume: Float,
-    userInitiated: Boolean,
-    bypassDnd: Boolean,
-    policyCoordinator: UiAudioPolicyCoordinator?,
-    onFallback: () -> Unit,
-    onDeniedOrNotStarted: () -> Unit,
-): Boolean {
-    if (!isAssetReady(soundId)) {
-        preload(listOf(soundId))
-        onDeniedOrNotStarted()
-        return false
-    }
-    val lease = policyCoordinator?.let {
-        it.acquireFocusLease(effect, volume, userInitiated, bypassDnd = bypassDnd) ?: run {
-            onDeniedOrNotStarted()
-            return false
-        }
-    }
-    val started = play(
-        soundId = soundId,
-        volume = volume,
-        onCompleted = { lease?.let { policyCoordinator.releaseFocusLease(it) } },
-        onFailed = {
-            lease?.let { policyCoordinator.releaseFocusLease(it) }
-            onFallback()
-        },
-    )
-    if (!started) {
-        lease?.let { policyCoordinator.releaseFocusLease(it) }
-        onDeniedOrNotStarted()
-    }
-    return started
-}
-
 /**
  * Default Android implementation of [UiSoundAssetPlayer] backed by [SoundFetcher] and
  * [InventorySoundPreviewController.AndroidSoundPreviewPlayerBridge].
@@ -136,7 +100,7 @@ internal fun UiSoundAssetPlayer.tryPlayWithFocus(
 internal class AndroidUiSoundAssetPlayer(
     private val sounds: SoundFetcher?,
     private val stagedFileProvider: (UUID) -> File?,
-    private val bridge: InventorySoundPreviewController.SoundPreviewPlayerBridge,
+    internal val bridge: InventorySoundPreviewController.SoundPreviewPlayerBridge,
 ) : UiSoundAssetPlayer {
     constructor(
         scope: CoroutineScope,
@@ -155,6 +119,8 @@ internal class AndroidUiSoundAssetPlayer(
                 File(stagedDirProvider(), "$id.ogg").takeIf { it.isFile && it.length() > 0L }
             },
             ioDispatcher = ioDispatcher,
+            audioUsage = AudioAttributes.USAGE_ASSISTANCE_SONIFICATION,
+            maxDurationMs = LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS,
         ),
     )
 

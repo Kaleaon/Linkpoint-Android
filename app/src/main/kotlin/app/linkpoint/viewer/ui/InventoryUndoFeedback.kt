@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import app.linkpoint.core.inventory.InventoryUndoOutcome
 import app.linkpoint.viewer.R
 
 internal data class InventoryUndoFailureFeedback(

@@ -75,6 +75,10 @@
         // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+        // KHR_materials_iridescence scalar parameters (zero-sampler analytic thin-film Fresnel shift).
+        { type : float,  name : uIridescenceFactor, default : 0.0 },
+        { type : float,  name : uIridescenceIor, default : 1.3 },
+        { type : float,  name : uIridescenceThickness, default : 400.0 },
 //!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
 //!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
 //!endif

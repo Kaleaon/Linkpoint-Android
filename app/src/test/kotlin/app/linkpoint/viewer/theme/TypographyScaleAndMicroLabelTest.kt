@@ -345,7 +345,7 @@ class TypographyScaleAndMicroLabelTest {
                     )
                     assertEquals(
                         "${pack.key} title casing (active=${activeLayout.key})",
-                        SettingsThemeStyle.formatTitle(pack.name, pack),
+                        SettingsThemeStyle.formatTitle(pack.name, pack, preserveProperNoun = true),
                         tile.formattedTitle,
                     )
                     assertEquals(

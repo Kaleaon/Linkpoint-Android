@@ -571,7 +571,10 @@
     <string name="commerce_wishlist_teleport_cd">Zu %1$s teleportieren</string>
     <string name="commerce_wishlist_title">Einkaufswunschliste</string>
     <string name="commerce_wishlist_today_spent">Heute: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">%1$d übersprungene Demos in den Papierkorb verschoben</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">%1$d übersprungene Demo in den Papierkorb verschoben</item>
+        <item quantity="other">%1$d übersprungene Demos in den Papierkorb verschoben</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Keine ungetragenen übersprungenen Demos zum Löschen vorhanden.</string>
     <string name="commerce_wishlist_trash_skipped">Übersprungene löschen (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Demo tragen</string>

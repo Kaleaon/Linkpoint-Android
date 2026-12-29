@@ -371,6 +371,7 @@ internal fun WornHudPanel(
     onDeleteMacro: (String) -> Unit = {},
     onDetachAllHuds: () -> Unit = {},
     macroNameFieldModifier: Modifier = Modifier,
+    includePanelChrome: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
@@ -383,18 +384,7 @@ internal fun WornHudPanel(
             pendingDeleteMacro = null
         }
     }
-    ThemedToolPanel(
-        title = stringResource(R.string.world_hud_panel_title),
-        accentColor = cs.primary,
-        onClose = onClose,
-        closeTestTag = "world_hud_panel_close",
-        closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
-        scrollableBody = true,
-        embeddedInSheet = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("world_worn_hud_panel"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (!rlvaRestrictionNotice.isNullOrBlank()) {
             Text(
                 text = rlvaRestrictionNotice,
@@ -443,7 +433,7 @@ internal fun WornHudPanel(
                     .testTag(showAllTestTag),
             ) {
                 Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_show_all))
             }
             ThemedButton(
@@ -455,7 +445,7 @@ internal fun WornHudPanel(
                     .testTag(hideAllTestTag),
             ) {
                 Icon(LinkpointIcons.Action.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_hide_all))
             }
             ThemedButton(
@@ -466,7 +456,7 @@ internal fun WornHudPanel(
                     .testTag("world_hud_open_layout_settings"),
             ) {
                 Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_menu_scale_padding))
             }
             ThemedButton(
@@ -479,7 +469,7 @@ internal fun WornHudPanel(
                     .testTag("world_hud_loupe_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_loupe_toggle))
             }
             ThemedButton(
@@ -492,7 +482,7 @@ internal fun WornHudPanel(
                     .testTag("world_hud_macro_record_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_loupe_pin_macro))
             }
             ThemedButton(
@@ -506,7 +496,7 @@ internal fun WornHudPanel(
                     .testTag("world_hud_detach_all"),
             ) {
                 Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_hud_detach_all))
             }
         }
@@ -639,7 +629,7 @@ internal fun WornHudPanel(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                         Text(stringResource(R.string.world_hud_action_front))
                                     }
                                 }
@@ -657,7 +647,7 @@ internal fun WornHudPanel(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                         Text(stringResource(R.string.world_shared_media_chip_label))
                                     }
                                 }
@@ -674,7 +664,7 @@ internal fun WornHudPanel(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.world_hud_action_adjust))
                                 }
                                 if (canDropHud(option)) {
@@ -691,7 +681,7 @@ internal fun WornHudPanel(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                         Text(stringResource(R.string.world_hud_action_drop))
                                     }
                                 }
@@ -710,7 +700,7 @@ internal fun WornHudPanel(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.world_hud_action_detach))
                                 }
                             }
@@ -775,7 +765,7 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_macro_row_${macro.id}"),
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                     ) {
                         AdaptiveContentActionRow(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -940,7 +930,7 @@ internal fun WornHudPanel(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.world_hud_action_reattach))
                             }
                         }
@@ -948,6 +938,30 @@ internal fun WornHudPanel(
                 }
             }
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title = stringResource(R.string.world_hud_panel_title),
+            accentColor = cs.primary,
+            onClose = onClose,
+            closeTestTag = "world_hud_panel_close",
+            closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
+            scrollableBody = true,
+            embeddedInSheet = true,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 
     if (pendingDetachAllHuds) {

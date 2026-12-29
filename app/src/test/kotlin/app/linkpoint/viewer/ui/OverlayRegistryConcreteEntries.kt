@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -249,6 +250,24 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
         catalogBacked("BuildStudioSheet.kt"),
         // 06. BuyLandModal.kt (catalog)
         catalogBacked("BuyLandModal.kt"),
+        // 06b. CameraColorEyedropperDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "camera_color_eyedropper_dialog",
+            displayName = "Camera Color Eyedropper Dialog",
+            relativeFilePath = "CameraColorEyedropperDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                CameraColorEyedropperDialog(
+                    hasCameraHardware = true,
+                    cameraPermissionGranted = false,
+                    cameraPermissionDenied = true,
+                    onRequestCameraPermission = {},
+                    onColorSelected = {},
+                    onDismiss = {},
+                )
+            },
+        ),
         // 07. CameraTextureCaptureDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "camera_texture_capture_dialog",
@@ -1513,6 +1532,27 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 73b. ViewportColorLoupeDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "viewport_color_loupe_dialog",
+            displayName = "Viewport Color Loupe Dialog",
+            relativeFilePath = "ViewportColorLoupeDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                val snapshot = remember {
+                    Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(android.graphics.Color.rgb(64, 128, 192))
+                    }
+                }
+                ViewportColorLoupeDialog(
+                    snapshotBitmap = snapshot,
+                    onColorSelected = {},
+                    onDismiss = {},
+                    recycleOnDispose = false,
+                )
+            },
+        ),
         // 74. WardrobeLayerPickerSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "wardrobe_layer_picker_sheet",
@@ -2661,11 +2701,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 109. NotificationCenterUi.kt#ScriptCautionModal
+        // 109. NotificationCautionModals.kt#ScriptCautionModal
         ConcreteOverlayEntry(
             surfaceId = "script_caution_modal",
             displayName = "Script Caution Modal",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "ScriptCautionModal",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
             rendersAsDialog = true,
@@ -2684,11 +2724,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 110. NotificationCenterUi.kt#SimulatorAlertModalDialog
+        // 110. NotificationCautionModals.kt#SimulatorAlertModalDialog
         ConcreteOverlayEntry(
             surfaceId = "simulator_alert_modal_dialog",
             displayName = "Simulator Alert Modal Dialog",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "SimulatorAlertModalDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2697,11 +2737,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 SimulatorAlertModalDialog(host = host)
             },
         ),
-        // 111. NotificationCenterUi.kt#LoadUrlCautionModal
+        // 111. NotificationCautionModals.kt#LoadUrlCautionModal
         ConcreteOverlayEntry(
             surfaceId = "load_url_caution_modal",
             displayName = "Load URL Caution Modal",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "LoadUrlCautionModal",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,

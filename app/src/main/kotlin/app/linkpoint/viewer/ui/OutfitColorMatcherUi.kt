@@ -372,6 +372,19 @@ internal fun OutfitCameraColorMatcherHost(
         reason = CameraPermissionReason.COLOR_EYEDROPPER,
         hasRequestedPermission = host::hasRequestedCameraPermission,
         markPermissionRequested = host::markCameraPermissionRequested,
+        onGranted = {
+            cameraPermissionGranted = true
+            cameraPermissionDenied = false
+            cameraPermissionPermanentlyDenied = false
+        },
+        onDenied = {
+            cameraPermissionGranted = false
+            cameraPermissionDenied = true
+            cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                granted = false,
+                shouldShowRationale = shouldShowCameraRationale(ctx),
+            )
+        },
     )
 
     DisposableEffect(lifecycleOwner, ctx) {
@@ -421,21 +434,7 @@ internal fun OutfitCameraColorMatcherHost(
         cameraPermissionGranted = cameraPermissionGranted,
         cameraPermissionDenied = cameraPermissionDenied,
         onRequestCameraPermission = {
-            cameraPermissionRequester.request(
-                onGranted = {
-                    cameraPermissionGranted = true
-                    cameraPermissionDenied = false
-                    cameraPermissionPermanentlyDenied = false
-                },
-                onDenied = {
-                    cameraPermissionGranted = false
-                    cameraPermissionDenied = true
-                    cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-                        granted = false,
-                        shouldShowRationale = shouldShowCameraRationale(ctx),
-                    )
-                },
-            )
+            cameraPermissionRequester.request()
         },
         onColorSelected = { sampled ->
             onColorSelected(sampled.toArgbInt())

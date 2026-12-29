@@ -213,6 +213,15 @@ internal class CofSyncCoordinator(
             }
         }
         val existingCof = inv.items[cofId].orEmpty()
+        val preservedBaseOutfitLinkId =
+            if (shouldClearBaseOutfitLinks && effectiveBaseOutfitFolder != null) {
+                existingCof.firstOrNull { cofEntry ->
+                    cofEntry.assetType == ViewerSession.AT_LINK_FOLDER &&
+                        cofEntry.assetId == effectiveBaseOutfitFolder.id
+                }?.id
+            } else {
+                null
+            }
         val staleLinks = buildList {
             if (replacedItemIds.isNotEmpty()) {
                 for (cofEntry in existingCof) {
@@ -225,7 +234,9 @@ internal class CofSyncCoordinator(
             }
             if (shouldClearBaseOutfitLinks) {
                 for (cofEntry in existingCof) {
-                    if (cofEntry.assetType == ViewerSession.AT_LINK_FOLDER) {
+                    if (cofEntry.assetType == ViewerSession.AT_LINK_FOLDER &&
+                        cofEntry.id != preservedBaseOutfitLinkId
+                    ) {
                         add(cofEntry.id)
                     }
                 }
@@ -242,10 +253,13 @@ internal class CofSyncCoordinator(
 
         val currentCof = inventoryFlow.value.items[cofId].orEmpty()
         val existingTargetIds = HashSet<UUID>()
+        var hasExistingBaseOutfitLink = false
         for (entry in currentCof) {
             existingTargetIds += entry.id
             if (entry.assetType == ViewerSession.AT_LINK && entry.assetId != null) {
                 existingTargetIds += entry.assetId
+            } else if (entry.assetType == ViewerSession.AT_LINK_FOLDER) {
+                hasExistingBaseOutfitLink = true
             }
         }
         val nextLayerIndexBySlot = HashMap<WearableType, Int>()
@@ -301,7 +315,7 @@ internal class CofSyncCoordinator(
                 flags = resolved.flags,
             )
         }
-        if (effectiveBaseOutfitFolder != null) {
+        if (effectiveBaseOutfitFolder != null && !hasExistingBaseOutfitLink) {
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
                     targetId = effectiveBaseOutfitFolder.id.toString(),

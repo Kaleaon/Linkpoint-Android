@@ -3738,7 +3738,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
-        ci_concurrency = ci_workflow.get("concurrency") or {}
+        self.assertNotIn("concurrency", ci_workflow)
+        ci_jobs = ci_workflow.get("jobs") or {}
+        ci_concurrency = (ci_jobs.get("verify") or {}).get("concurrency") or {}
         ci_group = str(ci_concurrency.get("group") or "")
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
@@ -3748,6 +3750,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ci_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
+        guardrails_job = ci_jobs.get("main-static-guardrails") or {}
+        self.assertEqual(
+            guardrails_job.get("if"),
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        )
+        guardrails_conc = guardrails_job.get("concurrency") or {}
+        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertNotIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",

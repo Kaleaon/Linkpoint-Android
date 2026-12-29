@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -697,5 +698,50 @@ internal fun PhototoolsLookTabContent(
                 modifier = Modifier.testTag("phototools_ssr_switch"),
             )
         }
+    }
+}
+
+@Composable
+internal fun PhototoolsLensVignetteControls(
+    cinematicLook: CinematicLookSettings,
+    offscreenPostEnabled: Boolean,
+    onUpdateCinematicLook: (CinematicLookSettings) -> Unit,
+) {
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_vignette_title),
+        summary = stringResource(R.string.world_phototools_vignette_summary),
+        checked = cinematicLook.vignetteEnabled,
+        enabled = offscreenPostEnabled,
+        onCheckedChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteEnabled = it)) },
+        modifier = Modifier.testTag("phototools_vignette_switch"),
+    )
+    if (cinematicLook.vignetteEnabled) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_midpoint),
+            value = cinematicLook.vignetteMidPoint,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteMidPoint = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_midpoint"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_roundness),
+            value = cinematicLook.vignetteRoundness,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteRoundness = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_roundness"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_feather),
+            value = cinematicLook.vignetteFeather,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteFeather = it)) },
+            valueRange = 0.05f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_feather"),
+        )
     }
 }

@@ -32,6 +32,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,6 +133,7 @@ internal fun AttachmentBudgetMeter(
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_count"),
             )
             Box(
@@ -155,6 +159,7 @@ internal fun AttachmentBudgetMeter(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = if (isFull) cs.error else cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_status"),
             )
         }
@@ -350,6 +355,8 @@ private fun HudAnchorsGridCard(
                                     else -> stringResource(R.string.outfits_hud_anchor_free)
                                 }
                                 ThemedSurface(
+                                    onClick = { onSelectHudPoint(pointId) },
+                                    enabled = isOccupied,
                                     role = ThemedSurfaceRole.TILE,
                                     shape = MaterialTheme.shapes.small,
                                     containerColor = cellBg,
@@ -357,11 +364,10 @@ private fun HudAnchorsGridCard(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 56.dp)
-                                        .audioClickable(
-                                            enabled = isOccupied,
-                                            role = Role.Button,
-                                            onClickLabel = shortLabel,
-                                        ) { onSelectHudPoint(pointId) }
+                                        .semantics {
+                                            role = Role.Button
+                                            onClick(label = shortLabel, action = null)
+                                        }
                                         .testTag("hud_anchor_cell_$pointId"),
                                 ) {
                                     Column(
@@ -387,6 +393,7 @@ private fun HudAnchorsGridCard(
                                                 else -> cs.outline
                                             },
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }

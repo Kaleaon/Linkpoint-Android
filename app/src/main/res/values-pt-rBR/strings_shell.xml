@@ -618,6 +618,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Nenhum instantâneo 3D de aparência está em cache para este visual. Vista-o ou salve-o conectado para ativar a visualização 3D offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Abrir visualização 3D de %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Orbitar câmera para baixo</string>
+    <string name="offline_dressing_room_orbit_left_cd">Orbitar câmera para a esquerda</string>
+    <string name="offline_dressing_room_orbit_right_cd">Orbitar câmera para a direita</string>
+    <string name="offline_dressing_room_orbit_up_cd">Orbitar câmera para cima</string>
     <string name="offline_dressing_room_partial_assets_banner">Faltam alguns recursos em cache (%1$s, %2$s). Exibindo as partes disponíveis.</string>
     <string name="offline_dressing_room_portrait_failed">Não foi possível capturar uma nova miniatura de retrato.</string>
     <string name="offline_dressing_room_portrait_saved">Nova miniatura de retrato salva no catálogo.</string>
@@ -630,6 +634,8 @@
     <string name="offline_dressing_room_queue_next_login">Agendar para o próximo login</string>
     <string name="offline_dressing_room_reset_camera_cd">Redefinir visão da câmera</string>
     <string name="offline_dressing_room_save_portrait">Salvar retrato</string>
+    <string name="offline_dressing_room_zoom_in_cd">Aproximar câmera</string>
+    <string name="offline_dressing_room_zoom_out_cd">Afastar câmera</string>
     <string name="offline_grid_iar_creator">Criador: %1$s</string>
     <string name="offline_grid_iar_empty">Nenhuma pasta ou item encontrado neste arquivo .iar.</string>
     <string name="offline_grid_iar_import_btn">Importar selecionados</string>
@@ -1552,6 +1558,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Alternar ferramentas de construção</string>
     <string name="shell_desktop_shortcut_upload_asset">Enviar recurso</string>
     <string name="shell_desktop_shortcut_world_map">Mapa do mundo</string>
+    <string name="shell_desktop_strip_scroll_end">Rolar a barra para frente</string>
+    <string name="shell_desktop_strip_scroll_start">Rolar a barra para trás</string>
     <string name="shell_desktop_theme_studio">Estúdio de temas</string>
     <string name="shell_desktop_window_state_active">Janela ativa</string>
     <string name="shell_desktop_window_state_minimized">Minimizada</string>
@@ -2006,6 +2014,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_rail_scroll_down">Rolar a barra de navegação para baixo</string>
     <string name="shell_rail_scroll_up">Rolar a barra de navegação para cima</string>
+    <string name="shell_reader_dyslexia_label">Hiperlegível</string>
+    <string name="shell_reader_dyslexia_state_off">Modo de leitura para dislexia desativado</string>
+    <string name="shell_reader_dyslexia_state_on">Modo de leitura para dislexia ativado</string>
+    <string name="shell_reader_dyslexia_toggle_cd">Modo de leitura para dislexia</string>
     <string name="shell_reader_typography_large">Aa GRANDE</string>
     <string name="shell_reader_typography_normal">Aa PADRÃO</string>
     <string name="shell_reader_typography_state_large">Texto grande</string>
