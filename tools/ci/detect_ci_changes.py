@@ -423,6 +423,7 @@ def detect_sensitive_classification(
                 "sensitive": True,
                 "sensitive_categories": ["non_pr_event"],
                 "automerge_eligible": False,
+                "empty_diff": False,
             },
             f"Non-PR event ({event_name or 'unknown'}); marking sensitive=true (fail-closed).",
         )
@@ -434,11 +435,25 @@ def detect_sensitive_classification(
                 "sensitive": True,
                 "sensitive_categories": ["diff_unavailable"],
                 "automerge_eligible": False,
+                "empty_diff": False,
             },
             "Could not determine PR merge-commit diff; failing closed with sensitive=true and automerge_eligible=false.",
         )
 
-    result = classify_sensitive_paths(files, repo_root=repo_root, policy_path=policy_path)
+    non_empty_files = [path.strip() for path in files if path and path.strip()]
+    if not non_empty_files:
+        return (
+            {
+                "sensitive": True,
+                "sensitive_categories": ["empty_diff"],
+                "automerge_eligible": False,
+                "empty_diff": True,
+            },
+            "Empty diff (0 changed files) detected in pull request; failing closed with sensitive=true, empty_diff=true, and automerge_eligible=false.",
+        )
+
+    result = dict(classify_sensitive_paths(non_empty_files, repo_root=repo_root, policy_path=policy_path))
+    result["empty_diff"] = False
     if result["sensitive"]:
         cats = ",".join(result["sensitive_categories"])
         return result, f"Sensitive path categories detected: {cats} (automerge_eligible=false)."
@@ -903,10 +918,12 @@ def _format_sensitive_outputs(classification: dict[str, object]) -> dict[str, st
     else:
         categories_str = str(categories or "")
     automerge_eligible = bool(classification["automerge_eligible"])
+    empty_diff = bool(classification.get("empty_diff", False))
     return {
         "sensitive": "true" if sensitive else "false",
         "sensitive_categories": categories_str,
         "automerge_eligible": "true" if automerge_eligible else "false",
+        "empty_diff": "true" if empty_diff else "false",
     }
 
 
@@ -971,6 +988,13 @@ def evaluate_sensitive_gate(
 
     if event_name not in PULL_REQUEST_EVENTS:
         return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
+
+    matched_categories_preview = [cat.strip().lower() for cat in sensitive_categories.split(",") if cat.strip()]
+    if "empty_diff" in matched_categories_preview:
+        return False, (
+            "Sensitive Path Gate failed closed: pull request has 0 changed files against the base branch "
+            "(empty_diff). Close this PR if its changes have already landed."
+        )
 
     repo = repo.strip()
     pr_number = str(pr_number).strip()
