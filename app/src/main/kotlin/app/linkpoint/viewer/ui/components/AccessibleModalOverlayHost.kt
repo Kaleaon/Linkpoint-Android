@@ -209,43 +209,32 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
-                    if (showModalSoftKeyBar) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = contentAlignment,
-                            ) {
-                                HingeSafeModalFrame(
-                                    paneContentAlignment = contentAlignment,
-                                    fillWindowWhenUnconstrained = true,
-                                ) { _ ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .imePadding(),
-                                        contentAlignment = contentAlignment,
-                                    ) {
-                                        content(headerFocusRequester, handleDismiss)
-                                    }
+                    // Keep a single stable Column -> Box -> HingeSafeModalFrame tree so toggling
+                    // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                    // or TextInputSession for modal text fields.
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = contentAlignment,
+                        ) {
+                            HingeSafeModalFrame(
+                                paneContentAlignment = contentAlignment,
+                                fillWindowWhenUnconstrained = true,
+                            ) { _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .imePadding(),
+                                    contentAlignment = contentAlignment,
+                                ) {
+                                    content(headerFocusRequester, handleDismiss)
                                 }
                             }
-                            ModalSoftKeyBar(applySystemBarPadding = true)
                         }
-                    } else {
-                        HingeSafeModalFrame(
-                            paneContentAlignment = contentAlignment,
-                            fillWindowWhenUnconstrained = true,
-                        ) { _ ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .imePadding(),
-                                contentAlignment = contentAlignment,
-                            ) {
-                                content(headerFocusRequester, handleDismiss)
-                            }
+                        if (showModalSoftKeyBar) {
+                            ModalSoftKeyBar(applySystemBarPadding = true)
                         }
                     }
                 }
