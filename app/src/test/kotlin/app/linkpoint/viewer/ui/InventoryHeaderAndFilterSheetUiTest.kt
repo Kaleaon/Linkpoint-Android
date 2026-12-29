@@ -1,17 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -1393,5 +1400,98 @@ class InventoryHeaderAndFilterSheetUiTest {
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun searchImeActionHidesKeyboardClearsFocusAndPreservesActiveQuery() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var hideCalls = 0
+        val keyboardController = object : SoftwareKeyboardController {
+            override fun show() = Unit
+            override fun hide() {
+                hideCalls += 1
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboardController) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchInput = composeRule.onNodeWithTag("inventory_search_input")
+        searchInput.performClick()
+        searchInput.performTextReplacement("Jacket")
+        composeRule.waitForIdle()
+
+        val _ = searchInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+        assertEquals(0, hideCalls)
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertDoesNotExist()
+
+        searchInput.performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(1, hideCalls)
+        val _ = searchInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        val _ = searchInput.assertTextContains("Jacket")
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchImeActionWithEmptyQueryHidesKeyboardWithoutAlteringFolderNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var hideCalls = 0
+        val keyboardController = object : SoftwareKeyboardController {
+            override fun show() = Unit
+            override fun hide() {
+                hideCalls += 1
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboardController) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into a subfolder first to verify empty Search IME action preserves folder navigation.
+        composeRule.onNodeWithText("My Favorite Outfits").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertIsDisplayed()
+
+        val searchInput = composeRule.onNodeWithTag("inventory_search_input")
+        searchInput.performClick()
+        composeRule.waitForIdle()
+
+        val _ = searchInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+
+        searchInput.performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(1, hideCalls)
+        val _ = searchInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertIsDisplayed()
     }
 }
