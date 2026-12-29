@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,23 +48,22 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.shoppingWishlistController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -492,36 +492,15 @@ fun ObjectBuySheet(
                 ThemedHorizontalDivider()
                 when {
                     contents == null && contentsError != null -> {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error,
+                        ThemedInlineStatusBanner(
+                            message = contentsError!!,
+                            tone = StatusBadgeTone.ERROR,
+                            icon = LinkpointIcons.Status.Warning,
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-                                .linkpointAssertiveAlert()
                                 .testTag("object_buy_contents_error"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.Warning,
-                                        contentDescription = null,
-                                        tint = cs.error,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = contentsError!!,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onErrorContainer,
-                                    )
-                                }
+                            bottomAction = {
                                 ThemedButton(
                                     onClick = { loadAttempt++ },
                                     border = LocalLinkpointLook.current.borderStroke(cs.primary),
@@ -536,8 +515,8 @@ fun ObjectBuySheet(
                                         color = cs.primary,
                                     )
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
 
                     contents == null -> {
@@ -617,36 +596,14 @@ fun ObjectBuySheet(
                 }
 
                 if (balance == null && balanceError != null) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                        borderColor = cs.error,
+                    ThemedInlineStatusBanner(
+                        message = balanceError!!,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.Warning,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(top = LocalLinkpointDensity.current.rowVerticalPadding)
-                            .linkpointAssertiveAlert()
                             .testTag("object_buy_balance_error"),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Warning,
-                                    contentDescription = null,
-                                    tint = cs.error,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = balanceError!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                )
-                            }
+                        bottomAction = {
                             ThemedButton(
                                 onClick = { loadAttempt++ },
                                 border = LocalLinkpointLook.current.borderStroke(cs.primary),
@@ -661,8 +618,8 @@ fun ObjectBuySheet(
                                     color = cs.primary,
                                 )
                             }
-                        }
-                    }
+                        },
+                    )
                 }
 
                 if (guardrailEvaluation.hasAnyAlert && !unaffordable) {
@@ -905,30 +862,18 @@ private fun ObjectBuyInsufficientBalanceCallout(
     buyCurrencyUrl: String?,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.errorContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("object_buy_insufficient_balance"),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(
-                    R.string.commerce_object_buy_insufficient_balance,
-                    priceFormatted,
-                    balanceFormatted,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onErrorContainer,
-            )
-            if (offerBuyLinden && buyCurrencyUrl != null) {
+    ThemedInlineStatusBanner(
+        message = stringResource(
+            R.string.commerce_object_buy_insufficient_balance,
+            priceFormatted,
+            balanceFormatted,
+        ),
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        liveRegionMode = LiveRegionMode.Polite,
+        modifier = Modifier.testTag("object_buy_insufficient_balance"),
+        bottomAction = if (offerBuyLinden && buyCurrencyUrl != null) {
+            {
                 ThemedButton(
                     onClick = {
                         val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
@@ -948,6 +893,8 @@ private fun ObjectBuyInsufficientBalanceCallout(
                     )
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }

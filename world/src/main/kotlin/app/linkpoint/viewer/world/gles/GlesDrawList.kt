@@ -8,9 +8,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LIGHT_MAX_FALLOFF
 import app.linkpoint.core.scene.LIGHT_MIN_FALLOFF
 import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.SpecularChannelMode
-import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -80,26 +78,6 @@ data class GlesLightUniform(
 )
 
 /**
- * Map the resolved client-only studio light onto the GLES point-light
- * uniform array. The GLES shaders evaluate Second Life legacy distance
- * attenuation with packed falloff `falloff * DEFERRED_LIGHT_FALLOFF`,
- * using [LightParams.DEFAULT]'s calibrated falloff (`0.75`) so the
- * studio light matches a full SL prim light at default intensity.
- * Radius is the resolver's falloff distance.
- */
-internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUniform = GlesLightUniform(
-    x = resolved.position.x,
-    y = resolved.position.y,
-    z = resolved.position.z,
-    radius = resolved.falloffMeters,
-    r = resolved.colorR,
-    g = resolved.colorG,
-    b = resolved.colorB,
-    intensity = resolved.intensityCandela / StudioLightState.DEFAULT_INTENSITY_CANDELA,
-    falloff = LightParams.DEFAULT.falloff,
-)
-
-/**
  * Resolve the effective maximum point-light count for the active GLES context:
  * scales up to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3] (24) on `STANDARD`/`HIGH_END` ES 3.0 UBO
  * contexts and clamps to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3_CONSTRAINED] /
@@ -157,23 +135,6 @@ internal fun packGlesPointLightUniforms(
             l.falloff.coerceIn(LIGHT_MIN_FALLOFF, LIGHT_MAX_FALLOFF) * DEFERRED_LIGHT_FALLOFF
     }
     return count
-}
-
-/**
- * Merge the studio light into the budgeted prim-light selection. The
- * studio light is the user's own portrait light, so it reserves the
- * first slot and prim lights fill the rest; the result never exceeds
- * [maxLights], and a zero budget yields no lights at all (the caller
- * must not claim a thermal cap for a light that was not emitted).
- */
-internal fun mergeGlesStudioLight(
-    selected: List<GlesLightUniform>,
-    studio: GlesLightUniform?,
-    maxLights: Int,
-): List<GlesLightUniform> {
-    if (maxLights <= 0) return emptyList()
-    if (studio == null) return selected.take(maxLights)
-    return (listOf(studio) + selected).take(maxLights)
 }
 
 /**

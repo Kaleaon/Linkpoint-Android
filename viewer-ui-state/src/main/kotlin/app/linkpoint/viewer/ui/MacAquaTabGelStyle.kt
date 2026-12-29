@@ -28,7 +28,7 @@ fun resolveMacAquaTabGelStyle(
 ): MacAquaTabGelStyle {
     val effectiveAlpha = if (policy.forceOpaqueContainer) 1f else baseAlpha
     val containerWithAlpha = if (effectiveAlpha < 1f) {
-        primaryContainer.copy(alpha = effectiveAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        primaryContainer.copy(alpha = effectiveAlpha)
     } else {
         primaryContainer.copy(alpha = 1f)
     }

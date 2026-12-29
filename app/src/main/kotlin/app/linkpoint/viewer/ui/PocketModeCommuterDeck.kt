@@ -34,6 +34,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -398,6 +401,10 @@ internal fun PocketModeCommuterDeckContent(
                                 .size(48.dp)
                                 .clip(buttonShape)
                                 .linkpointFocusRingIndicator(playPauseInteractionSource, shape = buttonShape)
+                                .themedInteractiveState(
+                                    interactionSource = playPauseInteractionSource,
+                                    shape = buttonShape,
+                                )
                                 .semantics(mergeDescendants = true) {
                                     stateDescription = playPauseStateDesc
                                 }
@@ -449,6 +456,10 @@ internal fun PocketModeCommuterDeckContent(
                                 .size(48.dp)
                                 .clip(buttonShape)
                                 .linkpointFocusRingIndicator(audioMuteInteractionSource, shape = buttonShape)
+                                .themedInteractiveState(
+                                    interactionSource = audioMuteInteractionSource,
+                                    shape = buttonShape,
+                                )
                                 .semantics(mergeDescendants = true) {
                                     stateDescription = audioMuteStateDesc
                                 }
@@ -537,6 +548,10 @@ internal fun PocketModeCommuterDeckContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(buttonShape)
                                 .linkpointFocusRingIndicator(voiceMuteInteractionSource, shape = buttonShape)
+                                .themedInteractiveState(
+                                    interactionSource = voiceMuteInteractionSource,
+                                    shape = buttonShape,
+                                )
                                 .semantics(mergeDescendants = true) {
                                     stateDescription = voiceMicStateDesc
                                 }
@@ -747,24 +762,23 @@ internal fun PocketModeCommuterDeckContent(
 
             // 5. Primary Action Button: Resume 3D World
             val resume3dInteractionSource = remember { MutableInteractionSource() }
+            val resume3dLabel = stringResource(R.string.pocket_mode_resume_3d_world)
             ThemedSurface(
+                onClick = onResume3dWorld,
                 role = ThemedSurfaceRole.TILE,
                 shape = buttonShape,
                 containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 useDefaultBorder = false,
+                interactionSource = resume3dInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(buttonShape)
-                    .linkpointFocusRingIndicator(resume3dInteractionSource, shape = buttonShape)
-                    .audioClickable(
-                        interactionSource = resume3dInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.pocket_mode_resume_3d_world),
-                        onClick = onResume3dWorld,
-                    )
+                    .semantics {
+                        role = Role.Button
+                        onClick(label = resume3dLabel, action = null)
+                    }
                     .testTag("pocket_mode_resume_3d_button"),
             ) {
                 Row(
