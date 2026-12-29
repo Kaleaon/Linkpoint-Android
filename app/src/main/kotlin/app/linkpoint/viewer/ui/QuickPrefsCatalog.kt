@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.RenderSettingBounds
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -47,6 +48,7 @@ data class QuickPrefsToggleState(
     val checked: Boolean,
     val enabled: Boolean = true,
     val summary: String? = null,
+    val badgeLabel: String? = null,
 )
 
 /** Option metadata for a pinned segmented-choice control. */
@@ -142,8 +144,8 @@ object QuickPrefsCatalog {
             prefKey = "draw_distance_meters",
             titleRes = R.string.settings_graphics_draw_distance_label,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 64f,
-                defaultMax = 256f,
+                defaultMin = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+                defaultMax = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
                 defaultStep = 8f,
                 unit = SliderValueUnit.METERS,
                 readValue = { host ->
@@ -254,8 +256,8 @@ object QuickPrefsCatalog {
             prefKey = "mesh_lod_factor",
             titleRes = R.string.world_quick_prefs_catalog_item_mesh_lod_factor,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 0.5f,
-                defaultMax = 4.0f,
+                defaultMin = RenderSettingBounds.MIN_LOD_FACTOR,
+                defaultMax = RenderSettingBounds.MAX_LOD_FACTOR,
                 defaultStep = 0.25f,
                 unit = SliderValueUnit.MULTIPLIER,
                 readValue = { host ->
@@ -274,8 +276,8 @@ object QuickPrefsCatalog {
             prefKey = "max_drawn_objects",
             titleRes = R.string.world_quick_prefs_catalog_item_max_drawn_objects,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 100f,
-                defaultMax = 2000f,
+                defaultMin = RenderSettingBounds.MIN_DRAWN_OBJECTS.toFloat(),
+                defaultMax = RenderSettingBounds.MAX_DRAWN_OBJECTS.toFloat(),
                 defaultStep = 50f,
                 unit = SliderValueUnit.INTEGER,
                 readValue = { host ->
@@ -294,8 +296,8 @@ object QuickPrefsCatalog {
             prefKey = "avatar_physics_detail",
             titleRes = R.string.world_quick_prefs_catalog_item_avatar_physics_detail,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 0f,
-                defaultMax = 1f,
+                defaultMin = RenderSettingBounds.MIN_AVATAR_PHYSICS_DETAIL,
+                defaultMax = RenderSettingBounds.MAX_AVATAR_PHYSICS_DETAIL,
                 defaultStep = 0.1f,
                 unit = SliderValueUnit.PERCENT,
                 readValue = { host ->
@@ -315,8 +317,17 @@ object QuickPrefsCatalog {
         catalogEntry(
             prefKey = "glow_on",
             titleRes = R.string.settings_graphics_glow_bloom,
-            control = simpleToggle(
-                read = { host -> host.glowOn.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveGlowBloomChecked(glowOn),
+                        enabled = controlCap.glowBloomEnabled,
+                        summary = stringResource(glowBloomSummaryRes(controlCap.glowBloomSummaryKey(glowOn))),
+                        badgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setGlowOn(v) },
             ),
         ),
@@ -363,40 +374,103 @@ object QuickPrefsCatalog {
         catalogEntry(
             prefKey = "dynamic_resolution_enabled",
             titleRes = R.string.world_quick_prefs_catalog_item_dynamic_resolution,
-            control = simpleToggle(
-                read = { host -> host.dynamicResolutionEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val backendCap = controlCap.backend
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveDynamicResolutionChecked(dynamicResolution),
+                        enabled = backendCap.dynamicResolutionEnabled && controlCap.dynamicResolutionEnabled,
+                        summary = dynamicResolutionSummaryText(
+                            summaryKey = controlCap.dynamicResolutionSummaryKey(dynamicResolution),
+                            backendCap = backendCap,
+                            controlCap = controlCap,
+                        ),
+                        badgeLabel = backendCap.dynamicResolutionBadge
+                            ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setDynamicResolutionEnabled(v) },
             ),
         ),
         catalogEntry(
             prefKey = "pbr_materials_enabled",
             titleRes = R.string.world_quick_prefs_catalog_item_pbr_materials,
-            control = simpleToggle(
-                read = { host -> host.pbrMaterialsEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+                    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
+                        enabled = controlCap.pbrMaterialsControlEnabled,
+                        summary = pbrMaterialsSummaryText(
+                            summaryKey = controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled),
+                            vulkanVersionLabel = renderBackendStatus.vulkanCapability.versionLabel,
+                        ),
+                        badgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setPbrMaterialsEnabled(v) },
             ),
         ),
         catalogEntry(
             prefKey = "dynamic_sky_ibl",
             titleRes = R.string.world_quick_prefs_catalog_item_dynamic_sky_ibl,
-            control = simpleToggle(
-                read = { host -> host.dynamicSkyIbl.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val backendCap = controlCap.backend
+                    QuickPrefsToggleState(
+                        checked = if (backendCap.dynamicSkyIblEnabled) skyIbl else false,
+                        enabled = backendCap.dynamicSkyIblEnabled,
+                        summary = when {
+                            !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
+                            skyIbl -> stringResource(R.string.settings_graphics_atmospheric_sky_summary_active)
+                            else -> stringResource(R.string.settings_graphics_atmospheric_sky_summary_off)
+                        },
+                        badgeLabel = backendCap.dynamicSkyIblBadge,
+                    )
+                },
                 write = { host, v -> host.setDynamicSkyIbl(v) },
             ),
         ),
         catalogEntry(
             prefKey = "ssr_enabled",
             titleRes = R.string.world_quick_prefs_catalog_item_ssr,
-            control = simpleToggle(
-                read = { host -> host.ssrEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+                    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl),
+                        enabled = controlCap.isSsrEnabled(skyIbl),
+                        summary = stringResource(ssrSummaryRes(controlCap.ssrSummaryKey(ssrEnabled, skyIbl))),
+                        badgeLabel = controlCap.ssrBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setSsrEnabled(v) },
             ),
         ),
         catalogEntry(
             prefKey = "adaptive_exposure",
             titleRes = R.string.world_quick_prefs_catalog_item_adaptive_exposure,
-            control = simpleToggle(
-                read = { host -> host.adaptiveExposure.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveAdaptiveExposureChecked(adaptiveExposure),
+                        enabled = controlCap.adaptiveExposureEnabled,
+                        summary = stringResource(
+                            adaptiveExposureSummaryRes(controlCap.adaptiveExposureSummaryKey(adaptiveExposure)),
+                        ),
+                        badgeLabel = controlCap.adaptiveExposureBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setAdaptiveExposure(v) },
             ),
         ),
@@ -808,6 +882,9 @@ internal fun PinnedQuickPrefsSection(
                         checked = state.checked,
                         enabled = state.enabled,
                         onCheckedChange = { checked -> spec.write(host, checked) },
+                        titleAccessory = state.badgeLabel?.let { badgeLabel ->
+                            { BackendCapabilityBadge(badgeLabel) }
+                        },
                         modifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}"),
                     )
                 }

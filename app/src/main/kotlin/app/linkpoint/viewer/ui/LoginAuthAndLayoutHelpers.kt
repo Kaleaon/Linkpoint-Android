@@ -314,6 +314,21 @@ internal fun shouldWrapBookLoginTopBar(
     effectiveFontScale = effectiveFontScale,
 )
 
+/**
+ * Preserves the pre-IME window height while the software keyboard is open so temporary
+ * IME-driven height reductions across `480dp` ([COMPACT_HEIGHT_MIN_DP]) do not flip
+ * [LoginResponsiveLayout] between wide `Row` and compact `Column` branches and detach focus.
+ */
+internal fun resolveStableLoginWindowHeightDp(
+    liveWindowHeightDp: Float,
+    preImeWindowHeightDp: Float,
+    imeVisible: Boolean,
+): Float = if (imeVisible && preImeWindowHeightDp > 0f) {
+    maxOf(liveWindowHeightDp, preImeWindowHeightDp)
+} else {
+    liveWindowHeightDp
+}
+
 @Composable
 internal fun LoginResponsiveLayout(
     host: ViewerHost,
@@ -346,6 +361,7 @@ internal fun LoginResponsiveLayout(
     } else {
         windowLayoutClass.heightDp
     }
+    val imeVisible = rememberImeVisible()
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {
         it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
@@ -367,10 +383,19 @@ internal fun LoginResponsiveLayout(
                     containerOriginInWindow = coords.positionInWindow()
                 },
         ) {
+            val preImeWindowHeightDp = remember(maxWidth) { floatArrayOf(windowHeightDp) }
+            if (!imeVisible) {
+                preImeWindowHeightDp[0] = windowHeightDp
+            }
+            val stableWindowHeightDp = resolveStableLoginWindowHeightDp(
+                liveWindowHeightDp = windowHeightDp,
+                preImeWindowHeightDp = preImeWindowHeightDp[0],
+                imeVisible = imeVisible,
+            )
             val effectiveScale = currentEffectiveFontScale()
             val loginWindowClass = classifyLinkpointWindowClass(
                 widthDp = maxWidth.value,
-                heightDp = windowHeightDp,
+                heightDp = stableWindowHeightDp,
                 posture = posture,
                 fontScale = effectiveScale,
                 largeTypeEnabled = LocalLargeTypeEnabled.current,

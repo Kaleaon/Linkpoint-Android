@@ -255,24 +255,36 @@ internal fun shouldDrawFloaterInteractiveDragBorder(
 
 /**
  * Pure keyboard handler for floating window movement (`Arrow` keys), resizing (`Shift + Arrow`
- * keys), and closing (`Escape`).
+ * keys), and dismissing (`Escape` closes when [canClose] is true, or minimises when
+ * `!canClose && canMinimise`).
  */
 internal fun handleFloaterKeyEvent(
     event: KeyEvent,
     rect: LpRect,
     viewport: LpViewport,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeOnly: Boolean = false,
     isCaptured: Boolean = true,
     shaded: Boolean = false,
     headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.key == Key.Escape && canClose && !isCaptured) {
-        onClose()
-        return true
+    if (event.key == Key.Escape && !isCaptured) {
+        when {
+            canClose -> {
+                onClose()
+                return true
+            }
+
+            canMinimise -> {
+                onMinimise()
+                return true
+            }
+        }
     }
     if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
@@ -452,9 +464,11 @@ internal fun FloaterWindowFrame(
     val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnResetRect by rememberUpdatedState(onResetRect)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
+    val currentOnMinimise by rememberUpdatedState(onMinimise)
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnComposeFocusChanged by rememberUpdatedState(onComposeFocusChanged)
     var hasComposeFocus by remember(panelId) { mutableStateOf(false) }
@@ -540,6 +554,21 @@ internal fun FloaterWindowFrame(
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
+    val onResetGeometry: () -> Unit = {
+        val resetHandler = currentOnResetRect
+        if (resetHandler != null) {
+            resetHandler()
+        } else {
+            currentOnRectChange(
+                LayoutPackStateController.enforceFloaterRect(
+                    rect = initialClampedRect,
+                    viewport = currentViewport,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
+                ),
+            )
+        }
+    }
     var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
     var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
     val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
@@ -688,6 +717,7 @@ internal fun FloaterWindowFrame(
                         rect = currentRect,
                         viewport = currentViewport,
                         canClose = canClose,
+                        canMinimise = canMinimise,
                         isCaptured = false,
                         shaded = currentShaded,
                         headerHeightDp = currentShadedHeaderHeightDp,
@@ -695,6 +725,10 @@ internal fun FloaterWindowFrame(
                         onClose = {
                             currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
                             currentOnClose()
+                        },
+                        onMinimise = {
+                            currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                            currentOnMinimise()
                         },
                     )
                 }
@@ -983,11 +1017,13 @@ internal fun FloaterWindowFrame(
                                         rect = currentRect,
                                         viewport = currentViewport,
                                         canClose = canClose,
+                                        canMinimise = canMinimise,
                                         isCaptured = true,
                                         shaded = currentShaded,
                                         headerHeightDp = currentShadedHeaderHeightDp,
                                         onRectChange = currentOnRectChange,
                                         onClose = currentOnClose,
+                                        onMinimise = currentOnMinimise,
                                     )
                                 },
                             )
@@ -1280,18 +1316,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1342,18 +1367,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1439,6 +1453,7 @@ internal fun FloaterWindowFrame(
                 panelId = panelId,
                 chrome = chrome,
                 canClose = canClose,
+                canMinimise = canMinimise,
                 resizeCd = resizeCd,
                 resizeCustomActions = resizeCustomActions,
                 activeResizeEdge = activeResizeEdge,
@@ -1452,6 +1467,7 @@ internal fun FloaterWindowFrame(
                 onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
                 onRectCommit = { currentOnRectCommit?.invoke() },
                 onClose = { currentOnClose() },
+                onMinimise = { currentOnMinimise() },
             )
         }
     }

@@ -313,21 +313,6 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     else -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
 }
 
-internal val RLVA_SPHERE_PARAM_BEHAVIOURS: Set<String> = setOf(
-    "setsphere_distmin",
-    "setsphere_distmax",
-    "setsphere_valuemin",
-    "setsphere_valuemax",
-    "setsphere_tint",
-    "setsphere_mode",
-    "setsphere_origin",
-    "camdrawmin",
-    "camdrawmax",
-    "camdrawalphamin",
-    "camdrawalphamax",
-    "camdrawcolor",
-)
-
 internal fun isRlvaPolicyExemptCommand(
     behaviour: String,
     param: String,

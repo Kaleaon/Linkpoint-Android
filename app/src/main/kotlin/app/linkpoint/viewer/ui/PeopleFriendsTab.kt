@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1022,7 +1020,7 @@ private fun FriendListCard(
                             imageVector = if (isConferenceSelected) {
                                 LinkpointIcons.Status.CheckCircle
                             } else {
-                                Icons.Filled.RadioButtonUnchecked
+                                LinkpointIcons.Status.RadioUnchecked
                             },
                             contentDescription = null,
                             tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,

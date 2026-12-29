@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,16 +89,16 @@ internal fun QueuedChatBubble(
             horizontalArrangement = Arrangement.End,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = look.densityTokens.microSpacing)
                 .semantics(mergeDescendants = true) {},
         ) {
             Icon(
-                imageVector = if (isFailed) Icons.Filled.SyncProblem else LinkpointIcons.Status.PresenceAway,
+                imageVector = if (isFailed) LinkpointIcons.Status.SyncProblem else LinkpointIcons.Status.PresenceAway,
                 contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(14.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(look.densityTokens.microSpacing))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
@@ -109,7 +107,7 @@ internal fun QueuedChatBubble(
                 overflow = TextOverflow.Ellipsis,
             )
             if (time != null) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(look.densityTokens.compactSpacing))
                 Text(
                     text = "· $time",
                     style = MaterialTheme.typography.labelSmall,
@@ -155,7 +153,10 @@ internal fun QueuedChatBubble(
                         ThemedButton(
                             onClick = onCancel,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = LocalLinkpointDensity.current.listSpacing,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("chat_queued_cancel_${queued.clientId}"),

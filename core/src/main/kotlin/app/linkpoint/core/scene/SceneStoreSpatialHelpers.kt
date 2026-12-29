@@ -2,7 +2,10 @@ package app.linkpoint.core.scene
 
 import kotlin.math.abs
 
-internal fun rawSpatialRadius(obj: SimObject): Float {
+internal fun rawSpatialRadius(
+    obj: SimObject,
+    worldRot: Quat = obj.rotation,
+): Float {
     val pad = if (
         abs(obj.params.shearX) > 1e-4f ||
         abs(obj.params.shearY) > 1e-4f ||
@@ -12,7 +15,16 @@ internal fun rawSpatialRadius(obj: SimObject): Float {
     } else {
         0.5f
     }
-    return pad * obj.scale.length()
+    val baseRadius = pad * obj.scale.length()
+    val flex = obj.flexible ?: return baseRadius
+    if (obj.pcode != PCode.PRIM || obj.sculpt != null) return baseRadius
+    val flexPad = PrimGeometryNormalizer.flexibleLocalBendPadding(
+        flexible = flex,
+        scale = obj.scale,
+        worldRot = worldRot,
+        includeWindEnvelope = true,
+    )
+    return baseRadius + flexPad.length()
 }
 
 internal fun SceneStore.computeSpatialBoundingRadius(
@@ -23,7 +35,8 @@ internal fun SceneStore.computeSpatialBoundingRadius(
     val isAnimeshAnchored = resolvedAnimeshRoot != null &&
         (resolvedAnimeshRoot.localId == obj.localId || obj.sculpt?.kind == SculptKind.MESH)
     if (!isAnimeshAnchored) {
-        return rawSpatialRadius(obj).coerceAtLeast(1f)
+        val worldRot = if (obj.flexible != null) worldTransform(obj)?.second ?: obj.rotation else obj.rotation
+        return rawSpatialRadius(obj, worldRot).coerceAtLeast(1f)
     }
     var maxRadius = maxOf(
         minAnimeshRadius,

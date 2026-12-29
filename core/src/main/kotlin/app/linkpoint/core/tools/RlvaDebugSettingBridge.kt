@@ -237,39 +237,3 @@ internal fun resolveRlvaCameraTextureOverride(store: RlvaRestrictionStore): Rlva
         textureId = if (bareActive && explicitUuid == null) null else explicitUuid,
     )
 }
-
-internal fun resolveRlvaVisionSphereState(
-    activeConfigs: List<RlvaVisionSphereState>,
-): RlvaVisionSphereState {
-    if (activeConfigs.isEmpty()) return RlvaVisionSphereState.INACTIVE
-    val first = activeConfigs.first()
-    var distMin = first.distMinMeters
-    var distMax = first.distMaxMeters
-    var valueMin = first.valueMin
-    var valueMax = first.valueMax
-    var tintR = first.tintRed
-    var tintG = first.tintGreen
-    var tintB = first.tintBlue
-    var mode = first.mode
-    for (cfg in activeConfigs.drop(1)) {
-        distMin = minOf(distMin, cfg.distMinMeters)
-        distMax = minOf(distMax, cfg.distMaxMeters)
-        valueMin = maxOf(valueMin, cfg.valueMin)
-        valueMax = maxOf(valueMax, cfg.valueMax)
-        tintR = cfg.tintRed
-        tintG = cfg.tintGreen
-        tintB = cfg.tintBlue
-        mode = cfg.mode
-    }
-    return RlvaVisionSphereState(
-        active = true,
-        distMinMeters = distMin,
-        distMaxMeters = distMax.coerceAtLeast(distMin),
-        valueMin = valueMin,
-        valueMax = valueMax,
-        tintRed = tintR,
-        tintGreen = tintG,
-        tintBlue = tintB,
-        mode = mode,
-    )
-}

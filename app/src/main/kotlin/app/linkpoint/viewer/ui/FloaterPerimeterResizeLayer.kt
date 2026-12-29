@@ -43,8 +43,11 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
@@ -214,6 +217,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     panelId: String,
     chrome: ResolvedFloaterChrome,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeCd: String,
     resizeCustomActions: List<CustomAccessibilityAction>,
     activeResizeEdge: FloaterResizeEdge?,
@@ -227,6 +231,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
 ) {
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
     val topThickness = FLOATER_RESIZE_TOP_THICKNESS
@@ -470,6 +475,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         panelId = panelId,
         chrome = chrome,
         canClose = canClose,
+        canMinimise = canMinimise,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
         activeResizeEdge = activeResizeEdge,
@@ -483,6 +489,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        onMinimise = onMinimise,
     )
 }
 
@@ -491,6 +498,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     panelId: String,
     chrome: ResolvedFloaterChrome,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeCd: String,
     resizeCustomActions: List<CustomAccessibilityAction>,
     activeResizeEdge: FloaterResizeEdge?,
@@ -504,12 +512,14 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     onTransientRectChange: (LpRect) -> Unit,
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
 ) {
     FloaterResizeHandle(
         panelId = panelId,
         edge = FloaterResizeEdge.BOTTOM_RIGHT,
         chrome = chrome,
         canClose = canClose,
+        canMinimise = canMinimise,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
         isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_RIGHT,
@@ -525,6 +535,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        onMinimise = onMinimise,
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .size(FLOATER_RESIZE_CORNER_SIZE),
@@ -551,9 +562,12 @@ private fun FloaterResizeHandle(
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    canMinimise: Boolean = false,
+    onMinimise: () -> Unit = {},
     attachTestTag: Boolean = true,
     pointerInputKeySuffix: String = "body",
 ) {
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -561,6 +575,8 @@ private fun FloaterResizeHandle(
     val interactionSource = remember(panelId, edge, pointerInputKeySuffix) { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPrimaryHandle = edge == FloaterResizeEdge.BOTTOM_RIGHT
+    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
 
     val latestCurrentRect by rememberUpdatedState(currentRect)
     val latestCurrentViewport by rememberUpdatedState(currentViewport)
@@ -580,6 +596,10 @@ private fun FloaterResizeHandle(
                 hovered = isHovered,
                 dragged = isResizing,
                 borderWidth = look.controlBorderWidth,
+                drawBorder = shouldDrawFloaterInteractiveDragBorder(
+                    isSharpBevel = isSharpBevel,
+                    isRoundedBevel = isRoundedBevel,
+                ),
             )
             .then(
                 if (isPrimaryHandle) {
@@ -593,12 +613,14 @@ private fun FloaterResizeHandle(
                                     rect = latestCurrentRect(),
                                     viewport = latestCurrentViewport(),
                                     canClose = canClose,
+                                    canMinimise = canMinimise,
                                     resizeOnly = true,
                                     isCaptured = true,
                                     shaded = currentShaded(),
                                     headerHeightDp = currentHeaderHeightDp(),
                                     onRectChange = onRectChange,
                                     onClose = onClose,
+                                    onMinimise = onMinimise,
                                 )
                             },
                         )

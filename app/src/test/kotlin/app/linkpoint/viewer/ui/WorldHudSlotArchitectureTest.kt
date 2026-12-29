@@ -3,7 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.viewer.ParcelVenueLocation
+import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.ParcelVenueKey
+import app.linkpoint.viewer.data.ParcelVenueProfile
+import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
 import org.junit.Assert.assertEquals
@@ -11,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 
 /**
@@ -1046,6 +1053,127 @@ class WorldHudSlotArchitectureTest {
         assertTrue(
             "hasDesktopTaskbar=true must omit scaled taskbar toggle area at 1.40x",
             coverageWithTaskbar140 < coverageByScale.getValue(1.40f),
+        )
+    }
+
+    @Test
+    fun shouldShowVenueProfileHudChipGatesOnSavedAppliedOrActiveTool() {
+        val parcelUuid = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val connectedLocation = ParcelVenueLocation(
+            gridScope = "agni",
+            regionHandle = 123_456L,
+            regionName = "Mainstage",
+            parcel = ParcelInfo(
+                localId = 9,
+                name = "Neon Pulse Club",
+                description = "",
+                areaSqm = 4096,
+                ownerId = null,
+                maxPrims = 1200,
+                totalPrims = 500,
+                musicUrl = "",
+                mediaUrl = "",
+                parcelId = parcelUuid,
+            ),
+            isConnected = true,
+        )
+        val unprofiledState = ParcelVenueUiState(currentLocation = connectedLocation)
+        val savedProfile = ParcelVenueProfile(
+            key = ParcelVenueKey(
+                gridScope = "agni",
+                parcelId = parcelUuid.toString(),
+                regionHandle = 123_456L,
+                parcelLocalId = 9,
+            ),
+            parcelName = "Neon Pulse Club",
+            regionName = "Mainstage",
+            snapshot = ParcelVenueSnapshot(),
+            paused = false,
+        )
+
+        assertFalse(
+            "Empty venue state with no active tool must hide chip",
+            shouldShowVenueProfileHudChip(ParcelVenueUiState(), ActiveWorldTool.NONE),
+        )
+        assertFalse(
+            "Connected unprofiled parcel must hide chip when venue tool is closed",
+            shouldShowVenueProfileHudChip(unprofiledState, ActiveWorldTool.NONE),
+        )
+        assertFalse(
+            "Connected unprofiled parcel must hide chip when an unrelated tool is open",
+            shouldShowVenueProfileHudChip(unprofiledState, ActiveWorldTool.QUICK_PREFS),
+        )
+        assertTrue(
+            "Saved active profile must show chip",
+            shouldShowVenueProfileHudChip(
+                unprofiledState.copy(savedProfile = savedProfile),
+                ActiveWorldTool.NONE,
+            ),
+        )
+        assertTrue(
+            "Saved paused profile must keep chip visible for one-tap resume/inspection",
+            shouldShowVenueProfileHudChip(
+                unprofiledState.copy(savedProfile = savedProfile.copy(paused = true)),
+                ActiveWorldTool.NONE,
+            ),
+        )
+        assertTrue(
+            "Applied profile state must show chip even without savedProfile",
+            shouldShowVenueProfileHudChip(
+                unprofiledState.copy(isProfileApplied = true),
+                ActiveWorldTool.NONE,
+            ),
+        )
+        assertTrue(
+            "Open VENUE_PROFILE tool must show chip on an unprofiled parcel",
+            shouldShowVenueProfileHudChip(unprofiledState, ActiveWorldTool.VENUE_PROFILE),
+        )
+        assertTrue(
+            "Open VENUE_PROFILE tool must show chip even without a current location",
+            shouldShowVenueProfileHudChip(ParcelVenueUiState(), ActiveWorldTool.VENUE_PROFILE),
+        )
+    }
+
+    @Test
+    fun worldViewportOverlaySectionsUnifiesOneHandedSolverAndPassesReleaseKeysVisible() {
+        val sectionsSrc = KotlinPackageSourceLookup.readSymbolSource(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "rememberWorldHudLayoutMetrics",
+        )
+        val solveCallCount = Regex("""solveOneHandedSlots\s*\(""").findAll(sectionsSrc).count()
+        assertEquals(
+            "WorldViewportOverlaySections.kt must call solveOneHandedSlots exactly once so state.metrics.oneHandedLayout is the single source of truth",
+            1,
+            solveCallCount,
+        )
+
+        val metricsBlock = KotlinPackageSourceLookup.readDeclarationBlock(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "rememberWorldHudLayoutMetrics",
+        )
+        assertTrue(
+            "rememberWorldHudLayoutMetrics must call WorldHudSlotLayout.solveOneHandedSlots",
+            metricsBlock.contains("WorldHudSlotLayout.solveOneHandedSlots("),
+        )
+        assertTrue(
+            "rememberWorldHudLayoutMetrics must pass releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls) to solveOneHandedSlots",
+            metricsBlock.contains("releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls)"),
+        )
+
+        val radarBlock = KotlinPackageSourceLookup.readDeclarationBlock(
+            moduleDir = "app",
+            packageName = "app.linkpoint.viewer.ui",
+            symbolName = "resolveSoundRadarObstacleRects",
+        )
+        assertFalse(
+            "resolveSoundRadarObstacleRects must not recompute solveOneHandedSlots",
+            radarBlock.contains("solveOneHandedSlots"),
+        )
+        assertTrue(
+            "resolveSoundRadarObstacleRects must reuse state.metrics.oneHandedLayout for collectSoundRadarHudObstacles",
+            radarBlock.contains("oneHandedGeometry = state.metrics.oneHandedLayout"),
         )
     }
 }

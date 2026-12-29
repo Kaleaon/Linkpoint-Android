@@ -50,8 +50,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -302,6 +304,12 @@ internal fun TranslationTargetLanguageSheet(
             followAppLabel.lowercase(activeLocale).contains(trimmedQuery) ||
             resolvedAppTargetCode.lowercase(activeLocale).contains(trimmedQuery)
         )
+    val pickerRows = remember(showFollowAppOption, filtered) {
+        buildList<TranslationTargetPickerRow>(filtered.size + if (showFollowAppOption) 1 else 0) {
+            if (showFollowAppOption) add(TranslationTargetPickerRow.FollowApp)
+            filtered.forEach { add(TranslationTargetPickerRow.Language(it)) }
+        }
+    }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -312,6 +320,7 @@ internal fun TranslationTargetLanguageSheet(
         modifier = Modifier.testTag("translation_language_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         ThemedTextField(
             value = query,
             onValueChange = { query = it },
@@ -321,29 +330,82 @@ internal fun TranslationTargetLanguageSheet(
                 .fillMaxWidth()
                 .testTag("translation_language_search_input"),
         )
-        LazyColumn(
+        CompactChromeAdaptiveList(
+            items = pickerRows,
+            key = { row ->
+                when (row) {
+                    TranslationTargetPickerRow.FollowApp -> "__follow_app_language__"
+                    is TranslationTargetPickerRow.Language -> row.language.code
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .adaptiveSheetListHeight(
-                    columnScope = this,
-                    phoneMaxHeight = 360.dp,
-                    useWeightOnBottomSheet = true,
+                .then(
+                    if (!isUnifiedScroll) {
+                        Modifier.adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 360.dp,
+                            useWeightOnBottomSheet = true,
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .selectableGroup()
                 .testTag("translation_language_picker_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            if (showFollowAppOption) {
-                item(key = "__follow_app_language__") {
+        ) { row ->
+            when (row) {
+                TranslationTargetPickerRow.FollowApp -> {
+                    val followAction = onSelectFollowAppLanguage
+                    if (followAction != null) {
+                        ThemedButton(
+                            onClick = followAction,
+                            variant = if (followsAppLanguage) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
+                            selected = followsAppLanguage,
+                            semanticsRole = Role.RadioButton,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("translation_lang_option_follow_app"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = followAppLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (followsAppLanguage) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                                )
+                                Text(
+                                    text = resolvedAppTargetCode.uppercase(activeLocale),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is TranslationTargetPickerRow.Language -> {
+                    val lang = row.language
+                    val isSelected = !followsAppLanguage && lang.code == selectedCode
                     ThemedButton(
-                        onClick = onSelectFollowAppLanguage,
-                        variant = if (followsAppLanguage) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
-                        selected = followsAppLanguage,
+                        onClick = { onSelect(lang.code) },
+                        variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
+                        selected = isSelected,
                         semanticsRole = Role.RadioButton,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("translation_lang_option_follow_app"),
+                            .testTag("translation_lang_option_${lang.code}"),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -351,9 +413,9 @@ internal fun TranslationTargetLanguageSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = followAppLabel,
+                                text = lang.localizedDisplayName(activeLocale),
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (followsAppLanguage) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -361,7 +423,7 @@ internal fun TranslationTargetLanguageSheet(
                                     .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                             )
                             Text(
-                                text = resolvedAppTargetCode.uppercase(activeLocale),
+                                text = lang.code.uppercase(activeLocale),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -369,43 +431,13 @@ internal fun TranslationTargetLanguageSheet(
                     }
                 }
             }
-            items(filtered, key = { it.code }) { lang ->
-                val isSelected = !followsAppLanguage && lang.code == selectedCode
-                ThemedButton(
-                    onClick = { onSelect(lang.code) },
-                    variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
-                    selected = isSelected,
-                    semanticsRole = Role.RadioButton,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("translation_lang_option_${lang.code}"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = lang.localizedDisplayName(activeLocale),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                        )
-                        Text(
-                            text = lang.code.uppercase(activeLocale),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
         }
     }
+}
+
+private sealed interface TranslationTargetPickerRow {
+    data object FollowApp : TranslationTargetPickerRow
+    data class Language(val language: ChatTranslationLanguage) : TranslationTargetPickerRow
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
