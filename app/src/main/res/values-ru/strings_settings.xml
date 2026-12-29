@@ -2349,6 +2349,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Слоты компактной панели</string>
     <string name="settings_nav_layout_description">Изменяйте порядок, меняйте местами или скрывайте разделы навигации. 3D-мир и Ещё (Настройки) всегда остаются доступными для восстановления.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Режим плавающих окон рабочего стола использует строку меню и панель задач. Изменения здесь сохраняются для мобильного и бокового макетов.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Активно рабочее пространство</string>
     <string name="settings_nav_layout_destinations_title">Разделы</string>
     <string name="settings_nav_layout_hide_cd">Скрыть %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Переместить %1$s вниз</string>
@@ -2371,6 +2373,7 @@
     <string name="settings_nav_layout_reset_action">Сбросить по умолчанию</string>
     <string name="settings_nav_layout_reset_undo">Макет навигации сброшен к значениям по умолчанию</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Предпросмотр сохранённого не-настольного макета</string>
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
@@ -2379,6 +2382,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Сохранено · компактная и боковая</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>

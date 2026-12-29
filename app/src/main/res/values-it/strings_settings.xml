@@ -2292,6 +2292,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Spazi barra compatta</string>
     <string name="settings_nav_layout_description">Riordina, scambia o nascondi le destinazioni di navigazione. Mondo 3D e Altro (Impostazioni) restano raggiungibili per il ripristino.</string>
+    <string name="settings_nav_layout_desktop_notice_body">La modalità finestre mobili desktop usa la barra dei menu e la barra delle applicazioni. Le modifiche vengono salvate per i layout mobili e a binario.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Area di lavoro desktop attiva</string>
     <string name="settings_nav_layout_destinations_title">Destinazioni</string>
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Sposta %1$s in basso</string>
@@ -2313,6 +2315,7 @@
     <string name="settings_nav_layout_reset_action">Ripristina predefiniti</string>
     <string name="settings_nav_layout_reset_undo">Layout di navigazione ripristinato ai valori predefiniti</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Anteprima layout salvato non desktop</string>
     <string name="settings_nav_layout_show_cd">Mostra %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
@@ -2321,6 +2324,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Altro e binario ampio</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Salvato · barra compatta e binario</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
     <string name="settings_nav_layout_status_wide_rail">Binario ampio</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annulla scambio per %1$s</string>

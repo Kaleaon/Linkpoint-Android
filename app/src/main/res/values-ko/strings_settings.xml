@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">컴팩트 바 슬롯</string>
     <string name="settings_nav_layout_description">탐색 항목의 순서를 변경하거나 위치를 바꾸고 숨길 수 있습니다. 3D 월드와 더 보기(설정)는 복구를 위해 항상 접근할 수 있습니다.</string>
+    <string name="settings_nav_layout_desktop_notice_body">데스크톱 플로터 모드에서는 데스크톱 메뉴 바와 작업 표시줄을 사용합니다. 여기의 변경 사항은 모바일 및 레일 레이아웃용으로 저장됩니다.</string>
+    <string name="settings_nav_layout_desktop_notice_title">데스크톱 작업 공간 활성</string>
     <string name="settings_nav_layout_destinations_title">탐색 항목</string>
     <string name="settings_nav_layout_hide_cd">%1$s 숨기기</string>
     <string name="settings_nav_layout_move_down_cd">%1$s 아래로 이동</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">기본값으로 재설정</string>
     <string name="settings_nav_layout_reset_undo">탐색 레이아웃을 기본값으로 재설정했습니다</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">저장된 비데스크톱 레이아웃 미리보기</string>
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">저장됨 · 컴팩트 및 레일</string>
+    <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
     <string name="settings_nav_layout_status_wide_rail">와이드 레일</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$s 위치 바꾸기 취소</string>
