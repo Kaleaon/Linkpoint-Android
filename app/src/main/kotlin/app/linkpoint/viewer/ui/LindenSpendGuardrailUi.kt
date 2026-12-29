@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMade
-import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -463,8 +460,8 @@ internal fun TransactionLedgerCard(
     }
     val badgeIcon = when {
         isFailed -> LinkpointIcons.Status.ErrorOutline
-        notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
-        notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
+        notice.direction == PaymentDirection.INCOMING -> LinkpointIcons.World.TxInboundArrow
+        notice.direction == PaymentDirection.OUTGOING -> LinkpointIcons.World.TxOutboundArrow
         else -> LinkpointIcons.Status.Info
     }
     val badgeTagSuffix = when {

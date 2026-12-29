@@ -1472,7 +1472,13 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 0)
-            self.assertEqual(stdout_buf.getvalue(), "")
+            stdout_lines = [line for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            if isinstance(baseline.get("workloadContract"), dict) and "pendingCalibration" in baseline["workloadContract"]:
+                self.assertEqual(len(stdout_lines), 1)
+                self.assertIn("::warning", stdout_lines[0])
+                self.assertIn("pendingCalibration", stdout_lines[0])
+            else:
+                self.assertEqual(stdout_lines, [])
             with open(summary_path, encoding="utf-8") as fh:
                 summary = fh.read()
             self.assertIn("`PASSED`", summary)
@@ -2660,7 +2666,13 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 0)
-            self.assertEqual(stdout_buf.getvalue(), "")
+            stdout_lines = [line for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            if isinstance(baseline.get("workloadContract"), dict) and "pendingCalibration" in baseline["workloadContract"]:
+                self.assertEqual(len(stdout_lines), 1)
+                self.assertIn("::warning", stdout_lines[0])
+                self.assertIn("pendingCalibration", stdout_lines[0])
+            else:
+                self.assertEqual(stdout_lines, [])
             with open(summary_path, encoding="utf-8") as fh:
                 summary = fh.read()
             self.assertIn("`PASSED`", summary)
@@ -2688,7 +2700,13 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 0)
-            self.assertEqual(stdout_buf.getvalue(), "")
+            stdout_lines = [line for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            if isinstance(baseline.get("workloadContract"), dict) and "pendingCalibration" in baseline["workloadContract"]:
+                self.assertEqual(len(stdout_lines), 1)
+                self.assertIn("::warning", stdout_lines[0])
+                self.assertIn("pendingCalibration", stdout_lines[0])
+            else:
+                self.assertEqual(stdout_lines, [])
 
         # 3-sample run with a sustained retained-memory leak > 8.0 MiB above baseline triggers a hard failure
         with tempfile.TemporaryDirectory() as tmp:
@@ -2863,7 +2881,13 @@ class ReportBenchmarksTest(unittest.TestCase):
                     0,
                     f"Expected profile {profile} to pass with --fail-on-new, stdout={stdout_buf.getvalue()!r}",
                 )
-                self.assertEqual(stdout_buf.getvalue(), "")
+                stdout_lines = [line for line in stdout_buf.getvalue().splitlines() if line.strip()]
+                if isinstance(baseline.get("workloadContract"), dict) and "pendingCalibration" in baseline["workloadContract"]:
+                    self.assertEqual(len(stdout_lines), 1)
+                    self.assertIn("::warning", stdout_lines[0])
+                    self.assertIn("pendingCalibration", stdout_lines[0])
+                else:
+                    self.assertEqual(stdout_lines, [])
 
         # sparse-baseline::heapDeltaMb uses the bounded MiB floor (min(2.0, 3.59 * 0.25) = 0.8975 MiB),
         # so a 150% heap increase over the 3.59 MiB baseline fails comparison.
@@ -7110,6 +7134,186 @@ jobs:
                     require_run_provenance=True,
                     require_max_spread=True,
                     require_renderer_trace_baselines=True,
+                )
+
+    def test_validate_and_compare_enforce_workload_contract_and_warn_on_pending_calibration(self) -> None:
+        canonical_contract = report_benchmarks.build_canonical_workload_contract()
+        benchmarks = {
+            "sparse-baseline::loginDurationMs": {
+                "suite": "sparse-baseline",
+                "metric": "loginDurationMs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 400.0,
+                "p95": 520.0,
+            },
+        }
+        base_doc = {
+            "schemaVersion": 1,
+            "workloadContract": canonical_contract,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 75.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 100.0,
+                "minDeltaAbs": 50.0,
+                "minDeltaRelCap": 0.25,
+                "minSamples": 5,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "commit": {
+                "sha": "a" * 40,
+                "ref": "main",
+                "timestampUtc": "2026-12-28T00:00:00Z",
+                "workflow": "OpenSim Workload Baseline Refresh",
+                "runId": "52000000001",
+                "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+            },
+            "benchmarks": benchmarks,
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir, exist_ok=True)
+            for idx in range(1, 6):
+                _write_json(
+                    os.path.join(results_dir, f"sparse-{idx}.json"),
+                    {
+                        "profile": "sparse-baseline",
+                        "loginDurationMs": 405.0,
+                    },
+                )
+
+            # 1. Calibrated baseline matching canonical_workloads.json passes both modes cleanly.
+            valid_baseline = os.path.join(tmp, "valid_baseline.json")
+            _write_json(valid_baseline, base_doc)
+            val_out = io.StringIO()
+            val_err = io.StringIO()
+            with contextlib.redirect_stdout(val_out), contextlib.redirect_stderr(val_err):
+                rc = report_benchmarks.main(["--validate-baseline", valid_baseline])
+            self.assertEqual(rc, 0, val_err.getvalue())
+            self.assertNotIn("::warning", val_out.getvalue())
+
+            cmp_out = io.StringIO()
+            with contextlib.redirect_stdout(cmp_out):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", valid_baseline,
+                    "--summary-file", os.path.join(tmp, "summary_valid.md"),
+                ])
+            self.assertEqual(rc, 0, cmp_out.getvalue())
+            self.assertNotIn("::warning", cmp_out.getvalue())
+
+            # 2. Calibrated baseline with diverged manifestSha256 (no pendingCalibration) fails closed in both modes.
+            drifted_doc = json.loads(json.dumps(base_doc))
+            drifted_doc["workloadContract"]["manifestSha256"] = "0" * 64
+            drifted_baseline = os.path.join(tmp, "drifted_baseline.json")
+            _write_json(drifted_baseline, drifted_doc)
+
+            with self.assertRaisesRegex(ValueError, "manifestSha256"):
+                report_benchmarks.validate_baseline_document(drifted_doc, source="drifted.json")
+            with self.assertRaisesRegex(ValueError, "manifestSha256"):
+                report_benchmarks.load_baseline(drifted_baseline)
+
+            val_err = io.StringIO()
+            with contextlib.redirect_stderr(val_err):
+                rc = report_benchmarks.main(["--validate-baseline", drifted_baseline])
+            self.assertEqual(rc, 1)
+            self.assertIn("manifestSha256", val_err.getvalue())
+
+            cmp_out = io.StringIO()
+            with contextlib.redirect_stdout(cmp_out):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", drifted_baseline,
+                    "--summary-file", os.path.join(tmp, "summary_drifted.md"),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("::error", cmp_out.getvalue())
+            self.assertIn("manifestSha256", cmp_out.getvalue())
+
+            # 3. Calibrated baseline with diverged tierFingerprint (no pendingCalibration) fails closed in both modes.
+            drifted_tier_doc = json.loads(json.dumps(base_doc))
+            drifted_tier_doc["workloadContract"]["tierFingerprints"]["dense-pbr"] = "f" * 64
+            drifted_tier_baseline = os.path.join(tmp, "drifted_tier_baseline.json")
+            _write_json(drifted_tier_baseline, drifted_tier_doc)
+
+            val_err = io.StringIO()
+            with contextlib.redirect_stderr(val_err):
+                rc = report_benchmarks.main(["--validate-baseline", drifted_tier_baseline])
+            self.assertEqual(rc, 1)
+            self.assertIn("dense-pbr", val_err.getvalue())
+
+            cmp_out = io.StringIO()
+            with contextlib.redirect_stdout(cmp_out):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", drifted_tier_baseline,
+                    "--summary-file", os.path.join(tmp, "summary_drifted_tier.md"),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("dense-pbr", cmp_out.getvalue())
+
+            # 4. Baseline carrying pendingCalibration passes with a ::warning annotation in both modes.
+            pending_doc = json.loads(json.dumps(drifted_doc))
+            pending_doc["workloadContract"]["pendingCalibration"] = {
+                "targetManifestSha256": canonical_contract["manifestSha256"],
+                "targetTierFingerprints": dict(canonical_contract["tierFingerprints"]),
+                "reason": "Awaiting calibrated promotion.",
+            }
+            pending_baseline = os.path.join(tmp, "pending_baseline.json")
+            _write_json(pending_baseline, pending_doc)
+
+            warnings_list: list[dict[str, str]] = []
+            report_benchmarks.load_baseline(
+                pending_baseline,
+                workload_contract_warnings=warnings_list,
+            )
+            self.assertEqual(len(warnings_list), 1)
+            self.assertIn("pendingCalibration", warnings_list[0]["message"])
+
+            val_out = io.StringIO()
+            with contextlib.redirect_stdout(val_out):
+                rc = report_benchmarks.main(["--validate-baseline", pending_baseline])
+            self.assertEqual(rc, 0)
+            self.assertIn("::warning", val_out.getvalue())
+            self.assertIn("pendingCalibration", val_out.getvalue())
+
+            cmp_out = io.StringIO()
+            with contextlib.redirect_stdout(cmp_out):
+                rc = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", pending_baseline,
+                    "--summary-file", os.path.join(tmp, "summary_pending.md"),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertIn("::warning", cmp_out.getvalue())
+            self.assertIn("pendingCalibration", cmp_out.getvalue())
+
+            # 5. Subset validation via required_tiers accepts matching subset and rejects mismatched digest.
+            subset_contract = {
+                "manifest": canonical_contract["manifest"],
+                "schemaVersion": canonical_contract["schemaVersion"],
+                "manifestSha256": canonical_contract["manifestSha256"],
+                "tierFingerprints": {
+                    "teleport-churn": canonical_contract["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            report_benchmarks.validate_workload_contract(
+                subset_contract,
+                allow_pending_calibration=False,
+                required_tiers=("teleport-churn",),
+                source="pss-soak.json",
+            )
+            bad_subset = json.loads(json.dumps(subset_contract))
+            bad_subset["tierFingerprints"]["teleport-churn"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "teleport-churn"):
+                report_benchmarks.validate_workload_contract(
+                    bad_subset,
+                    allow_pending_calibration=False,
+                    required_tiers=("teleport-churn",),
+                    source="pss-soak.json",
                 )
 
 

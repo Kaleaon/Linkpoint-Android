@@ -121,12 +121,6 @@ private fun AndroidSoundBackend.runBinauralRenderLoop(
     )
 }
 
-/**
- * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
- * [runBinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
- * any newer tap that may have replaced it.
- */
-
 internal fun AndroidSoundBackend.wakeRenderThread() {
     renderWakeLock.withLock {
         renderWakeCondition.signalAll()

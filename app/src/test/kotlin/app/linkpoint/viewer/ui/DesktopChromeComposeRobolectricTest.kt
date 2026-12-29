@@ -872,6 +872,91 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun desktopMenuBar_hoverSwitchesOpenMenusSyncsItemFocusAndTabDismissesDropdown() {
+        val invokedActions = mutableListOf<DesktopMenuAction>()
+        var releaseMenuFocusCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                canUndoBuild = false,
+                                canRedoBuild = true,
+                                onMenuAction = { invokedActions += it },
+                                onReleaseMenuFocus = { releaseMenuFocusCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Hovering a header while closed does not open its dropdown.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+            exit()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+
+        // 2. Open File menu, hover Snapshot item, verify Compose focus syncs and Enter activates it.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.TakeSnapshot), invokedActions)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        // 3. Re-open File menu and hover Edit header to switch open dropdowns.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+
+        // 4. Disabled Edit -> Undo item does not steal focus from Redo when hovered.
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").performMouseInput {
+            enter(center)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsFocused()
+
+        // 5. Pressing Tab closes the open dropdown and releases menu focus.
+        val releaseCountBeforeTab = releaseMenuFocusCount
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").performKeyInput {
+            pressKey(Key.Tab)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(releaseCountBeforeTab + 1, releaseMenuFocusCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun desktopTaskbar_chatInputRetainsLabelAndFocusRingAndControlsExposeStatesAndDescriptions() {
         val sentMessages = mutableListOf<String>()
         var camHudActive by mutableStateOf(false)
@@ -9009,6 +9094,144 @@ class DesktopChromeComposeRobolectricTest {
                 headerBounds.right <= menuRowBounds.right + 1.dp,
             )
         }
+    }
+
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgesOnOpenAndMinimizedCommunicationPills() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 5)
+                "friends" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false, unreadCount = 120)
+                "groups" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = 0)
+                "notices" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false, unreadCount = -3)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("5")
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_friends", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("99+")
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_groups", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_notices", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun desktopTaskbar_rendersUnreadBadgeOnStargateLockBarPill() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 4)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("4")
+    }
+
+    @Test
+    fun desktopChrome_disablesOfflineDockButtonsAndWorldMenuActions() {
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val offlineDockButtons = defaultDesktopDockButtons(isConnected = false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                dockButtons = offlineDockButtons,
+                                isConnected = false,
+                                clockText = "14:25",
+                                onDockButtonClick = { clickedDockButtons += it },
+                                onMenuAction = { dispatchedActions += it },
+                            ),
+                        ),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (disabledId in listOf("home", "fly", "sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$disabledId").assertIsNotEnabled()
+        }
+        for (enabledId in listOf("snap", "mini", "inv", "ao", "sun")) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_$enabledId").assertIsEnabled()
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
+        composeRule.waitForIdle()
+
+        for (disabledItemId in listOf("world_teleport_home", "world_fly", "world_sit")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$disabledItemId").assertIsNotEnabled()
+        }
+        for (enabledItemId in listOf("world_map", "world_minimap", "world_places", "world_environment", "world_parcel")) {
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_$enabledItemId").assertIsEnabled()
+        }
+
+        assertTrue(clickedDockButtons.isEmpty())
+        assertTrue(dispatchedActions.isEmpty())
     }
 
     private fun readTextStyle(

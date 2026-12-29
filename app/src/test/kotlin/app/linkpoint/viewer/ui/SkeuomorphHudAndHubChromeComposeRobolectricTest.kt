@@ -462,7 +462,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NearbyChatOverlayStripForTest(
+                    NearbyChatOverlayStrip(
                         toasts = activeToasts,
                         translationStates = emptyMap(),
                         privacyShieldActive = false,
@@ -771,7 +771,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
         composeRule.setContent {
             val palette = if (useLight) lightPalette() else darkPalette()
             LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = LayoutPacks.SKEUOMORPH,
                     activePalette = palette,
                     crtEffectsEnabled = false,
@@ -1318,7 +1318,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                         onClick = {},
                         modifier = Modifier.testTag("hc_hud_chip_inactive"),
                     )
-                    NearbyChatOverlayStripForTest(
+                    NearbyChatOverlayStrip(
                         toasts = activeToasts,
                         translationStates = emptyMap(),
                         privacyShieldActive = false,
@@ -1400,7 +1400,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             val palette = if (useLight) lightPalette() else darkPalette()
             LinkpointTheme(palette = palette, layout = pack) {
                 val look = LocalLinkpointLook.current
-                NearbyChatOverlayStripForTest(
+                NearbyChatOverlayStrip(
                     toasts = listOf(firstToast, secondToast),
                     translationStates = emptyMap(),
                     privacyShieldActive = false,

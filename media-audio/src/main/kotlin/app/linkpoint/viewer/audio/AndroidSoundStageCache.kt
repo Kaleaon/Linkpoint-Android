@@ -377,8 +377,13 @@ internal fun AndroidSoundBackend.purgeStagedOlderThanInternal(cutoffEpochMs: Lon
     return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
 }
 
-/** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
-
+/**
+ * Ensures [soundId].ogg exists on disk using atomic `.tmp` -> `.ogg` rename.
+ * If [bytes] is null (e.g. after [app.linkpoint.core.audio.SoundFetcher.trimMemory]), reuses an
+ * existing non-empty `.ogg` file.
+ * Tracks staged `.ogg` files across spatial, SoundPool, and MediaPlayer paths and evicts LRU
+ * inactive files when the total exceeds [AndroidSoundBackend.maxStagedBytes].
+ */
 internal fun AndroidSoundBackend.ensureDiskFile(
     soundId: UUID,
     bytes: ByteArray?,

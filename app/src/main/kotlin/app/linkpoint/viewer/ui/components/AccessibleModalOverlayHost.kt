@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
  * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
@@ -84,6 +86,7 @@ fun AccessibleModalOverlayHost(
     softKeyCenter: SoftKeyAction? = null,
     softKeyRight: SoftKeyAction? = null,
     onBackOverride: (() -> Boolean)? = null,
+    applySafeAreaPadding: Boolean = false,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -209,6 +212,15 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
+                    val safeAreaModifier = when {
+                        !applySafeAreaPadding -> Modifier
+
+                        showModalSoftKeyBar -> Modifier.safeAreaChromePadding(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+
+                        else -> Modifier.safeAreaChromePadding()
+                    }
                     // Keep a single stable Column -> Box -> HingeSafeModalFrame tree so toggling
                     // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
                     // or TextInputSession for modal text fields.
@@ -226,6 +238,7 @@ fun AccessibleModalOverlayHost(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(safeAreaModifier)
                                         .imePadding(),
                                     contentAlignment = contentAlignment,
                                 ) {

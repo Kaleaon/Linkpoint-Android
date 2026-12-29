@@ -138,45 +138,47 @@ internal fun Prefs.saveCachedMuteListImpl(
 }
 
 internal fun Prefs.clearGridSessionCachesImpl(gridCacheKey: String) {
-    val customGrids = loadCustomGrids()
-    val canonicalScope = resolveGridScope(gridCacheKey, customGrids)
-    val rawLower = gridCacheKey.trim().lowercase(Locale.US)
-    val scopes = buildSet {
-        add(canonicalScope)
-        if (rawLower.isNotEmpty()) {
-            add(ChatLogStore.sanitizeKey(rawLower))
-        }
-        if (canonicalScope == Grid.LOCAL.key) {
-            add(Grid.LEGACY_MOCK_KEY)
-        }
-        for (g in customGrids) {
-            val gKey = g.key.trim().lowercase(Locale.US)
-            if (GridCacheKey.fromGrid(g) == canonicalScope || gKey == rawLower) {
-                add(ChatLogStore.sanitizeKey(gKey))
-                add(GridCacheKey.fromIdentity(gKey))
+    synchronized(blobMigrationLock) {
+        val customGrids = loadCustomGrids()
+        val canonicalScope = resolveGridScope(gridCacheKey, customGrids)
+        val rawLower = gridCacheKey.trim().lowercase(Locale.US)
+        val scopes = buildSet {
+            add(canonicalScope)
+            if (rawLower.isNotEmpty()) {
+                add(ChatLogStore.sanitizeKey(rawLower))
+            }
+            if (canonicalScope == Grid.LOCAL.key) {
+                add(Grid.LEGACY_MOCK_KEY)
+            }
+            for (g in customGrids) {
+                val gKey = g.key.trim().lowercase(Locale.US)
+                if (GridCacheKey.fromGrid(g) == canonicalScope || gKey == rawLower) {
+                    add(ChatLogStore.sanitizeKey(gKey))
+                    add(GridCacheKey.fromIdentity(gKey))
+                }
             }
         }
-    }
-    if (blobStore.isFileBacked) {
-        val _ = blobStore.deleteByGridScopes(scopes, setOf(PrefsBlobNamespace.MUTE_LIST))
-    }
-    val keysToRemove = sp.all.keys.filter { storedKey ->
-        storedKey == "last_mute_crc" ||
-            matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
-            matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
-            matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
-            matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
-            matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_METADATA_PREFIX, scopes) ||
-            matchesAccountScopedKey(storedKey, Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
-            scopes.any { scope ->
-                storedKey == "recent_teleports_$scope" ||
-                    storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
+        if (blobStore.isFileBacked) {
+            val _ = blobStore.deleteByGridScopes(scopes, setOf(PrefsBlobNamespace.MUTE_LIST))
+        }
+        val keysToRemove = sp.all.keys.filter { storedKey ->
+            storedKey == "last_mute_crc" ||
+                matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
+                scopes.any { scope ->
+                    storedKey == "recent_teleports_$scope" ||
+                        storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
+                }
+        }
+        if (keysToRemove.isEmpty()) return
+        editPrefs {
+            for (k in keysToRemove) {
+                remove(k)
             }
-    }
-    if (keysToRemove.isEmpty()) return
-    editPrefs {
-        for (k in keysToRemove) {
-            remove(k)
         }
     }
 }
