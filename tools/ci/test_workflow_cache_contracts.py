@@ -2003,6 +2003,89 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
         )
 
+    def test_skip_filament_materials_flag_guardrails_across_all_workflows(self) -> None:
+        blocked_task_re = re.compile(
+            r"(?:^|[\s'\"(=:]):?(?:app:)?(?:assemble\w*|bundle(?!\w*ClassesTo(?:Compile|Runtime)Jar\b)\w*|"
+            r"package(?!(?:\w*Resources\b|\w*UnitTestForUnitTest\b))\w*|connected\w*|\w*Atd\w*AndroidTest)\b"
+        )
+
+        def find_violations(workflows: dict[str, dict]) -> list[str]:
+            violations: list[str] = []
+            for wf_name, wf in sorted(workflows.items()):
+                jobs = wf.get("jobs") or {}
+                if not isinstance(jobs, dict):
+                    continue
+                for job_id, job in sorted(jobs.items()):
+                    if not isinstance(job, dict):
+                        continue
+                    steps = job.get("steps") or []
+                    if not isinstance(steps, list):
+                        continue
+                    has_matc_setup = any(
+                        isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+                        for s in steps
+                    )
+                    uses_skip_flag = False
+                    for step in steps:
+                        if not isinstance(step, dict):
+                            continue
+                        run_script = str(step.get("run") or "")
+                        if "-Plinkpoint.skipFilamentMaterials=true" not in run_script:
+                            continue
+                        uses_skip_flag = True
+                        unfolded = re.sub(r"\\\r?\n\s*", " ", run_script)
+                        if blocked_task_re.search(unfolded):
+                            violations.append(
+                                f"{wf_name} (job {job_id}): -Plinkpoint.skipFilamentMaterials=true "
+                                "must not be combined with packaging, bundle, APK, or device-test tasks"
+                            )
+                    if uses_skip_flag and has_matc_setup:
+                        violations.append(
+                            f"{wf_name} (job {job_id}): job passing -Plinkpoint.skipFilamentMaterials=true "
+                            "must not invoke ./.github/actions/setup-filament-matc"
+                        )
+            return violations
+
+        all_workflows = _load_workflows(sorted(WORKFLOWS_DIR.glob("*.yml")))
+        self.assertEqual(find_violations(all_workflows), [])
+
+        synthetic = {
+            "synthetic-bad.yml": {
+                "jobs": {
+                    "bad-packaging": {
+                        "steps": [
+                            {
+                                "name": "Build APK",
+                                "run": "./gradlew :app:assembleRelease -Plinkpoint.skipFilamentMaterials=true\n",
+                            }
+                        ]
+                    },
+                    "redundant-matc": {
+                        "steps": [
+                            {"uses": "./.github/actions/setup-filament-matc"},
+                            {
+                                "name": "Run Roborazzi",
+                                "run": "./gradlew :app:verifyRoborazziDebug -Plinkpoint.skipFilamentMaterials=true\n",
+                            },
+                        ]
+                    },
+                    "valid-skip": {
+                        "steps": [
+                            {
+                                "name": "Run benchmarks",
+                                "run": "./gradlew :app:benchmarkTest -Plinkpoint.skipFilamentMaterials=true\n",
+                            }
+                        ]
+                    },
+                }
+            }
+        }
+        synthetic_violations = find_violations(synthetic)
+        self.assertEqual(len(synthetic_violations), 2, synthetic_violations)
+        self.assertTrue(any("bad-packaging" in v for v in synthetic_violations), synthetic_violations)
+        self.assertTrue(any("redundant-matc" in v for v in synthetic_violations), synthetic_violations)
+        self.assertFalse(any("valid-skip" in v for v in synthetic_violations), synthetic_violations)
+
 
 if __name__ == "__main__":
     unittest.main()

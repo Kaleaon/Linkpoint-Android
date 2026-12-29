@@ -28,6 +28,7 @@ class FakeAisTransport(
                 message = "AIS HTTP $method request failed with status code ${response.statusCode}",
                 headers = response.headers,
                 retryAfterMs = AisClient.parseRetryAfterMs(response.headers, System.currentTimeMillis()),
+                responseBody = response.body.takeIf { it.isNotBlank() },
             )
         }
         return response
