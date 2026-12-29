@@ -56,7 +56,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: debug-x86_64
-          fallback_profiles: benchmark-x86_64
 
       # Manual, disposable emulator builds must never receive production signing
       # or bug-report ingest secrets. When configured, use the isolated external
