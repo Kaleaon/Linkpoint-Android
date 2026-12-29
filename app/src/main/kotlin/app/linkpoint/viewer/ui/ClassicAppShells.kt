@@ -1771,19 +1771,19 @@ internal fun PspXmbShell(
                             isCompressed = isCompressed,
                             modifier = itemModifier,
                             icon = {
+                                val minBoxSize = if (isCompressed) 20.dp else 24.dp
                                 Box(
-                                    modifier = Modifier
-                                        .size(
-                                            if (isCompressed) {
-                                                if (active) 24.dp else 20.dp
-                                            } else {
-                                                if (active) 32.dp else 24.dp
-                                            },
-                                        )
-                                        .clip(activeHaloShape)
-                                        .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                    modifier = Modifier.defaultMinSize(minWidth = minBoxSize, minHeight = minBoxSize),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    if (active) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (isCompressed) 24.dp else 32.dp)
+                                                .clip(activeHaloShape)
+                                                .background(cs.primary.copy(alpha = 0.24f)),
+                                        )
+                                    }
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
