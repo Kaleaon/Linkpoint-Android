@@ -1508,7 +1508,11 @@ fun WorldActionSheet(
             statusMsg?.let {
                 val isUnpackAlert = trackingUnpack && (
                     it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
-                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString()
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString() ||
+                        (
+                            (unpackProgress as? UnpackProgressState.Done)?.wearWarning != null &&
+                                it == worldActionUnpackStatusMessage(unpackProgress)?.asString()
+                            )
                     )
                 Text(
                     text = it,
