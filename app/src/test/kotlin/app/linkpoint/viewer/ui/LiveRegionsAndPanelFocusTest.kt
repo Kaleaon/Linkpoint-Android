@@ -513,7 +513,9 @@ class LiveRegionsAndPanelFocusTest {
                 "ao_notecard_import_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogOfferAndPermissionSheets.kt" to listOf(
-                "ThemedInlineStatusText(",
+                "ThemedInlineStatusBanner(",
+                "LiveRegionMode.Assertive",
+                "offer_reconnecting_notice",
                 "script_permission_reconnecting_notice",
             ),
         )
