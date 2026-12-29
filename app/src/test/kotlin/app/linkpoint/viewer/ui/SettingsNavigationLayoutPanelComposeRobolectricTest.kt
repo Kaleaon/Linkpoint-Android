@@ -23,7 +23,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -35,6 +37,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -978,6 +982,138 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             "Live announcement contentDescription must update on first edit (got $descriptions)",
             descriptions?.any { it.contains("Groups") } == true,
         )
+    }
+
+    @Test
+    fun repeatedMoveUpKeepsFocusOnMovedDestinationAndHandsOffToMoveDownAtTopBoundary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        val initialOrder = host.navigationLayoutSettings.value.destinationOrder
+        val targetKey = initialOrder[2]
+        val displacedKey = initialOrder[1]
+
+        setPanelContent(host)
+
+        val moveUpButton = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey")
+        val _ = moveUpButton.performScrollTo()
+        val _ = moveUpButton.requestFocus().assertIsFocused()
+
+        // First move: index 2 -> 1; focus must follow the keyed destination row rather than staying on slot 2.
+        val _ = moveUpButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(1, host.navigationLayoutSettings.value.destinationOrder.indexOf(targetKey))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$displacedKey").assertIsNotFocused()
+
+        // Second move: index 1 -> 0; Move Up disables at index 0 and hands focus off to Move Down.
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(0, host.navigationLayoutSettings.value.destinationOrder.indexOf(targetKey))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey").assertIsFocused()
+    }
+
+    @Test
+    fun repeatedMoveDownKeepsFocusOnMovedDestinationAndHandsOffToMoveUpAtBottomBoundary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        val initialOrder = host.navigationLayoutSettings.value.destinationOrder
+        val lastIndex = initialOrder.lastIndex
+        val targetKey = initialOrder[lastIndex - 2]
+        val displacedKey = initialOrder[lastIndex - 1]
+
+        setPanelContent(host)
+
+        val moveDownButton = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey")
+        val _ = moveDownButton.performScrollTo()
+        val _ = moveDownButton.requestFocus().assertIsFocused()
+
+        // First move: lastIndex - 2 -> lastIndex - 1; focus must follow the keyed destination row.
+        val _ = moveDownButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(lastIndex - 1, host.navigationLayoutSettings.value.destinationOrder.indexOf(targetKey))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$displacedKey").assertIsNotFocused()
+
+        // Second move: lastIndex - 1 -> lastIndex; Move Down disables and hands focus off to Move Up.
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(lastIndex, host.navigationLayoutSettings.value.destinationOrder.indexOf(targetKey))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey").assertIsFocused()
+    }
+
+    @Test
+    fun unfocusedTouchTapAtBoundaryDoesNotStealFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        val targetKey = host.navigationLayoutSettings.value.destinationOrder[1]
+
+        setPanelContent(host)
+
+        val moveUpButton = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey")
+        val _ = moveUpButton.performScrollTo()
+        val _ = moveUpButton.assertIsNotFocused()
+        val _ = moveUpButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, host.navigationLayoutSettings.value.destinationOrder.indexOf(targetKey))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey").assertIsNotFocused()
+    }
+
+    @Test
+    fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
+        composeRule.setContent {
+            var index by remember { mutableStateOf(1) }
+            var totalCount by remember { mutableStateOf(2) }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NavigationLayoutDestinationRow(
+                    key = NavigationLayoutSettings.KEY_GROUPS,
+                    index = index,
+                    totalCount = totalCount,
+                    destination = NavDestination.GROUPS,
+                    destinationLabel = "Groups",
+                    isHidden = false,
+                    isProtected = false,
+                    chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                    isInActivePreview = true,
+                    isInWideRail = true,
+                    isSwapSource = false,
+                    pendingSwapSourceLabel = null,
+                    inlineFeedback = null,
+                    onMoveUp = {
+                        index = 0
+                        totalCount = 1
+                    },
+                    onMoveDown = {},
+                    onSwapClick = {},
+                    onToggleHidden = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val moveUpButton = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups")
+        val _ = moveUpButton.requestFocus().assertIsFocused()
+        val _ = moveUpButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_groups").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups").assertIsFocused()
     }
 
     private fun setPanelContent(
