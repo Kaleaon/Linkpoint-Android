@@ -852,10 +852,10 @@ class UiSemanticTokenGuardrailTest {
         // Shell & skin-native circular controls / core shape-inspection utilities
         "WorldChatBarSupport.kt",
         "components/LiquidGlassShaders.kt",
+        "components/RetroBevelAndSurfaceModifiers.kt",
         "components/SkinRadioControl.kt",
         "components/SkinSliderControl.kt",
         "components/SkinSwitchControl.kt",
-        "components/ThemedSurfacesAndCards.kt",
     )
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
