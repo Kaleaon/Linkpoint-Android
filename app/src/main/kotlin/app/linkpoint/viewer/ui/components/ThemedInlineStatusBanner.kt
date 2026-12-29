@@ -126,7 +126,7 @@ fun ThemedInlineStatusBanner(
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
     icon: ImageVector? = LinkpointIcons.Status.BadgeAlert,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    liveRegionMode: LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
+    liveRegionMode: LiveRegionMode? = if (tone == StatusBadgeTone.ERROR) {
         LiveRegionMode.Assertive
     } else {
         LiveRegionMode.Polite
@@ -147,7 +147,8 @@ fun ThemedInlineStatusBanner(
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
         LiveRegionMode.Polite -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
-        LiveRegionMode.Off -> Modifier
+        null -> Modifier
+        else -> Modifier
     }
 
     ThemedSurface(

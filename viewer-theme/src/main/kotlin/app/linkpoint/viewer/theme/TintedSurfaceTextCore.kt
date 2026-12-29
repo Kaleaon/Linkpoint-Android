@@ -122,7 +122,7 @@ fun resolveTintedSurfaceText(
             if (checkSecondary && ColorContrast.contrastRatio(candidate.secondaryContentColor, bg) < textFloor) {
                 return false
             }
-            if (checkBorder && ColorContrast.contrastRatio(border!!, bg) < chromeFloor) {
+            if (checkBorder && ColorContrast.contrastRatio(border, bg) < chromeFloor) {
                 return false
             }
         }

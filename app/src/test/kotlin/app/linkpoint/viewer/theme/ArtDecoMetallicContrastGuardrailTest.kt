@@ -344,7 +344,7 @@ class ArtDecoMetallicContrastGuardrailTest {
                         if (style.gradientStops != listOf(perimeter)) {
                             failures += "$tag: highContrast translucent gradientStops must equal listOf(perimeterColor)"
                         }
-                    } else if (extra.metallic?.enabled == true && extra.metallic.intensity > 0f) {
+                    } else if (extra.metallic?.let { it.enabled && it.intensity > 0f } == true) {
                         if (!style.useGradient || style.gradientStops.size < 2) {
                             failures += "$tag: standard translucent metallic style must preserve decorative gradient"
                         }
