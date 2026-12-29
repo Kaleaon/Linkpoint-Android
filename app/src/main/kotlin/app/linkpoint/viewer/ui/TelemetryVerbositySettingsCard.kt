@@ -114,7 +114,7 @@ internal fun TelemetryVerbositySettingsCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = density.cardPadding, vertical = density.listSpacing),
+                            .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
