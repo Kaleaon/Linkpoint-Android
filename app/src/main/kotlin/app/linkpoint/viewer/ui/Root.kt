@@ -1191,7 +1191,14 @@ internal fun Main(
                             )
                             val splitMode = postRailSplitState.worldSplitMode
                             val canSplit = splitMode.isDockedSplitCockpit
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
+                            val (baseWorldWeight, baseDockedWeight) = splitCockpitWeights(currentWindowClass)
+                            val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                                splitMode = splitMode,
+                                containerWidthDp = maxWidth.value,
+                                floatingStartInsetDp = floatingWorldStartInsetDp,
+                                baseWorldWeight = baseWorldWeight,
+                                baseDockedWeight = baseDockedWeight,
+                            )
                             SideEffect {
                                 if (activePostRailSplitState != postRailSplitState) {
                                     activePostRailSplitState = postRailSplitState

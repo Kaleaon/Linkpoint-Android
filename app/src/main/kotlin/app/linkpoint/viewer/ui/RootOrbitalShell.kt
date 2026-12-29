@@ -356,7 +356,8 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
     val primaryPaneWidth = when (splitMode) {
         SplitCockpitMode.BOOK -> viewportWidthDp * 0.5f
 
-        SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
+        SplitCockpitMode.WIDE_HORIZONTAL ->
+            startInset + (viewportWidthDp - startInset).coerceAtLeast(0.dp) * SPLIT_COCKPIT_WORLD_WEIGHT
 
         SplitCockpitMode.NONE,
         SplitCockpitMode.TABLETOP,
