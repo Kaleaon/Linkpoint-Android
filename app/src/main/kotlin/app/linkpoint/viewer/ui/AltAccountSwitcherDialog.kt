@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,14 +45,15 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
  * Multi-Account Alt Switcher + quick Presence status picker, accessible from the Top Bar
@@ -205,13 +207,12 @@ fun AltAccountSwitcherDialog(
 
             biometricSwitchError?.let { errText ->
                 item(key = "alt_dialog_biometric_error") {
-                    Text(
-                        text = errText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("alt_switch_biometric_error"),
+                    ThemedInlineStatusBanner(
+                        message = errText,
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("alt_switch_biometric_error"),
                     )
                 }
             }
