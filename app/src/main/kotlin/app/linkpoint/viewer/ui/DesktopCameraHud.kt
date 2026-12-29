@@ -311,8 +311,8 @@ internal fun DesktopCameraHud(
                     primaryColor = lcarsSweepColors.primarySweepColor,
                     secondaryColor = lcarsSweepColors.secondarySweepColor,
                     tertiaryColor = lcarsSweepColors.tertiarySweepColor,
-                    accentBlockWidth = 20.dp,
-                    endCapWidth = 14.dp,
+                    accentBlockWidth = look.lcars.compactSweepAccentBlockWidth,
+                    endCapWidth = look.lcars.compactSweepEndCapWidth,
                     endCapShape = hudChrome.titleCapShape,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)

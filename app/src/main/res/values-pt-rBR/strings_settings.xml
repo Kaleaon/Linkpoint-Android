@@ -3330,6 +3330,7 @@
     <string name="sound_ui_source_default_chime">Som padrão</string>
     <string name="sound_ui_source_muted">Silenciado</string>
     <string name="sound_ui_source_parent_muted">Silenciado pela categoria</string>
+    <string name="sound_ui_source_silent_notification_tone">Toque de notificação silencioso</string>
     <string name="sound_ui_uuid_error_malformed">Informe um UUID válido de 36 caracteres</string>
     <string name="sound_ui_uuid_error_sentinel">UUIDs nulos ou reservados não podem ser usados como sons da interface</string>
     <string name="sound_ui_uuid_field_label">UUID do ativo de som</string>

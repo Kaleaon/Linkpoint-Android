@@ -3330,6 +3330,7 @@
     <string name="sound_ui_source_default_chime">Son par défaut</string>
     <string name="sound_ui_source_muted">Coupé</string>
     <string name="sound_ui_source_parent_muted">Coupé par catégorie</string>
+    <string name="sound_ui_source_silent_notification_tone">Sonnerie de notification silencieuse</string>
     <string name="sound_ui_uuid_error_malformed">Saisissez un UUID valide de 36 caractères</string>
     <string name="sound_ui_uuid_error_sentinel">Les UUID nuls ou génériques ne peuvent pas servir de sons d\'interface</string>
     <string name="sound_ui_uuid_field_label">UUID du son</string>
