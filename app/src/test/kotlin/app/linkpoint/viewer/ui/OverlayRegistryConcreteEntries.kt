@@ -4484,5 +4484,5 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-    )
+    ) + OverlayRegistryEmbeddedEntries.ENTRIES
 }

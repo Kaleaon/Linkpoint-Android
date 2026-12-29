@@ -44,8 +44,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -415,24 +415,23 @@ fun AppearanceBottomSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 280.dp else 120.dp,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 360.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(0.88f)
+                .then(if (!isUnifiedScroll) Modifier.adaptiveSheetFillHeight(0.88f) else Modifier)
                 .testTag("appearance_sheet_body"),
         ) {
-            Column(
-                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-            ) {
+            Column(modifier = if (isUnifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 val isCompactStudioViewport = rememberIsCompactViewport()
@@ -495,7 +494,7 @@ fun AppearanceBottomSheet(
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
-                        if (unifiedScroll) {
+                        if (isUnifiedScroll) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -584,8 +583,7 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_palettes_two_column_row",
                             previewPaneTag = "appearance_palettes_preview_pane",
                             listTag = "appearance_palettes_list",
-                            unifiedScroll = unifiedScroll,
-                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
+                            modifier = Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -635,8 +633,7 @@ fun AppearanceBottomSheet(
                             twoColumnRowTag = "appearance_layouts_two_column_row",
                             previewPaneTag = "appearance_layouts_preview_pane",
                             listTag = "appearance_layouts_list",
-                            unifiedScroll = unifiedScroll,
-                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
+                            modifier = Modifier.weight(1f),
                             previewContent = { paneModifier ->
                                 Column(
                                     modifier = paneModifier,
@@ -849,7 +846,6 @@ private fun AppearanceStudioTwoPaneTab(
     twoColumnRowTag: String,
     previewPaneTag: String,
     listTag: String,
-    unifiedScroll: Boolean = false,
     modifier: Modifier = Modifier,
     previewContent: @Composable (Modifier) -> Unit,
     packsContent: @Composable (Modifier) -> Unit,
@@ -863,47 +859,7 @@ private fun AppearanceStudioTwoPaneTab(
         secondaryContent = packsContent,
         layoutKey = twoColumn,
     ) { movablePreview, movablePacks ->
-        if (unifiedScroll) {
-            // Unified scroll: the sheet itself scrolls, so panes render
-            // non-lazily with no nested verticalScroll, weight, or fillMaxHeight.
-            if (twoColumn) {
-                Row(
-                    modifier = modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = sheetPad)
-                        .testTag(twoColumnRowTag),
-                    horizontalArrangement = Arrangement.spacedBy(sheetGap),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    movablePreview(
-                        Modifier
-                            .weight(1f)
-                            .padding(vertical = sheetPad)
-                            .testTag(previewPaneTag),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = sheetPad)
-                            .testTag(listTag),
-                        verticalArrangement = Arrangement.spacedBy(sheetGap),
-                    ) {
-                        movablePacks(Modifier.fillMaxWidth())
-                    }
-                }
-            } else {
-                Column(
-                    modifier = modifier
-                        .fillMaxWidth()
-                        .padding(sheetPad)
-                        .testTag(listTag),
-                    verticalArrangement = Arrangement.spacedBy(sheetGap),
-                ) {
-                    movablePreview(Modifier.fillMaxWidth())
-                    movablePacks(Modifier.fillMaxWidth())
-                }
-            }
-        } else if (twoColumn) {
+        if (twoColumn) {
             Row(
                 modifier = modifier
                     .fillMaxWidth()
