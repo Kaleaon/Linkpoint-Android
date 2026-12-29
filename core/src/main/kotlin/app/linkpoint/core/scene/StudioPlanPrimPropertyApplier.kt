@@ -376,7 +376,7 @@ internal class StudioPlanPrimPropertyApplier(
     suspend fun flushPendingMaterials(
         pendingMaterials: PendingMaterialBatches,
         expectedRegionId: String,
-        onChunkFlushed: suspend (Set<Long>) -> Unit = {},
+        onChunkFlushed: suspend (touchedProjectPrimIds: Set<Long>) -> Unit = {},
     ): MaterialBatchFlushResult {
         val failedMaterialPrimIds = HashSet<Long>()
         for (chunk in pendingMaterials.pbrApplies.chunked(MAX_MATERIAL_UPDATES)) {

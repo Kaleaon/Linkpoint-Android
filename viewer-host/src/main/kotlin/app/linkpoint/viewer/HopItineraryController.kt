@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** Result of importing a shared [DecodedHopTour], indicating whether it was staged until next login. */
@@ -314,6 +315,18 @@ class HopItineraryController(
     }
 
     /**
+     * Evicts matching in-memory itinerary state if [accountScope] is currently bound and drops any
+     * queued background saves for [accountScope] without performing disk I/O.
+     */
+    internal fun evictAccountInMemory(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+    }
+
+    /**
      * Evicts matching in-memory itinerary state if [accountScope] is currently bound and removes
      * all persisted hop itinerary files for [accountScope].
      */
@@ -321,11 +334,7 @@ class HopItineraryController(
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && current.equals(normalized, ignoreCase = true)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.remove(scopeKey(normalized))
+            evictAccountInMemoryLocked(normalized)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -339,6 +348,26 @@ class HopItineraryController(
     }
 
     /**
+     * Evicts matching in-memory itinerary state synchronously and awaits removal of all persisted
+     * hop itinerary files for [accountScope] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearAccountAndAwait(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearAccount(normalized)
+        } else {
+            withContext(dispatcher) {
+                store.clearAccount(normalized)
+            }
+        }
+    }
+
+    /**
      * Evicts matching in-memory itinerary state if the bound account belongs to [gridCacheKey]
      * and purges all persisted hop itinerary directories for that grid.
      */
@@ -346,13 +375,7 @@ class HopItineraryController(
         if (gridCacheKey.isBlank()) return
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && HopItineraryStore.matchesGrid(current, safeGrid)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
-                HopItineraryStore.matchesGrid(pending.accountScope, safeGrid)
-            }
+            evictGridInMemoryLocked(safeGrid)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -362,6 +385,44 @@ class HopItineraryController(
                     store.clearGrid(gridCacheKey)
                 }
             }
+        }
+    }
+
+    /**
+     * Evicts matching in-memory itinerary state synchronously and awaits purging of all persisted
+     * hop itinerary directories for [gridCacheKey] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearGridAndAwait(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            evictGridInMemoryLocked(safeGrid)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearGrid(gridCacheKey)
+        } else {
+            withContext(dispatcher) {
+                store.clearGrid(gridCacheKey)
+            }
+        }
+    }
+
+    private fun evictAccountInMemoryLocked(normalized: String) {
+        val current = boundAccountScope
+        if (current != null && current.equals(normalized, ignoreCase = true)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.remove(scopeKey(normalized))
+    }
+
+    private fun evictGridInMemoryLocked(safeGrid: String) {
+        val current = boundAccountScope
+        if (current != null && HopItineraryStore.matchesGrid(current, safeGrid)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
+            HopItineraryStore.matchesGrid(pending.accountScope, safeGrid)
         }
     }
 

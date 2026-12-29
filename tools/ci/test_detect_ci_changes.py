@@ -2222,7 +2222,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
                 self.assertEqual(outputs["sensitive_categories"], expected_categories)
                 self.assertEqual(outputs["automerge_eligible"], expected_automerge)
 
-    def test_zero_file_pr_merge_commit_skips_code_jobs_and_passes_sensitive_gate(self) -> None:
+    def test_zero_file_pr_merge_commit_skips_code_jobs_and_fails_closed_on_sensitive_gate(self) -> None:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         origin = base / "origin"
         origin.mkdir()
@@ -2259,9 +2259,25 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertIn("Empty diff (0 changed files)", reason)
 
         sensitive_result, _ = detector.detect_sensitive_classification("pull_request", repo_root=str(shallow))
-        self.assertFalse(sensitive_result["sensitive"])
-        self.assertEqual(sensitive_result["sensitive_categories"], [])
-        self.assertTrue(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["sensitive"])
+        self.assertEqual(sensitive_result["sensitive_categories"], ["empty_diff"])
+        self.assertFalse(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["empty_diff"])
+
+        # evaluate_sensitive_gate fails closed on empty_diff even with an approving code-owner review.
+        gate_passed, gate_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="empty_diff",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="999",
+            head_sha="abc123",
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": "abc123", "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(gate_passed)
+        self.assertIn("0 changed files", gate_msg)
 
         out_file = shallow / "github_output.txt"
         rc = detector.main([
@@ -2276,16 +2292,17 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
         gate_passed, _ = detector.evaluate_sensitive_gate(
             event_name="pull_request",
             sensitive=outputs["sensitive"] != "false",
             sensitive_categories=outputs["sensitive_categories"],
         )
-        self.assertTrue(gate_passed)
+        self.assertFalse(gate_passed)
 
 
 class SensitivePathClassificationTest(unittest.TestCase):
@@ -2773,6 +2790,14 @@ class SensitivePathGateTest(unittest.TestCase):
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
             reusable_gate_text,
         )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')",
+            reusable_gate_text,
+        )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && steps.changes.outputs.empty_diff == 'true'",
+            reusable_gate_text,
+        )
         self.assertIn("if: steps.changes.outputs.sensitive == 'false'", reusable_gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
@@ -3094,9 +3119,10 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
     def test_fetch_pr_changed_files_from_api_returns_none_on_error_or_missing_args(self) -> None:
         self.assertIsNone(detector.fetch_pr_changed_files_from_api("", "42"))
@@ -3712,20 +3738,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
-        ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
+        ci_concurrency = ci_workflow.get("concurrency") or {}
+        ci_group = str(ci_concurrency.get("group") or "")
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
         self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
-        self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
-            ci_text,
+        self.assertEqual(
+            ci_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
+        self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertNotIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
-        self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
             ci_text,
@@ -3901,8 +3928,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks plus the non-dry-run Gradle Project Isolation
-        # and Android module Spotless verification step;
+        # app-checks runs app/library checks, the non-PR verification dependency cache
+        # warmup, and the non-dry-run Gradle Project Isolation verification step;
         # app-build assembles the release APK and runs an ARM64 instrumentation/benchmark APK
         # task-graph --dry-run guard;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
@@ -3912,7 +3939,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 2,
+            "app-checks": 3,
             "app-build": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,

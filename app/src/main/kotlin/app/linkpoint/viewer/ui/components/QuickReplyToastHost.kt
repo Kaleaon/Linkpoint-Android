@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.ChatDraftRecompositionHooks
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
@@ -362,10 +365,19 @@ private fun QuickReplyToastCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             ) {
+                val openInteractionSource = remember(item.conversationKey) { MutableInteractionSource() }
+                val openShape = LocalLinkpointLook.current.tileShape
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .linkpointFocusRingIndicator(openInteractionSource, shape = openShape)
+                        .themedInteractiveState(
+                            interactionSource = openInteractionSource,
+                            shape = openShape,
+                        )
                         .audioClickable(
+                            interactionSource = openInteractionSource,
+                            indication = LocalIndication.current,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.quick_reply_open),
                             onClick = onOpen,
