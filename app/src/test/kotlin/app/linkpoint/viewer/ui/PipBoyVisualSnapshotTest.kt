@@ -95,6 +95,8 @@ import kotlin.math.PI
 object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "PipBoyVisualSnapshotTest",
     testMethodNames = listOf(
+        "compactFlipPhone320dpPipBoyShellTelemetryCollapsed",
+        "compactFlipPhone320dpPipBoyShellTelemetryExpanded",
         "compactLandscape640dpPipBoyChatSubViewTopDocked",
         "compactLandscape640dpPipBoyInventoryTopDocked",
         "compactLandscape640dpPipBoyPeopleHubTopDocked",
@@ -462,6 +464,58 @@ class PipBoyVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
+    }
+
+    private fun captureCompactFlipPhone320dpPipBoyShell(expandTelemetry: Boolean) {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Compact Flip Console",
+                        subtitle = "Vault-Tec Link // Active",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "On-demand telemetry toggle stays accessible in single-line header.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        if (expandTelemetry) {
+            advanceDeterministicFrames(frameCount = 4)
+            val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactFlipPhone320dpPipBoyShellTelemetryCollapsed() {
+        captureCompactFlipPhone320dpPipBoyShell(expandTelemetry = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactFlipPhone320dpPipBoyShellTelemetryExpanded() {
+        captureCompactFlipPhone320dpPipBoyShell(expandTelemetry = true)
     }
 
     @Test
