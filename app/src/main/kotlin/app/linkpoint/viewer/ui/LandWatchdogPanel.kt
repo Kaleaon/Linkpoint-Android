@@ -759,7 +759,7 @@ internal fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
         ThemedDialog(
             title = stringResource(R.string.land_watchdog_panel_title),
             onDismissRequest = { showLandWatchdogDialog = false },
-            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            archetype = AdaptiveDialogArchetype.STANDARD,
             modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
             confirmButton = {
                 ThemedButton(

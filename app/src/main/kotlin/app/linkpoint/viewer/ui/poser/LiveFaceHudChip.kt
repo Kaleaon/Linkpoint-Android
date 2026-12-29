@@ -93,6 +93,8 @@ fun rememberWorldLiveFacePuppeteerBinding(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.LIVE_FACE_PUPPETEERING,
+        onGranted = { controller.setEnabled(true) },
+        onDenied = { controller.onCameraPermissionDenied() },
     )
 
     LaunchedEffect(
@@ -157,10 +159,7 @@ fun rememberWorldLiveFacePuppeteerBinding(
             if (liveFaceState.isStreaming) {
                 controller.setEnabled(false)
             } else {
-                cameraPermissionRequester.request(
-                    onGranted = { controller.setEnabled(true) },
-                    onDenied = { controller.onCameraPermissionDenied() },
-                )
+                cameraPermissionRequester.request()
             }
         }
     }

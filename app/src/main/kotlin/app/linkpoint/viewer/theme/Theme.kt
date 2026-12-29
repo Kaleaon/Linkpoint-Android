@@ -310,6 +310,8 @@ fun LinkpointTheme(
     compactDensityEnabled: Boolean = false,
     uiEffectsState: UiEffectsState? = null,
     highContrastOverride: Boolean? = null,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    dyslexiaReadingModeEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDarkTheme = isSystemInDarkTheme()
@@ -342,6 +344,7 @@ fun LinkpointTheme(
         customTheme,
         layout.key,
         effectiveHighContrast,
+        colorVisionMode,
     ) {
         if (rawDynamicScheme != null) {
             buildLinkpointColorScheme(
@@ -349,9 +352,15 @@ fun LinkpointTheme(
                 isLight = !systemDarkTheme,
                 layout = layout,
                 highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
             )
         } else {
-            buildLinkpointColorScheme(effectivePalette, layout, highContrast = effectiveHighContrast)
+            buildLinkpointColorScheme(
+                palette = effectivePalette,
+                layout = layout,
+                highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
+            )
         }
     }
     val extra = remember(
@@ -363,6 +372,7 @@ fun LinkpointTheme(
         layout.key,
         scheme,
         effectiveHighContrast,
+        colorVisionMode,
     ) {
         if (rawDynamicScheme != null) {
             buildLinkpointExtraColors(
@@ -371,6 +381,7 @@ fun LinkpointTheme(
                 layout = layout,
                 scheme = scheme,
                 highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
             )
         } else {
             buildLinkpointExtraColors(
@@ -378,6 +389,7 @@ fun LinkpointTheme(
                 layout = layout,
                 scheme = scheme,
                 highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
             )
         }
     }
@@ -438,7 +450,13 @@ fun LinkpointTheme(
     }
     val packGeometry = remember(layout.key) { LpLayoutModel.geometryFor(layout.key) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
-    val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
+    val typography = remember(layout.key, largeTypeEnabled, dyslexiaReadingModeEnabled) {
+        LayoutPacks.typographyFor(
+            pack = layout,
+            largeTypeEnabled = largeTypeEnabled,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+        )
+    }
 
     val view = LocalView.current
     val activity = LocalActivity.current
@@ -484,6 +502,8 @@ fun LinkpointTheme(
         LocalBackdropBlurController provides backdropBlurController,
         LocalDecorativeMotionAllowed provides decorativeMotionAllowed,
         LocalLargeTypeEnabled provides largeTypeEnabled,
+        LocalColorVisionMode provides colorVisionMode,
+        LocalDyslexiaReadingModeEnabled provides dyslexiaReadingModeEnabled,
     ) {
         MaterialTheme(
             colorScheme = scheme,

@@ -177,6 +177,18 @@ internal fun OutfitsWornAttachPickerAndConflictHost(
     onStatus: (OutfitStatusMessage) -> Unit,
 ) {
     attachPickerItem?.let { pendingAttach ->
+        val defaultReplacePreview = remember(
+            pendingAttach,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            occupancySnapshot,
+        ) {
+            host.session.previewAttachConflict(
+                item = pendingAttach,
+                attachmentPt = 0,
+                add = false,
+            )
+        }
         val pointBlockReason = remember(
             pendingAttach,
             rlvaEnabled,
@@ -199,15 +211,17 @@ internal fun OutfitsWornAttachPickerAndConflictHost(
             pointBlockReason = pointBlockReason,
             selectionEnabled = isConnected && !isOutfitMutationBusy,
             occupancySnapshot = occupancySnapshot,
+            defaultReplacePreview = defaultReplacePreview,
             initialFilter = attachPickerInitialFilter,
             onSelect = { encodedPt, ptName, add ->
                 if (!isConnected || isOutfitMutationBusy) return@AttachmentPointPickerDialog
+                val basePt = encodedPt and 0x7F
                 val preview = host.session.previewAttachConflict(
                     item = pendingAttach,
-                    attachmentPt = encodedPt and 0x7F,
+                    attachmentPt = basePt,
                     add = add,
                 )
-                if (preview.exceedsAttachmentCap) {
+                if (shouldOpenPickerAttachConflictSheet(basePt, preview, defaultReplacePreview)) {
                     onDismissAttachPicker()
                     onSetPendingAttachConflict(preview)
                     return@AttachmentPointPickerDialog

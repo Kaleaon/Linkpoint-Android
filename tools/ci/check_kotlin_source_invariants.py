@@ -137,6 +137,7 @@ from ui_semantic_token_invariants import (  # noqa: E402
     check_ui_semantic_token_invariants,
     collect_lcars_branch_lines,
     default_ui_token_exemption_manifest,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_corner_large_clamp_and_percent_shape_violations,
     find_density_adoption_violations,
     find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations,

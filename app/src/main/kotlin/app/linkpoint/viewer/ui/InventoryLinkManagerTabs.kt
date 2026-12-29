@@ -95,7 +95,7 @@ internal fun ColumnScope.LinkManagerReplaceTab(
             .weight(1f, fill = false)
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
             .testTag("link_manager_replace_list"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
     ) {
         // Source item card
         item(key = "replace_source_card") {

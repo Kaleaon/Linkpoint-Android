@@ -592,6 +592,10 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val screenCatalogFile: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val navigationTaxonomyFile: RegularFileProperty
+
     @get:OutputFile
     abstract val resultFile: RegularFileProperty
 
@@ -602,6 +606,7 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
         val liveSkinContracts = skinContractsFile.get().asFile
         val liveIconRegistry = iconRegistryFile.get().asFile
         val liveScreenCatalog = screenCatalogFile.get().asFile
+        val liveNavigationTaxonomy = navigationTaxonomyFile.get().asFile
         val marker = resultFile.get().asFile
         marker.delete()
         val tempRoot = Files.createTempDirectory("skin-contracts-verifier-test-").toFile()
@@ -889,6 +894,78 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
             expectFailure("screen catalog upstream provenance mismatch", "upstream provenance mismatch") {
                 ScreenCatalogVerifier.verify(
                     screenCatalogFile = driftedCatalogAndroidFile,
+                    upstreamDesignRepoDir = mockUpstreamRepo,
+                )
+            }
+
+            // 13. Navigation taxonomy live snapshot passes offline provenance verification.
+            NavigationTaxonomyVerifier.verify(liveNavigationTaxonomy)
+
+            // 14. Hand-editing navigation-taxonomy.v1.json fails offline on contentHash mismatch.
+            val tamperedTaxonomyMap =
+                JsonSlurper().parseText(liveNavigationTaxonomy.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            tamperedTaxonomyMap["description"] = "Tampered local navigation taxonomy description"
+            val tamperedTaxonomyFile = File(tempRoot, "tampered-navigation-taxonomy.json")
+            writeJson(tamperedTaxonomyFile, tamperedTaxonomyMap)
+            expectFailure("tampered navigation taxonomy contentHash", "contentHash mismatch") {
+                NavigationTaxonomyVerifier.verify(tamperedTaxonomyFile)
+            }
+
+            // 15. Recomputing contentHash without matching sourceContentHash fails provenance check.
+            tamperedTaxonomyMap["contentHash"] = SkinContractsVerifier.computeContentHash(tamperedTaxonomyMap)
+            val mismatchedTaxonomySourceFile = File(tempRoot, "mismatched-taxonomy-source-hash.json")
+            writeJson(mismatchedTaxonomySourceFile, tamperedTaxonomyMap)
+            expectFailure("mismatched navigation taxonomy sourceContentHash", "sourceContentHash mismatch") {
+                NavigationTaxonomyVerifier.verify(mismatchedTaxonomySourceFile)
+            }
+
+            // 16. Cross-repo git verification for navigation-taxonomy.v1.json passes for matching commit and fails for drifted commit.
+            val liveTaxonomyClone =
+                JsonSlurper().parseText(liveNavigationTaxonomy.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val upstreamTaxonomyPayload =
+                liveTaxonomyClone.toMutableMap().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                }
+            val upstreamTaxonomyFile = File(mockUpstreamRepo, "docs/navigation-taxonomy.v1.json")
+            writeJson(upstreamTaxonomyFile, upstreamTaxonomyPayload)
+            runGit(mockUpstreamRepo, "add", "docs/navigation-taxonomy.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "matching upstream navigation taxonomy")
+            val matchingTaxonomyCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val syncedTaxonomyAndroid =
+                liveTaxonomyClone.toMutableMap().apply {
+                    put("sourceCommit", matchingTaxonomyCommit)
+                }
+            val syncedTaxonomyAndroidFile = File(tempRoot, "synced-navigation-taxonomy.json")
+            writeJson(syncedTaxonomyAndroidFile, syncedTaxonomyAndroid)
+            NavigationTaxonomyVerifier.verify(
+                navigationTaxonomyFile = syncedTaxonomyAndroidFile,
+                upstreamDesignRepoDir = mockUpstreamRepo,
+            )
+
+            val driftedUpstreamTaxonomy =
+                liveTaxonomyClone.toMutableMap().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                    put("description", "Upstream changed navigation taxonomy")
+                }
+            writeJson(upstreamTaxonomyFile, driftedUpstreamTaxonomy)
+            runGit(mockUpstreamRepo, "add", "docs/navigation-taxonomy.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "drifted upstream navigation taxonomy")
+            val driftedTaxonomyCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val driftedTaxonomyAndroid =
+                liveTaxonomyClone.toMutableMap().apply {
+                    put("sourceCommit", driftedTaxonomyCommit)
+                }
+            val driftedTaxonomyAndroidFile = File(tempRoot, "drifted-navigation-taxonomy.json")
+            writeJson(driftedTaxonomyAndroidFile, driftedTaxonomyAndroid)
+            expectFailure("navigation taxonomy upstream provenance mismatch", "upstream provenance mismatch") {
+                NavigationTaxonomyVerifier.verify(
+                    navigationTaxonomyFile = driftedTaxonomyAndroidFile,
                     upstreamDesignRepoDir = mockUpstreamRepo,
                 )
             }

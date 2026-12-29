@@ -453,7 +453,7 @@ class WorldRenderer(
     internal var appliedTransparentPassthrough: Boolean = false
     internal var appliedArCoreBackdrop: Boolean = false
     internal var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
-    internal var studioLightEntity: Int? = null
+    internal val studioLightEntities: IntArray = IntArray(app.linkpoint.core.scene.StudioLightSlot.entries.size)
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -748,6 +748,9 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
@@ -776,6 +779,7 @@ class WorldRenderer(
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

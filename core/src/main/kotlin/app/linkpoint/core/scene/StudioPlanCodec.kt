@@ -2,13 +2,18 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsReadLimits
+import app.linkpoint.core.sim.PfsSchemaMigration
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -34,16 +39,18 @@ object StudioPlanCodec {
     const val MAX_PLAN_BYTES: Long = 16L * 1024L * 1024L
 
     /**
-     * Decode a `.pfs` binary [InputStream] into a [PrimforgeProject] under [limits].
+     * Decode a `.pfs` binary [InputStream] into a [PfsImportResult] under [limits].
      *
      * Canonical `.pfs` ZIP archives (`PK\x03\x04` / `PK\x05\x06`) are decoded via
-     * [PrimforgeProjectCodec.read]. Legacy UTF-8 JSON fixtures starting with `{` are decoded via
-     * the read-only [parse] fallback and converted to [PrimforgeProject].
+     * [PrimforgeProjectCodec.read] using [migrations]. Legacy UTF-8 JSON fixtures are decoded via
+     * the read-only [parse] fallback, converted to [PrimforgeProject], and checked for missing
+     * referenced assets.
      */
-    fun readProject(
+    fun readProjectResult(
         input: InputStream,
         limits: PfsReadLimits = PfsReadLimits(),
-    ): PrimforgeProject {
+        migrations: List<PfsSchemaMigration> = PrimforgeProjectCodec.DEFAULT_MIGRATIONS,
+    ): PfsImportResult {
         val pushback = PushbackInputStream(input, 4)
         val header = ByteArray(4)
         val bytesRead = readFullyUpTo(pushback, header)
@@ -62,7 +69,11 @@ object StudioPlanCodec {
 
         if (isZipHeader) {
             return try {
-                PrimforgeProjectCodec.read(input = pushback, limits = limits).project
+                PrimforgeProjectCodec.read(
+                    input = pushback,
+                    limits = limits,
+                    migrations = migrations,
+                )
             } catch (e: StudioPlanParseException) {
                 throw e
             } catch (e: Exception) {
@@ -77,11 +88,32 @@ object StudioPlanCodec {
             }
         }
 
-        // Read-only legacy JSON fallback bounded by limits.maxTotalUncompressedBytes and limits.maxPrims.
-        val rawBytes = readBoundedBytes(pushback, limits.maxTotalUncompressedBytes)
+        // Read-only legacy JSON fallback bounded by PfsReadLimits.
+        val maxJsonBytes = minOf(limits.maxEntryBytes, limits.maxTotalUncompressedBytes)
+        val rawBytes = readBoundedBytes(pushback, maxJsonBytes)
         val rawText = String(rawBytes, Charsets.UTF_8)
-        return parse(rawText, maxPrims = limits.maxPrims).toPrimforgeProject()
+        val project = parse(rawText, maxPrims = limits.maxPrims).toPrimforgeProject()
+        val missingAssetIds = PrimforgeProjectCodec.collectMissingAssetIds(
+            prims = project.prims,
+            pbrMaterials = project.pbrMaterials,
+            bundledIds = project.assets.keys,
+        )
+        return PfsImportResult(
+            project = project,
+            missingAssetIds = missingAssetIds,
+            appliedMigrations = emptyList(),
+        )
     }
+
+    /**
+     * Decode a `.pfs` binary [InputStream] into a [PrimforgeProject] under [limits].
+     *
+     * Delegates to [readProjectResult] and returns the decoded [PrimforgeProject].
+     */
+    fun readProject(
+        input: InputStream,
+        limits: PfsReadLimits = PfsReadLimits(),
+    ): PrimforgeProject = readProjectResult(input = input, limits = limits).project
 
     /** Read-only legacy UTF-8 JSON `.pfs` studio plan parser retained for backward compatibility. */
     fun parse(rawJson: String, maxPrims: Int = PfsReadLimits().maxPrims): StudioPlan {
@@ -89,41 +121,43 @@ object StudioPlanCodec {
         if (trimmed.isEmpty()) {
             throw StudioPlanParseException(StudioPlanParseFailure.EmptyFile)
         }
-        val root = try {
-            Json.parseToJsonElement(trimmed).jsonObject
+        return try {
+            val root = Json.parseToJsonElement(trimmed).jsonObject
+            val version = root.optionalInt("version") ?: CURRENT_SCHEMA_VERSION
+            if (version != CURRENT_SCHEMA_VERSION) {
+                throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(version, CURRENT_SCHEMA_VERSION))
+            }
+            val planName = root.optionalString("name")?.trim().orEmpty().ifBlank { "Studio Plan" }
+            val primArray = root.optionalArray("prims") ?: JsonArray(emptyList())
+            if (primArray.size > maxPrims) {
+                throw StudioPlanParseException(StudioPlanParseFailure.PrimLimitExceeded(primArray.size, maxPrims))
+            }
+            val prims = primArray.mapIndexed { idx, el ->
+                parsePrim(el.jsonObject, idx)
+            }
+            val rootIndex = root.optionalInt("rootIndex") ?: 0
+            if (prims.isNotEmpty() && rootIndex !in prims.indices) {
+                throw StudioPlanParseException(
+                    StudioPlanParseFailure.RootIndexOutOfRange(
+                        rootIndex = rootIndex,
+                        primCount = prims.size,
+                    ),
+                )
+            }
+            val localTextures = root.optionalArray("localTextures")?.map { el ->
+                parseLocalTexture(el.jsonObject)
+            }.orEmpty()
+            StudioPlan(
+                name = planName,
+                prims = prims,
+                rootIndex = if (prims.isEmpty()) 0 else rootIndex,
+                localTextures = localTextures,
+            )
+        } catch (e: StudioPlanParseException) {
+            throw e
         } catch (e: Exception) {
             throw StudioPlanParseException(StudioPlanParseFailure.InvalidJson, e)
         }
-        val version = root["version"]?.jsonPrimitive?.intOrNull ?: CURRENT_SCHEMA_VERSION
-        if (version != CURRENT_SCHEMA_VERSION) {
-            throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(version, CURRENT_SCHEMA_VERSION))
-        }
-        val planName = root["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Plan" }
-        val primArray = root["prims"]?.jsonArray ?: JsonArray(emptyList())
-        if (primArray.size > maxPrims) {
-            throw StudioPlanParseException(StudioPlanParseFailure.PrimLimitExceeded(primArray.size, maxPrims))
-        }
-        val prims = primArray.mapIndexed { idx, el ->
-            parsePrim(el.jsonObject, idx)
-        }
-        val rootIndex = root["rootIndex"]?.jsonPrimitive?.intOrNull ?: 0
-        if (prims.isNotEmpty() && rootIndex !in prims.indices) {
-            throw StudioPlanParseException(
-                StudioPlanParseFailure.RootIndexOutOfRange(
-                    rootIndex = rootIndex,
-                    primCount = prims.size,
-                ),
-            )
-        }
-        val localTextures = root["localTextures"]?.jsonArray?.map { el ->
-            parseLocalTexture(el.jsonObject)
-        }.orEmpty()
-        return StudioPlan(
-            name = planName,
-            prims = prims,
-            rootIndex = if (prims.isEmpty()) 0 else rootIndex,
-            localTextures = localTextures,
-        )
     }
 
     private fun readFullyUpTo(input: InputStream, buffer: ByteArray): Int {
@@ -153,55 +187,75 @@ object StudioPlanCodec {
     }
 
     private fun parsePrim(obj: JsonObject, index: Int): StudioPlanPrim {
-        val name = obj["name"]?.jsonPrimitive?.content?.take(63)?.ifBlank { "Prim ${index + 1}" }
+        val name = obj.optionalString("name")?.take(63)?.ifBlank { "Prim ${index + 1}" }
             ?: "Prim ${index + 1}"
-        val description = obj["description"]?.jsonPrimitive?.content?.take(127).orEmpty()
-        val params = obj["params"]?.jsonObject?.let(::parsePrimParams) ?: PrimParams()
-        val presetName = obj["preset"]?.jsonPrimitive?.content
+        val description = obj.optionalString("description")?.take(127).orEmpty()
+        val params = obj.optionalObject("params")?.let(::parsePrimParams) ?: PrimParams()
+        val presetName = obj.optionalString("preset")
         val preset = PrimPreset.entries.firstOrNull { it.name.equals(presetName, ignoreCase = true) }
             ?: inferPrimPreset(params)
-        val positionOffset = obj["positionOffset"]?.jsonArray?.let(::parseVec3) ?: Vec3.ZERO
-        val rotation = obj["rotation"]?.jsonArray?.let(::parseQuat) ?: Quat.IDENTITY
-        val scale = obj["scale"]?.jsonArray?.let(::parseVec3) ?: Vec3(0.5f, 0.5f, 0.5f)
-        val flags = obj["flags"]?.jsonObject?.let { f ->
+        val positionOffset = obj.optionalArray("positionOffset")?.let(::parseVec3) ?: Vec3.ZERO
+        val rotation = obj.optionalArray("rotation")?.let(::parseQuat) ?: Quat.IDENTITY
+        val scale = obj.optionalArray("scale")?.let(::parseVec3) ?: Vec3(0.5f, 0.5f, 0.5f)
+        val flags = obj.optionalObject("flags")?.let { f ->
             StudioPlanFlags(
-                usePhysics = f["usePhysics"]?.jsonPrimitive?.booleanOrNull ?: false,
-                isTemporary = f["isTemporary"]?.jsonPrimitive?.booleanOrNull ?: false,
-                isPhantom = f["isPhantom"]?.jsonPrimitive?.booleanOrNull ?: false,
-                castShadows = f["castShadows"]?.jsonPrimitive?.booleanOrNull ?: false,
+                usePhysics = f.optionalBoolean("usePhysics") ?: false,
+                isTemporary = f.optionalBoolean("isTemporary") ?: false,
+                isPhantom = f.optionalBoolean("isPhantom") ?: false,
+                castShadows = f.optionalBoolean("castShadows") ?: false,
             )
         } ?: StudioPlanFlags()
-        val light = obj["light"]?.jsonObject?.let { l ->
+        val light = obj.optionalObject("light")?.let { l ->
             LightParams(
-                colorR = l["colorR"]?.jsonPrimitive?.floatOrNull ?: 1f,
-                colorG = l["colorG"]?.jsonPrimitive?.floatOrNull ?: 1f,
-                colorB = l["colorB"]?.jsonPrimitive?.floatOrNull ?: 1f,
-                intensity = l["intensity"]?.jsonPrimitive?.floatOrNull ?: 1f,
-                radius = l["radius"]?.jsonPrimitive?.floatOrNull ?: 10f,
-                falloff = l["falloff"]?.jsonPrimitive?.floatOrNull ?: 0.75f,
-                cutoff = l["cutoff"]?.jsonPrimitive?.floatOrNull ?: 0f,
+                colorR = l.optionalFloat("colorR") ?: 1f,
+                colorG = l.optionalFloat("colorG") ?: 1f,
+                colorB = l.optionalFloat("colorB") ?: 1f,
+                intensity = l.optionalFloat("intensity") ?: 1f,
+                radius = l.optionalFloat("radius") ?: 10f,
+                falloff = l.optionalFloat("falloff") ?: 0.75f,
+                cutoff = l.optionalFloat("cutoff") ?: 0f,
             )
         }
-        val lightImage = obj["lightImage"]?.jsonObject?.let { li ->
-            val texId = parseUuid(li["texture"]?.jsonPrimitive?.content) ?: Llsd.NIL_UUID
+        val lightImage = obj.optionalObject("lightImage")?.let { li ->
+            val texId = parseUuid(li.optionalString("texture")) ?: Llsd.NIL_UUID
             LightImageParams(
                 texture = texId,
-                fov = li["fov"]?.jsonPrimitive?.floatOrNull ?: LightImageParams.DEFAULT.fov,
-                focus = li["focus"]?.jsonPrimitive?.floatOrNull ?: 0f,
-                ambiance = li["ambiance"]?.jsonPrimitive?.floatOrNull ?: 0f,
+                fov = li.optionalFloat("fov") ?: LightImageParams.DEFAULT.fov,
+                focus = li.optionalFloat("focus") ?: 0f,
+                ambiance = li.optionalFloat("ambiance") ?: 0f,
             )
         }
-        val flexible = obj["flexible"]?.jsonObject?.let { fl ->
+        val flexible = obj.optionalObject("flexible")?.let { fl ->
             FlexibleParams(
-                softness = fl["softness"]?.jsonPrimitive?.intOrNull ?: 2,
-                gravity = fl["gravity"]?.jsonPrimitive?.floatOrNull ?: 0.3f,
-                drag = fl["drag"]?.jsonPrimitive?.floatOrNull ?: 2.0f,
-                wind = fl["wind"]?.jsonPrimitive?.floatOrNull ?: 0.0f,
-                tension = fl["tension"]?.jsonPrimitive?.floatOrNull ?: 1.0f,
-                force = fl["force"]?.jsonArray?.let(::parseVec3) ?: Vec3.ZERO,
+                softness = fl.optionalInt("softness") ?: 2,
+                gravity = fl.optionalFloat("gravity") ?: 0.3f,
+                drag = fl.optionalFloat("drag") ?: 2.0f,
+                wind = fl.optionalFloat("wind") ?: 0.0f,
+                tension = fl.optionalFloat("tension") ?: 1.0f,
+                force = fl.optionalArray("force")?.let(::parseVec3) ?: Vec3.ZERO,
             )
         }
-        val textures = obj["textures"]?.jsonObject?.let(::parseTextureEntry)
+        val textures = obj.optionalObject("textures")?.let(::parseTextureEntry)
+        val sculpt = obj.optionalObject("sculpt")?.let { sc ->
+            parseUuid(sc.optionalString("assetId"))?.let { assetId ->
+                SculptInfo(
+                    assetId = assetId,
+                    type = sc.optionalInt("type") ?: 1,
+                )
+            }
+        }
+        val physicsData = obj.optionalObject("physicsData")?.let { pd ->
+            ObjectPhysicsData(
+                physicsShapeType = pd.optionalInt("physicsShapeType") ?: ObjectPhysicsData.PHYSICS_SHAPE_PRIM,
+                density = pd.optionalFloat("density") ?: ObjectPhysicsData.DEFAULT_DENSITY,
+                friction = pd.optionalFloat("friction") ?: ObjectPhysicsData.DEFAULT_FRICTION,
+                restitution = pd.optionalFloat("restitution") ?: ObjectPhysicsData.DEFAULT_RESTITUTION,
+                gravityMultiplier = pd.optionalFloat("gravityMultiplier") ?: ObjectPhysicsData.DEFAULT_GRAVITY_MULTIPLIER,
+            )
+        }
+        val materialIds = obj.optionalArray("materialIds")?.mapNotNull { el ->
+            if (el is JsonNull) null else parseUuid(el.jsonPrimitive.contentOrNull)
+        }.orEmpty()
         return StudioPlanPrim(
             name = name,
             description = description,
@@ -215,35 +269,38 @@ object StudioPlanCodec {
             lightImage = lightImage,
             flexible = flexible,
             textures = textures,
+            sculpt = sculpt,
+            physicsData = physicsData,
+            materialIds = materialIds,
         )
     }
 
     private fun parsePrimParams(obj: JsonObject): PrimParams = PrimParams(
-        pathCurve = obj["pathCurve"]?.jsonPrimitive?.intOrNull ?: 0x10,
-        profileCurve = obj["profileCurve"]?.jsonPrimitive?.intOrNull ?: 1,
-        pathBegin = obj["pathBegin"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        pathEnd = obj["pathEnd"]?.jsonPrimitive?.floatOrNull ?: 1f,
-        pathScaleX = obj["pathScaleX"]?.jsonPrimitive?.floatOrNull ?: 1f,
-        pathScaleY = obj["pathScaleY"]?.jsonPrimitive?.floatOrNull ?: 1f,
-        shearX = obj["shearX"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        shearY = obj["shearY"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        twist = obj["twist"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        twistBegin = obj["twistBegin"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        radiusOffset = obj["radiusOffset"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        taperX = obj["taperX"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        taperY = obj["taperY"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        revolutions = obj["revolutions"]?.jsonPrimitive?.floatOrNull ?: 1f,
-        skew = obj["skew"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        profileBegin = obj["profileBegin"]?.jsonPrimitive?.floatOrNull ?: 0f,
-        profileEnd = obj["profileEnd"]?.jsonPrimitive?.floatOrNull ?: 1f,
-        profileHollow = obj["profileHollow"]?.jsonPrimitive?.floatOrNull ?: 0f,
+        pathCurve = obj.optionalInt("pathCurve") ?: 0x10,
+        profileCurve = obj.optionalInt("profileCurve") ?: 1,
+        pathBegin = obj.optionalFloat("pathBegin") ?: 0f,
+        pathEnd = obj.optionalFloat("pathEnd") ?: 1f,
+        pathScaleX = obj.optionalFloat("pathScaleX") ?: 1f,
+        pathScaleY = obj.optionalFloat("pathScaleY") ?: 1f,
+        shearX = obj.optionalFloat("shearX") ?: 0f,
+        shearY = obj.optionalFloat("shearY") ?: 0f,
+        twist = obj.optionalFloat("twist") ?: 0f,
+        twistBegin = obj.optionalFloat("twistBegin") ?: 0f,
+        radiusOffset = obj.optionalFloat("radiusOffset") ?: 0f,
+        taperX = obj.optionalFloat("taperX") ?: 0f,
+        taperY = obj.optionalFloat("taperY") ?: 0f,
+        revolutions = obj.optionalFloat("revolutions") ?: 1f,
+        skew = obj.optionalFloat("skew") ?: 0f,
+        profileBegin = obj.optionalFloat("profileBegin") ?: 0f,
+        profileEnd = obj.optionalFloat("profileEnd") ?: 1f,
+        profileHollow = obj.optionalFloat("profileHollow") ?: 0f,
     )
 
     private fun parseTextureEntry(obj: JsonObject): TextureEntry {
-        val defaultFace = obj["default"]?.jsonObject?.let(::parseFaceAppearance)
+        val defaultFace = obj.optionalObject("default")?.let(::parseFaceAppearance)
             ?: FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val faces = LinkedHashMap<Int, FaceAppearance>()
-        obj["faces"]?.jsonObject?.forEach { (key, value) ->
+        obj.optionalObject("faces")?.forEach { (key, value) ->
             val idx = key.toIntOrNull()
             if (idx != null && idx >= 0) {
                 faces[idx] = parseFaceAppearance(value.jsonObject)
@@ -253,8 +310,8 @@ object StudioPlanCodec {
     }
 
     private fun parseFaceAppearance(obj: JsonObject): FaceAppearance {
-        val textureId = parseUuid(obj["textureId"]?.jsonPrimitive?.content) ?: FaceAppearance.BLANK_ID
-        val colorArr = obj["color"]?.jsonArray
+        val textureId = parseUuid(obj.optionalString("textureId")) ?: FaceAppearance.BLANK_ID
+        val colorArr = obj.optionalArray("color")
         val color = if (colorArr != null && colorArr.size >= 4) {
             floatArrayOf(
                 colorArr[0].jsonPrimitive.floatOrNull ?: 1f,
@@ -268,45 +325,63 @@ object StudioPlanCodec {
         return FaceAppearance(
             textureId = textureId,
             color = color,
-            repeatU = obj["repeatU"]?.jsonPrimitive?.floatOrNull ?: 1f,
-            repeatV = obj["repeatV"]?.jsonPrimitive?.floatOrNull ?: 1f,
-            glow = obj["glow"]?.jsonPrimitive?.floatOrNull ?: 0f,
-            offsetU = obj["offsetU"]?.jsonPrimitive?.floatOrNull ?: 0f,
-            offsetV = obj["offsetV"]?.jsonPrimitive?.floatOrNull ?: 0f,
-            rotation = obj["rotation"]?.jsonPrimitive?.floatOrNull ?: 0f,
-            fullbright = obj["fullbright"]?.jsonPrimitive?.booleanOrNull ?: false,
-            materialId = parseUuid(obj["materialId"]?.jsonPrimitive?.content) ?: FaceAppearance.NULL_ID,
-            bumpiness = obj["bumpiness"]?.jsonPrimitive?.intOrNull ?: 0,
-            shininess = obj["shininess"]?.jsonPrimitive?.intOrNull ?: 0,
-            texGen = obj["texGen"]?.jsonPrimitive?.intOrNull ?: FaceAppearance.TEX_GEN_DEFAULT,
-            hasMedia = obj["hasMedia"]?.jsonPrimitive?.booleanOrNull ?: false,
-            mediaReservedFlags = obj["mediaReservedFlags"]?.jsonPrimitive?.intOrNull ?: 0,
+            repeatU = obj.optionalFloat("repeatU") ?: 1f,
+            repeatV = obj.optionalFloat("repeatV") ?: 1f,
+            glow = obj.optionalFloat("glow") ?: 0f,
+            offsetU = obj.optionalFloat("offsetU") ?: 0f,
+            offsetV = obj.optionalFloat("offsetV") ?: 0f,
+            rotation = obj.optionalFloat("rotation") ?: 0f,
+            fullbright = obj.optionalBoolean("fullbright") ?: false,
+            materialId = parseUuid(obj.optionalString("materialId")) ?: FaceAppearance.NULL_ID,
+            bumpiness = obj.optionalInt("bumpiness") ?: 0,
+            shininess = obj.optionalInt("shininess") ?: 0,
+            texGen = obj.optionalInt("texGen") ?: FaceAppearance.TEX_GEN_DEFAULT,
+            hasMedia = obj.optionalBoolean("hasMedia") ?: false,
+            mediaReservedFlags = obj.optionalInt("mediaReservedFlags") ?: 0,
         )
     }
 
     private fun parseLocalTexture(obj: JsonObject): StudioPlanLocalTexture {
-        val id = parseUuid(obj["localTextureId"]?.jsonPrimitive?.content)
+        val id = parseUuid(obj.optionalString("localTextureId"))
             ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
-        val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
-        val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
-        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
+        val name = obj.optionalString("name")?.trim().orEmpty().ifBlank { "Studio Texture" }
+        val encoded = obj.optionalString("imageBytesBase64").orEmpty()
+        val bytes = if (encoded.isBlank()) {
+            ByteArray(0)
+        } else {
+            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
+        }
         return StudioPlanLocalTexture(localTextureId = id, name = name, imageBytes = bytes)
     }
 
     private fun parseVec3(arr: JsonArray): Vec3 {
-        val x = arr.getOrNull(0)?.jsonPrimitive?.floatOrNull ?: 0f
-        val y = arr.getOrNull(1)?.jsonPrimitive?.floatOrNull ?: 0f
-        val z = arr.getOrNull(2)?.jsonPrimitive?.floatOrNull ?: 0f
+        val x = arr.getOrNull(0)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
+        val y = arr.getOrNull(1)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
+        val z = arr.getOrNull(2)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
         return Vec3(x, y, z)
     }
 
     private fun parseQuat(arr: JsonArray): Quat {
-        val x = arr.getOrNull(0)?.jsonPrimitive?.floatOrNull ?: 0f
-        val y = arr.getOrNull(1)?.jsonPrimitive?.floatOrNull ?: 0f
-        val z = arr.getOrNull(2)?.jsonPrimitive?.floatOrNull ?: 0f
-        val w = arr.getOrNull(3)?.jsonPrimitive?.floatOrNull ?: 1f
+        val x = arr.getOrNull(0)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
+        val y = arr.getOrNull(1)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
+        val z = arr.getOrNull(2)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 0f
+        val w = arr.getOrNull(3)?.nonNullElement()?.jsonPrimitive?.floatOrNull ?: 1f
         return Quat(x, y, z, w).normalized()
     }
+
+    private fun JsonElement.nonNullElement(): JsonElement? = takeUnless { it is JsonNull }
+
+    private fun JsonObject.optionalObject(key: String): JsonObject? = this[key]?.nonNullElement()?.jsonObject
+
+    private fun JsonObject.optionalArray(key: String): JsonArray? = this[key]?.nonNullElement()?.jsonArray
+
+    private fun JsonObject.optionalString(key: String): String? = this[key]?.nonNullElement()?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.optionalInt(key: String): Int? = this[key]?.nonNullElement()?.jsonPrimitive?.intOrNull
+
+    private fun JsonObject.optionalFloat(key: String): Float? = this[key]?.nonNullElement()?.jsonPrimitive?.floatOrNull
+
+    private fun JsonObject.optionalBoolean(key: String): Boolean? = this[key]?.nonNullElement()?.jsonPrimitive?.booleanOrNull
 
     private fun parseUuid(raw: String?): UUID? = if (raw.isNullOrBlank()) {
         null

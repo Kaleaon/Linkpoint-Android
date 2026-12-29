@@ -1,16 +1,21 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.ActiveRackFocusPull
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookCodec
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
+import app.linkpoint.core.scene.DofTapFocusTarget
 import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.RackFocusDirection
+import app.linkpoint.core.scene.RackFocusPullState
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -669,5 +674,135 @@ class PhototoolsCameraAndGradingTest {
         assertEquals(0f, rig.rollDegrees, 1e-4f)
         val recenteredPose = rig.resolveMono(avatar)
         assertTrue(shiftedPose.center.z > recenteredPose.center.z + 0.3f)
+    }
+
+    @Test
+    fun tapFocusTargetAndRackPullStateClampAndInterpolateWithPriority() {
+        val nearTarget = DofTapFocusTarget(
+            distanceMeters = 0.1f,
+            screenNormX = -0.5f,
+            screenNormY = 1.5f,
+            localId = 42L,
+        ).sanitized()
+        assertEquals(CinematicLook.TAP_FOCUS_MIN_DISTANCE_METERS, nearTarget.distanceMeters, 1e-4f)
+        assertEquals(0f, nearTarget.screenNormX!!, 1e-4f)
+        assertEquals(1f, nearTarget.screenNormY!!, 1e-4f)
+
+        val farTarget = DofTapFocusTarget(
+            distanceMeters = 99f,
+            screenNormX = 0.4f,
+            screenNormY = 0.6f,
+        ).sanitized()
+        assertEquals(CinematicLook.TAP_FOCUS_MAX_DISTANCE_METERS, farTarget.distanceMeters, 1e-4f)
+
+        // Track-subject mode uses live tracked distance when present and falls back to locked/tapped distance when missing.
+        val trackSettings = CinematicLookSettings(
+            dofEnabled = true,
+            dofFocusMode = DofFocusMode.TRACK_SUBJECT,
+            dofFocusDistanceMeters = 3.2f,
+            dofTapFocusTarget = DofTapFocusTarget(distanceMeters = 4.6f, localId = 77L, trackSubject = true),
+        )
+        val trackGrade = CinematicLook.resolve(trackSettings)
+        assertEquals(
+            6.8f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = trackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                trackedSubjectDistanceMeters = 6.8f,
+                tappedDistanceMeters = 4.6f,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            4.6f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = trackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                trackedSubjectDistanceMeters = null,
+                tappedDistanceMeters = 4.6f,
+            ),
+            1e-4f,
+        )
+
+        // CameraRail DoF focus overrides tracked/auto/locked modes.
+        assertEquals(
+            9.25f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = trackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                railDofFocusDistanceMeters = 9.25f,
+                trackedSubjectDistanceMeters = 6.8f,
+                tappedDistanceMeters = 4.6f,
+            ),
+            1e-4f,
+        )
+
+        // Active Rack-Focus pull interpolates smoothly across easing curves and takes top priority.
+        val startNanos = 1_000_000_000L
+        val pull = ActiveRackFocusPull(
+            fromMeters = 2.0f,
+            toMeters = 10.0f,
+            durationSeconds = 2.0f,
+            easing = CameraRailEasing.EASE_IN_OUT,
+            startTimeNanos = startNanos,
+            direction = RackFocusDirection.A_TO_B,
+        )
+        val rackSettings = trackSettings.copy(
+            dofRackFocus = RackFocusPullState(
+                pointADistanceMeters = 2.0f,
+                pointBDistanceMeters = 10.0f,
+                durationSeconds = 2.0f,
+                easing = CameraRailEasing.EASE_IN_OUT,
+                activePull = pull,
+            ),
+        )
+        val rackGrade = CinematicLook.resolve(rackSettings)
+        assertEquals(
+            2.0f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = rackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                rackFocusDistanceMeters = pull.sampleDistanceMeters(startNanos),
+                railDofFocusDistanceMeters = 9.25f,
+                trackedSubjectDistanceMeters = 6.8f,
+            ),
+            1e-4f,
+        )
+        // Midpoint of symmetric EASE_IN_OUT (t=0.5) is exact midpoint (6.0 m).
+        assertEquals(
+            6.0f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = rackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                rackFocusDistanceMeters = pull.sampleDistanceMeters(startNanos + 1_000_000_000L),
+                railDofFocusDistanceMeters = 9.25f,
+                trackedSubjectDistanceMeters = 6.8f,
+            ),
+            1e-3f,
+        )
+        // At/after duration, clamps to target end distance (10.0 m) and reports complete.
+        assertEquals(
+            10.0f,
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = rackGrade,
+                cameraTargetDistanceMeters = 12.0f,
+                rackFocusDistanceMeters = pull.sampleDistanceMeters(startNanos + 3_000_000_000L),
+            ),
+            1e-4f,
+        )
+        assertTrue(pull.isComplete(startNanos + 2_000_000_000L))
+        assertFalse(pull.isComplete(startNanos + 500_000_000L))
+
+        // Rack duration clamping enforces 0.5s..10.0s.
+        assertEquals(
+            CinematicLook.MIN_RACK_FOCUS_DURATION_SECONDS,
+            CinematicLook.clampRackFocusDuration(0.05f),
+            1e-4f,
+        )
+        assertEquals(
+            CinematicLook.MAX_RACK_FOCUS_DURATION_SECONDS,
+            CinematicLook.clampRackFocusDuration(45f),
+            1e-4f,
+        )
     }
 }

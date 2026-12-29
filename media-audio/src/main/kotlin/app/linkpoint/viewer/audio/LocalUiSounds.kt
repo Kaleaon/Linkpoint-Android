@@ -259,10 +259,14 @@ class LocalUiSounds constructor(
         replay: DeferredReplay?,
     ): Boolean {
         val effectiveChannel = channel ?: notificationChannelFor(effect)
-        val normalizedTone = effectiveChannel?.let {
-            Prefs.normalizeNotificationToneUri(notificationToneProvider(it))
-        }
-        if (Prefs.isSilentNotificationTone(normalizedTone)) return false
+        val rawTone = effectiveChannel?.let { notificationToneProvider(it) }
+        val effectiveState = UiSoundRowEffectiveState.resolve(
+            effect = effect,
+            settings = settings.value,
+            notificationToneUri = rawTone,
+        )
+        if (effectiveState.isSuppressedBySilentChannelTone) return false
+        val normalizedTone = effectiveState.normalizedNotificationToneUri
 
         val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) {
@@ -289,7 +293,7 @@ class LocalUiSounds constructor(
             return true
         }
 
-        val customUuid = settings.value.customSoundUuidFor(effect)
+        val customUuid = effectiveState.customSoundUuid
         if (customUuid != null && soundAssetPlayer != null) {
             return dispatchSlSoundAsset(customUuid, effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)
         }
@@ -306,6 +310,7 @@ class LocalUiSounds constructor(
         replay: DeferredReplay?,
         bypassCooldown: Boolean = false,
     ): Boolean {
+        if (Prefs.isSilentNotificationTone(normalizedTone)) return false
         if (normalizedTone != null && customTonePlayerFactory != null) {
             return dispatchCustomTone(normalizedTone, effect, cooldownBucket, vol, userInitiated, bypassDnd, replay)
         }

@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
@@ -162,6 +163,7 @@ internal fun PlacesLandmarkFolderRow(
     )
     ThemedClickableSurface(
         onClick = onToggle,
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),

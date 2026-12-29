@@ -65,8 +65,8 @@ object ScriptDictationFormatter {
         SpokenSnippetRule(
             id = "listen_call",
             triggers = setOf("listen call", "start listening", "ll listen"),
-            lslBody = "llListen(0, \"\", NULL_KEY, \"\");",
-            sluaBody = "ll.Listen(0, \"\", NULL_KEY, \"\")",
+            lslBody = "llListen(0, \"\", llGetOwner(), \"\");",
+            sluaBody = "ll.Listen(0, \"\", ll.GetOwner(), \"\")",
         ),
         SpokenSnippetRule(
             id = "local_function",

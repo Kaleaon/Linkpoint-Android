@@ -13,6 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.tan
@@ -66,11 +67,119 @@ enum class StudioBackdropMode(
         get() = this == CAMERA_PASSTHROUGH
 }
 
-/** Focus mode for Depth of Field (Bokeh) camera-target tracking and manual override. */
+/** Focus mode for Depth of Field (Bokeh) camera-target tracking, subject tracking, and manual override. */
 enum class DofFocusMode(val label: String) {
     AUTO("Auto"),
     LOCKED("Locked"),
     MANUAL("Manual"),
+    TRACK_SUBJECT("Track Subject"),
+}
+
+/** Direction of an A-to-B or B-to-A cinematic rack-focus pull. */
+enum class RackFocusDirection {
+    A_TO_B,
+    B_TO_A,
+}
+
+/**
+ * Tap-picked 3D Depth of Field focus target with optional live entity tracking and normalized
+ * viewport reticle coordinates (`0f..1f`).
+ */
+data class DofTapFocusTarget(
+    val distanceMeters: Float,
+    val localId: Long? = null,
+    val fullId: UUID? = null,
+    val worldPoint: Vec3? = null,
+    val screenNormX: Float? = null,
+    val screenNormY: Float? = null,
+    val trackSubject: Boolean = false,
+    val label: String? = null,
+) {
+    val isTrackableEntity: Boolean
+        get() = localId != null || fullId != null
+
+    fun sanitized(): DofTapFocusTarget = copy(
+        distanceMeters = CinematicLook.clampTapFocusDistance(distanceMeters),
+        screenNormX = screenNormX?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        screenNormY = screenNormY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        trackSubject = trackSubject && isTrackableEntity,
+        label = label?.trim()?.take(64)?.ifEmpty { null },
+    )
+}
+
+/**
+ * Active time-interpolated A-to-B or B-to-A rack-focus pull evaluated per frame from monotonic
+ * timestamps without mutating [CinematicLookSettings] or rebuilding Filament's `ColorGrading` LUT.
+ */
+data class ActiveRackFocusPull(
+    val fromMeters: Float,
+    val toMeters: Float,
+    val durationSeconds: Float,
+    val easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
+    val startTimeNanos: Long,
+    val direction: RackFocusDirection = RackFocusDirection.A_TO_B,
+) {
+    fun sanitized(): ActiveRackFocusPull = copy(
+        fromMeters = CinematicLook.clampTapFocusDistance(fromMeters),
+        toMeters = CinematicLook.clampTapFocusDistance(toMeters),
+        durationSeconds = CinematicLook.clampRackFocusDuration(durationSeconds),
+    )
+
+    fun progress(nowNanos: Long): Float {
+        val safeDuration = CinematicLook.clampRackFocusDuration(durationSeconds)
+        val elapsedSeconds = ((nowNanos - startTimeNanos).coerceAtLeast(0L)).toDouble() / 1_000_000_000.0
+        return (elapsedSeconds / safeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
+    }
+
+    fun isComplete(nowNanos: Long): Boolean = progress(nowNanos) >= 1f
+
+    fun sampleDistanceMeters(nowNanos: Long): Float {
+        val safeFrom = CinematicLook.clampTapFocusDistance(fromMeters)
+        val safeTo = CinematicLook.clampTapFocusDistance(toMeters)
+        val eased = easing.apply(progress(nowNanos))
+        return CinematicLook.clampTapFocusDistance(safeFrom + (safeTo - safeFrom) * eased)
+    }
+}
+
+/**
+ * A-to-B rack-focus pull endpoints, timing configuration, and optional active pull transition.
+ */
+data class RackFocusPullState(
+    val pointADistanceMeters: Float? = null,
+    val pointBDistanceMeters: Float? = null,
+    val pointAScreenNormX: Float? = null,
+    val pointAScreenNormY: Float? = null,
+    val pointBScreenNormX: Float? = null,
+    val pointBScreenNormY: Float? = null,
+    val durationSeconds: Float = CinematicLook.DEFAULT_RACK_FOCUS_DURATION_SECONDS,
+    val easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
+    val activePull: ActiveRackFocusPull? = null,
+    val lastDirection: RackFocusDirection = RackFocusDirection.B_TO_A,
+) {
+    val canPull: Boolean
+        get() = pointADistanceMeters != null && pointBDistanceMeters != null
+
+    val nextDirection: RackFocusDirection
+        get() = if (lastDirection == RackFocusDirection.A_TO_B) {
+            RackFocusDirection.B_TO_A
+        } else {
+            RackFocusDirection.A_TO_B
+        }
+
+    fun sanitized(): RackFocusPullState = copy(
+        pointADistanceMeters = pointADistanceMeters?.let(CinematicLook::clampTapFocusDistance),
+        pointBDistanceMeters = pointBDistanceMeters?.let(CinematicLook::clampTapFocusDistance),
+        pointAScreenNormX = pointAScreenNormX?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        pointAScreenNormY = pointAScreenNormY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        pointBScreenNormX = pointBScreenNormX?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        pointBScreenNormY = pointBScreenNormY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        durationSeconds = CinematicLook.clampRackFocusDuration(durationSeconds),
+        activePull = activePull?.sanitized(),
+    )
+
+    companion object {
+        val DEFAULT = RackFocusPullState()
+    }
 }
 
 /** Live Filament post-processing, Depth of Field, 3-way color grading, and studio isolation settings. */
@@ -89,6 +198,8 @@ data class CinematicLookSettings(
     val dofFocusMode: DofFocusMode = DofFocusMode.AUTO,
     val dofFocusDistanceMeters: Float = CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS,
     val dofApertureFStop: Float = 2.8f,
+    val dofTapFocusTarget: DofTapFocusTarget? = null,
+    val dofRackFocus: RackFocusPullState = RackFocusPullState.DEFAULT,
     val vignetteEnabled: Boolean = false,
     val vignetteMidPoint: Float = 0.5f,
     val vignetteRoundness: Float = 0.5f,
@@ -117,6 +228,8 @@ data class CinematicLookSettings(
             .finiteOr(CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS)
             .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS),
         dofApertureFStop = dofApertureFStop.finiteOr(2.8f).coerceIn(1.4f, 16f),
+        dofTapFocusTarget = dofTapFocusTarget?.sanitized(),
+        dofRackFocus = dofRackFocus.sanitized(),
         vignetteEnabled = vignetteEnabled,
         vignetteMidPoint = vignetteMidPoint.finiteOr(0.5f).coerceIn(0.0f, 1.0f),
         vignetteRoundness = vignetteRoundness.finiteOr(0.5f).coerceIn(0.0f, 1.0f),
@@ -262,8 +375,27 @@ data class ThreeWayColorGradeArrays(
 object CinematicLook {
     const val MIN_DOF_FOCUS_DISTANCE_METERS: Float = 0.5f
     const val MAX_DOF_FOCUS_DISTANCE_METERS: Float = 120f
+    const val TAP_FOCUS_MIN_DISTANCE_METERS: Float = 0.8f
+    const val TAP_FOCUS_MAX_DISTANCE_METERS: Float = 40f
     const val DEFAULT_DOF_FOCUS_DISTANCE_METERS: Float = 4.0f
+    const val MIN_RACK_FOCUS_DURATION_SECONDS: Float = 0.5f
+    const val MAX_RACK_FOCUS_DURATION_SECONDS: Float = 10.0f
+    const val DEFAULT_RACK_FOCUS_DURATION_SECONDS: Float = 2.5f
     const val DOF_FOCUS_UPDATE_THRESHOLD_METERS: Float = 0.01f
+
+    /** Clamp a tap-to-focus or rack-focus distance to [TAP_FOCUS_MIN_DISTANCE_METERS]..[TAP_FOCUS_MAX_DISTANCE_METERS]. */
+    fun clampTapFocusDistance(distanceMeters: Float): Float = if (distanceMeters.isFinite()) {
+        distanceMeters.coerceIn(TAP_FOCUS_MIN_DISTANCE_METERS, TAP_FOCUS_MAX_DISTANCE_METERS)
+    } else {
+        DEFAULT_DOF_FOCUS_DISTANCE_METERS
+    }
+
+    /** Clamp a rack-focus pull duration to [MIN_RACK_FOCUS_DURATION_SECONDS]..[MAX_RACK_FOCUS_DURATION_SECONDS]. */
+    fun clampRackFocusDuration(durationSeconds: Float): Float = if (durationSeconds.isFinite()) {
+        durationSeconds.coerceIn(MIN_RACK_FOCUS_DURATION_SECONDS, MAX_RACK_FOCUS_DURATION_SECONDS)
+    } else {
+        DEFAULT_RACK_FOCUS_DURATION_SECONDS
+    }
     const val MIN_BLOOM_ANAMORPHISM: Float = 0.25f
     const val MAX_BLOOM_ANAMORPHISM: Float = 4.0f
     const val DEFAULT_BLOOM_ANAMORPHISM: Float = 1.0f
@@ -509,17 +641,48 @@ object CinematicLook {
 
     /**
      * Resolve the active Depth of Field focal plane distance in meters for the current frame.
-     * In [DofFocusMode.AUTO], tracks [cameraTargetDistanceMeters] when available; in
-     * [DofFocusMode.LOCKED] and [DofFocusMode.MANUAL], holds [grade.dofFocusDistanceMeters].
+     *
+     * Priority order:
+     * 1. Active rack-focus pull ([rackFocusDistanceMeters]), clamped to `0.8f..40f`.
+     * 2. Active `CameraRail` DoF keyframe ([railDofFocusDistanceMeters]).
+     * 3. Live tracked-subject distance ([trackedSubjectDistanceMeters]) when [DofFocusMode.TRACK_SUBJECT]
+     *    is active; falls back to [tappedDistanceMeters] / [grade.dofFocusDistanceMeters] if the
+     *    tracked entity is derendered or leaves the region.
+     * 4. Tapped distance ([tappedDistanceMeters]) when in [DofFocusMode.LOCKED] or [DofFocusMode.TRACK_SUBJECT].
+     * 5. Auto orbit target distance ([cameraTargetDistanceMeters]) when in [DofFocusMode.AUTO].
+     * 6. Manual/locked fallback ([grade.dofFocusDistanceMeters]).
      */
     fun resolveLiveDofFocusDistanceMeters(
         grade: ResolvedCinematicGrade,
         cameraTargetDistanceMeters: Float?,
+        rackFocusDistanceMeters: Float? = null,
+        railDofFocusDistanceMeters: Float? = null,
+        trackedSubjectDistanceMeters: Float? = null,
+        tappedDistanceMeters: Float? = null,
     ): Float {
-        val raw = if (grade.dofFocusMode == DofFocusMode.AUTO && cameraTargetDistanceMeters != null && cameraTargetDistanceMeters.isFinite()) {
-            cameraTargetDistanceMeters
-        } else {
-            grade.dofFocusDistanceMeters
+        val raw = when {
+            rackFocusDistanceMeters != null && rackFocusDistanceMeters.isFinite() ->
+                clampTapFocusDistance(rackFocusDistanceMeters)
+
+            railDofFocusDistanceMeters != null && railDofFocusDistanceMeters.isFinite() ->
+                railDofFocusDistanceMeters
+
+            grade.dofFocusMode == DofFocusMode.TRACK_SUBJECT &&
+                trackedSubjectDistanceMeters != null &&
+                trackedSubjectDistanceMeters.isFinite() ->
+                clampTapFocusDistance(trackedSubjectDistanceMeters)
+
+            (grade.dofFocusMode == DofFocusMode.LOCKED || grade.dofFocusMode == DofFocusMode.TRACK_SUBJECT) &&
+                tappedDistanceMeters != null &&
+                tappedDistanceMeters.isFinite() ->
+                clampTapFocusDistance(tappedDistanceMeters)
+
+            grade.dofFocusMode == DofFocusMode.AUTO &&
+                cameraTargetDistanceMeters != null &&
+                cameraTargetDistanceMeters.isFinite() ->
+                cameraTargetDistanceMeters
+
+            else -> grade.dofFocusDistanceMeters
         }
         return if (raw.isFinite()) {
             raw.coerceIn(MIN_DOF_FOCUS_DISTANCE_METERS, MAX_DOF_FOCUS_DISTANCE_METERS)
@@ -642,11 +805,26 @@ object CinematicLookCodec {
         put("bloomAnamorphism", s.bloomAnamorphism)
         put("bloomLensFlare", s.bloomLensFlare)
         putJsonObject("studioLight") {
+            put("schemaVersion", STUDIO_LIGHT_SCHEMA_VERSION)
             put("enabled", s.studioLight.enabled)
-            put("placement", s.studioLight.placement.name)
-            put("intensityCandela", s.studioLight.intensityCandela)
-            put("colorTemperatureKelvin", s.studioLight.colorTemperatureKelvin)
+            s.studioLight.activePresetId?.let { put("activePresetId", it) }
+            put("key", studioLightSlotToJsonObject(s.studioLight.key))
+            put("fill", studioLightSlotToJsonObject(s.studioLight.fill))
+            put("rim", studioLightSlotToJsonObject(s.studioLight.rim))
         }
+    }
+
+    private fun studioLightSlotToJsonObject(slot: StudioLightSlotState): JsonObject = buildJsonObject {
+        put("enabled", slot.enabled)
+        put("azimuthDegrees", slot.azimuthDegrees)
+        put("elevationDegrees", slot.elevationDegrees)
+        put("distanceMeters", slot.distanceMeters)
+        put("intensityCandela", slot.intensityCandela)
+        put("colorTemperatureKelvin", slot.colorTemperatureKelvin)
+        put("gelR", slot.gelR)
+        put("gelG", slot.gelG)
+        put("gelB", slot.gelB)
+        put("gelBlend", slot.gelBlend)
     }
 
     private fun jsonObjectToSettings(obj: JsonObject): CinematicLookSettings {
@@ -684,17 +862,59 @@ object CinematicLookCodec {
 
     private fun jsonObjectToStudioLight(obj: JsonObject?): StudioLightState {
         if (obj == null) return StudioLightState.DEFAULT
+        val keyObj = obj["key"] as? JsonObject
+        val fillObj = obj["fill"] as? JsonObject
+        val rimObj = obj["rim"] as? JsonObject
+        if (keyObj != null || fillObj != null || rimObj != null) {
+            return StudioLightState(
+                enabled = obj.booleanOrNull("enabled") ?: false,
+                activePresetId = obj.stringOrNull("activePresetId"),
+                key = jsonObjectToStudioLightSlot(keyObj, StudioLightState.DEFAULT_KEY),
+                fill = jsonObjectToStudioLightSlot(fillObj, StudioLightState.DEFAULT_FILL),
+                rim = jsonObjectToStudioLightSlot(rimObj, StudioLightState.DEFAULT_RIM),
+            ).sanitized()
+        }
         val placementName = obj.stringOrNull("placement")
+        val hasLegacyFields = placementName != null ||
+            obj.floatOrNull("intensityCandela") != null ||
+            obj.floatOrNull("colorTemperatureKelvin") != null
+        if (hasLegacyFields) {
+            return StudioLightState.fromLegacyPlacement(
+                enabled = obj.booleanOrNull("enabled") ?: false,
+                placement = StudioLightPlacement.entries.firstOrNull { it.name == placementName }
+                    ?: StudioLightPlacement.KEY,
+                intensityCandela = obj.floatOrNull("intensityCandela")
+                    ?: StudioLightState.DEFAULT_INTENSITY_CANDELA,
+                colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin")
+                    ?: StudioLightState.DEFAULT_COLOR_TEMPERATURE_KELVIN,
+            )
+        }
         return StudioLightState(
             enabled = obj.booleanOrNull("enabled") ?: false,
-            placement = StudioLightPlacement.entries.firstOrNull { it.name == placementName }
-                ?: StudioLightPlacement.KEY,
-            intensityCandela = obj.floatOrNull("intensityCandela")
-                ?: StudioLightState.DEFAULT_INTENSITY_CANDELA,
-            colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin")
-                ?: StudioLightState.DEFAULT_COLOR_TEMPERATURE_KELVIN,
+            activePresetId = obj.stringOrNull("activePresetId"),
         ).sanitized()
     }
+
+    private fun jsonObjectToStudioLightSlot(
+        obj: JsonObject?,
+        fallback: StudioLightSlotState,
+    ): StudioLightSlotState {
+        if (obj == null) return fallback
+        return StudioLightSlotState(
+            enabled = obj.booleanOrNull("enabled") ?: fallback.enabled,
+            azimuthDegrees = obj.floatOrNull("azimuthDegrees") ?: fallback.azimuthDegrees,
+            elevationDegrees = obj.floatOrNull("elevationDegrees") ?: fallback.elevationDegrees,
+            distanceMeters = obj.floatOrNull("distanceMeters") ?: fallback.distanceMeters,
+            intensityCandela = obj.floatOrNull("intensityCandela") ?: fallback.intensityCandela,
+            colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin") ?: fallback.colorTemperatureKelvin,
+            gelR = obj.floatOrNull("gelR") ?: fallback.gelR,
+            gelG = obj.floatOrNull("gelG") ?: fallback.gelG,
+            gelB = obj.floatOrNull("gelB") ?: fallback.gelB,
+            gelBlend = obj.floatOrNull("gelBlend") ?: fallback.gelBlend,
+        ).sanitized()
+    }
+
+    private const val STUDIO_LIGHT_SCHEMA_VERSION = 2
 
     private fun JsonObject.stringOrNull(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

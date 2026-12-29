@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -382,16 +383,17 @@ internal fun InventoryAssetPickerSheet(
             } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
                 val renderFolderRow: @Composable (app.linkpoint.core.model.InventoryFolder) -> Unit = { folder ->
                     ThemedSurface(
+                        onClick = {
+                            hasUserNavigated = true
+                            currentFolderId = folder.id
+                        },
                         containerColor = cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
                         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button) {
-                                hasUserNavigated = true
-                                currentFolderId = folder.id
-                            }
+                            .semantics { role = Role.Button }
                             .testTag("inventory_picker_folder_${folder.id}"),
                     ) {
                         Row(
@@ -422,16 +424,17 @@ internal fun InventoryAssetPickerSheet(
                     if (resolvedAssetId != null) {
                         val displayName = BuildStudioTextureLogic.resolvePickerDisplayName(inv, item)
                         ThemedSurface(
+                            onClick = {
+                                onSelect(resolvedAssetId, displayName)
+                                onDismiss()
+                            },
                             containerColor = cs.surfaceContainerHigh,
                             shape = MaterialTheme.shapes.small,
                             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) {
-                                    onSelect(resolvedAssetId, displayName)
-                                    onDismiss()
-                                }
+                                .semantics { role = Role.Button }
                                 .testTag("inventory_picker_item_${item.id}"),
                         ) {
                             Row(

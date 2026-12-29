@@ -35,12 +35,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
@@ -59,13 +61,14 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -290,6 +293,13 @@ enum class AttachmentPointFilter {
  * Optional [pointBlockReason] disables restricted destination points and displays their lock
  * explanation for the active Add or Replace mode.
  */
+internal fun shouldOpenPickerAttachConflictSheet(
+    baseAttachmentPt: Int,
+    preview: AttachConflictPreview,
+    defaultReplacePreview: AttachConflictPreview?,
+): Boolean = preview.exceedsAttachmentCap ||
+    (baseAttachmentPt == 0 && preview.hasReplacementConflict && defaultReplacePreview?.hasReplacementConflict != true)
+
 @Composable
 fun AttachmentPointPickerDialog(
     itemName: String,
@@ -298,6 +308,7 @@ fun AttachmentPointPickerDialog(
     pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
     selectionEnabled: Boolean = true,
     occupancySnapshot: AttachmentOccupancySnapshot? = null,
+    defaultReplacePreview: AttachConflictPreview? = null,
     initialFilter: AttachmentPointFilter = AttachmentPointFilter.ALL,
     initialAddMode: Boolean = true,
 ) {
@@ -392,12 +403,25 @@ fun AttachmentPointPickerDialog(
             }
         }
 
-        val pendingSlot = pendingReplacePoint?.let { (ptId, _) ->
-            occupancySnapshot?.slotsByPointId?.get(ptId)
-        }?.takeIf { !addMode && it.isOccupied }
-        if (pendingReplacePoint != null && pendingSlot != null) {
+        val defaultDisplacedItems = defaultReplacePreview
+            ?.takeIf { it.hasReplacementConflict }
+            ?.displacedItems
+            .orEmpty()
+        val pendingDisplacedItems = pendingReplacePoint?.let { (ptId, _) ->
+            if (ptId > 0) {
+                occupancySnapshot?.slotsByPointId?.get(ptId)?.items.orEmpty()
+            } else {
+                defaultDisplacedItems
+            }
+        }?.takeIf { !addMode && it.isNotEmpty() }
+        if (pendingReplacePoint != null && pendingDisplacedItems != null) {
             val (pendingPtId, pendingPtName) = pendingReplacePoint!!
-            val displacedNames = pendingSlot.items.joinToString(", ") { it.name }
+            val displayPointName = if (pendingPtId == 0) {
+                defaultReplacePreview?.targetPointName?.takeIf { it.isNotBlank() } ?: pendingPtName
+            } else {
+                pendingPtName
+            }
+            val displacedNames = pendingDisplacedItems.joinToString(", ") { it.name }
             val confirmBlockReason = pointBlockReason?.invoke(pendingPtId, false)
             val canConfirmReplace = selectionEnabled && confirmBlockReason == null
             ThemedSurface(
@@ -418,7 +442,7 @@ fun AttachmentPointPickerDialog(
                     Text(
                         text = stringResource(
                             R.string.attach_picker_displacement_preview,
-                            pendingPtName,
+                            displayPointName,
                             displacedNames,
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -440,8 +464,8 @@ fun AttachmentPointPickerDialog(
                         Text(
                             pluralStringResource(
                                 R.plurals.attach_picker_confirm_replace_items,
-                                pendingSlot.items.size,
-                                pendingSlot.items.size,
+                                pendingDisplacedItems.size,
+                                pendingDisplacedItems.size,
                             ),
                         )
                     }
@@ -470,15 +494,23 @@ fun AttachmentPointPickerDialog(
             ) {
                 items(filteredPoints, key = { it.first }) { (ptId, ptName) ->
                     val slot = if (ptId > 0) occupancySnapshot?.slotsByPointId?.get(ptId) else null
+                    val occupiedItems = slot?.items ?: defaultDisplacedItems.takeIf { ptId == 0 && it.isNotEmpty() }
+                    val isOccupied = occupiedItems?.isNotEmpty() == true
+                    val isStacked = (occupiedItems?.size ?: 0) > 1
+                    val hasReplaceConflict = if (ptId > 0) {
+                        slot?.isOccupied == true
+                    } else {
+                        defaultDisplacedItems.isNotEmpty()
+                    }
                     val blockReason = pointBlockReason?.invoke(ptId, addMode)
                     val pointEnabled = selectionEnabled && blockReason == null
-                    val occupiedNamesSummary = slot?.items?.joinToString(", ") { it.name }.orEmpty()
+                    val occupiedNamesSummary = occupiedItems?.joinToString(", ") { it.name }.orEmpty()
                     val supportingText: String? = when {
                         blockReason != null -> blockReason
-                        slot == null -> null
-                        !slot.isOccupied -> stringResource(R.string.attach_picker_point_free)
-                        slot.count == 1 -> stringResource(R.string.attach_picker_point_occupied_single, occupiedNamesSummary)
-                        else -> stringResource(R.string.attach_picker_point_occupied_multiple, slot.count, occupiedNamesSummary)
+                        occupiedItems == null -> null
+                        !isOccupied -> stringResource(R.string.attach_picker_point_free)
+                        occupiedItems.size == 1 -> stringResource(R.string.attach_picker_point_occupied_single, occupiedNamesSummary)
+                        else -> stringResource(R.string.attach_picker_point_occupied_multiple, occupiedItems.size, occupiedNamesSummary)
                     }
                     SafeListItem(
                         headlineContent = { Text(ptName) },
@@ -490,29 +522,30 @@ fun AttachmentPointPickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     color = when {
                                         blockReason != null -> cs.error
-                                        slot?.isStacked == true -> cs.tertiary
-                                        slot?.isOccupied == true -> cs.primary
+                                        isStacked -> cs.tertiary
+                                        isOccupied -> cs.primary
                                         else -> cs.onSurfaceVariant
                                     },
                                 )
                             }
                         },
-                        trailingContent = slot?.let { currentSlot ->
+                        trailingContent = occupiedItems?.let { itemsOnPoint ->
                             {
+                                val count = itemsOnPoint.size
                                 val badgeColor = when {
-                                    currentSlot.isStacked -> cs.tertiary
-                                    currentSlot.isOccupied -> cs.primary
+                                    count > 1 -> cs.tertiary
+                                    count > 0 -> cs.primary
                                     else -> cs.outline
                                 }
                                 val badgeText = when {
-                                    currentSlot.isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, currentSlot.count)
-                                    currentSlot.isOccupied -> stringResource(R.string.outfits_hud_anchor_count, currentSlot.count)
+                                    count > 1 -> stringResource(R.string.outfits_hud_anchor_stacked, count)
+                                    count > 0 -> stringResource(R.string.outfits_hud_anchor_count, count)
                                     else -> stringResource(R.string.attach_picker_point_free)
                                 }
                                 Text(
                                     text = badgeText,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = if (currentSlot.isOccupied) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (count > 0) FontWeight.SemiBold else FontWeight.Normal,
                                     color = badgeColor,
                                     modifier = Modifier.testTag("attach_picker_badge_$ptId"),
                                 )
@@ -525,7 +558,7 @@ fun AttachmentPointPickerDialog(
                         role = Role.Button,
                         onClick = {
                             if (!pointEnabled) return@SafeListItem
-                            if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
+                            if (!addMode && hasReplaceConflict && pendingReplacePoint?.first != ptId) {
                                 pendingReplacePoint = ptId to ptName
                             } else {
                                 val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
@@ -604,32 +637,21 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
             val statusMessage = syncState.formatLocalized()
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                modifier = modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointPoliteStatus(statusMessage, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = if (syncState is AppearanceSyncState.Uploading) {
+                    stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                } else {
+                    stringResource(R.string.settings_outfits_appearance_shape_baking)
+                },
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                    Text(
-                        text = if (syncState is AppearanceSyncState.Uploading) {
-                            stringResource(R.string.settings_outfits_appearance_shape_uploading)
-                        } else {
-                            stringResource(R.string.settings_outfits_appearance_shape_baking)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                }
-            }
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionAnnouncement = statusMessage,
+                modifier = modifier.testTag("bom_rebake_progress_banner"),
+            )
         }
 
         is AppearanceSyncState.Succeeded -> {
@@ -653,24 +675,14 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Failed -> {
             val failedMessage = syncState.formatLocalized()
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(LinkpointIcons.Status.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
-                    Text(
-                        text = failedMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
+            ThemedInlineStatusBanner(
+                message = failedMessage,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = modifier.testTag("bom_rebake_error_banner"),
+                trailingAction = {
                     ThemedButton(
                         onClick = onRebake,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_rebake_retry_button"),
@@ -678,8 +690,8 @@ internal fun AppearanceSyncStatusBanner(
                     ) {
                         Text(stringResource(R.string.settings_outfits_appearance_retry))
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

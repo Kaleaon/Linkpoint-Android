@@ -173,7 +173,13 @@ internal fun buildLinkpointTileLayout(
         )
         val parts = mutableListOf(friends)
         if (model.unreadImCount > 0) {
-            val _ = parts.add(context.getString(R.string.wear_unread_im_count, model.unreadImCount))
+            val _ = parts.add(
+                context.resources.getQuantityString(
+                    R.plurals.wear_unread_im_count,
+                    model.unreadImCount,
+                    model.unreadImCount,
+                ),
+            )
         }
         if (model.pendingOffersCount > 0) {
             val _ = parts.add(

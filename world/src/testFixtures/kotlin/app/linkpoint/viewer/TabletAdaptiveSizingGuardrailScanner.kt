@@ -17,11 +17,14 @@ import java.io.File
  *    `// guardrail-allow-fixed-sheet-height: <reason>`,
  *    `// guardrail-allow-fixed-dialog-height: <reason>`, or
  *    `// guardrail-allow-fixed-panel-height: <reason>`.
- * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid` / `AdaptiveTileGrid`) must not
- *    clamp container width (`ResponsiveScreenContainer` / `ResponsiveLazyColumn` /
- *    `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp` without
- *    `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE` unless opted
- *    out with `// guardrail-allow-grid-width-clamp: <reason>`.
+ * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid` / `AdaptiveTileGrid` /
+ *    `ResponsiveLazyTileGrid`) must not clamp container width (`ResponsiveScreenContainer` /
+ *    `ResponsiveLazyColumn` / `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp`
+ *    without `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE`
+ *    unless opted out with `// guardrail-allow-grid-width-clamp: <reason>`.
+ * 4. Lazy tile grids (`LazyVerticalGrid`) must not use raw `GridCells.Adaptive(...)` (use
+ *    `ResponsiveLazyTileGrid` so large font scales collapse to 1 column and tablets cap at 4
+ *    columns) unless opted out with `// guardrail-allow-unbounded-adaptive-grid: <reason>`.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
  * guardrail tests remain fast, self-contained, and compliant with
@@ -33,6 +36,7 @@ object TabletAdaptiveSizingGuardrailScanner {
     const val ALLOW_DIALOG_HEIGHT_COMMENT = "guardrail-allow-fixed-dialog-height:"
     const val ALLOW_PANEL_HEIGHT_COMMENT = "guardrail-allow-fixed-panel-height:"
     const val ALLOW_GRID_WIDTH_COMMENT = "guardrail-allow-grid-width-clamp:"
+    const val ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT = "guardrail-allow-unbounded-adaptive-grid:"
 
     data class ScanReport(
         val violations: List<String>,
@@ -88,7 +92,7 @@ object TabletAdaptiveSizingGuardrailScanner {
     private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val FRACTIONAL_FILL_MAX_HEIGHT_RE = Regex("""\.\s*fillMaxHeight\s*\(\s*([^)\s][^)]*)\)""")
     private val LIST_CALL_RE = Regex(
-        """\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn|CompactChromeAdaptiveList|CompactChromeAdaptiveGrid)\s*\(""",
+        """\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn|ResponsiveLazyTileGrid|CompactChromeAdaptiveList|CompactChromeAdaptiveGrid)\s*\(""",
     )
     private val BOUNDED_CONTAINER_CALL_RE = Regex("""\b(Column|Box|ThemedSurface)\s*\(""")
     private val COLUMN_CALL_RE = Regex("""\bColumn\s*\(""")
@@ -98,7 +102,11 @@ object TabletAdaptiveSizingGuardrailScanner {
     private val UNIFIED_SCROLL_GUARD_RE = Regex(
         """\bif\s*\(\s*(?:is)?[Uu]nified[Ss]croll\s*\)\s*(?:\{\s*)?(?:(?!\belse\b)[^;}\n])*\bheightIn\s*\(""",
     )
-    private val GRID_CALL_RE = Regex("""\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid)\s*\(""")
+    private val GRID_CALL_RE = Regex(
+        """\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid|ResponsiveLazyTileGrid)\s*\(""",
+    )
+    private val LAZY_VERTICAL_GRID_CALL_RE = Regex("""\bLazyVerticalGrid\s*\(""")
+    private val GRID_CELLS_ADAPTIVE_RE = Regex("""\bGridCells\s*\.\s*Adaptive\s*\(""")
     private val WIDTH_CONTAINER_CALL_RE = Regex(
         """\b(ResponsiveScreenContainer|ResponsiveLazyColumn|effectiveResponsiveMaxWidth)\s*\(""",
     )
@@ -167,6 +175,12 @@ object TabletAdaptiveSizingGuardrailScanner {
                 violations = violations,
             )
             scanGridWidthClamps(
+                fileName = indexed.fileName,
+                masked = indexed.masked,
+                rawLines = indexed.rawLines,
+                violations = violations,
+            )
+            scanUnboundedAdaptiveGrids(
                 fileName = indexed.fileName,
                 masked = indexed.masked,
                 rawLines = indexed.rawLines,
@@ -425,6 +439,32 @@ object TabletAdaptiveSizingGuardrailScanner {
         hasAllowCommentNearLine(rawLines, oneBasedLine, marker)
     }
 
+    private fun scanUnboundedAdaptiveGrids(
+        fileName: String,
+        masked: String,
+        rawLines: List<String>,
+        violations: MutableList<String>,
+    ) {
+        for (gridMatch in LAZY_VERTICAL_GRID_CALL_RE.findAll(masked)) {
+            val (args, _, _) = extractCallArgsAndTrailingLambda(masked, gridMatch.range.last)
+            if (args.isEmpty()) continue
+            val adaptiveMatch = GRID_CELLS_ADAPTIVE_RE.find(args) ?: continue
+
+            val adaptiveLine = lineNumberAt(masked, gridMatch.range.last + adaptiveMatch.range.first)
+            val callLine = lineNumberAt(masked, gridMatch.range.first)
+            if (
+                hasAllowCommentNearLine(rawLines, adaptiveLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT) ||
+                hasAllowCommentNearLine(rawLines, callLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            ) {
+                continue
+            }
+
+            violations += "$fileName:$adaptiveLine uses raw GridCells.Adaptive inside LazyVerticalGrid; " +
+                "use ResponsiveLazyTileGrid so large font scales collapse to 1 column and tablets cap at 4 columns, " +
+                "or document an exception with // $ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT <reason>."
+        }
+    }
+
     private fun hasAllowCommentNearLine(
         rawLines: List<String>,
         oneBasedLine: Int,
@@ -476,6 +516,7 @@ object TabletAdaptiveSizingGuardrailScanner {
                 it != "LazyColumn" &&
                 it != "LazyVerticalGrid" &&
                 it != "ResponsiveLazyColumn" &&
+                it != "ResponsiveLazyTileGrid" &&
                 it != "CompactChromeAdaptiveList" &&
                 it != "CompactChromeAdaptiveGrid"
         }

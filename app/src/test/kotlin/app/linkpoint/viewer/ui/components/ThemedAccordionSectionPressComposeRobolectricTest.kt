@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -104,9 +105,21 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
 
         val headerBounds = headerNode.getUnclippedBoundsInRoot()
         val bodyBounds = bodyNode.getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("Look-At Privacy", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(
             "Press accordion header must preserve >= 48.dp touch target height",
             headerBounds.height >= 48.dp,
+        )
+        assertEquals(
+            "Press non-danger accordion header must resolve 0.dp horizontal padding",
+            0.dp,
+            resolveThemedAccordionHeaderHorizontalPadding(look = look, colorScheme = cs, isDanger = false),
+        )
+        assertEquals(
+            "Press non-danger accordion title must align flush with header left edge",
+            0f,
+            (titleBounds.left - headerBounds.left).value,
+            1.5f,
         )
         assertEquals(
             "Press accordion must stack expanded body with 0.dp cardStackSpacing",
@@ -220,6 +233,19 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
         val view = requireNotNull(rootView)
         val headerNode = composeRule.onNodeWithTag("press_danger_header")
         val badgeNode = composeRule.onNodeWithTag("press_danger_count_badge", useUnmergedTree = true)
+        val dangerHeaderBounds = headerNode.getUnclippedBoundsInRoot()
+        val dangerTitleBounds = composeRule.onNodeWithText("Moderation", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(
+            "Press danger accordion header must retain screenPadding horizontal inset",
+            look.densityTokens.screenPadding,
+            resolveThemedAccordionHeaderHorizontalPadding(look = look, colorScheme = cs, isDanger = true),
+        )
+        assertEquals(
+            "Press danger accordion title must remain inset by screenPadding",
+            look.densityTokens.screenPadding.value,
+            (dangerTitleBounds.left - dangerHeaderBounds.left).value,
+            1.5f,
+        )
 
         val dangerBg = cs.subtleContainerTint(ContainerTone.ERROR)
         val dangerRuleStyle = resolveThemedSurfaceRuleStyle(
@@ -314,10 +340,17 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
         val headerNode = composeRule.onNodeWithTag(headerTag)
         val headerBounds = headerNode.getUnclippedBoundsInRoot()
         val bodyBounds = composeRule.onNodeWithTag(bodyTag).getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("Controls", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         assertTrue(
             "${pack.key} accordion header must preserve >= 48.dp touch target height",
             headerBounds.height >= 48.dp,
+        )
+        assertEquals(
+            "${pack.key} accordion title must retain screenPadding horizontal inset",
+            look.densityTokens.screenPadding.value,
+            (titleBounds.left - headerBounds.left).value,
+            1.5f,
         )
         assertEquals(
             "${pack.key} accordion must keep densityTokens.listSpacing between header and expanded body",

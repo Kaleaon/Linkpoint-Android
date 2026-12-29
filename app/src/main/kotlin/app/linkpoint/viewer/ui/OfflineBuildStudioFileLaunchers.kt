@@ -20,6 +20,7 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -88,7 +89,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                             if (controller != null) {
                                 controller.importPfs(input)
                             } else {
-                                val parsed = PrimforgeProjectCodec.read(
+                                val parsed = StudioPlanCodec.readProjectResult(
                                     input = input,
                                     limits = tierDefaults.pfsReadLimits,
                                 )
@@ -97,6 +98,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                                     assetStore = effectiveLocalAssetStore,
                                 )
                                 val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
+                                val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(parsed.project)
                                 withContext(Dispatchers.Main.immediate) {
                                     onFallbackAssetsRestored(
                                         parsed.project.pbrMaterials.toMap(),
@@ -114,6 +116,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                                         faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                         linkOrderByLocalId = restored.linkOrderByLocalId,
                                         primNameByLocalId = restored.primNameByLocalId,
+                                        taskAssetTextByAssetId = restoredTaskAssetTexts,
                                     )
                                     state.restoreWorkspaceSettings(parsed.project.workspaceSettings)
                                 }

@@ -206,7 +206,7 @@ class TabletAdaptiveSizingGuardrailTest {
                     widthPolicy = if (isGrid) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
                     maxWidth = if (isGrid) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
                 ) {
-                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 156.dp)) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp) {
                         items(items) { Text(it) }
                     }
                 }
@@ -255,6 +255,90 @@ class TabletAdaptiveSizingGuardrailTest {
 
         val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodAdaptiveScreen.kt", goodSource)
         assertTrue("Expected adaptive helpers and allowlisted fixture to pass, got: $violations", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsRawGridCellsAdaptiveInLazyVerticalGrid() {
+        val source =
+            """
+            @Composable
+            fun BadAdaptiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                ) {
+                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 156.dp)) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadAdaptiveGridScreen.kt", source)
+        assertFalse("Expected raw GridCells.Adaptive inside LazyVerticalGrid to fail", violations.isEmpty())
+        assertTrue(
+            "Expected ResponsiveLazyTileGrid guidance, got: $violations",
+            violations.any {
+                it.contains("GridCells.Adaptive") &&
+                    it.contains("ResponsiveLazyTileGrid") &&
+                    it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsResponsiveLazyTileGridAndAllowlistedGridCellsAdaptive() {
+        val source =
+            """
+            @Composable
+            fun GoodAdaptiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                ) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp, maxColumns = 4) {
+                        items(items) { Text(it) }
+                    }
+                    LazyVerticalGrid(
+                        // guardrail-allow-unbounded-adaptive-grid: drawer-clamped width bounds columns
+                        columns = GridCells.Adaptive(minSize = 160.dp),
+                    ) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodAdaptiveGridScreen.kt", source)
+        assertTrue(
+            "Expected ResponsiveLazyTileGrid and allowlisted GridCells.Adaptive to pass, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsHardcoded840DpGridWidthClampWithResponsiveLazyTileGrid() {
+        val source =
+            """
+            @Composable
+            fun ClampedResponsiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    maxWidth = 840.dp,
+                ) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("ClampedResponsiveGridScreen.kt", source)
+        assertFalse("Expected 840.dp clamp with ResponsiveLazyTileGrid to fail", violations.isEmpty())
+        assertTrue(
+            "Expected PanelContentWidthPolicy.WIDE_GRID guidance, got: $violations",
+            violations.any { it.contains("PanelContentWidthPolicy.WIDE_GRID") },
+        )
     }
 
     @Test
