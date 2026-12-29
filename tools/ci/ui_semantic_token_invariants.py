@@ -813,7 +813,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b|\blook\.lcars\b"
 )
 _LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
 _LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")

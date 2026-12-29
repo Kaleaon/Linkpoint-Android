@@ -4086,6 +4086,93 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
             self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
 
+    def test_lcars_adaptive_height_manifest_and_expanded_context_header_guardrails(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH,
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            load_ui_ratcheted_token_allowlists,
+            load_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+        self.assertIn("RootLcarsShell.kt", manifest.desktop_chrome_adaptive_height_files)
+        self.assertIn("LcarsSplitFrameSections.kt", manifest.desktop_chrome_adaptive_height_files)
+
+        allowlists, allowlist_errors = load_ui_ratcheted_token_allowlists(
+            repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
+        )
+        self.assertEqual(allowlist_errors, [])
+        self.assertNotIn("LcarsSplitFrameSections.kt", allowlists.inline_spacing_override_allowlist)
+
+        for symbol in (
+            "LcarsPanelSpine",
+            "LcarsCodeBadge",
+            "LcarsSweepBar",
+            "LcarsDualCapsuleHandle",
+            "LcarsDecorativeText",
+            "look.lcars",
+        ):
+            self.assertIsNotNone(
+                _LCARS_CONTEXT_HEADER_RE.search(symbol),
+                msg=f"Expected _LCARS_CONTEXT_HEADER_RE to match {symbol}",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            synthetic = {
+                "RootLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sampleRoot() {\n"
+                    "    Box(Modifier.height(24.dp))\n"
+                    "}\n"
+                ),
+                "LcarsSplitFrameSections.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sampleSplit() {\n"
+                    "    Box(Modifier.height(24.dp))\n"
+                    "}\n"
+                ),
+                "FloaterWindowFrame.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sampleFloater(look: Look) {\n"
+                    "    val lcars = look.lcars\n"
+                    "    val spineWidth = 14.dp\n"
+                    "    LcarsDecorativeText(\n"
+                    "        barHeight = 12.dp,\n"
+                    "    )\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                manifest,
+                strict_manifest_checks=False,
+            )
+            fixed_height_hits = [v for v in violations if "fixed .height(...) modifier in desktop/shell chrome" in v]
+            self.assertTrue(
+                any("RootLcarsShell.kt" in v for v in fixed_height_hits),
+                msg=f"Expected fixed .height() violation for RootLcarsShell.kt, got: {violations}",
+            )
+            self.assertTrue(
+                any("LcarsSplitFrameSections.kt" in v for v in fixed_height_hits),
+                msg=f"Expected fixed .height() violation for LcarsSplitFrameSections.kt, got: {violations}",
+            )
+            lcars_geom_hits = [
+                v for v in violations if "FloaterWindowFrame.kt" in v and "hardcoded LCARS geometry dp literal" in v
+            ]
+            self.assertEqual(
+                len(lcars_geom_hits),
+                2,
+                msg=f"Expected 2 hardcoded LCARS geometry violations in FloaterWindowFrame.kt, got: {violations}",
+            )
+
     def test_wear_semantic_token_invariants_reject_raw_colors_bare_theme_and_dp_literals(self) -> None:
         from ui_semantic_token_invariants import find_wear_semantic_token_violations
 
