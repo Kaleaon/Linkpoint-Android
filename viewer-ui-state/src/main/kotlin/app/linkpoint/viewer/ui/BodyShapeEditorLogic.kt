@@ -5,8 +5,8 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -201,9 +201,9 @@ object BodyShapeEditorLogic {
     /** Localized caption indicating which sex-specific sliders are currently shown. */
     @StringRes
     fun sexFilterCaptionRes(isMale: Boolean): Int = if (isMale) {
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_MALE_SLIDERS)
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_MALE_SLIDERS)
     } else {
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_FEMALE_SLIDERS)
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_FEMALE_SLIDERS)
     }
 
     /**
@@ -217,7 +217,7 @@ object BodyShapeEditorLogic {
         spec.wearableType == WearableType.SHAPE &&
         !spec.hasLocalVisualEffect
     ) {
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_CLASSIC_MORPH_NO_PREVIEW)
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_CLASSIC_MORPH_NO_PREVIEW)
     } else {
         null
     }
@@ -420,17 +420,17 @@ object BodyShapeEditorLogic {
     /** Resolve the localized `@StringRes` label for a [VisualParams.SLIDER_CATEGORIES] entry. */
     @StringRes
     fun categoryLabelRes(category: String): Int = when (category) {
-        "Body" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
-        "Torso" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_TORSO)
-        "Legs" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_LEGS)
-        "Arms" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_ARMS)
-        "Head" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_HEAD)
-        "Eyes" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EYES)
-        "Ears" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EARS)
-        "Nose" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_NOSE)
-        "Mouth" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_MOUTH)
-        "Chin" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_CHIN)
-        "Extremities" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EXTREMITIES)
-        else -> ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
+        "Body" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
+        "Torso" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_TORSO)
+        "Legs" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_LEGS)
+        "Arms" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_ARMS)
+        "Head" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_HEAD)
+        "Eyes" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EYES)
+        "Ears" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EARS)
+        "Nose" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_NOSE)
+        "Mouth" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_MOUTH)
+        "Chin" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_CHIN)
+        "Extremities" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EXTREMITIES)
+        else -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
     }
 }
