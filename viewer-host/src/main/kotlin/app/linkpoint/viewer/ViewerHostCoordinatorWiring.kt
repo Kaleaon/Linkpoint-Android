@@ -223,6 +223,7 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             },
             companionFilterPolicy = companionAlertFilterPolicy,
             reconnectRestoreWatermark = session.reconnectRestoreWatermark,
+            isPrimaryDoNotDisturb = { session.doNotDisturb.value },
         )
     }
 }
