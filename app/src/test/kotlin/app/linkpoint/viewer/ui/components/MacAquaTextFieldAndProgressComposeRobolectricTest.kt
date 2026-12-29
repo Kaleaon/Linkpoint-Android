@@ -31,7 +31,10 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,12 +61,19 @@ class MacAquaTextFieldAndProgressComposeRobolectricTest {
         var highContrast by mutableStateOf(false)
         var stringVal by mutableStateOf("Alice")
         var tfvVal by mutableStateOf(TextFieldValue("Ahern"))
+        var capturedLook: ResolvedLook? = null
+        var capturedHighContrast = false
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                capturedHighContrast = LocalHighContrastEnabled.current
                 CompositionLocalProvider(
                     LocalGlassEffectsEnabled provides glassEnabled,
-                    LocalHighContrastEnabled provides highContrast,
                 ) {
                     Column {
                         ThemedTextField(
@@ -140,12 +150,17 @@ class MacAquaTextFieldAndProgressComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Expected TextFieldValue field to update", tfvVal.text.contains("Sandbox"))
 
-        // Toggling glass off and high contrast on keeps Aqua well active and preserves semantics
+        // Toggling glass off and high contrast on downgrades AQUA_PORCELAIN -> STANDARD
+        // while keeping Aqua control identity and recessed well active
         composeRule.runOnUiThread {
             glassEnabled = false
             highContrast = true
         }
         composeRule.waitForIdle()
+        val hcLook = requireNotNull(capturedLook)
+        assertTrue("Expected LinkpointTheme to propagate highContrastOverride = true", capturedHighContrast)
+        assertEquals(SurfaceTreatment.STANDARD, hcLook.surfaceTreatment)
+        assertTrue("Expected usesMacAquaControls to stay true in high contrast", hcLook.usesMacAquaControls)
         composeRule.onAllNodesWithTag(MAC_AQUA_TEXT_FIELD_WELL_TAG, useUnmergedTree = true).assertCountEquals(3)
         val _ = composeRule.onNodeWithTag("aqua_str_field").assertIsDisplayed()
         assertEquals(
@@ -161,12 +176,19 @@ class MacAquaTextFieldAndProgressComposeRobolectricTest {
         var highContrast by mutableStateOf(false)
         var reducedMotion by mutableStateOf(false)
         var layoutDir by mutableStateOf(LayoutDirection.Ltr)
+        var capturedLook: ResolvedLook? = null
+        var capturedHighContrast = false
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                capturedHighContrast = LocalHighContrastEnabled.current
                 CompositionLocalProvider(
                     LocalGlassEffectsEnabled provides glassEnabled,
-                    LocalHighContrastEnabled provides highContrast,
                     LocalReduceMotionPreference provides reducedMotion,
                     LocalLayoutDirection provides layoutDir,
                 ) {
@@ -216,7 +238,8 @@ class MacAquaTextFieldAndProgressComposeRobolectricTest {
                 .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
         )
 
-        // Toggle glass off, high contrast on, reduced motion on, and RTL — all indicators remain displayed
+        // Toggle glass off, high contrast on, reduced motion on, and RTL — surfaceTreatment
+        // downgrades to STANDARD while all four Mac Aqua progress indicators remain active
         composeRule.runOnUiThread {
             glassEnabled = false
             highContrast = true
@@ -224,6 +247,10 @@ class MacAquaTextFieldAndProgressComposeRobolectricTest {
             layoutDir = LayoutDirection.Rtl
         }
         composeRule.waitForIdle()
+        val hcLook = requireNotNull(capturedLook)
+        assertTrue("Expected LinkpointTheme to propagate highContrastOverride = true", capturedHighContrast)
+        assertEquals(SurfaceTreatment.STANDARD, hcLook.surfaceTreatment)
+        assertTrue("Expected usesMacAquaControls to stay true in high contrast", hcLook.usesMacAquaControls)
         composeRule.onAllNodesWithTag(MAC_AQUA_LINEAR_PROGRESS_TAG, useUnmergedTree = true).assertCountEquals(2)
         composeRule.onAllNodesWithTag(MAC_AQUA_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true).assertCountEquals(2)
         val _ = composeRule.onNodeWithTag("aqua_linear_det").assertIsDisplayed()
