@@ -3,6 +3,10 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -13,16 +17,20 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.Prefs
@@ -33,13 +41,18 @@ import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,6 +136,21 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun statusBannerText(): String {
+        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        return node.config[SemanticsProperties.Text].joinToString("") { it.text }
+    }
+
+    private fun statusBannerTextColor(): Color {
+        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue("Expected text layout result for status banner", layouts.isNotEmpty())
+        return layouts.first().layoutInput.style.color
     }
 
     private fun sampleItems(): List<ShoppingWishlistItem> = listOf(
@@ -453,6 +481,9 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
 
         val mainThreadName = Looper.getMainLooper().thread.name
         val worker = RecordingWorkerDispatcher("wishlist-scan-worker")
+        // Let ViewerHost's own init coroutines finish attaching before measuring baseline.
+        Thread.sleep(100L)
+        composeRule.waitForIdle()
         val baselineInventorySubscribers = inventoryFlow(host).subscriptionCount.value
         try {
             composeRule.setContent {
@@ -468,7 +499,9 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
             assertEquals(baselineInventorySubscribers, inventoryFlow(host).subscriptionCount.value)
 
             // 1. Open demo picker -> runs suggestDemoCandidates & listAllDemoFolders off main thread.
-            val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${unlinkedItem.id}").performClick()
+            val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${unlinkedItem.id}")
+                .performScrollTo()
+                .performClick()
             awaitNodeWithTag("shopping_wishlist_demo_candidate_$matchingDemoFolderId")
             assertEquals(baselineInventorySubscribers + 1, inventoryFlow(host).subscriptionCount.value)
             assertTrue(worker.dispatchedThreadNames.isNotEmpty())
@@ -488,5 +521,411 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         } finally {
             worker.shutdown()
         }
+    }
+
+    @Test
+    fun wearDemoHandlesOutfitActionResultFailureExceptionAndSuccess() {
+        val host = createHost("wishlist_wear_demo_results_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val demoFolderId = UUID.randomUUID()
+        val pinned = host.shoppingWishlistController.pinVendor(
+            title = "Midnight Silk Dress",
+            creatorName = "Velvet Atelier",
+            priceLinden = 299,
+            storeSlurl = "secondlife://Velvet%20Sim/128/64/25",
+            regionName = "Velvet Sim",
+            category = "Dresses",
+        )
+        host.shoppingWishlistController.linkDemo(
+            itemId = pinned.id,
+            demoId = demoFolderId.toString(),
+            isFolder = true,
+            demoName = "Midnight Silk DEMO",
+        )
+        host.openShoppingWishlist()
+
+        val responses = ArrayDeque<() -> OutfitActionResult>(
+            listOf(
+                { OutfitActionResult.NotConnected },
+                { OutfitActionResult.BlockedByRlva("RLVa outfit lock active") },
+                { throw IllegalStateException("Simulated session failure") },
+                { OutfitActionResult.Success() },
+            ),
+        )
+        var errorColor = Color.Unspecified
+        var primaryColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                errorColor = MaterialTheme.colorScheme.error
+                primaryColor = MaterialTheme.colorScheme.primary
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    wearOutfitFolder = { folderId ->
+                        assertEquals(demoFolderId, folderId)
+                        responses.removeFirst().invoke()
+                    },
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        val startedMsg = app.getString(R.string.commerce_wishlist_wear_demo_started, "Midnight Silk DEMO")
+        val pickerEmptyMsg = app.getString(R.string.commerce_wishlist_demo_picker_empty)
+
+        // 1. OutfitActionResult.NotConnected -> error banner, never false success.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        awaitNodeWithTag("shopping_wishlist_status_banner")
+        assertNotEquals(startedMsg, statusBannerText())
+        assertEquals(app.getString(R.string.outfits_action_not_connected), statusBannerText())
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // 2. OutfitActionResult.BlockedByRlva -> displays specific RLVA reason in error color.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == "RLVa outfit lock active" }
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // 3. Thrown exception -> user-facing error, never commerce_wishlist_demo_picker_empty.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() != "RLVa outfit lock active" }
+        assertNotEquals(pickerEmptyMsg, statusBannerText())
+        assertNotEquals(startedMsg, statusBannerText())
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // 4. OutfitActionResult.Success -> displays commerce_wishlist_wear_demo_started in primary color.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == startedMsg }
+        assertEquals(primaryColor, statusBannerTextColor())
+    }
+
+    @Test
+    fun wearDemoHandlesNonFolderMissingAndPresentItems() {
+        val host = createHost("wishlist_wear_missing_item_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val rootId = UUID.randomUUID()
+        val demoItemId = UUID.randomUUID()
+        setInventory(
+            host,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+                loaded = setOf(rootId),
+            ),
+        )
+        val pinned = host.shoppingWishlistController.pinVendor(
+            title = "Velvet Shoes",
+            creatorName = "Luna Couture",
+            priceLinden = 250,
+            storeSlurl = "secondlife://Luna/64/64/25",
+            regionName = "Luna",
+            category = "Shoes",
+        )
+        host.shoppingWishlistController.linkDemo(
+            itemId = pinned.id,
+            demoId = demoItemId.toString(),
+            isFolder = false,
+            demoName = "Velvet Shoes DEMO",
+        )
+        host.openShoppingWishlist()
+
+        val wearItemResponses = ArrayDeque<OutfitActionResult>(
+            listOf(
+                OutfitActionResult.Failed("Unable to wear demo shoes"),
+                OutfitActionResult.Success(),
+            ),
+        )
+        var wearItemCallCount = 0
+        var errorColor = Color.Unspecified
+        var primaryColor = Color.Unspecified
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                errorColor = MaterialTheme.colorScheme.error
+                primaryColor = MaterialTheme.colorScheme.primary
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    wearItem = { invItem ->
+                        assertEquals(demoItemId, invItem.id)
+                        wearItemCallCount++
+                        wearItemResponses.removeFirst()
+                    },
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        // 1. Missing item -> opens demo picker, shows error banner, does not call wearItem.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        awaitNodeWithTag("shopping_wishlist_demo_picker_dialog")
+        assertEquals("wearItem must not be called when linked item is missing from inventory", 0, wearItemCallCount)
+        assertEquals(app.getString(R.string.outfits_action_failed), statusBannerText())
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // Dismiss picker and add the item to inventory.
+        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.waitForIdle()
+        val demoItem = InventoryItem(demoItemId, rootId, "Velvet Shoes DEMO", 5, 5, "", UUID.randomUUID())
+        setInventory(
+            host,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+                items = mapOf(rootId to listOf(demoItem)),
+                loaded = setOf(rootId),
+            ),
+        )
+
+        // 2. Present item returning OutfitActionResult.Failed -> displays failure in error color.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == "Unable to wear demo shoes" }
+        assertEquals(1, wearItemCallCount)
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // 3. Present item returning OutfitActionResult.Success -> displays started banner in primary color.
+        val startedMsg = app.getString(R.string.commerce_wishlist_wear_demo_started, "Velvet Shoes DEMO")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == startedMsg }
+        assertEquals(2, wearItemCallCount)
+        assertEquals(primaryColor, statusBannerTextColor())
+    }
+
+    @Test
+    fun bulkTrashPartialFailureRecordsSucceededUndoPrunesClipboardAndShowsDetails() {
+        val host = createHost("wishlist_bulk_trash_partial_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val okFolderId = UUID.randomUUID()
+        val protectedFolderId = UUID.randomUUID()
+        val okItemId = UUID.randomUUID()
+        val protectedItemId = UUID.randomUUID()
+        val okItem = InventoryItem(okItemId, okFolderId, "Ok Demo Item", 6, 6, "", UUID.randomUUID())
+        val protectedItem = InventoryItem(protectedItemId, protectedFolderId, "Protected Demo Item", 6, 6, "", UUID.randomUUID())
+
+        setInventory(
+            host,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    okFolderId to InventoryFolder(okFolderId, rootId, "Ok Dress DEMO", -1, 1),
+                    protectedFolderId to InventoryFolder(protectedFolderId, rootId, "Protected Dress DEMO", -1, 1),
+                ),
+                items = mapOf(
+                    okFolderId to listOf(okItem),
+                    protectedFolderId to listOf(protectedItem),
+                ),
+                loaded = setOf(rootId, trashId, okFolderId, protectedFolderId),
+            ),
+        )
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem(okItemId, 6, 6, okItem.name, "", true),
+            InventoryClipboardItem(protectedItemId, 6, 6, protectedItem.name, "", true),
+        )
+
+        val item1 = host.shoppingWishlistController.pinVendor(
+            title = "Ok Dress",
+            creatorName = "Atelier",
+            priceLinden = 200,
+            storeSlurl = "secondlife://Sim/10/10/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        val item2 = host.shoppingWishlistController.pinVendor(
+            title = "Protected Dress",
+            creatorName = "Atelier",
+            priceLinden = 220,
+            storeSlurl = "secondlife://Sim/12/12/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        host.shoppingWishlistController.setDecision(item1.id, WishlistDecision.SKIPPED)
+        host.shoppingWishlistController.linkDemo(item1.id, okFolderId.toString(), isFolder = true, demoName = "Ok Dress DEMO")
+        host.shoppingWishlistController.setDecision(item2.id, WishlistDecision.SKIPPED)
+        host.shoppingWishlistController.linkDemo(item2.id, protectedFolderId.toString(), isFolder = true, demoName = "Protected Dress DEMO")
+        host.openShoppingWishlist()
+
+        val failureReason = "Protected folder cannot be moved to Trash"
+        var errorColor = Color.Unspecified
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                errorColor = MaterialTheme.colorScheme.error
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    trashInventoryTargetsBulk = { _, _ ->
+                        BulkInventoryResult(
+                            succeeded = 1,
+                            failed = 1,
+                            failedIds = setOf(protectedFolderId),
+                            errors = listOf(failureReason),
+                        )
+                    },
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_confirm")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
+        awaitNodeWithTag("shopping_wishlist_status_banner")
+
+        val banner = statusBannerText()
+        assertNotEquals(app.getString(R.string.commerce_wishlist_trash_complete, 2), banner)
+        assertTrue("Expected failure details in banner, got: $banner", banner.contains(failureReason))
+        assertEquals(errorColor, statusBannerTextColor())
+
+        // Undo stack contains ONLY the succeeded folder.
+        val undoStack = host.inventoryUndoCoordinator.state.value.undoStack
+        assertEquals(1, undoStack.size)
+        val trashCmd = undoStack.single() as InventoryUndoCommand.Trash
+        assertEquals(listOf(okFolderId), trashCmd.entries.map { it.id })
+
+        // Clipboard pruned okItemId (descendant of succeeded folder) and retained protectedItemId.
+        assertEquals(listOf(protectedItemId), host.inventoryClipboard.value.map { it.itemId })
+    }
+
+    @Test
+    fun bulkTrashSuccessTotalFailureAndExceptionUpdateUndoClipboardAndBanner() {
+        val host = createHost("wishlist_bulk_trash_outcomes_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val demoFolderId = UUID.randomUUID()
+        val demoItemId = UUID.randomUUID()
+        val demoItem = InventoryItem(demoItemId, demoFolderId, "Demo Item", 6, 6, "", UUID.randomUUID())
+
+        setInventory(
+            host,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    demoFolderId to InventoryFolder(demoFolderId, rootId, "Solstice Bob DEMO", -1, 1),
+                ),
+                items = mapOf(demoFolderId to listOf(demoItem)),
+                loaded = setOf(rootId, trashId, demoFolderId),
+            ),
+        )
+        val skippedItem = host.shoppingWishlistController.pinVendor(
+            title = "Solstice Bob",
+            creatorName = "Nyx Studio",
+            priceLinden = 420,
+            storeSlurl = "secondlife://Uber/84/210/25",
+            regionName = "Uber",
+            category = "Hair",
+        )
+        host.shoppingWishlistController.setDecision(skippedItem.id, WishlistDecision.SKIPPED)
+        host.shoppingWishlistController.linkDemo(skippedItem.id, demoFolderId.toString(), isFolder = true, demoName = "Solstice Bob DEMO")
+        host.openShoppingWishlist()
+
+        val responses = ArrayDeque<() -> BulkInventoryResult>(
+            listOf(
+                {
+                    BulkInventoryResult(
+                        succeeded = 0,
+                        failed = 1,
+                        failedIds = setOf(demoFolderId),
+                        errors = listOf("Server rejected trash"),
+                    )
+                },
+                { throw IllegalStateException("This grid has no Trash folder.") },
+                { BulkInventoryResult(succeeded = 1, failed = 0) },
+            ),
+        )
+        var errorColor = Color.Unspecified
+        var primaryColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                errorColor = MaterialTheme.colorScheme.error
+                primaryColor = MaterialTheme.colorScheme.primary
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    trashInventoryTargetsBulk = { _, _ -> responses.removeFirst().invoke() },
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        // 1. Total failure: error banner with details, no undo, clipboard retained.
+        host.inventoryClipboard.value = listOf(InventoryClipboardItem(demoItemId, 6, 6, demoItem.name, "", true))
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_confirm")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
+        awaitNodeWithTag("shopping_wishlist_status_banner")
+        assertTrue(statusBannerText().contains("Server rejected trash"))
+        assertEquals(errorColor, statusBannerTextColor())
+        assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+        assertEquals(listOf(demoItemId), host.inventoryClipboard.value.map { it.itemId })
+
+        // 2. Thrown exception: user-facing error (never commerce_wishlist_trash_nothing_eligible), no undo, clipboard retained.
+        val nothingEligibleMsg = app.getString(R.string.commerce_wishlist_trash_nothing_eligible)
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_confirm")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { !statusBannerText().contains("Server rejected trash") }
+        assertNotEquals(nothingEligibleMsg, statusBannerText())
+        assertEquals(errorColor, statusBannerTextColor())
+        assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+        assertEquals(listOf(demoItemId), host.inventoryClipboard.value.map { it.itemId })
+
+        // 3. Full success: commerce_wishlist_trash_complete in primary color, undo recorded, clipboard pruned.
+        val completeMsg = app.getString(R.string.commerce_wishlist_trash_complete, 1)
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_confirm")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == completeMsg }
+        assertEquals(primaryColor, statusBannerTextColor())
+        assertEquals(1, host.inventoryUndoCoordinator.state.value.undoStack.size)
+        assertTrue(host.inventoryClipboard.value.isEmpty())
+    }
+
+    @Test
+    fun wearDemoAndBulkTrashRethrowCancellationException() {
+        val host = createHost("wishlist_cancellation_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val folderId = UUID.randomUUID()
+        val item = sampleItems().first()
+
+        try {
+            runBlocking {
+                val _ = executeWishlistWearDemo(
+                    context = app,
+                    item = item,
+                    inventoryState = InventoryState(),
+                    wearOutfitFolder = { throw CancellationException("cancelled wear") },
+                    wearItem = { OutfitActionResult.Success() },
+                )
+            }
+            fail("Expected CancellationException to be rethrown from executeWishlistWearDemo")
+        } catch (expected: CancellationException) {
+            assertEquals("cancelled wear", expected.message)
+        }
+
+        val plan = InventoryActionLogic.DemoTrashPlan(
+            folderIds = listOf(folderId),
+            itemIds = emptyList(),
+            skippedWornCount = 0,
+        )
+        try {
+            runBlocking {
+                val _ = executeWishlistBulkDemoTrash(
+                    context = app,
+                    host = host,
+                    plan = plan,
+                    trashInventoryTargetsBulk = { _, _ -> throw CancellationException("cancelled trash") },
+                )
+            }
+            fail("Expected CancellationException to be rethrown from executeWishlistBulkDemoTrash")
+        } catch (expected: CancellationException) {
+            assertEquals("cancelled trash", expected.message)
+        }
+        assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
     }
 }
