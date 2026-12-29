@@ -31,6 +31,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
+import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.theme.ContainerTone
@@ -389,11 +391,35 @@ internal fun GroupChatSilencePreferenceRow(
     nowMs: Long,
     onSilence: (GroupSilenceDuration) -> Unit,
     onUnmute: () -> Unit,
+    notificationRule: GroupNotificationRule = GroupNotificationRule(),
+    onSaveRule: ((GroupNotificationRule) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
+    var showRulesSheet by remember { mutableStateOf(false) }
     val statusText = when (activeRule) {
-        null -> stringResource(R.string.group_pref_mute_status_active)
+        null -> when (notificationRule.deliveryMode) {
+            GroupNotificationDeliveryMode.ALL -> {
+                val quietWindow = notificationRule.quietHours
+                if (quietWindow != null) {
+                    stringResource(
+                        R.string.group_notif_rules_status_quiet,
+                        formatQuietHoursRange(quietWindow),
+                    )
+                } else {
+                    stringResource(R.string.group_pref_mute_status_active)
+                }
+            }
+
+            GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS ->
+                stringResource(R.string.group_notif_mode_mentions_title)
+
+            GroupNotificationDeliveryMode.BATCHED_DIGEST ->
+                stringResource(R.string.group_notif_mode_digest_title)
+
+            GroupNotificationDeliveryMode.MUTED ->
+                stringResource(R.string.group_pref_mute_status_indefinite)
+        }
 
         GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
 
@@ -404,6 +430,7 @@ internal fun GroupChatSilencePreferenceRow(
             pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
         }
     }
+    val hasCustomRule = activeRule != null || !notificationRule.isDefault()
     val rowCd = stringResource(R.string.group_pref_mute_chat_cd, LocaleFormatters.isolateBidi(groupName))
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -426,19 +453,31 @@ internal fun GroupChatSilencePreferenceRow(
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                    color = if (hasCustomRule) cs.primary else cs.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = if (activeRule != null) LinkpointIcons.Comms.NotificationsMuted else LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
-                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                tint = if (hasCustomRule) cs.primary else cs.onSurfaceVariant,
             )
         }
         ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            if (onSaveRule != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_notif_rules_title)) },
+                    onClick = {
+                        menuExpanded = false
+                        showRulesSheet = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_notification_rules_option"),
+                )
+            }
             if (activeRule != null) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
@@ -492,6 +531,17 @@ internal fun GroupChatSilencePreferenceRow(
                     .testTag("group_pref_mute_option_indefinite"),
             )
         }
+    }
+    if (showRulesSheet && onSaveRule != null) {
+        GroupNotificationRulesSheet(
+            groupName = groupName,
+            initialRule = notificationRule,
+            activeSilenceRule = activeRule,
+            onSaveRule = onSaveRule,
+            onQuickSnooze = onSilence,
+            onUnmute = onUnmute,
+            onDismiss = { showRulesSheet = false },
+        )
     }
 }
 

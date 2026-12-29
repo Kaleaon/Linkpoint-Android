@@ -20,6 +20,7 @@ import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.GroupNotificationDecision
 import java.util.UUID
 
 /**
@@ -137,8 +138,29 @@ object AlertEventClassifier {
     fun classifyGroupChat(
         entry: GroupChatEntry,
         keywordMatcher: KeywordAlertMatcher? = null,
+        policyDecision: GroupNotificationDecision? = null,
     ): AlertClassification? {
         if (entry.outgoing || entry.isHistorical) return null
+        if (policyDecision != null) {
+            if (!policyDecision.shouldAlertImmediately) return null
+            if (policyDecision.isCritical) {
+                return AlertClassification(
+                    soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                    backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    senderId = entry.fromId,
+                    priority = AlertPriority.CRITICAL,
+                    cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                )
+            }
+            return AlertClassification(
+                soundEffect = UiSoundEffect.GROUP_CHAT_MESSAGE,
+                backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
+                senderId = entry.fromId,
+                priority = AlertPriority.NORMAL,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            )
+        }
+        if (keywordMatcher != null && keywordMatcher.matchesNegative(entry.text)) return null
         if (keywordMatcher != null && keywordMatcher.matches(entry.text, KeywordAlertScope.GROUP_CHAT)) {
             return AlertClassification(
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,

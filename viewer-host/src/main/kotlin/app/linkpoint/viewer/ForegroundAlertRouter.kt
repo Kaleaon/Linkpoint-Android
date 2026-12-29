@@ -19,6 +19,9 @@ import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.SpokenAlertEvent
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.GroupNotificationPolicyEvaluator
+import app.linkpoint.viewer.data.GroupNotificationRule
+import app.linkpoint.viewer.data.LocalWallClockTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +97,11 @@ class ForegroundAlertRouter(
         app.linkpoint.viewer.audio.AudioSettings.DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD
     },
     private val isPrimaryDoNotDisturb: () -> Boolean = { false },
+    private val groupNotificationRuleProvider: (UUID) -> GroupNotificationRule = { GroupNotificationRule() },
+    private val isGroupUntilRelogSnoozed: (UUID) -> Boolean = { false },
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
+    private val selfNameProvider: () -> String? = { null },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -229,7 +237,22 @@ class ForegroundAlertRouter(
                     )
                     val updatedId = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
                         if (!isGroupMuted(gid)) {
-                            val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
+                            val nowMs = clock()
+                            val keywordMatcher = keywordMatcherProvider()
+                            val decision = GroupNotificationPolicyEvaluator.evaluate(
+                                text = entry.text,
+                                rule = groupNotificationRuleProvider(gid),
+                                isUntilRelogSnoozed = isGroupUntilRelogSnoozed(gid),
+                                nowMs = nowMs,
+                                localTime = localTimeProvider(nowMs),
+                                globalKeywordMatcher = keywordMatcher,
+                                avatarName = selfNameProvider(),
+                            )
+                            val classification = AlertEventClassifier.classifyGroupChat(
+                                entry = entry,
+                                keywordMatcher = keywordMatcher,
+                                policyDecision = decision,
+                            )
                             dispatch(
                                 classification,
                                 bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
@@ -468,6 +491,17 @@ class ForegroundAlertRouter(
                 for (notice in notices) {
                     if (seenNoticeIds.add(notice.id)) {
                         if (isGroupMuted(notice.groupId)) continue
+                        val nowMs = clock()
+                        val decision = GroupNotificationPolicyEvaluator.evaluate(
+                            text = "${notice.subject} ${notice.body}".trim(),
+                            rule = groupNotificationRuleProvider(notice.groupId),
+                            isUntilRelogSnoozed = isGroupUntilRelogSnoozed(notice.groupId),
+                            nowMs = nowMs,
+                            localTime = localTimeProvider(nowMs),
+                            globalKeywordMatcher = keywordMatcherProvider(),
+                            avatarName = selfNameProvider(),
+                        )
+                        if (!decision.shouldAlertImmediately) continue
                         dispatch(
                             AlertEventClassifier.classifyGroupNotice(notice),
                             bubbleConversationKey = BackgroundNotificationManager.groupChatKey(notice.groupId),
