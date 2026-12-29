@@ -1309,10 +1309,37 @@ fun buildLinkpointColorScheme(
     }
     val outv = ColorContrast.ensureMinContrastAgainstAll(rawOutv, surfaces.borderSurfaces, panelChromeFloor)
 
-    val surfVariant = if (effectiveLight) {
+    val outline = if (forceVoid) {
+        ink2
+    } else {
+        val outlineFloor = ColorContrast.chromeFloor(highContrast)
+        val outlineSurfaces = if (highContrast) {
+            surfaces.borderSurfaces + surfaces.surfLow
+        } else {
+            surfaces.borderSurfaces
+        }
+        ColorContrast.ensureMinContrastAgainstAll(
+            dynamicScheme.outline.copy(alpha = 1f),
+            outlineSurfaces,
+            outlineFloor,
+        )
+    }
+
+    // Decoupled from surfaceContainerHigh (rawSurf2) so recessed track/chip surfaces
+    // never collapse to 1.00:1 against elevated panels.
+    val synthesizedSurfVariant = if (effectiveLight) {
         ColorContrast.blend(rawSurf, Color.White, 0.45f)
     } else {
         ColorContrast.blend(rawBg, rawSurf, 0.45f)
+    }
+    val surfVariant = if (forceVoid) {
+        synthesizedSurfVariant
+    } else {
+        clampHighContrastSurface(
+            dynamicScheme.surfaceVariant.copy(alpha = 1f),
+            effectiveLight,
+            highContrast,
+        ).takeUnless { it == surfaces.surfHigh } ?: synthesizedSurfVariant
     }
 
     val inverseSurface = ink
@@ -1347,7 +1374,7 @@ fun buildLinkpointColorScheme(
         onError = onErr,
         errorContainer = errContainer,
         onErrorContainer = onErrContainer,
-        outline = ink2,
+        outline = outline,
         outlineVariant = outv,
         scrim = Color.Black,
         surfaceBright = surfaces.surfBright,

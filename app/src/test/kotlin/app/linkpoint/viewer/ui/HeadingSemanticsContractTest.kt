@@ -208,8 +208,13 @@ class HeadingSemanticsContractTest {
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "NotificationCenterUi.kt",
-            minHeadings = 2,
-            description = "attach linkpointHeading() to security card title and drawer header",
+            minHeadings = 1,
+            description = "attach linkpointHeading() to drawer header",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "NotificationCautionModals.kt",
+            minHeadings = 1,
+            description = "attach linkpointHeading() to security card title",
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "ObjectBuySheet.kt",

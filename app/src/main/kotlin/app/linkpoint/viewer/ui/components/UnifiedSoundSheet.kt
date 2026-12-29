@@ -170,6 +170,7 @@ fun UnifiedSoundSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
 
@@ -317,7 +318,11 @@ fun UnifiedSoundSheetContent(
                     )
                 }
                 ThemedIconButton(
-                    onClick = { host.setAudio { it.copy(musicOn = !it.musicOn) } },
+                    onClick = {
+                        LinkpointUiAudio.performToggle(performUiAudio, musicMuted)
+                        host.setAudio { it.copy(musicOn = !it.musicOn) }
+                    },
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("sound_sheet_music_mute_button"),

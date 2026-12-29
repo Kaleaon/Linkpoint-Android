@@ -514,7 +514,7 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     override val notifyLindenSales = MutableStateFlow(prefs.notifyLindenSales)
-    override val lindenSalesMinThreshold = MutableStateFlow(prefs.lindenSalesMinThreshold)
+    override val lindenSalesMinThreshold = MutableStateFlow(prefs.migrateUnifiedLindenSalesThresholdIfNeeded())
 
     override val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 

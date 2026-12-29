@@ -236,9 +236,10 @@ fun resolveNearbyChatToastApplySurfaceTreatment(
     navChrome: NavChrome,
     toastChromeStyle: NearbyChatToastChromeStyle = LookResolver.worldChatChromeFor(navChrome).toastChromeStyle,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): Boolean = navChrome != NavChrome.SKEUOMORPH &&
     toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL &&
-    !(toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED && glassEnabled)
+    !(toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED && glassEnabled && !highContrast)
 
 /**
  * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
@@ -308,7 +309,11 @@ fun resolveNearbyChatToastSurfaceAlpha(
     pack: LayoutPack,
     look: ResolvedLook,
     ageFromNewest: Int,
+    highContrast: Boolean = false,
 ): Float {
+    if (pack.navChrome == NavChrome.PSP_XMB && (highContrast || look.highContrast)) {
+        return 1f
+    }
     val baseAlpha = when (ageFromNewest) {
         0 -> 0.88f
         1 -> 0.80f
@@ -1115,8 +1120,24 @@ fun resolveNearbyChatToastColors(
             sender = resolvedSender,
         )
     }
-    val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val effectiveHighContrast = highContrast || look.highContrast
+    val isFrostedActive = glassEnabled && !effectiveHighContrast && look.surfaceTreatment == SurfaceTreatment.FROSTED
     if (!isFrostedActive) {
+        if (effectiveHighContrast) {
+            val opaqueSurface = look.panelSurface.copy(alpha = 1f)
+            return NearbyChatToastColors(
+                body = ColorContrast.ensureMinContrast(
+                    fg = colorScheme.onSurface,
+                    bg = opaqueSurface,
+                    minRatio = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                ),
+                sender = ColorContrast.ensureMinContrast(
+                    fg = colorScheme.secondary,
+                    bg = opaqueSurface,
+                    minRatio = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                ),
+            )
+        }
         return NearbyChatToastColors(
             body = colorScheme.onSurface,
             sender = colorScheme.secondary,

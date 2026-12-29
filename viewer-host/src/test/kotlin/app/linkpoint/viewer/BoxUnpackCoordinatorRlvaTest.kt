@@ -64,10 +64,6 @@ class BoxUnpackCoordinatorRlvaTest {
         override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = taskInvs.toMap()
         override val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = deliveriesFlow
         override fun folderItemIds(folderId: UUID): Set<UUID> = emptySet()
-        override fun captureTaskInventoryTransferFence(
-            localId: Long,
-            objectId: UUID,
-        ): ViewerSession.TaskInventoryTransferFence? = null
         override fun receivedItemsOrObjectsFolderId(): UUID = receivedFolder
         override fun canOpenInventory(): Boolean = canOpenInventoryAllowed
         override fun canEditObject(localId: Long, objectId: UUID?): Boolean = onCanEditObject?.invoke(localId, objectId) ?: canEditAllowed
@@ -84,6 +80,18 @@ class BoxUnpackCoordinatorRlvaTest {
             return UUID.fromString("44444444-4444-4444-8444-444444444444")
         }
         override suspend fun removeInventoryFolderAsync(folderId: UUID) = Unit
+        override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): ViewerSession.TaskInventoryTransferFence? {
+            val fence = object : ViewerSession.TaskInventoryTransferFence {
+                override fun isCurrent(): Boolean = sceneObjects.any { it.localId == localId && it.fullId == objectId }
+
+                override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+                    if (!isCurrent()) return false
+                    copyTaskInventoryToFolder(localId, folderId, itemId)
+                    return true
+                }
+            }
+            return fence.takeIf { it.isCurrent() }
+        }
         override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
             copyCalls += Triple(localId, folderId, itemId)
         }

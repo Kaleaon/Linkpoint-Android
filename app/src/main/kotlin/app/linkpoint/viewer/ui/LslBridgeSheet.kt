@@ -209,7 +209,7 @@ fun LslBridgeControlsContent(
                         message = stringResource(R.string.lsl_bridge_no_script_parcel_warning),
                         tone = StatusBadgeTone.ERROR,
                         textStyle = MaterialTheme.typography.bodySmall,
-                        liveRegionMode = LiveRegionMode.Off,
+                        liveRegionMode = null,
                         modifier = Modifier.testTag("lsl_bridge_no_script_warning"),
                     )
                 } else if (
@@ -224,7 +224,7 @@ fun LslBridgeControlsContent(
                         message = stringResource(R.string.lsl_bridge_no_bridge_hint),
                         tone = StatusBadgeTone.NEUTRAL,
                         textStyle = MaterialTheme.typography.bodySmall,
-                        liveRegionMode = LiveRegionMode.Off,
+                        liveRegionMode = null,
                         modifier = Modifier.testTag("lsl_bridge_no_bridge_hint"),
                     )
                 }

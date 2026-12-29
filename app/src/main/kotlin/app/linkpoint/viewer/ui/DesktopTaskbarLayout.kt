@@ -32,6 +32,7 @@ internal fun resolveDesktopTaskbarLeadingControlReserve(
     fontScale: Float = 1f,
     itemSpacing: Dp = 0.dp,
     lcarsLeadingCapWidth: Dp = 0.dp,
+    hasWin95StartBadge: Boolean = false,
 ): Dp {
     val gap = itemSpacing.coerceAtLeast(0.dp)
     val normalizedLcarsCapWidth = lcarsLeadingCapWidth.coerceAtLeast(0.dp)
@@ -43,6 +44,7 @@ internal fun resolveDesktopTaskbarLeadingControlReserve(
         isWin95Classic ->
             DESKTOP_WIN95_START_BASE_WIDTH +
                 ((fontScale - 1f).coerceAtLeast(0f) * DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE.value).dp +
+                (if (hasWin95StartBadge) 28.dp else 0.dp) +
                 gap
 
         normalizedLcarsCapWidth > 0.dp -> normalizedLcarsCapWidth + gap

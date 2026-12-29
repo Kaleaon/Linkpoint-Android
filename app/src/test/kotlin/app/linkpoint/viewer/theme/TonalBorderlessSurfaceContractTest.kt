@@ -2027,7 +2027,7 @@ class TonalBorderlessSurfaceContractTest {
                 containerColor = normalStyle.containerColor,
                 colorScheme = cs,
             )
-            val dangerContainer = cs.themedSubtleContainerTint(ContainerTone.ERROR)
+            val dangerContainer = cs.subtleContainerTint(ContainerTone.ERROR)
             val (dangerStyle, dangerPolicy) = resolveThemedSurfacePolicy(
                 look = resolved,
                 colorScheme = cs,

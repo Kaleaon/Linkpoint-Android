@@ -225,6 +225,85 @@ data class GltfMaterial(
         return seen.toList()
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is GltfMaterial) return false
+        return baseColor.contentEquals(other.baseColor) &&
+            metallicFactor == other.metallicFactor &&
+            roughnessFactor == other.roughnessFactor &&
+            emissive.contentEquals(other.emissive) &&
+            alphaMode == other.alphaMode &&
+            alphaCutoff == other.alphaCutoff &&
+            doubleSided == other.doubleSided &&
+            textures == other.textures &&
+            transforms == other.transforms &&
+            normalScale == other.normalScale &&
+            occlusionStrength == other.occlusionStrength &&
+            emissiveStrength == other.emissiveStrength &&
+            ior == other.ior &&
+            specularFactor == other.specularFactor &&
+            specularColorFactor.contentEquals(other.specularColorFactor) &&
+            specularTextureId == other.specularTextureId &&
+            specularTextureTransform == other.specularTextureTransform &&
+            specularColorTextureId == other.specularColorTextureId &&
+            specularColorTextureTransform == other.specularColorTextureTransform &&
+            clearcoatFactor == other.clearcoatFactor &&
+            clearcoatRoughnessFactor == other.clearcoatRoughnessFactor &&
+            clearcoatNormalScale == other.clearcoatNormalScale &&
+            sheenColorFactor.contentEquals(other.sheenColorFactor) &&
+            sheenRoughnessFactor == other.sheenRoughnessFactor &&
+            anisotropyStrength == other.anisotropyStrength &&
+            anisotropyRotation == other.anisotropyRotation &&
+            unlit == other.unlit &&
+            transmissionFactor == other.transmissionFactor &&
+            transmissionTextureId == other.transmissionTextureId &&
+            transmissionTextureTransform == other.transmissionTextureTransform &&
+            thicknessFactor == other.thicknessFactor &&
+            thicknessTextureId == other.thicknessTextureId &&
+            thicknessTextureTransform == other.thicknessTextureTransform &&
+            attenuationDistance == other.attenuationDistance &&
+            attenuationColor.contentEquals(other.attenuationColor)
+    }
+
+    override fun hashCode(): Int {
+        var result = baseColor.contentHashCode()
+        result = 31 * result + metallicFactor.hashCode()
+        result = 31 * result + roughnessFactor.hashCode()
+        result = 31 * result + emissive.contentHashCode()
+        result = 31 * result + alphaMode.hashCode()
+        result = 31 * result + alphaCutoff.hashCode()
+        result = 31 * result + doubleSided.hashCode()
+        result = 31 * result + textures.hashCode()
+        result = 31 * result + transforms.hashCode()
+        result = 31 * result + normalScale.hashCode()
+        result = 31 * result + occlusionStrength.hashCode()
+        result = 31 * result + emissiveStrength.hashCode()
+        result = 31 * result + ior.hashCode()
+        result = 31 * result + specularFactor.hashCode()
+        result = 31 * result + specularColorFactor.contentHashCode()
+        result = 31 * result + (specularTextureId?.hashCode() ?: 0)
+        result = 31 * result + specularTextureTransform.hashCode()
+        result = 31 * result + (specularColorTextureId?.hashCode() ?: 0)
+        result = 31 * result + specularColorTextureTransform.hashCode()
+        result = 31 * result + clearcoatFactor.hashCode()
+        result = 31 * result + clearcoatRoughnessFactor.hashCode()
+        result = 31 * result + clearcoatNormalScale.hashCode()
+        result = 31 * result + sheenColorFactor.contentHashCode()
+        result = 31 * result + sheenRoughnessFactor.hashCode()
+        result = 31 * result + anisotropyStrength.hashCode()
+        result = 31 * result + anisotropyRotation.hashCode()
+        result = 31 * result + unlit.hashCode()
+        result = 31 * result + transmissionFactor.hashCode()
+        result = 31 * result + (transmissionTextureId?.hashCode() ?: 0)
+        result = 31 * result + transmissionTextureTransform.hashCode()
+        result = 31 * result + thicknessFactor.hashCode()
+        result = 31 * result + (thicknessTextureId?.hashCode() ?: 0)
+        result = 31 * result + thicknessTextureTransform.hashCode()
+        result = 31 * result + attenuationDistance.hashCode()
+        result = 31 * result + attenuationColor.contentHashCode()
+        return result
+    }
+
     /**
      * Serialize this material as a glTF 2.0 JSON string with the material at index 0 —
      * the inverse of [parseGltf], and the `gltf_json` payload `queueModify` sends

@@ -551,7 +551,7 @@ class ViewportOverlayBorderGuardrailTest {
     private fun runFrostedOverlayContrastSweep(highContrast: Boolean) {
         val textFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
         val uiFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
-        val frostedPacks = LayoutPacks.ALL.filter { it.look.surface == SurfaceTreatment.FROSTED }
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
         assertTrue("Expected at least LayoutPacks.LIQUID_GLASS in frosted layout packs", LayoutPacks.LIQUID_GLASS in frostedPacks)
 
         val failures = mutableListOf<String>()
