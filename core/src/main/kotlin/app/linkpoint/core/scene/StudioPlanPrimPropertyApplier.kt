@@ -80,6 +80,7 @@ internal class StudioPlanPrimPropertyApplier(
         projectPbrMaterials: Map<UUID, GltfMaterial>,
         isInPlaceUpdate: Boolean,
         pendingMaterials: PendingMaterialBatches,
+        parentWorldTransformOverrides: Map<Long, Pair<Vec3, Quat>> = emptyMap(),
         bundledSculptIds: Set<UUID> = emptySet(),
     ): PrimPropertyApplyResult {
         val liveObjBeforeApply = if (isInPlaceUpdate) session.scene.get(localId) else null
@@ -99,6 +100,7 @@ internal class StudioPlanPrimPropertyApplier(
             localId = localId,
             targetWorldPosition = targetPosition,
             targetWorldRotation = targetRotation,
+            parentWorldTransformOverrides = parentWorldTransformOverrides,
         )
         session.editObjectTransform(
             localId = localId,
@@ -592,11 +594,12 @@ internal class StudioPlanPrimPropertyApplier(
         localId: Long,
         targetWorldPosition: Vec3,
         targetWorldRotation: Quat,
+        parentWorldTransformOverrides: Map<Long, Pair<Vec3, Quat>> = emptyMap(),
     ): Pair<Vec3, Quat> {
         val liveObj = session.scene.get(localId)
         if (liveObj != null && liveObj.parentId != 0L) {
-            val parentObj = session.scene.get(liveObj.parentId)
-            val parentWorld = parentObj?.let { session.scene.worldTransform(it) }
+            val parentWorld = parentWorldTransformOverrides[liveObj.parentId]
+                ?: session.scene.get(liveObj.parentId)?.let { session.scene.worldTransform(it) }
             if (parentWorld != null) {
                 val (pPos, pRot) = parentWorld
                 val pRotInv = pRot.normalized().inverse()
