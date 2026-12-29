@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -218,26 +216,6 @@ internal fun shouldShowOfflineGridRecoveryCard(
     autoReconnectState is AutoReconnectState.Exhausted ||
     localStatus is LocalGridStatus.Stopped ||
     localStatus is LocalGridStatus.Failed
-
-/** Resolves a human-readable display filename for a SAF [Uri] off the main thread. */
-internal fun resolveDocumentDisplayName(
-    context: Context,
-    uri: Uri,
-): String? {
-    val queried = try {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
-            } else {
-                null
-            }
-        }
-    } catch (_: Exception) {
-        null
-    }
-    return queried ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-}
 
 internal fun applyLocalGridServiceToggle(
     context: Context,

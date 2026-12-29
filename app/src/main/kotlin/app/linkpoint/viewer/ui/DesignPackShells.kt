@@ -14,16 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -36,9 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -50,87 +40,6 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.Canvas as ComposeCanvas
-
-/**
- * Non-blocking, pointer-transparent CRT phosphor scanline and subtle vignette overlay
- * used by [PipBoyConsoleShell] and Appearance Studio live previews when [enabled] is true.
- * Uses strictly low-opacity drawing so text readability and WCAG AA contrast remain crisp.
- */
-@Composable
-fun CrtScanlineOverlay(
-    modifier: Modifier = Modifier,
-    enabled: Boolean = LocalCrtEffectsEnabled.current,
-) {
-    if (!enabled) return
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val isLight = lp.isLight
-    val lineColor = if (isLight) {
-        cs.primary.copy(alpha = 0.045f)
-    } else {
-        lp.overlayScrim.copy(alpha = 0.14f)
-    }
-    val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)
-    val vignetteEdge = if (isLight) cs.onSurface.copy(alpha = 0.06f) else lp.overlayScrim.copy(alpha = 0.22f)
-
-    Spacer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("pipboy_crt_scanline_overlay")
-            .drawWithCache {
-                val widthPx = size.width
-                val heightPx = size.height
-                val stepPx = 3.dp.toPx().roundToInt().coerceAtLeast(3)
-                val strokePx = 1.dp.toPx().coerceAtLeast(1f)
-                val scanlineBrush = if (widthPx >= 1f && heightPx >= 1f && stepPx >= 1) {
-                    val tile = ImageBitmap(width = 1, height = stepPx)
-                    val tileCanvas = ComposeCanvas(tile)
-                    val linePaint = Paint().apply { color = lineColor }
-                    tileCanvas.drawRect(
-                        left = 0f,
-                        top = 0f,
-                        right = 1f,
-                        bottom = strokePx.coerceAtMost(stepPx.toFloat()),
-                        paint = linePaint,
-                    )
-                    ShaderBrush(
-                        ImageShader(
-                            image = tile,
-                            tileModeX = TileMode.Repeated,
-                            tileModeY = TileMode.Repeated,
-                        ),
-                    )
-                } else {
-                    null
-                }
-                // Subtle phosphor glow + soft CRT bezel vignette at corners
-                val radius = maxOf(widthPx, heightPx) * 0.78f
-                val vignetteBrush = if (widthPx >= 1f && heightPx >= 1f && radius > 1f) {
-                    Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0.0f to glowColor,
-                            0.68f to Color.Transparent,
-                            1.0f to vignetteEdge,
-                        ),
-                        center = Offset(widthPx * 0.5f, heightPx * 0.45f),
-                        radius = radius,
-                    )
-                } else {
-                    null
-                }
-                onDrawBehind {
-                    if (scanlineBrush != null) {
-                        drawRect(brush = scanlineBrush)
-                    }
-                    if (vignetteBrush != null) {
-                        drawRect(brush = vignetteBrush)
-                    }
-                }
-            },
-    )
-}
 
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
 

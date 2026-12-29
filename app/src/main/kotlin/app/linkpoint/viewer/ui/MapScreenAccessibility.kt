@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.Dp
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -406,4 +408,21 @@ internal object MapScreenAccessibility {
         val safeAvail = availHeightDp.coerceAtLeast(240f)
         return (safeAvail * 0.50f).coerceIn(136f, 420f)
     }
+}
+
+/**
+ * Resolves the effective [MapScreenAccessibility.MapZoomStackLayout] when narrow map canvas
+ * widths require stepping down from a 2x2 grid.
+ */
+internal fun resolveMapZoomStackLayoutForWidth(
+    resolvedLayout: MapScreenAccessibility.MapZoomStackLayout,
+    availableWidth: Dp,
+): MapScreenAccessibility.MapZoomStackLayout = when {
+    resolvedLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+        availableWidth < MAP_ZOOM_VERTICAL_MAX_WIDTH -> MapScreenAccessibility.MapZoomStackLayout.VERTICAL
+
+    resolvedLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+        availableWidth < MAP_ZOOM_HORIZONTAL_MAX_WIDTH -> MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL
+
+    else -> resolvedLayout
 }
