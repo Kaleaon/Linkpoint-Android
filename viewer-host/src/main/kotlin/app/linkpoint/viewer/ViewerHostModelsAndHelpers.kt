@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import android.os.Build
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
-import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
