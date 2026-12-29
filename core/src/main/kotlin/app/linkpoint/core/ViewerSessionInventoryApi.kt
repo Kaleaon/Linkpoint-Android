@@ -211,7 +211,6 @@ interface ViewerSessionInventoryApi {
     fun unpinLandmarkFromFavorites(itemId: UUID)
     fun defaultFolderForAssetType(assetType: Int): UUID
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID
-    fun createInventoryFolder(parentId: UUID, name: String): UUID
     suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String)
     suspend fun updateInventoryFolderThumbnailAsync(
         folderId: UUID,

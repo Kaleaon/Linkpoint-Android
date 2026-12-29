@@ -104,6 +104,7 @@ import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -301,9 +302,17 @@ internal fun panelChromeStyle(
         chromeProfile == ChromeProfile.TERMINAL_CRT -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
-    val orbitalPanelEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val isOrbitalFrosted = pack.navChrome == NavChrome.ORBITAL_HUD &&
+        resolved.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled
+    val orbitalBaseSurface = if (isOrbitalFrosted) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        resolved.panelSurface.copy(alpha = 1f)
+    }
+    val orbitalPanelEnvelope = if (isOrbitalFrosted) {
         frostedPanelCompositeEnvelope(
-            baseSurface = colorScheme.surfaceContainerHigh,
+            baseSurface = orbitalBaseSurface,
             colorScheme = colorScheme,
             extra = extra,
             minTextContrast = resolved.textFloor,
@@ -325,17 +334,13 @@ internal fun panelChromeStyle(
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
-            clampFrostedHeaderTintAlpha(
-                accentColor = accentColor,
-                requestedAlpha = 0.10f,
-                panelEnvelope = orbitalPanelEnvelope,
-                isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35),
-                minTextContrast = resolved.textFloor,
-            )
-        } else {
-            accentColor.copy(alpha = 0.10f)
-        }
+        pack.navChrome == NavChrome.ORBITAL_HUD -> clampFrostedHeaderTintAlpha(
+            accentColor = accentColor,
+            requestedAlpha = 0.10f,
+            panelEnvelope = if (isOrbitalFrosted) orbitalPanelEnvelope else listOf(orbitalBaseSurface),
+            isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(orbitalBaseSurface) >= 0.35),
+            minTextContrast = resolved.textFloor,
+        )
 
         else -> Color.Transparent
     }
@@ -400,11 +405,11 @@ internal fun panelChromeStyle(
         else -> headerBackground
     }
     val orbitalHeaderBg = if (pack.navChrome == NavChrome.ORBITAL_HUD) {
-        ColorContrast.compositeOver(headerBackground, colorScheme.surfaceContainerHigh)
+        ColorContrast.compositeOver(headerBackground, orbitalBaseSurface)
     } else {
-        ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+        ColorContrast.blend(orbitalBaseSurface, accentColor, 0.10f)
     }
-    val orbitalHeaderEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val orbitalHeaderEnvelope = if (isOrbitalFrosted) {
         listOf(orbitalHeaderBg) + orbitalPanelEnvelope + orbitalPanelEnvelope.map { bg ->
             ColorContrast.compositeOver(headerBackground, bg)
         }
@@ -412,7 +417,7 @@ internal fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
             resolved.textFloor,
@@ -427,15 +432,15 @@ internal fun panelChromeStyle(
         else -> headerFg
     }
     val bodyContentColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
-            listOf(colorScheme.surfaceContainerHigh) + orbitalPanelEnvelope,
+            listOf(orbitalBaseSurface) + orbitalPanelEnvelope,
             resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
-            colorScheme.surfaceContainerHigh,
+            orbitalBaseSurface,
             resolved.textFloor,
         )
 
@@ -463,7 +468,7 @@ internal fun panelChromeStyle(
 
         look.head == HeadStyle.TITLEBAR -> headerFg
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
+        pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 accentColor,
                 orbitalHeaderEnvelope,
@@ -502,7 +507,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val leadingBadgeColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             accentColor,
             orbitalHeaderEnvelope,
             resolved.chromeFloor,
@@ -922,6 +927,7 @@ fun ThemedToolPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
@@ -960,14 +966,23 @@ fun ThemedToolPanel(
     val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
+    val inheritedDyslexiaMode = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
         mutableStateOf(inheritedLargeType)
+    }
+    var readerDyslexiaMode by rememberSaveable(enableReaderTypographyToggle, inheritedDyslexiaMode) {
+        mutableStateOf(inheritedDyslexiaMode)
     }
     val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
         {
             ReaderTypographyToggle(
                 largeText = readerLargeText,
                 onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            ReaderDyslexiaToggle(
+                dyslexiaEnabled = readerDyslexiaMode,
+                onToggle = { readerDyslexiaMode = it },
                 playInteractionSound = playToggleSound,
             )
             headerActions?.invoke()
@@ -1090,6 +1105,7 @@ fun ThemedToolPanel(
                     expanded = expanded,
                     onToggleExpanded = onToggleExpanded,
                     collapseToggleTestTag = collapseToggleTestTag,
+                    leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
                 )
             }
@@ -1107,6 +1123,7 @@ fun ThemedToolPanel(
                     ReaderTypographyScopedBody(
                         enabled = enableReaderTypographyToggle,
                         largeText = readerLargeText,
+                        dyslexiaReadingModeEnabled = readerDyslexiaMode,
                     ) {
                         content()
                     }
@@ -1894,7 +1911,10 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_double_editorial_divider"),
+                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                )
             }
 
             SectionTitleDividerKind.SINGLE -> {

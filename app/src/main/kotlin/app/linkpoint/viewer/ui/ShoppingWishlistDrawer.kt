@@ -327,7 +327,11 @@ private fun ShoppingWishlistOpenDrawerHost(
                                     folderIds = plan.folderIds,
                                     itemIds = plan.itemIds,
                                 )
-                                statusBanner = context.getString(R.string.commerce_wishlist_trash_complete, count)
+                                statusBanner = context.resources.getQuantityString(
+                                    R.plurals.commerce_wishlist_trash_complete,
+                                    count,
+                                    count,
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -458,6 +462,7 @@ internal fun ShoppingWishlistDrawerContent(
                             Text(
                                 text = stringResource(R.string.commerce_wishlist_all_category, items.size),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -476,6 +481,7 @@ internal fun ShoppingWishlistDrawerContent(
                                         group.items.size,
                                     ),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier

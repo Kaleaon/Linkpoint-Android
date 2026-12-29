@@ -53,7 +53,11 @@
         <item quantity="many">%1$d IM non lus</item>
         <item quantity="other">%1$d IM non lus</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d IM</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="one">%1$d IM</item>
+        <item quantity="many">%1$d IM</item>
+        <item quantity="other">%1$d IM</item>
+    </plurals>
     <string name="wear_complication_im_title">IM</string>
     <string name="wear_complication_label">Statut Linkpoint</string>
     <string name="wear_complication_offline_cd">Linkpoint hors ligne</string>
@@ -144,7 +148,11 @@
         <item quantity="many">%1$d offres</item>
         <item quantity="other">%1$d offres</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d IM</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="one">%1$d IM</item>
+        <item quantity="many">%1$d IM</item>
+        <item quantity="other">%1$d IM</item>
+    </plurals>
     <string name="wear_voice_live">Micro actif</string>
     <string name="wear_voice_muted">Coupé</string>
     <string name="wear_voice_off">Voix coupée</string>

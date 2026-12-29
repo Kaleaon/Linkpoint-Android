@@ -937,26 +937,37 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.EDITORIAL -> Modifier.drawBehind {
-                                val primaryStroke = 1.5.dp.toPx()
-                                val secondaryStroke = 0.5.dp.toPx()
-                                val gap = 2.dp.toPx()
-                                val inset = 8.dp.toPx()
-                                val endX = (size.width - inset).coerceAtLeast(inset)
-                                val secondaryY = size.height - secondaryStroke / 2f
-                                val primaryY = size.height - secondaryStroke - gap - primaryStroke / 2f
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(inset, primaryY),
-                                    end = Offset(endX, primaryY),
-                                    strokeWidth = primaryStroke,
+                            DesktopHeaderStyle.EDITORIAL -> {
+                                val ruleGeometry = resolveEditorialHeaderRuleGeometry(
+                                    chrome = chrome,
+                                    shaded = shaded,
+                                    highContrast = look.highContrast,
                                 )
-                                drawLine(
-                                    color = chrome.headerSecondaryRuleColor,
-                                    start = Offset(inset, secondaryY),
-                                    end = Offset(endX, secondaryY),
-                                    strokeWidth = secondaryStroke,
-                                )
+                                if (ruleGeometry != null) {
+                                    Modifier.drawBehind {
+                                        val primaryStroke = ruleGeometry.primaryStrokeWidth.toPx()
+                                        val secondaryStroke = ruleGeometry.secondaryStrokeWidth.toPx()
+                                        val gap = ruleGeometry.gap.toPx()
+                                        val inset = ruleGeometry.inset.toPx()
+                                        val endX = (size.width - inset).coerceAtLeast(inset)
+                                        val secondaryY = size.height - secondaryStroke / 2f
+                                        val primaryY = size.height - secondaryStroke - gap - primaryStroke / 2f
+                                        drawLine(
+                                            color = chrome.headerAccentRuleColor,
+                                            start = Offset(inset, primaryY),
+                                            end = Offset(endX, primaryY),
+                                            strokeWidth = primaryStroke,
+                                        )
+                                        drawLine(
+                                            color = chrome.headerSecondaryRuleColor,
+                                            start = Offset(inset, secondaryY),
+                                            end = Offset(endX, secondaryY),
+                                            strokeWidth = secondaryStroke,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
                             }
 
                             DesktopHeaderStyle.TERMINAL_BAR -> {
@@ -1927,31 +1938,4 @@ internal fun FloaterCaptionButton(
             }
         }
     }
-}
-
-/**
- * Returns whether an expanded desktop floater should emit a separate [ThemedHorizontalDivider]
- * below its titlebar row. Headers that already draw their own bottom rule (`RULE`, `EDITORIAL`,
- * `TERMINAL_BAR`), omit header rules (`FLAT`), or join the titlebar badge directly to the body
- * rail (`LCARS_ELBOW`) return `false` to prevent double or severing dividers.
- */
-internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = headerStyle != DesktopHeaderStyle.FLAT &&
-    headerStyle != DesktopHeaderStyle.RULE &&
-    headerStyle != DesktopHeaderStyle.EDITORIAL &&
-    headerStyle != DesktopHeaderStyle.TERMINAL_BAR &&
-    headerStyle != DesktopHeaderStyle.LCARS_ELBOW
-
-/**
- * Resolves the bottom rule stroke width for [DesktopHeaderStyle.TERMINAL_BAR] floater titlebars.
- * Returns `0.dp` when [shaded] is `true` so the titlebar rule does not overlap the outer bottom
- * frame border, and matches [ResolvedFloaterChrome.borderWidth] (at least `1.dp`, scaling to
- * `2.dp` in High Contrast) when expanded.
- */
-internal fun resolveTerminalBarHeaderRuleStrokeWidth(
-    chrome: ResolvedFloaterChrome,
-    shaded: Boolean,
-): Dp = if (shaded) {
-    0.dp
-} else {
-    chrome.borderWidth.coerceAtLeast(1.dp)
 }
