@@ -1,5 +1,6 @@
 package app.linkpoint.core.env
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
@@ -79,7 +80,15 @@ class SettingsAssetFetcher(
 
     fun failure(id: UUID): Throwable? = if (isSentinelSettingsId(id)) null else cache.failure(id)
 
-    fun trimMemory() = cache.trimMemory()
+    /** Current in-memory settings asset cache ceiling in bytes. */
+    val maxCachedBytes: Long get() = cache.maxCachedBytes
+
+    /** Update the in-memory settings cache ceiling and immediately evict oldest completed entries. */
+    fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
+
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    fun trimMemory(tier: MemoryTrimTier) = cache.trimMemory(tier)
 
     fun clear() = cache.clear()
 

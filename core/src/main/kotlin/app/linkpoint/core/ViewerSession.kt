@@ -100,6 +100,7 @@ class ViewerSession private constructor(
     internal val onBeforeInventoryReset: ((InventoryState) -> Unit)?,
     internal val onNotecardCached: ((assetId: UUID) -> Unit)?,
     initialLocalMeshMaxTotalBytes: Long?,
+    initialSettingsAssetCacheBytes: Long?,
     private val runtime: ViewerSessionDelegateRuntime,
 ) : ViewerSessionWorldApi by runtime.world,
     ViewerSessionInventoryApi by runtime.inventory,
@@ -194,6 +195,7 @@ class ViewerSession private constructor(
         onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
         onNotecardCached: ((assetId: UUID) -> Unit)? = null,
         initialLocalMeshMaxTotalBytes: Long? = null,
+        initialSettingsAssetCacheBytes: Long? = null,
     ) : this(
         http = http,
         scope = scope,
@@ -271,6 +273,7 @@ class ViewerSession private constructor(
         onBeforeInventoryReset = onBeforeInventoryReset,
         onNotecardCached = onNotecardCached,
         initialLocalMeshMaxTotalBytes = initialLocalMeshMaxTotalBytes,
+        initialSettingsAssetCacheBytes = initialSettingsAssetCacheBytes,
         runtime = ViewerSessionDelegateRuntime(),
     )
 
@@ -603,7 +606,7 @@ class ViewerSession private constructor(
     internal var logoutTimeoutMs: Long = logoutTimeoutMs
 
     /** Cached EEP Settings asset (`AssetType = 56`) fetcher backed by `ViewerAsset` (`?settings_id=<uuid>`). */
-    val settingsAssets: SettingsAssetFetcher = createSettingsAssetFetcher()
+    val settingsAssets: SettingsAssetFetcher = createSettingsAssetFetcher(initialSettingsAssetCacheBytes)
 
     init {
         startFavoriteLandmarksResolver()

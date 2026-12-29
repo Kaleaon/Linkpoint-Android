@@ -391,6 +391,8 @@ class WorldInteractionRlvaGateTest {
         }
         assertFalse(h.gate.requireRlvaEditAllowed(localId = 200L))
         assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
+        assertFalse(h.gate.requireRlvaEditAllowed(localId = 500L))
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
 
         // A different controller granting @edit:<uuid>=add cannot bypass CollarA's @edit_sec=n.
         val _ = h.rlva.processCommand(
@@ -451,9 +453,13 @@ class WorldInteractionRlvaGateTest {
         assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
         assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
 
-        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$worldRootId=add,editattach:$selfAttachRootId=add")
+        // Granting @editworld unlocks the world linkset while leaving attachments blocked until @editattach is granted.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$worldRootId=add")
         assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
         assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editattach:$selfAttachRootId=add")
         assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
         assertTrue(h.gate.canEditObject(localId = 301L).isAllowed)
 
@@ -516,6 +522,9 @@ class WorldInteractionRlvaGateTest {
 
         // Unloaded object defaults to WORLD scope and enforces @edit_sec=n.
         val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit_sec=n")
+        assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        // Cross-object exception is ignored under @edit_sec=n.
         val _ = h.rlva.processCommand(controllerB, "RelayB", "@edit:$unloadedId=add")
         assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
 
