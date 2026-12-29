@@ -3180,6 +3180,7 @@
     <string name="sound_ui_source_default_chime">기본 알림음</string>
     <string name="sound_ui_source_muted">음소거됨</string>
     <string name="sound_ui_source_parent_muted">카테고리에서 음소거됨</string>
+    <string name="sound_ui_source_silent_notification_tone">무음 알림음</string>
     <string name="sound_ui_uuid_error_malformed">유효한 36자리 UUID를 입력하세요</string>
     <string name="sound_ui_uuid_error_sentinel">빈 UUID나 자리표시자 UUID는 UI 소리로 사용할 수 없습니다</string>
     <string name="sound_ui_uuid_field_label">소리 에셋 UUID</string>

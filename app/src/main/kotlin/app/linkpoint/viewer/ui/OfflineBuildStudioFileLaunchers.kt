@@ -20,6 +20,7 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -88,7 +89,7 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                             if (controller != null) {
                                 controller.importPfs(input)
                             } else {
-                                val parsed = PrimforgeProjectCodec.read(
+                                val parsed = StudioPlanCodec.readProjectResult(
                                     input = input,
                                     limits = tierDefaults.pfsReadLimits,
                                 )

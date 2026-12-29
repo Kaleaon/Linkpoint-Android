@@ -1763,7 +1763,7 @@
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 스컬프트 지오메트리가 있어 생략됩니다.</item>
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 메시, 로컬 또는 미업로드 스컬프트 애셋이 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d개의 프림에 준비된 콘텐츠(스크립트 또는 노트카드)가 있으나 그리드 동기화 중 직접 업로드할 수 없어 생략됩니다.</item>

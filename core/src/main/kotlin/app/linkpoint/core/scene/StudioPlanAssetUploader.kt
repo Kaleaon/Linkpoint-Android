@@ -35,6 +35,7 @@ internal data class PreparedStudioAssetUploads(
     val materialUploadQueue: List<UUID>,
     val missingTextureIds: List<UUID>,
     val missingMaterialIds: List<UUID>,
+    val bundledSculptIds: Set<UUID> = emptySet(),
 )
 
 internal class StudioPlanAssetUploader(
@@ -161,6 +162,13 @@ internal class StudioPlanAssetUploader(
                 }
             }
         }
+        val bundledSculptIds: Set<UUID> = buildSet {
+            for ((assetId, asset) in project.assets) {
+                if (asset.kind == PfsAssetKind.SCULPT) {
+                    val _ = add(assetId)
+                }
+            }
+        }
         val bundledMaterialIds: Set<UUID> = buildSet {
             val _ = addAll(project.pbrMaterials.keys)
             for ((assetId, asset) in project.assets) {
@@ -203,6 +211,7 @@ internal class StudioPlanAssetUploader(
             materialUploadQueue = materialUploadQueue,
             missingTextureIds = missingTextureIds,
             missingMaterialIds = missingMaterialIds,
+            bundledSculptIds = bundledSculptIds,
         )
     }
 

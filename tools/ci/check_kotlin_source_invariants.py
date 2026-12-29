@@ -1975,9 +1975,15 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         )
     ]
     profile = ui_prefix + "ProfileScreen.kt"
-    profile_extras = ui_prefix + "ProfileExtrasDialog.kt"
+    profile_extras_paths = [
+        ui_prefix + name for name in (
+            "ProfileExtrasDialog.kt",
+            "ProfileExtrasCoreTabs.kt",
+            "ProfileExtrasPicksAndClassifiedsTabs.kt",
+        )
+    ]
     recovery = ui_prefix + "ErrorRecoveryComponents.kt"
-    secondary_paths = [*info_paths, profile, profile_extras, recovery]
+    secondary_paths = [*info_paths, profile, *profile_extras_paths, recovery]
     # A synthetic or sparse module fixture may contain none of these screens.
     # Once any is present, require the entire original secondary-view contract.
     if any(path in main_sources for path in secondary_paths):
@@ -1985,6 +1991,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             if path not in main_sources:
                 errors.append(f"{path}: missing required loading contract source")
         info = "\n".join(main_sources.get(path, "") for path in info_paths)
+        profile_extras = "\n".join(main_sources.get(path, "") for path in profile_extras_paths)
         required_groups = [
             ("inventory/people screens", info, (
                 "LinkpointLoadingState(", "R.string.loading_folder_contents",
@@ -1993,7 +2000,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             (profile, main_sources.get(profile, ""), (
                 "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
-            (profile_extras, main_sources.get(profile_extras, ""), (
+            ("profile extras dialog", profile_extras, (
                 "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
