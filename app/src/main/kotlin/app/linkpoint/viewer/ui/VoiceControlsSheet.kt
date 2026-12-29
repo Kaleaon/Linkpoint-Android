@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -516,7 +517,7 @@ fun VoiceControlsSheet(
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) {
                         look.borderStroke(
-                            color = cs.onPrimary.copy(alpha = 0.35f),
+                            color = cs.themedBorderTint(cs.onPrimary, alpha = 0.35f),
                             width = look.emphasisBorderWidth(),
                         )
                     } else {
