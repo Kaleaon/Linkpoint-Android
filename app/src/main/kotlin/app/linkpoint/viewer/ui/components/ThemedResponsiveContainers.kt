@@ -92,7 +92,8 @@ fun ThemedContentColumn(
 val DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH: Dp = 760.dp
 
 /**
- * Shared content-width policy for [ResponsiveScreenContainer] and [ThemedToolPanel].
+ * Shared content-width policy for [ResponsiveScreenContainer], [ResponsiveLazyColumn], and
+ * [ThemedToolPanel].
  *
  * - [READING]: Preserves single-column reading-measure clamping (`LocalLinkpointLook.current.measure`,
  *   such as Press's `520.dp`) and the container's `maxWidth` cap (default `760.dp`).
@@ -242,13 +243,15 @@ fun ResponsiveReadingChromeContainer(
 /**
  * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
- * `LocalLinkpointLook.current.measure` unless [respectLookMeasure] is `false`.
+ * `LocalLinkpointLook.current.measure` unless [respectLookMeasure] is `false` or [widthPolicy]
+ * opts into [PanelContentWidthPolicy.WIDE_GRID] or [PanelContentWidthPolicy.FULL_WORKSPACE].
  */
 @Composable
 fun ResponsiveLazyColumn(
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
-    maxWidth: Dp = 760.dp,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+    maxWidth: Dp = widthPolicy.defaultMaxWidth,
     respectLookMeasure: Boolean = true,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues? = null,
@@ -272,6 +275,7 @@ fun ResponsiveLazyColumn(
         maxWidth = maxWidth,
         lookMeasure = look.measure,
         respectLookMeasure = respectLookMeasure,
+        widthPolicy = widthPolicy,
     )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
@@ -500,6 +504,7 @@ fun MovableTwoPaneLayout(
     secondaryContent: @Composable (Modifier) -> Unit,
     layoutKey: Any? = null,
     secondaryLayoutKey: Any? = layoutKey,
+    deferPrimaryFocusRestore: Boolean = false,
     deferSecondaryFocusRestore: Boolean = false,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
@@ -512,10 +517,16 @@ fun MovableTwoPaneLayout(
     val secondaryFocusController = rememberMovableFocusController(secondaryLayoutKey)
     val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
     val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
+    val currentDeferPrimaryFocusRestore = rememberUpdatedState(deferPrimaryFocusRestore)
     val currentDeferSecondaryFocusRestore = rememberUpdatedState(deferSecondaryFocusRestore)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentPrimaryContent.value(paneModifier.movableFocusPreserving(currentPrimaryFocusController.value))
+            currentPrimaryContent.value(
+                paneModifier.movableFocusPreserving(
+                    controller = currentPrimaryFocusController.value,
+                    deferRestore = currentDeferPrimaryFocusRestore.value,
+                ),
+            )
         }
     }
     val movableSecondary = remember {
@@ -644,9 +655,9 @@ fun MovableListDetailContainer(
 
     val showInlineDetail = showDetail && !slotInSheet
     val detailTransitionInFlight = showDetail && (wantSheet != slotInSheet || mountSheetHost != wantSheet)
-    val primaryFocusKey = Pair(layoutKey, showInlineDetail)
+    val primaryFocusKey = layoutKey?.let { Pair(it, showInlineDetail) }
     val secondaryFocusKey = if (showDetail) {
-        Triple(layoutKey, slotInSheet, showInlineDetail)
+        layoutKey?.let { Triple(it, slotInSheet, showInlineDetail) }
     } else {
         null
     }
@@ -656,6 +667,7 @@ fun MovableListDetailContainer(
         secondaryContent = detailContent,
         layoutKey = primaryFocusKey,
         secondaryLayoutKey = secondaryFocusKey,
+        deferPrimaryFocusRestore = detailTransitionInFlight,
         deferSecondaryFocusRestore = detailTransitionInFlight,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {
@@ -669,7 +681,7 @@ fun MovableListDetailContainer(
                         movableDetail(Modifier)
                     }
                 }
-            } else if (useTwoPane && wrapExpandedEmptyListInResponsiveContainer) {
+            } else if (wrapExpandedEmptyListInResponsiveContainer) {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(),

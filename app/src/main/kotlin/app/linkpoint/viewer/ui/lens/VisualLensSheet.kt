@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -213,7 +210,7 @@ fun VisualLensSheet(
                                         R.string.visual_lens_adjust_crop
                                     },
                                 ),
-                                icon = Icons.Filled.Crop,
+                                icon = LinkpointIcons.Action.Crop,
                                 active = true,
                                 onClick = onSwitchToViewportCrop,
                                 modifier = Modifier
@@ -321,7 +318,7 @@ private fun VisualLensErrorCard(
                 )
                 ThemedChip(
                     label = stringResource(R.string.visual_lens_adjust_crop),
-                    icon = Icons.Filled.Crop,
+                    icon = LinkpointIcons.Action.Crop,
                     onClick = onAdjustCrop,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -470,7 +467,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.Chat -> Triple(
                     stringResource(R.string.visual_lens_action_open_chat_cmd, action.channel),
-                    Icons.Filled.Language,
+                    LinkpointIcons.System.Language,
                     cs.tertiary,
                 )
 

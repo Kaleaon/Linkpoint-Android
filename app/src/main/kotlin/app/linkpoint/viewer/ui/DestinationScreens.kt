@@ -584,7 +584,7 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
-    val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -730,6 +730,7 @@ fun TransactionsScreen(
                 bottom = 8.dp,
             )
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -740,11 +741,14 @@ fun TransactionsScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
-                        SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(bottom = controlExtraSpacing),
+                            testTag = "transactions_reconnecting_banner",
+                        )
                     }
                 }
                 item(key = "hero_card") {
@@ -828,6 +832,7 @@ fun TransactionsScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = controlExtraSpacing)
                             .worldTextInputFocus(host.worldInput)
                             .testTag("transactions_search_input"),
                     )
@@ -836,7 +841,9 @@ fun TransactionsScreen(
                     item(key = "status_banner") {
                         ThemedInlineStatusBanner(
                             message = banner.message,
-                            modifier = Modifier.testTag("transactions_status_banner"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("transactions_status_banner"),
                             tone = if (banner.isError) {
                                 StatusBadgeTone.ERROR
                             } else {
@@ -2265,42 +2272,5 @@ fun GridConsoleScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GridConsoleSeverityToggleChip(
-    label: String,
-    selected: Boolean,
-    activeContainerColor: Color,
-    activeContentColor: Color,
-    inactiveContainerColor: Color,
-    inactiveContentColor: Color,
-    testTag: String,
-    onClick: () -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    ThemedButton(
-        onClick = onClick,
-        checked = selected,
-        shape = look.badgeShape,
-        variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) activeContainerColor else inactiveContainerColor,
-            contentColor = if (selected) activeContentColor else inactiveContentColor,
-        ),
-        border = LocalLinkpointLook.current.borderStroke(color = if (selected) activeContainerColor else cs.outlineVariant),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag(testTag),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

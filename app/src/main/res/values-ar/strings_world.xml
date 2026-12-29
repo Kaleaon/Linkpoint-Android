@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">اتصل بشبكة لرفع وارتداء أقنعة ألفا.</string>
     <string name="alpha_body_map_mirror_lr">تناظر يسار/يمين</string>
     <string name="alpha_body_map_no_channels">لا توجد مناطق مخفية</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">تعذر تحميل طبقة ألفا المرتداة. أعد المحاولة أو احفظها كنسخة جديدة.</string>
     <string name="alpha_body_map_preset_clear_all">مسح الكل</string>
     <string name="alpha_body_map_preset_hide_arms">إخفاء الذراعين</string>
     <string name="alpha_body_map_preset_hide_feet">إخفاء القدمين</string>
@@ -42,8 +43,10 @@
     <string name="alpha_body_map_saved_status">تم حفظ وارتداء \"%1$s\"</string>
     <string name="alpha_body_map_title">خريطة ألفا للجسم</string>
     <string name="alpha_body_map_undo_cd">تراجع</string>
+    <string name="alpha_body_map_upload_cached_channels">تم الرفع مسبقاً (إعادة استخدام): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">القنوات المطلوب رفعها: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">جارٍ التحقق من رسوم الرفع…</string>
+    <string name="alpha_body_map_upload_cost_reused">رسوم الرفع: &#x2066;L$&#x2069;0 (تم رفع جميع القنوات مسبقاً)</string>
     <string name="alpha_body_map_upload_cost_summary">رسوم الرفع: &#x2066;L$&#x2069;%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">جارٍ رفع أقنعة ألفا…</string>
     <string name="alpha_body_map_view_back">خلف</string>
@@ -578,6 +581,7 @@
     <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
     <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
     <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_side_toolbar_label">أشرطة الأدوات الجانبية</string>
     <string name="hud_layout_cluster_sound_radar_label">رادار الصوت</string>
     <string name="hud_layout_cluster_top_essentials">الأساسيات العلوية</string>
     <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
@@ -5175,7 +5179,6 @@
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
     <string name="world_phototools_fov">ميدان الفيو (فيوف)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES نشط · تتطلب الدقة الديناميكية وSky IBL وأجهزة الإسقاط الموضعية محرك Filament PBR</string>
     <string name="world_phototools_god_rays">الله رايز</string>
     <string name="world_phototools_highlights">الإضاءات الساطعة</string>
     <string name="world_phototools_indoor_shelter_summary">إخفاء الهطول تحت الأسقف الصلبة وتحت الماء</string>
@@ -5202,7 +5205,8 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR إصدار OpenGL ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">تتطلب إعدادات تنعيم الحواف محرك Filament PBR؛ ويبقى SSAO وSSR نشطين على OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
@@ -5681,6 +5685,8 @@
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>
     <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
+    <string name="world_rlva_minimap_locked_message">الوصول إلى الخريطة المصغرة مقيد حالياً بسبب جلسة RLVa نشطة.</string>
+    <string name="world_rlva_minimap_locked_title">الخريطة المصغرة</string>
     <string name="world_rlva_texture_view_locked_message">معاينة الخامات مقيدة حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_world_map_locked_message">الوصول إلى خريطة العالم مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_world_map_locked_title">خريطة العالم</string>
@@ -5864,6 +5870,7 @@
     <string name="world_sound_custom_stream_url_override_optional">تجاوز مسار التقلبات العتيقة (اختياري)</string>
     <string name="world_sound_disk_caches_panel_subtitle">الميزانية الإجمالية: %1$s (حتى 100 جيجابايت في الإعدادات)</string>
     <string name="world_sound_disk_caches_panel_title">ذاكرة القرص المؤقتة للصوت والبث</string>
+    <string name="world_sound_doppler_factor">إزاحة دوبلر</string>
     <string name="world_sound_ears_avatar_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الأفاتار</string>
     <string name="world_sound_ears_camera_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الكاميرا</string>
     <string name="world_sound_enter_an_http_or_https">أدخل رابط بث http:// أو https://.</string>
@@ -5957,6 +5964,7 @@
     <string name="world_sound_recent_tracks_title">المقاطع الأخيرة</string>
     <string name="world_sound_region_command">قيادة المنطقة: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" عند %1$.0f ث"</string>
+    <string name="world_sound_rolloff_factor">تضاؤل المسافة</string>
     <string name="world_sound_save_bookmark">حفظ الإشارة</string>
     <string name="world_sound_spatial_status_active">نشط · سماعات تتبع الرأس متصلة (مكاني 5.1 من النظام).</string>
     <string name="world_sound_spatial_status_disabled">متوقف · يتم استخدام التوزيع الاستريو ثابت القدرة.</string>
@@ -5996,6 +6004,7 @@
     <string name="world_sound_track_share">مشاركة المقطع</string>
     <string name="world_sound_track_share_cd">مشاركة %1$s</string>
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
+    <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>

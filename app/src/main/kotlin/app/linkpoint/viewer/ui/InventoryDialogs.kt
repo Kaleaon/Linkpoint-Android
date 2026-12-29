@@ -76,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -113,7 +112,7 @@ internal fun ResidentPickerDialog(
     mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -489,14 +488,14 @@ internal fun ResidentPickerDialog(
                             }
                         },
                         leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(rowEnabled)
-                            .testTag("inventory_share_recipient_${option.id}")
-                            .audioClickable(enabled = rowEnabled, role = Role.Button) {
-                                selectRecipient(option)
-                            },
+                            .testTag("inventory_share_recipient_${option.id}"),
+                        enabled = rowEnabled,
+                        role = Role.Button,
+                        onClick = {
+                            selectRecipient(option)
+                        },
                     )
                 }
             }

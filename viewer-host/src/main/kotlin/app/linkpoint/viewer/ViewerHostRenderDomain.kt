@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -49,11 +50,14 @@ import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -100,17 +104,28 @@ interface ViewerHostRenderDomain {
     val antiAliasingMode: MutableStateFlow<AntiAliasingMode>
     val ssaoQuality: MutableStateFlow<SsaoQuality>
     val ssrEnabled: MutableStateFlow<Boolean>
+    val basePresetLevel: MutableStateFlow<Int>
+    val anisotropyLevel: MutableStateFlow<Float>
+    val terrainTriplanarEnabled: MutableStateFlow<Boolean>
+    val volumetricCloudsEnabled: MutableStateFlow<Boolean>
+    val softShadowPcssEnabled: MutableStateFlow<Boolean>
+    val effectsBudgetTier: MutableStateFlow<EffectsBudgetTier>
     val pbrMaterialsEnabled: MutableStateFlow<Boolean>
     val bounceLightLevel: MutableStateFlow<Int>
     val maxTextureDimension: MutableStateFlow<Int>
     val maxAvatarComplexity: MutableStateFlow<Int>
     val maxNonImpostorAvatars: MutableStateFlow<Int>
+    val avatarLodFactor: MutableStateFlow<Float>
+    val avatarPbrMaterialsMode: MutableStateFlow<AvatarPbrMaterialsMode>
+    val avatarDrawDistanceMeters: MutableStateFlow<Float>
+    val maxAttachmentsPerAvatar: MutableStateFlow<Int>
     val renderFriendsOnly: MutableStateFlow<Boolean>
     val shadowResolutionScale: MutableStateFlow<Float>
     val lodFactor: MutableStateFlow<Float>
     val vsyncMode: MutableStateFlow<VSyncMode>
     val _frameRateCap: MutableStateFlow<FrameRateCap>
     val frameRateCap: StateFlow<FrameRateCap>
+    val governorDegradationPriority: MutableStateFlow<app.linkpoint.core.scene.GovernorDegradationPriority>
     val predictiveTexturePreloading: MutableStateFlow<Boolean>
     val worldTabActive: StateFlow<Boolean>
     fun setWorldTabActive(active: Boolean)
@@ -185,6 +200,12 @@ interface ViewerHostRenderDomain {
     fun setAntiAliasingMode(mode: AntiAliasingMode)
     fun setSsaoQuality(quality: SsaoQuality)
     fun setSsrEnabled(enabled: Boolean)
+    fun setBasePresetLevel(level: Int)
+    fun setAnisotropyLevel(level: Float)
+    fun setTerrainTriplanarEnabled(enabled: Boolean)
+    fun setVolumetricCloudsEnabled(enabled: Boolean)
+    fun setSoftShadowPcssEnabled(enabled: Boolean)
+    fun setEffectsBudgetTier(tier: EffectsBudgetTier)
     fun setPbrMaterialsEnabled(enabled: Boolean)
     fun setLslBridgeFlightAssist(enabled: Boolean)
     fun applyRenderMemoryBudget(requestedVramMb: Int)
@@ -194,6 +215,10 @@ interface ViewerHostRenderDomain {
     fun setMaxTextureDimension(dimension: Int)
     fun setMaxAvatarComplexity(arc: Int)
     fun setMaxNonImpostorAvatars(limit: Int)
+    fun setAvatarLodFactor(factor: Float)
+    fun setAvatarPbrMaterialsMode(mode: AvatarPbrMaterialsMode)
+    fun setAvatarDrawDistanceMeters(meters: Float)
+    fun setMaxAttachmentsPerAvatar(limit: Int)
     fun setRenderFriendsOnly(enabled: Boolean)
     fun toggleRenderFriendsOnly()
     fun derenderTemporary(
@@ -212,6 +237,7 @@ interface ViewerHostRenderDomain {
     fun setLodFactor(factor: Float)
     fun setVSyncMode(mode: VSyncMode)
     fun setFrameRateCap(cap: FrameRateCap)
+    fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority)
     fun setPredictiveTexturePreloading(enabled: Boolean)
     fun setAndroidHandoffEnabled(on: Boolean)
     fun setLocalHandoffReleaseEnabled(on: Boolean)
@@ -230,8 +256,12 @@ interface ViewerHostRenderDomain {
     fun dismissRenderFallbackNotice()
     fun dismissPersistedRenderFallbackNotice()
     fun retryFilamentOrVulkanRenderer()
+    val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot>
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot
-    fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot)
+    fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    )
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
     fun setHighlightTransparent(enabled: Boolean)
     fun setShowRenderStats(enabled: Boolean)
@@ -432,6 +462,24 @@ internal class ViewerHostRenderDomainImpl(
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     override val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
 
+    /** Explicit pinned base graphics preset tier (`0..6`) anchoring internal shader knobs. */
+    override val basePresetLevel = MutableStateFlow(prefs.basePresetLevel)
+
+    /** Hardware anisotropic filtering level (`0f`, `2f`, `4f`, `8f`). */
+    override val anisotropyLevel = MutableStateFlow(prefs.anisotropyLevel)
+
+    /** Slope-gated triplanar cliff projection on PBR terrain. */
+    override val terrainTriplanarEnabled = MutableStateFlow(prefs.terrainTriplanarEnabled)
+
+    /** Volumetric cloud self-shadowing and cirrus parallax deck (Filament). */
+    override val volumetricCloudsEnabled = MutableStateFlow(prefs.volumetricCloudsEnabled)
+
+    /** Percentage-Closer Soft Shadows (PCSS) filtering (Filament). */
+    override val softShadowPcssEnabled = MutableStateFlow(prefs.softShadowPcssEnabled)
+
+    /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
+    override val effectsBudgetTier = MutableStateFlow(prefs.effectsBudgetTier)
+
     /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
     override val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
 
@@ -446,6 +494,18 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
     override val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
+
+    /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    override val avatarLodFactor = MutableStateFlow(prefs.avatarLodFactor)
+
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    override val avatarPbrMaterialsMode = MutableStateFlow(prefs.avatarPbrMaterialsMode)
+
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
+    override val avatarDrawDistanceMeters = MutableStateFlow(prefs.avatarDrawDistanceMeters)
+
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
+    override val maxAttachmentsPerAvatar = MutableStateFlow(prefs.maxAttachmentsPerAvatar)
 
     /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally (default false). */
     override val renderFriendsOnly = MutableStateFlow(prefs.renderFriendsOnly)
@@ -463,6 +523,11 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     override val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
+
+    /** Adaptive frame governor degradation priority (Balanced, Protect avatars, Protect world). */
+    override val governorDegradationPriority = MutableStateFlow(
+        GovernorDegradationPriority.byKey(prefs.governorDegradationPriorityKey),
+    )
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     override val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
@@ -1011,6 +1076,48 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
+    override fun setBasePresetLevel(level: Int) {
+        with(host) {
+            prefs.basePresetLevel = level
+            basePresetLevel.value = prefs.basePresetLevel
+        }
+    }
+
+    override fun setAnisotropyLevel(level: Float) {
+        with(host) {
+            prefs.anisotropyLevel = level
+            anisotropyLevel.value = prefs.anisotropyLevel
+        }
+    }
+
+    override fun setTerrainTriplanarEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.terrainTriplanarEnabled = enabled
+            terrainTriplanarEnabled.value = enabled
+        }
+    }
+
+    override fun setVolumetricCloudsEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.volumetricCloudsEnabled = enabled
+            volumetricCloudsEnabled.value = enabled
+        }
+    }
+
+    override fun setSoftShadowPcssEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.softShadowPcssEnabled = enabled
+            softShadowPcssEnabled.value = enabled
+        }
+    }
+
+    override fun setEffectsBudgetTier(tier: EffectsBudgetTier) {
+        with(host) {
+            prefs.effectsBudgetTier = tier
+            effectsBudgetTier.value = tier
+        }
+    }
+
     override fun setPbrMaterialsEnabled(enabled: Boolean) {
         with(host) {
             prefs.pbrMaterialsEnabled = enabled
@@ -1065,6 +1172,34 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.maxNonImpostorAvatars = limit
             maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
+        }
+    }
+
+    override fun setAvatarLodFactor(factor: Float) {
+        with(host) {
+            prefs.avatarLodFactor = factor
+            avatarLodFactor.value = prefs.avatarLodFactor
+        }
+    }
+
+    override fun setAvatarPbrMaterialsMode(mode: AvatarPbrMaterialsMode) {
+        with(host) {
+            prefs.avatarPbrMaterialsMode = mode
+            avatarPbrMaterialsMode.value = prefs.avatarPbrMaterialsMode
+        }
+    }
+
+    override fun setAvatarDrawDistanceMeters(meters: Float) {
+        with(host) {
+            prefs.avatarDrawDistanceMeters = meters
+            avatarDrawDistanceMeters.value = prefs.avatarDrawDistanceMeters
+        }
+    }
+
+    override fun setMaxAttachmentsPerAvatar(limit: Int) {
+        with(host) {
+            prefs.maxAttachmentsPerAvatar = limit
+            maxAttachmentsPerAvatar.value = prefs.maxAttachmentsPerAvatar
         }
     }
 
@@ -1190,6 +1325,13 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.frameRateCapKey = cap.key
             _frameRateCap.value = cap
+        }
+    }
+
+    override fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority) {
+        with(host) {
+            prefs.governorDegradationPriorityKey = priority.key
+            governorDegradationPriority.value = priority
         }
     }
 
@@ -1520,12 +1662,21 @@ internal class ViewerHostRenderDomainImpl(
         retryFilamentOrVulkanRendererImpl()
     }
 
+    override val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot> by lazy {
+        with(host) {
+            createGraphicsQualitySnapshotFlow()
+        }
+    }
+
     override fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = with(host) {
         currentGraphicsSnapshotImpl()
     }
 
-    override fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) = with(host) {
-        applyGraphicsSnapshotImpl(snapshot)
+    override fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope,
+    ) = with(host) {
+        applyGraphicsSnapshotImpl(snapshot, scope = scope)
     }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

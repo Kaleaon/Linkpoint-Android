@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -67,7 +70,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
@@ -259,6 +264,25 @@ internal fun resolveParcelAudioBarCornerRadius(
     0.dp
 }
 
+/**
+ * Resolves the surface clip [Shape] for [ParcelAudioBar]. Preserves [RoundedCornerShape] when
+ * [barCornerRadius] is positive (floating Liquid Glass pill), uses [CutCornerShape] matching
+ * [chamferSize] when Stargate tactical framing is active so the background does not bleed past
+ * diagonal corner brackets, and falls back to [RectangleShape] otherwise.
+ */
+internal fun resolveParcelAudioBarShape(
+    barCornerRadius: Dp,
+    layout: LayoutPack,
+    chamferSize: Dp,
+): Shape = when {
+    barCornerRadius > 0.dp -> RoundedCornerShape(barCornerRadius)
+
+    LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
+        CutCornerShape(chamferSize)
+
+    else -> RectangleShape
+}
+
 /** Resolves the outer perimeter border for [ParcelAudioBar], omitting double borders when framed or frosted. */
 internal fun resolveParcelAudioBarSurfaceBorder(
     look: ResolvedLook,
@@ -276,11 +300,16 @@ internal fun resolveParcelAudioBarSurfaceBorder(
     else -> look.panelBorder
 }
 
-/** Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill. */
+/**
+ * Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill or when the active
+ * layout's chrome frame already owns the outer perimeter border (e.g. Art Deco stepped frame or
+ * Stargate tactical frame).
+ */
 internal fun shouldShowParcelAudioBarBottomDivider(
     floatingOverlay: Boolean,
     barCornerRadius: Dp,
-): Boolean = !(floatingOverlay && barCornerRadius > 0.dp)
+    frameOwnsOuterBorder: Boolean = false,
+): Boolean = !frameOwnsOuterBorder && !(floatingOverlay && barCornerRadius > 0.dp)
 
 /**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
@@ -480,7 +509,12 @@ fun ParcelAudioBarContent(
         floatingOverlay = floatingOverlay,
         layout = layout,
     )
-    val barShape: Shape = if (barCornerRadius > 0.dp) RoundedCornerShape(barCornerRadius) else RectangleShape
+    val stargateChamferSize = layout.cornerSmall.coerceAtLeast(4.dp)
+    val barShape = resolveParcelAudioBarShape(
+        barCornerRadius = barCornerRadius,
+        layout = layout,
+        chamferSize = stargateChamferSize,
+    )
     val surfaceTreatmentModifier = when {
         look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
             look = look,
@@ -530,7 +564,7 @@ fun ParcelAudioBarContent(
             pack = layout,
             colorScheme = cs,
             containerColor = baseContainerColor,
-            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            chamferSize = stargateChamferSize,
             includeCyberpunkCornerTicks = true,
         )
     }
@@ -800,7 +834,13 @@ fun ParcelAudioBarContent(
                     }
                 }
 
-                if (shouldShowParcelAudioBarBottomDivider(floatingOverlay = floatingOverlay, barCornerRadius = barCornerRadius)) {
+                if (
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floatingOverlay,
+                        barCornerRadius = barCornerRadius,
+                        frameOwnsOuterBorder = look.toolPanelChrome.frameOwnsOuterBorder,
+                    )
+                ) {
                     ThemedHorizontalDivider(
                         thickness = ruleWidth,
                         modifier = Modifier.testTag("parcel_audio_bar_divider"),
@@ -857,6 +897,7 @@ private fun ParcelAudioBarActionButton(
     }
 
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -866,9 +907,15 @@ private fun ParcelAudioBarActionButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .themedEnabledState(enabled)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -877,6 +924,8 @@ private fun ParcelAudioBarActionButton(
                     },
                 )
                 .audioClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Button,
                     sound = null,
@@ -979,6 +1028,7 @@ private fun ParcelAudioToggleButton(
     val look = LocalLinkpointLook.current
     val shape = look.buttonShape
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -988,8 +1038,14 @@ private fun ParcelAudioToggleButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = true,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -999,6 +1055,8 @@ private fun ParcelAudioToggleButton(
                 )
                 .audioToggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     sound = { null },
                     onValueChange = { _ -> onToggle() },

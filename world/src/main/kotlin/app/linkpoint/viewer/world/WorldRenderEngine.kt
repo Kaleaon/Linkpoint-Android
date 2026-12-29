@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
@@ -117,6 +118,24 @@ interface WorldRenderEngine :
     var antiAliasingMode: AntiAliasingMode
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
+    var basePresetLevel: Int
+        get() = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(_) {}
+    var anisotropyLevel: Float
+        get() = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(_) {}
+    var terrainTriplanarEnabled: Boolean
+        get() = false
+        set(_) {}
+    var volumetricCloudsEnabled: Boolean
+        get() = false
+        set(_) {}
+    var softShadowPcssEnabled: Boolean
+        get() = false
+        set(_) {}
+    var effectsBudgetTier: EffectsBudgetTier
+        get() = EffectsBudgetTier.DEFAULT
+        set(_) {}
 
     /**
      * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
@@ -143,11 +162,34 @@ interface WorldRenderEngine :
     var maxNonImpostorAvatars: Int
         get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
         set(_) {}
+
+    /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    var avatarLodFactor: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(_) {}
+
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    var avatarPbrMaterialsMode: AvatarPbrMaterialsMode
+        get() = AvatarPbrMaterialsMode.DEFAULT
+        set(_) {}
+
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
+    var avatarDrawDistanceMeters: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(_) {}
+
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
+    var maxAttachmentsPerAvatar: Int
+        get() = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var frameRateCap: FrameRateCap
+    var governorDegradationPriority: GovernorDegradationPriority
+        get() = GovernorDegradationPriority.DEFAULT
+        set(_) {}
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean

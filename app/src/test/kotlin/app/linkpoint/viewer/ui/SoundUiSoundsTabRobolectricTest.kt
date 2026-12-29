@@ -10,11 +10,22 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -61,10 +73,12 @@ class SoundUiSoundsTabRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_increase").performClick()
         composeRule.waitForIdle()
         assertEquals(11, app.host.audioSettings.value.moneyChangeSoundThreshold)
+        assertEquals(11, app.host.lindenSalesMinThreshold.value)
 
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_decrease").performClick()
         composeRule.waitForIdle()
         assertEquals(10, app.host.audioSettings.value.moneyChangeSoundThreshold)
+        assertEquals(10, app.host.lindenSalesMinThreshold.value)
 
         // Filter to Money received (which is expanded by default)
         composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("Money received")
@@ -107,6 +121,87 @@ class SoundUiSoundsTabRobolectricTest {
     }
 
     @Test
+    fun uiSoundsTabShowsFourChatStreamRowsWithIndependentMutesAndChannelToneBadges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setAudio {
+            it.copy(
+                uiSoundsOn = true,
+                imAndGroupSoundsOn = true,
+                mutedUiSoundEffects = emptySet(),
+                customUiSoundUuids = emptyMap(),
+            )
+        }
+        app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, "content://settings/system/vip_tone")
+        app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, "content://settings/system/group_tone")
+        app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val androidToneLabel = app.getString(R.string.sound_ui_source_android_tone)
+            val defaultChimeLabel = app.getString(R.string.sound_ui_source_default_chime)
+
+            for (effect in listOf(
+                UiSoundEffect.IM_RECEIVED,
+                UiSoundEffect.VIP_FRIEND_IM,
+                UiSoundEffect.GROUP_CHAT_MESSAGE,
+                UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
+            )) {
+                val suffix = effect.name.lowercase()
+                val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_$suffix"))
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("sound_ui_event_card_$suffix").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("sound_ui_event_preview_$suffix").performClick()
+                composeRule.waitForIdle()
+            }
+
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_vip_friend_im"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_vip_friend_im")
+                .assertTextContains(androidToneLabel)
+
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_group_chat_message"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_group_chat_message")
+                .assertTextContains(androidToneLabel)
+
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+                .assertTextContains(defaultChimeLabel)
+
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_conference_chat_message"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_conference_chat_message")
+                .assertTextContains(defaultChimeLabel)
+
+            // Toggling Group Chat switch mutes only GROUP_CHAT_MESSAGE.
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_group_chat_message"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_switch_group_chat_message").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(UiSoundEffect.GROUP_CHAT_MESSAGE in app.host.audioSettings.value.mutedUiSoundEffects)
+            assertFalse(UiSoundEffect.IM_RECEIVED in app.host.audioSettings.value.mutedUiSoundEffects)
+            assertFalse(UiSoundEffect.VIP_FRIEND_IM in app.host.audioSettings.value.mutedUiSoundEffects)
+            assertFalse(UiSoundEffect.CONFERENCE_CHAT_MESSAGE in app.host.audioSettings.value.mutedUiSoundEffects)
+        } finally {
+            app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, null)
+            app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, null)
+            app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+        }
+    }
+
+    @Test
     fun uiSoundInventoryPickerDialogUsesLinkpointStateBlockForEmptyState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -123,5 +218,138 @@ class SoundUiSoundsTabRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("sound_ui_picker_empty").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun uiSoundInventoryPickerDialogBatchesUnloadedSoundFoldersAndToleratesFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val loadedSoundsId = UUID.randomUUID()
+        val unloadedSounds1 = UUID.randomUUID()
+        val unloadedSounds2 = UUID.randomUUID()
+        val unloadedLibSounds = UUID.randomUUID()
+        val unloadedTexturesId = UUID.randomUUID()
+        val cachedAssetId = UUID.fromString("22345678-1234-4123-8123-123456789abc")
+        val cachedSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = loadedSoundsId,
+            name = "Cached Bell",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "Loaded sound",
+            assetId = cachedAssetId,
+        )
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                loadedSoundsId to InventoryFolder(loadedSoundsId, rootId, "Loaded Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedSounds1 to InventoryFolder(unloadedSounds1, rootId, "Sounds A", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedSounds2 to InventoryFolder(unloadedSounds2, rootId, "Sounds B", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedLibSounds to InventoryFolder(unloadedLibSounds, libRootId, "Library Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedTexturesId to InventoryFolder(unloadedTexturesId, rootId, "Textures", InventoryActionLogic.ASSET_TEXTURE, 1),
+            ),
+            items = mapOf(loadedSoundsId to listOf(cachedSound)),
+            loaded = setOf(rootId, libRootId, loadedSoundsId),
+        )
+        setInventory(app.host, initialInventory)
+
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    UiSoundInventoryPickerDialog(
+                        host = app.host,
+                        effect = UiSoundEffect.MONEY_INCREASE,
+                        onSelectSound = {},
+                        onDismiss = {},
+                        filterDispatcher = Dispatchers.Unconfined,
+                        onFetchFolders = { folderIds ->
+                            fetchedBatches += folderIds
+                            throw IOException("best-effort sound folder load failed")
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000L) { fetchedBatches.isNotEmpty() }
+            composeRule.waitForIdle()
+
+            assertEquals("Expected one batched fetch call instead of F serial calls", 1, fetchedBatches.size)
+            assertEquals(
+                setOf(unloadedSounds1, unloadedSounds2, unloadedLibSounds),
+                fetchedBatches.single().toSet(),
+            )
+            val _ = composeRule.onNodeWithTag("sound_ui_picker_item_$cachedAssetId").assertIsDisplayed()
+        } finally {
+            setInventory(app.host, InventoryState())
+        }
+    }
+
+    @Test
+    fun moneyIncreaseShowsAndroidToneOrSilentStatusAndSyncsThresholdWithLindenSales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalTones = app.host.notificationToneUris.value
+        val originalThreshold = app.host.lindenSalesMinThreshold.value
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    mutedUiSoundEffects = emptySet(),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+            app.host.setLindenSalesMinThreshold(50)
+            app.host.notificationToneUris.value = originalTones + (
+                BackgroundNotificationChannel.LINDEN_SALES to "content://media/internal/audio/media/42"
+                )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+
+            // Threshold set via setLindenSalesMinThreshold is immediately reflected in MoneyThresholdCard.
+            val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_value").assertTextContains("50", substring = true)
+            assertEquals(50, app.host.audioSettings.value.moneyChangeSoundThreshold)
+
+            // MONEY_INCREASE card displays Android tone status when LINDEN_SALES has a custom tone.
+            composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("Money received")
+            composeRule.waitForIdle()
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase")
+                .assertTextContains(app.getString(R.string.sound_ui_source_android_tone))
+
+            // Setting LINDEN_SALES to Silent updates MONEY_INCREASE subtitle to the Silent indicator.
+            app.host.notificationToneUris.value = originalTones + (
+                BackgroundNotificationChannel.LINDEN_SALES to Prefs.NOTIFICATION_TONE_SILENT
+                )
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase")
+                .assertTextContains(app.getString(R.string.sound_ui_source_android_tone_silent))
+        } finally {
+            app.host.notificationToneUris.value = originalTones
+            app.host.setLindenSalesMinThreshold(originalThreshold)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setInventory(host: ViewerHost, state: InventoryState) {
+        val flow = runCatching {
+            ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }.get(host.session)
+        }.getOrElse {
+            val invState = ViewerSession::class.java.getDeclaredField("inventoryState").apply { isAccessible = true }.get(host.session)
+            invState.javaClass.getDeclaredField("_inventory").apply { isAccessible = true }.get(invState)
+        } as MutableStateFlow<InventoryState>
+        flow.value = state
     }
 }

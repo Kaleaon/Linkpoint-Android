@@ -155,6 +155,9 @@ def _build_valid_macrobenchmark_candidate(
     return {
         "schemaVersion": 1,
         "environment": environment,
+        "workloadContract": report_benchmarks.build_canonical_workload_contract(
+            REPO_ROOT / "tools" / "ci" / "canonical_workloads.json"
+        ),
         "defaults": defaults,
         "commit": {
             "sha": VALID_COMMIT_SHA,
@@ -336,6 +339,7 @@ def _build_valid_opensim_live_latency_candidate(
             "hardThresholdPct": 150.0,
             "minDeltaMs": 250.0,
             "minDeltaRelCap": 0.15,
+            "minAbsNoiseFloorMs": 25.0,
             "p50SoftThresholdPct": 50.0,
             "p50HardThresholdPct": 150.0,
             "p95SoftThresholdPct": 50.0,
@@ -1219,6 +1223,135 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("pendingCalibration", str(ctx.exception))
 
+    def test_rejects_macrobenchmark_pss_soak_and_thermal_invalid_or_pending_workload_contract(self) -> None:
+        # Macrobenchmark (emulator and physical): missing, drifted, and pendingCalibration all fail closed.
+        for artifact_key, physical, workflow in (
+            ("macrobenchmark", False, "Macrobenchmark Baseline Refresh"),
+            ("physical_macrobenchmark", True, "Physical Device Lab (Vulkan & OpenGL ES)"),
+        ):
+            missing = _build_valid_macrobenchmark_candidate(physical=physical, workflow=workflow)
+            del missing["workloadContract"]
+            missing_path = self._write_candidate(
+                f"bad-{artifact_key}-missing-contract",
+                f"{artifact_key}_candidate.json",
+                missing,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_macrobenchmark_candidate(
+                    missing_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("workloadContract", str(ctx.exception))
+
+            drifted = _build_valid_macrobenchmark_candidate(physical=physical, workflow=workflow)
+            drifted["workloadContract"]["manifestSha256"] = "0" * 64
+            drifted_path = self._write_candidate(
+                f"bad-{artifact_key}-drifted-contract",
+                f"{artifact_key}_candidate.json",
+                drifted,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_macrobenchmark_candidate(
+                    drifted_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("manifestSha256", str(ctx.exception))
+
+            pending = _build_valid_macrobenchmark_candidate(physical=physical, workflow=workflow)
+            pending["workloadContract"]["manifestSha256"] = "0" * 64
+            pending["workloadContract"]["pendingCalibration"] = {
+                "targetManifestSha256": report_benchmarks.compute_canonical_manifest_sha256(),
+                "targetTierFingerprints": report_benchmarks.compute_canonical_tier_fingerprints(),
+                "reason": "Pending recalibration.",
+            }
+            pending_path = self._write_candidate(
+                f"bad-{artifact_key}-pending-contract",
+                f"{artifact_key}_candidate.json",
+                pending,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_macrobenchmark_candidate(
+                    pending_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("pendingCalibration", str(ctx.exception))
+
+        # PSS soak (emulator and physical): stale manifestSha256 and pendingCalibration fail closed.
+        canonical_manifest_sha = report_benchmarks.compute_canonical_manifest_sha256()
+        canonical_fps = report_benchmarks.compute_canonical_tier_fingerprints()
+        for artifact_key, physical in (("pss_soak", False), ("physical_pss_soak", True)):
+            drifted_pss = _build_valid_pss_soak_candidate(physical=physical)
+            drifted_pss["workloadContract"]["manifestSha256"] = "0" * 64
+            drifted_pss_path = self._write_candidate(
+                f"bad-{artifact_key}-drifted-contract",
+                f"{artifact_key}_candidate.json",
+                drifted_pss,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    drifted_pss_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("manifestSha256", str(ctx.exception))
+
+            pending_pss = _build_valid_pss_soak_candidate(physical=physical)
+            pending_pss["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_pss["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_pss["workloadContract"]["pendingCalibration"] = {
+                "targetManifestSha256": canonical_manifest_sha,
+                "targetTierFingerprints": {"teleport-churn": canonical_fps["teleport-churn"]},
+                "reason": "Pending PSS soak recalibration.",
+            }
+            pending_pss_path = self._write_candidate(
+                f"bad-{artifact_key}-pending-contract",
+                f"{artifact_key}_candidate.json",
+                pending_pss,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    pending_pss_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("pendingCalibration", str(ctx.exception))
+
+        # Thermal stability (emulator and physical): stale manifestSha256 and pendingCalibration fail closed.
+        for artifact_key, physical in (
+            ("thermal_stability", False),
+            ("physical_thermal_stability", True),
+        ):
+            drifted_thermal = _build_valid_thermal_candidate(physical=physical)
+            drifted_thermal["workloadContract"]["manifestSha256"] = "0" * 64
+            drifted_thermal_path = self._write_candidate(
+                f"bad-{artifact_key}-drifted-contract",
+                f"{artifact_key}_candidate.json",
+                drifted_thermal,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    drifted_thermal_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("manifestSha256", str(ctx.exception))
+
+            pending_thermal = _build_valid_thermal_candidate(physical=physical)
+            pending_thermal["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_thermal["workloadContract"]["tierFingerprints"] = {
+                "teleport-churn": "1" * 64,
+                "dense-pbr": "2" * 64,
+            }
+            pending_thermal["workloadContract"]["pendingCalibration"] = {
+                "targetManifestSha256": canonical_manifest_sha,
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical_fps["teleport-churn"],
+                    "dense-pbr": canonical_fps["dense-pbr"],
+                },
+                "reason": "Pending thermal recalibration.",
+            }
+            pending_thermal_path = self._write_candidate(
+                f"bad-{artifact_key}-pending-contract",
+                f"{artifact_key}_candidate.json",
+                pending_thermal,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    pending_thermal_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("pendingCalibration", str(ctx.exception))
+
     def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
         candidate = _build_valid_opensim_live_latency_candidate()
         candidate["metrics"]["OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login"] = {
@@ -1240,6 +1373,131 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 path, repo_root=self.root
             )
         self.assertIn("2500.0 ms placeholder cluster", str(ctx.exception))
+
+    def test_rejects_opensim_live_latency_sub_millisecond_region_handshake(self) -> None:
+        candidate = _build_valid_opensim_live_latency_candidate()
+        candidate["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake"] = {
+            "elapsedMs": 0.025
+        }
+        path = self._write_candidate(
+            "bad-opensim-sub-ms-handshake",
+            "opensim_live_latency_baseline_candidate.json",
+            candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("sub-millisecond", str(ctx.exception))
+
+    def test_opensim_live_latency_commit_freshness_rejects_stale_and_handles_shallow_checkout(self) -> None:
+        git_repo = Path(self._tmpdir.name) / "git-repo"
+        git_repo.mkdir(parents=True)
+        wf_dst = git_repo / ".github/workflows/opensim-live-latency-baseline-refresh.yml"
+        wf_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            REPO_ROOT / ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+            wf_dst,
+        )
+
+        def _git(cwd: Path, *args: str) -> str:
+            res = subprocess.run(
+                ["git", "-C", str(cwd), *args],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return res.stdout.strip()
+
+        _git(git_repo, "init", "-b", "main")
+        _git(git_repo, "config", "user.email", "ci@linkpoint.test")
+        _git(git_repo, "config", "user.name", "Linkpoint CI")
+
+        live_test_file = git_repo / "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveSessionTest.kt"
+        live_test_file.parent.mkdir(parents=True, exist_ok=True)
+        live_test_file.write_text("// initial live test\n", encoding="utf-8")
+        _git(git_repo, "add", ".")
+        _git(git_repo, "commit", "-m", "initial live test")
+        stale_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        metrics_file = git_repo / "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt"
+        metrics_file.parent.mkdir(parents=True, exist_ok=True)
+        metrics_file.write_text("// pre-connect measureConnectionArrivalNanos\n", encoding="utf-8")
+        _git(git_repo, "add", ".")
+        _git(git_repo, "commit", "-m", "switch handshake timing to pre-connect")
+        instrumentation_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        readme_file = git_repo / "README.md"
+        readme_file.write_text("unrelated change\n", encoding="utf-8")
+        _git(git_repo, "add", "README.md")
+        _git(git_repo, "commit", "-m", "docs update after instrumentation")
+        fresh_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        git_repo_digest = report_junit.compute_live_instrumentation_digest(git_repo)
+
+        # Stale commit predating LiveLatencyMetrics.kt change must be rejected.
+        stale_candidate = _build_valid_opensim_live_latency_candidate(
+            instrumentation_sha256=git_repo_digest,
+        )
+        stale_candidate["commit"]["sha"] = stale_sha
+        stale_path = self._write_candidate(
+            "git-stale", "opensim_live_latency_baseline_candidate.json", stale_candidate
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                stale_path, repo_root=git_repo
+            )
+        self.assertIn("predates latest live latency instrumentation commit", str(ctx.exception))
+        self.assertIn(instrumentation_sha[:10], str(ctx.exception))
+
+        # Fresh commit at or after LiveLatencyMetrics.kt change must be accepted.
+        for label, sha in (("exact", instrumentation_sha), ("descendant", fresh_sha)):
+            fresh_candidate = _build_valid_opensim_live_latency_candidate(
+                instrumentation_sha256=git_repo_digest,
+            )
+            fresh_candidate["commit"]["sha"] = sha
+            fresh_path = self._write_candidate(
+                f"git-fresh-{label}",
+                "opensim_live_latency_baseline_candidate.json",
+                fresh_candidate,
+            )
+            artifact = promote_device_baselines.validate_opensim_live_latency_candidate(
+                fresh_path, repo_root=git_repo
+            )
+            self.assertEqual(artifact.commit_sha, sha)
+
+        # Shallow checkout without the candidate commit must fail with a clear shallow-checkout message.
+        shallow_repo = Path(self._tmpdir.name) / "shallow-repo"
+        subprocess.run(
+            ["git", "clone", "--depth", "1", f"file://{git_repo}", str(shallow_repo)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        # Touch liveTest on top so shallow_repo has a latest_touch_sha while stale_sha is absent.
+        shallow_live = shallow_repo / "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveSessionTest.kt"
+        shallow_live.write_text("// shallow tip\n", encoding="utf-8")
+        _git(shallow_repo, "config", "user.email", "ci@linkpoint.test")
+        _git(shallow_repo, "config", "user.name", "Linkpoint CI")
+        _git(shallow_repo, "add", ".")
+        _git(shallow_repo, "commit", "-m", "touch live test on shallow clone")
+
+        shallow_repo_digest = report_junit.compute_live_instrumentation_digest(shallow_repo)
+        shallow_stale_candidate = _build_valid_opensim_live_latency_candidate(
+            instrumentation_sha256=shallow_repo_digest,
+        )
+        shallow_stale_candidate["commit"]["sha"] = stale_sha
+        shallow_stale_path = self._write_candidate(
+            "git-shallow-stale",
+            "opensim_live_latency_baseline_candidate.json",
+            shallow_stale_candidate,
+        )
+
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as shallow_ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                shallow_stale_path, repo_root=shallow_repo
+            )
+        self.assertIn("shallow git checkout", str(shallow_ctx.exception))
 
     def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
         self._populate_all_valid_candidates()
@@ -3291,6 +3549,240 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         self.assertIn("--draft", gh_calls[1]["args"])
         self.assertEqual(gh_calls[1]["gh_token"], "ghs_valid_app_token")
         self.assertIn("Opened promotion PR:", summary)
+
+    def test_dry_run_credential_preflight_verifies_token_and_fails_closed_when_unset(self) -> None:
+        workflow_path = REPO_ROOT / ".github/workflows/promote-device-baselines.yml"
+        workflow_doc = json.loads(
+            subprocess.check_output(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))",
+                    str(workflow_path),
+                ],
+                text=True,
+            )
+        )
+        preflight_job = workflow_doc["jobs"]["preflight-promotion-credentials"]
+        self.assertEqual(preflight_job["environment"], "pr-automation")
+        self.assertEqual(preflight_job["permissions"], {"contents": "read"})
+        self.assertIn("inputs.dry_run == true", preflight_job["if"])
+
+        steps = preflight_job["steps"]
+        mint_step = next(
+            s for s in steps if str(s.get("uses") or "").strip() == "./.github/actions/mint-pr-automation-token"
+        )
+        self.assertEqual(str(mint_step["with"]["fail-on-verification-error"]), "true")
+        verify_step = next(
+            s for s in steps if s.get("name") == "Verify promotion credential readiness (dry-run)"
+        )
+        verify_script = verify_step["run"]
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            summary_ok = Path(tmp_dir) / "summary-ok.md"
+            summary_ok.write_text("", encoding="utf-8")
+            proc_ok = subprocess.run(
+                ["bash", "-c", verify_script],
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "GITHUB_STEP_SUMMARY": str(summary_ok),
+                    "HAS_CUSTOM_TOKEN": "true",
+                    "TOKEN_SOURCE": "github-app",
+                    "APP_CREDENTIAL_STATUS": "configured",
+                    "REPO": "Kaleaon/Linkpoint-Android",
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stdout + proc_ok.stderr)
+            self.assertIn("github-app", summary_ok.read_text(encoding="utf-8"))
+            self.assertIn("--verify-refresh-token", summary_ok.read_text(encoding="utf-8"))
+
+            summary_fail = Path(tmp_dir) / "summary-fail.md"
+            summary_fail.write_text("", encoding="utf-8")
+            proc_fail = subprocess.run(
+                ["bash", "-c", verify_script],
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "GITHUB_STEP_SUMMARY": str(summary_fail),
+                    "HAS_CUSTOM_TOKEN": "false",
+                    "TOKEN_SOURCE": "unset",
+                    "APP_CREDENTIAL_STATUS": "unset",
+                    "REPO": "Kaleaon/Linkpoint-Android",
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_fail.returncode, 1)
+            self.assertIn("::error::", proc_fail.stdout + proc_fail.stderr)
+            self.assertIn("refusing fallback to `GITHUB_TOKEN`", summary_fail.read_text(encoding="utf-8"))
+
+    def test_physical_device_lab_target_ref_and_build_health_preflight_behavior(self) -> None:
+        workflow_path = REPO_ROOT / ".github/workflows/physical-device-lab.yml"
+        workflow_doc = json.loads(
+            subprocess.check_output(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))",
+                    str(workflow_path),
+                ],
+                text=True,
+            )
+        )
+        preflight_job = workflow_doc["jobs"]["ftl-preflight"]
+        health_step = next(
+            s
+            for s in preflight_job["steps"]
+            if s.get("name") == "Check main build health and resolve target commit"
+        )
+        health_script = health_step["run"]
+
+        head_sha = "a" * 40
+        green_ancestor_sha = "b" * 40
+        non_ancestor_sha = "c" * 40
+
+        def _run_health(
+            *,
+            input_target_ref: str,
+            compare_status: str,
+            check_runs: list[dict],
+            latest_green_sha: str = green_ancestor_sha,
+        ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str]:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                tmp = Path(tmp_dir)
+                fake_bin = tmp / "bin"
+                fake_bin.mkdir()
+                gh_stub = fake_bin / "gh"
+                gh_stub.write_text(
+                    """#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+args = sys.argv[1:]
+if len(args) >= 2 and args[0] == "api":
+    endpoint = args[1]
+    jq_expr = None
+    if "--jq" in args:
+        jq_expr = args[args.index("--jq") + 1]
+    if "/compare/" in endpoint:
+        payload = {"status": os.environ["FAKE_COMPARE_STATUS"]}
+    elif "/check-runs" in endpoint:
+        payload = {"check_runs": json.loads(os.environ["FAKE_CHECK_RUNS"])}
+    elif "/actions/workflows/ci.yml/runs" in endpoint:
+        sha = os.environ.get("FAKE_LATEST_GREEN_SHA", "")
+        runs = [{"head_branch": "main", "conclusion": "success", "head_sha": sha}] if sha else []
+        payload = {"workflow_runs": runs}
+    else:
+        payload = {}
+    raw = json.dumps(payload)
+    if jq_expr:
+        out = subprocess.check_output(["jq", "-r", jq_expr], input=raw, text=True)
+        sys.stdout.write(out)
+    else:
+        sys.stdout.write(raw)
+    sys.exit(0)
+sys.exit(1)
+""",
+                    encoding="utf-8",
+                )
+                gh_stub.chmod(0o755)
+                gh_output = tmp / "github_output.txt"
+                gh_output.write_text("", encoding="utf-8")
+                gh_summary = tmp / "github_summary.md"
+                gh_summary.write_text("", encoding="utf-8")
+                proc = subprocess.run(
+                    ["bash", "-c", health_script],
+                    env={
+                        "PATH": f"{fake_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                        "GH_TOKEN": "ghs_stub",
+                        "REPO": "Kaleaon/Linkpoint-Android",
+                        "EVENT_NAME": "workflow_dispatch" if input_target_ref else "schedule",
+                        "INPUT_TARGET_REF": input_target_ref,
+                        "HEAD_SHA": head_sha,
+                        "GITHUB_OUTPUT": str(gh_output),
+                        "GITHUB_STEP_SUMMARY": str(gh_summary),
+                        "FAKE_COMPARE_STATUS": compare_status,
+                        "FAKE_CHECK_RUNS": json.dumps(check_runs),
+                        "FAKE_LATEST_GREEN_SHA": latest_green_sha,
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                outputs: dict[str, str] = {}
+                for line in gh_output.read_text(encoding="utf-8").splitlines():
+                    if "=" in line:
+                        k, v = line.split("=", 1)
+                        outputs[k] = v
+                return proc, outputs, gh_summary.read_text(encoding="utf-8")
+
+        # 1. Green main HEAD passes.
+        proc, outputs, summary = _run_health(
+            input_target_ref="",
+            compare_status="identical",
+            check_runs=[{"id": 10, "name": "verify / Verify Gate", "status": "completed", "conclusion": "success"}],
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["target_sha"], head_sha)
+        self.assertEqual(outputs["build_health_status"], "green")
+        self.assertIn("`green`", summary)
+
+        # 2. Failed Verify Gate on main HEAD fails fast with latest green SHA hint.
+        proc, _, summary = _run_health(
+            input_target_ref="",
+            compare_status="identical",
+            check_runs=[{"id": 11, "name": "verify / Verify Gate", "status": "completed", "conclusion": "failure"}],
+            latest_green_sha=green_ancestor_sha,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn(f"target_ref={green_ancestor_sha}", proc.stdout + proc.stderr)
+        self.assertIn("`failed`", summary)
+
+        # 3. Valid explicit target_ref (ancestor of main with passing Verify Gate) succeeds.
+        proc, outputs, _ = _run_health(
+            input_target_ref=green_ancestor_sha,
+            compare_status="ahead",
+            check_runs=[{"id": 12, "name": "verify / Verify Gate", "status": "completed", "conclusion": "success"}],
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["target_sha"], green_ancestor_sha)
+        self.assertEqual(outputs["build_health_status"], "green")
+
+        # 4. Malformed target_ref fails closed.
+        proc, _, _ = _run_health(
+            input_target_ref="refs/heads/feature",
+            compare_status="ahead",
+            check_runs=[],
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Invalid target_ref", proc.stdout + proc.stderr)
+
+        # 5. Non-ancestor target_ref fails closed.
+        proc, _, _ = _run_health(
+            input_target_ref=non_ancestor_sha,
+            compare_status="diverged",
+            check_runs=[{"id": 13, "name": "verify / Verify Gate", "status": "completed", "conclusion": "success"}],
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("not a verified ancestor", proc.stdout + proc.stderr)
+
+        # 6. Explicit target_ref without passing Verify Gate fails closed.
+        proc, _, _ = _run_health(
+            input_target_ref=green_ancestor_sha,
+            compare_status="ahead",
+            check_runs=[{"id": 14, "name": "verify / Verify Gate", "status": "in_progress", "conclusion": None}],
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("does not have a passing 'Verify Gate'", proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

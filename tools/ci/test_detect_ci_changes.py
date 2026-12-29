@@ -2222,7 +2222,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
                 self.assertEqual(outputs["sensitive_categories"], expected_categories)
                 self.assertEqual(outputs["automerge_eligible"], expected_automerge)
 
-    def test_zero_file_pr_merge_commit_skips_code_jobs_and_passes_sensitive_gate(self) -> None:
+    def test_zero_file_pr_merge_commit_skips_code_jobs_and_fails_closed_on_sensitive_gate(self) -> None:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         origin = base / "origin"
         origin.mkdir()
@@ -2259,9 +2259,25 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertIn("Empty diff (0 changed files)", reason)
 
         sensitive_result, _ = detector.detect_sensitive_classification("pull_request", repo_root=str(shallow))
-        self.assertFalse(sensitive_result["sensitive"])
-        self.assertEqual(sensitive_result["sensitive_categories"], [])
-        self.assertTrue(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["sensitive"])
+        self.assertEqual(sensitive_result["sensitive_categories"], ["empty_diff"])
+        self.assertFalse(sensitive_result["automerge_eligible"])
+        self.assertTrue(sensitive_result["empty_diff"])
+
+        # evaluate_sensitive_gate fails closed on empty_diff even with an approving code-owner review.
+        gate_passed, gate_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="empty_diff",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="999",
+            head_sha="abc123",
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": "abc123", "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(gate_passed)
+        self.assertIn("0 changed files", gate_msg)
 
         out_file = shallow / "github_output.txt"
         rc = detector.main([
@@ -2276,16 +2292,17 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
         gate_passed, _ = detector.evaluate_sensitive_gate(
             event_name="pull_request",
             sensitive=outputs["sensitive"] != "false",
             sensitive_categories=outputs["sensitive_categories"],
         )
-        self.assertTrue(gate_passed)
+        self.assertFalse(gate_passed)
 
 
 class SensitivePathClassificationTest(unittest.TestCase):
@@ -2773,6 +2790,14 @@ class SensitivePathGateTest(unittest.TestCase):
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
             reusable_gate_text,
         )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')",
+            reusable_gate_text,
+        )
+        self.assertIn(
+            "if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && steps.changes.outputs.empty_diff == 'true'",
+            reusable_gate_text,
+        )
         self.assertIn("if: steps.changes.outputs.sensitive == 'false'", reusable_gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
@@ -3094,9 +3119,10 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
         outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
         for key in detector.ALL_FALSE_FLAGS:
             self.assertEqual(outputs[key], "false", key)
-        self.assertEqual(outputs["sensitive"], "false")
-        self.assertEqual(outputs["sensitive_categories"], "")
-        self.assertEqual(outputs["automerge_eligible"], "true")
+        self.assertEqual(outputs["sensitive"], "true")
+        self.assertEqual(outputs["sensitive_categories"], "empty_diff")
+        self.assertEqual(outputs["automerge_eligible"], "false")
+        self.assertEqual(outputs["empty_diff"], "true")
 
     def test_fetch_pr_changed_files_from_api_returns_none_on_error_or_missing_args(self) -> None:
         self.assertIsNone(detector.fetch_pr_changed_files_from_api("", "42"))
@@ -3712,16 +3738,31 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
-        ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
+        self.assertNotIn("concurrency", ci_workflow)
+        ci_jobs = ci_workflow.get("jobs") or {}
+        ci_concurrency = (ci_jobs.get("verify") or {}).get("concurrency") or {}
+        ci_group = str(ci_concurrency.get("group") or "")
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
         self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
-        self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        self.assertEqual(
+            ci_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        )
+        guardrails_job = ci_jobs.get("main-static-guardrails") or {}
+        self.assertEqual(
+            guardrails_job.get("if"),
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        )
+        guardrails_conc = guardrails_job.get("concurrency") or {}
+        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
+        self.assertNotIn("cancel-in-progress: true", ci_text)
+        self.assertNotIn(
+            "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
-        self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
             ci_text,
@@ -3897,8 +3938,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks plus the non-dry-run Gradle Project Isolation
-        # and Android module Spotless verification step;
+        # app-checks runs app/library checks, the non-PR verification dependency cache
+        # warmup, and the non-dry-run Gradle Project Isolation verification step;
         # app-build assembles the release APK and runs an ARM64 instrumentation/benchmark APK
         # task-graph --dry-run guard;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
@@ -3908,7 +3949,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 2,
+            "app-checks": 3,
             "app-build": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3971,7 +4012,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         app_unit_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-unit-tests"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', app_unit_runs)
-        self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
+        self.assertIn("-Plinkpoint.testShardCount=4", app_unit_runs)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", app_unit_runs)
         self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)
         self.assertNotIn(":app:lintDebug", app_unit_runs)
@@ -4053,14 +4094,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
 
         self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
-        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["app-compile-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
         )
 
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -4084,7 +4125,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertNotIn(lib_task, debug_lint_run)
 
         self.assertIn("lib-lint-debug", jobs, "Expected dedicated parallel 'lib-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             jobs["lib-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -4124,45 +4165,44 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            ["detect-changes", "repo-guardrails", *fast_wave_needs, "app-build"],
+            ["detect-changes", *fast_wave_needs, "app-build"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            ["detect-changes", "repo-guardrails", *fast_wave_needs],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),
-            ["detect-changes", "repo-guardrails", *fast_wave_needs],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && {fast_wave_if} && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}}}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-macrobenchmark"].get("needs"),
-            ["detect-changes", "repo-guardrails", *fast_wave_needs],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && {fast_wave_if} && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}}}",
         )
         self.assertEqual(
             jobs["benchmarks"].get("needs"),
             [
                 "detect-changes",
-                "repo-guardrails",
                 "ci-helper-tests",
                 "core-and-mockgrid",
                 "android-spotless",
@@ -4176,7 +4216,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -4351,7 +4391,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         wear_job = jobs.get("wear-test-and-lint")
         self.assertIsInstance(wear_job, dict)
         assert isinstance(wear_job, dict)
-        self.assertEqual(wear_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(wear_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             wear_job.get("if"),
             "needs.detect-changes.outputs.wear == 'true'",
@@ -4389,11 +4429,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         assert isinstance(import_build_job, dict)
         self.assertEqual(
             import_build_job.get("needs"),
-            ["detect-changes", "repo-guardrails", *fast_wave_needs],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             import_build_job.get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && {fast_wave_if} && needs.detect-changes.outputs.import_build == 'true' }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && needs.detect-changes.outputs.import_build == 'true' }}}}",
         )
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)

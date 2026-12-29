@@ -514,10 +514,16 @@ internal class StaticInstancePool(
             tm.create(entity)
             val wireframe = renderDebugFilter.showWireframe
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
+            val assignPrimaryBlendOrder = !splitPlan.isMixed &&
+                splitPlan.primaryPriority == FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES &&
+                splitPlan.primaryFaceIndices.size >= 2
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
                 bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, boundMaterialInstances[faceIdx])
+                if (assignPrimaryBlendOrder) {
+                    b.blendOrder(primIdx, primIdx.coerceAtMost(WorldRenderOptimization.DynamicBlendOrder.MAX_BLEND_ORDER))
+                }
             }
             b.instances(count, instanceBuffer)
                 .boundingBox(unionBox)
@@ -540,10 +546,14 @@ internal class StaticInstancePool(
                 val bEnt = EntityManager.get().create()
                 tm.create(bEnt)
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
+                val assignCompanionBlendOrder = splitPlan.blendFaceIndices.size >= 2
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
                     bindFaceGeometry(bb, primIdx, f, wireframe)
                     bb.material(primIdx, boundMaterialInstances[faceIdx])
+                    if (assignCompanionBlendOrder) {
+                        bb.blendOrder(primIdx, primIdx.coerceAtMost(WorldRenderOptimization.DynamicBlendOrder.MAX_BLEND_ORDER))
+                    }
                 }
                 bb.instances(count, bBuf)
                     .boundingBox(unionBox)

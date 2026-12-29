@@ -6,10 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -1317,7 +1313,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_groups_invite_btn"),
             ) {
-                Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = stringResource(R.string.social_profile_invite_to_group),
@@ -1345,56 +1341,61 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
         )
 
         else -> {
-            for (group in publicGroups) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .audioClickable(role = Role.Button) {
-                            inspectedGroup = group
-                        }
-                        .testTag("profile_group_item_${group.groupId}"),
-                ) {
-                    Row(
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+            ) {
+                for (group in publicGroups) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .defaultMinSize(minHeight = 56.dp)
+                            .audioClickable(role = Role.Button) {
+                                inspectedGroup = group
+                            }
+                            .testTag("profile_group_item_${group.groupId}"),
                     ) {
-                        ProfileTexturePreview(
-                            host = host,
-                            textureId = group.insigniaId,
-                            contentDescription = group.groupName,
-                            isAvatarPortrait = false,
-                            previewSize = 44.dp,
-                            modifier = Modifier.size(44.dp),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = group.groupName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            ProfileTexturePreview(
+                                host = host,
+                                textureId = group.insigniaId,
+                                contentDescription = group.groupName,
+                                isAvatarPortrait = false,
+                                previewSize = 44.dp,
+                                modifier = Modifier.size(44.dp),
                             )
-                            Text(
-                                text = stringResource(R.string.social_profile_groups_tap_to_inspect),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                Text(
+                                    text = group.groupName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.social_profile_groups_tap_to_inspect),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -2228,7 +2229,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.World.TeleportTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_extras_offer_tp))
             }
@@ -2256,7 +2257,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_invite_group_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_invite_to_group))
                 }
@@ -2289,7 +2290,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_friend_controls_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_friend_controls))
                 }
@@ -2443,103 +2444,6 @@ private fun ProfilePortraitEditCard(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileAboutHeader(
-    host: ViewerHost,
-    profile: AvatarProfile?,
-    resolvedTitle: String,
-    partnerName: String?,
-    residentId: UUID,
-    onStatus: (String, Boolean) -> Unit,
-) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val p = profile
-    // Portrait & metadata header
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.Top,
-    ) {
-        ProfileTexturePreview(
-            host = host,
-            textureId = p?.imageId,
-            contentDescription = stringResource(R.string.social_profile_extras_picture_cd, resolvedTitle),
-            isAvatarPortrait = true,
-            previewSize = 88.dp,
-            modifier = Modifier
-                .size(88.dp)
-                .testTag("profile_sl_portrait"),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            p?.partnerId?.let { pid ->
-                val pName = partnerName ?: pid.toString()
-                ThemedButton(
-                    onClick = { host.openProfile(pid, pName) },
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 0.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_partner_btn"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(
-                        stringResource(R.string.social_profile_extras_partner, pName),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (p != null) {
-                val published = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-                Text(
-                    text = stringResource(
-                        if (published) {
-                            R.string.social_profile_listed_in_search
-                        } else {
-                            R.string.social_profile_hidden_from_search
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    if (
-                        copyTextToClipboard(
-                            context,
-                            context.getString(R.string.social_profile_resident_uuid_clip_label),
-                            residentId.toString(),
-                        )
-                    ) {
-                        onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
-                    } else {
-                        onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)
-                    }
-                },
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 0.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_copy_uuid_btn"),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
             }
         }
     }

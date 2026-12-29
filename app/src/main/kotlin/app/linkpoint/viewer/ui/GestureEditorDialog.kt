@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -340,6 +340,7 @@ fun GestureEditorDialog(
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
 ) {
     if (rememberRlvaInventoryLocked(host)) {
         val lockedTitle = when (mode) {
@@ -402,19 +403,15 @@ fun GestureEditorDialog(
             return
         }
         onState(AssetPickerLoadState(loading = true, error = null))
-        var firstError: String? = null
-        for (folderId in foldersToLoad) {
-            try {
-                host.session.fetchInventoryFolder(folderId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() } ?: fallbackError
-                }
-            }
+        val errorMessage = try {
+            onFetchFolders(foldersToLoad)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() } ?: fallbackError
         }
-        onState(AssetPickerLoadState(loading = false, error = firstError))
+        onState(AssetPickerLoadState(loading = false, error = errorMessage))
     }
 
     // Preload Animations (typeDefault == 20) and Sounds (typeDefault == 1) folders for pickers.
@@ -1066,7 +1063,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_wait"),
                         ) {
-                            Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_wait))
                         }
@@ -1232,7 +1229,7 @@ private fun GestureStepRow(
         is GestureStep.Animation -> LinkpointIcons.Avatar.Animation
         is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
         is GestureStep.Chat -> LinkpointIcons.Comms.ChatThread
-        is GestureStep.Wait -> Icons.Filled.HourglassBottom
+        is GestureStep.Wait -> LinkpointIcons.Status.HourglassBottom
     }
     val stepTypeLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(step))
     val stepSummaryText = GestureEditorLogic.stepSummary(

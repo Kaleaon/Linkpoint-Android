@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Conecte-se a uma grade para enviar e vestir máscaras alfa.</string>
     <string name="alpha_body_map_mirror_lr">Espelhar E/D</string>
     <string name="alpha_body_map_no_channels">Nenhuma zona oculta</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Não foi possível carregar o alfa vestido. Tente novamente ou salve como uma nova cópia.</string>
     <string name="alpha_body_map_preset_clear_all">Limpar tudo</string>
     <string name="alpha_body_map_preset_hide_arms">Ocultar braços</string>
     <string name="alpha_body_map_preset_hide_feet">Ocultar pés</string>
@@ -39,8 +40,10 @@
     <string name="alpha_body_map_saved_status">Salvo e equipado \"%1$s\"</string>
     <string name="alpha_body_map_title">Mapa corporal alfa</string>
     <string name="alpha_body_map_undo_cd">Desfazer</string>
+    <string name="alpha_body_map_upload_cached_channels">Já enviados (reutilizados): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canais para envio: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Verificando taxa de envio…</string>
+    <string name="alpha_body_map_upload_cost_reused">Taxa de envio: L$0 (todos os canais já enviados)</string>
     <string name="alpha_body_map_upload_cost_summary">Taxa de envio: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Enviando máscaras alfa…</string>
     <string name="alpha_body_map_view_back">Costas</string>
@@ -554,6 +557,7 @@
     <string name="hud_layout_cluster_perf_lag">Desempenho e latência</string>
     <string name="hud_layout_cluster_perf_overlay_label">Sobreposição de desempenho</string>
     <string name="hud_layout_cluster_scales_label">Escala dos grupos HUD 2D</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Barras laterais</string>
     <string name="hud_layout_cluster_sound_radar_label">Radar sonoro</string>
     <string name="hud_layout_cluster_top_essentials">Barra superior</string>
     <string name="hud_layout_cluster_top_essentials_label">Barra superior</string>
@@ -4644,7 +4648,6 @@
     <string name="world_phototools_fog_density">Densidade de nevoeiro</string>
     <string name="world_phototools_force_sky_aurora_preview">Forçar o céu Aurora Preview</string>
     <string name="world_phototools_fov">Campo de visão (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES ativo · resolução dinâmica, Sky IBL, e projetores de pontos exigem Filament PBR</string>
     <string name="world_phototools_god_rays">Meu Deus.</string>
     <string name="world_phototools_highlights">Realces</string>
     <string name="world_phototools_indoor_shelter_summary">Oculta precipitações sob tetos sólidos e debaixo d\'água</string>
@@ -4671,7 +4674,8 @@
     <string name="world_phototools_precipitation_intensity">Intensidade da precipitação</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e RCE estão em pausa enquanto Battery Saver está ativa.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR é necessário para SSAO, TAA/MSAA, e SSR substitui.</string>
+    <string name="world_phototools_quality_es2_note">SSAO e SSR exigem OpenGL ES 3.0+; o antialiasing exige Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">As substituições de antialiasing exigem Filament PBR; SSAO e SSR permanecem ativos no OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Qualidade do Instantâneo Sobrescreve</string>
     <string name="world_phototools_quality_ssao_label">Oclusão Ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Impulsiona reflexões para fotos (exige Dynamic Sky IBL)</string>
@@ -5117,6 +5121,8 @@
     <string name="world_rlva_location_locked_message">Os detalhes de localização da região estão ocultos no momento por uma sessão RLVa ativa.</string>
     <string name="world_rlva_location_locked_title">Localização oculta</string>
     <string name="world_rlva_locked_state">Bloqueado pelo RLVa</string>
+    <string name="world_rlva_minimap_locked_message">O acesso ao minimapa está restrito no momento por uma sessão RLVa ativa.</string>
+    <string name="world_rlva_minimap_locked_title">Minimapa</string>
     <string name="world_rlva_texture_view_locked_message">A prévia de texturas está restrita no momento por uma sessão RLVa ativa.</string>
     <string name="world_rlva_world_map_locked_message">O acesso ao mapa-múndi está restrito no momento por uma sessão RLVa ativa.</string>
     <string name="world_rlva_world_map_locked_title">Mapa-múndi</string>
@@ -5294,6 +5300,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Substituir URL de fluxo personalizado (opcional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Orçamento total: %1$s (até 100 GB em Configurações)</string>
     <string name="world_sound_disk_caches_panel_title">Caches em disco de som e streaming</string>
+    <string name="world_sound_doppler_factor">Efeito Doppler</string>
     <string name="world_sound_ears_avatar_summary">A panorâmica 3D acompanha a posição e direção do seu avatar</string>
     <string name="world_sound_ears_camera_summary">A panorâmica 3D acompanha a posição e direção da sua câmera</string>
     <string name="world_sound_enter_an_http_or_https">Digite um URL de fluxo de http:// ou https://.</string>
@@ -5381,6 +5388,7 @@
     <string name="world_sound_recent_tracks_title">Faixas recentes</string>
     <string name="world_sound_region_command">Comando regional: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"em %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Atenuação por distância</string>
     <string name="world_sound_save_bookmark">Salvar favorito</string>
     <string name="world_sound_spatial_status_active">Ativo · Fones com rastreamento de cabeça conectados (Spatializer 5.1 do sistema).</string>
     <string name="world_sound_spatial_status_disabled">Desativado · Usando panorâmica estéreo de potência constante.</string>
@@ -5420,6 +5428,7 @@
     <string name="world_sound_track_share">Compartilhar faixa</string>
     <string name="world_sound_track_share_cd">Compartilhar %1$s</string>
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
+    <string name="world_sound_underwater_rolloff_factor">Atenuação subaquática</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_use_parcel_stream">Use o Parcel Stream.</string>
     <string name="world_sound_uuid_clip_label">UUID do som</string>

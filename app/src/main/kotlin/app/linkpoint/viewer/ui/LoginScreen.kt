@@ -39,7 +39,6 @@ internal enum class LoginCredentialFocusField { NAME, PASSWORD }
 internal val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 internal val LOGIN_COMPACT_MAX_WIDTH = 520.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs

@@ -849,7 +849,8 @@ class CacheStorageBreakdownComposeRobolectricTest {
         val deckBytes = 1L * mib
         val soundboardBytes = 512L * 1024L
         val shortcutsBytes = 256L * 1024L
-        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes
+        val wishlistsBytes = 128L * 1024L
+        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes
 
         val testOverview = CacheOverview(
             totalBytesUsed = 4L * mib,
@@ -875,16 +876,19 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 4L * mib, isActive = true),
             ),
             activeGridBytesUsed = 4L * mib,
-            sharedExternalBytesUsed = totalShared,
+            sharedExternalBytesUsed = totalShared + pinsBytes + deckBytes,
             sharedExternalContributorBytes = linkedMapOf(
                 AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS to pinsBytes,
                 AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK to deckBytes,
                 AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD to soundboardBytes,
                 AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS to shortcutsBytes,
+                AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS to wishlistsBytes,
+                AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE to pinsBytes,
+                AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS to deckBytes,
             ),
-            sharedReclaimableExternalBytes = 0L,
-            sharedPreservedExternalBytes = totalShared,
-            clearAllReclaimableBytes = 4L * mib,
+            sharedReclaimableExternalBytes = pinsBytes,
+            sharedPreservedExternalBytes = totalShared + deckBytes,
+            clearAllReclaimableBytes = 4L * mib + pinsBytes,
         )
 
         try {
@@ -923,6 +927,21 @@ class CacheStorageBreakdownComposeRobolectricTest {
                     AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
                     app.getString(R.string.settings_cache_shared_script_dialog_shortcuts_label),
                     shortcutsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS,
+                    app.getString(R.string.settings_cache_shared_shopping_wishlists_label),
+                    wishlistsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE,
+                    app.getString(R.string.settings_cache_shared_mute_list_cache_label),
+                    pinsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS,
+                    app.getString(R.string.settings_cache_shared_prefs_user_blobs_label),
+                    deckBytes,
                 ),
             )
             for ((contributorId, expectedLabel, bytes) in expectedEntries) {

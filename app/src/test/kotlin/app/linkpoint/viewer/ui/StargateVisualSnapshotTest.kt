@@ -75,6 +75,7 @@ object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpStargateAtlantisDockedWorldDrawer",
         "compactPhone360dpStargateAtlantisHighContrastDark",
         "compactPhone360dpStargateAtlantisLogin",
+        "compactPhone360dpStargateAtlantisLoginHeader",
         "compactPhone360dpStargateAtlantisLoginRtl",
         "compactPhone360dpStargateAtlantisSoundRadarOverlay",
         "compactPhone360dpStargateAtlantisWorldHud",
@@ -421,6 +422,45 @@ class StargateVisualSnapshotTest {
                 paletteOverride = lightCatalogPalette,
                 reduceMotion = true,
             )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisLoginHeader() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = atlantisPalette, layout = stargatePack) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                        ) {
+                            LoginCardShell(
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                glassEnabled = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                LoginBrandHeader(brandHeader = "LINKPOINT")
+                                Text(
+                                    text = "GATE DIALING CREDENTIALS // VERIFIED",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = LocalLinkpointLook.current.cardContentColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         captureRootSnapshot()
     }

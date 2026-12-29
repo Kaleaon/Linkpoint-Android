@@ -77,6 +77,7 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
             }
         },
         initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
+        initialSettingsAssetCacheBytes = memoryBudgetProfile.settingsAssetCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { runtime.host.lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -222,6 +223,7 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             },
             companionFilterPolicy = companionAlertFilterPolicy,
             reconnectRestoreWatermark = session.reconnectRestoreWatermark,
+            isPrimaryDoNotDisturb = { session.doNotDisturb.value },
         )
     }
 }

@@ -9,8 +9,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -111,13 +111,16 @@ internal class WorldRendererMaterialTextureDelegate(
             val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val budgetSnapshot = currentBudget
+            val avatarQuality = resolveAvatarQualityPolicy(budgetSnapshot)
+            val isAvatarAttachment = !hud && ownerAvatar != null
             val splitDirty = BooleanArray(1)
             for ((i, app) in d.apps.withIndex()) {
                 val f = d.faces[i]
                 val pbr = resolvePbr(o, f)
                 val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
                 val faceTexId = if (app?.hasTexture == true) app.textureId else null
-                val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val mediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
                 val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
                 val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
@@ -167,9 +170,16 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedAnisotropy[i] != null ||
                     d.appliedTransmission[i] != null ||
                     d.appliedThickness[i] != null
-                val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
-                    budgetSnapshot.allowSecondaryMaterialMaps &&
-                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
+                val allowSecondaryMaps = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+                    tierPolicy = tierPolicy,
+                    budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
+                    baseTargetDimension = textureFetcherRef.maxDimension,
+                    distanceMeters = distMeters,
+                    currentlyBound = hadSecondaryBound,
+                ).allowSecondaryMaps &&
+                    !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, hud)
                 val normalId = if (!allowSecondaryMaps) {
                     null
                 } else {
@@ -369,10 +379,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
-                    legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
-                    shininess = app?.shininess ?: 0,
                 )
                 val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                     bomSkinSssEligible = bomSkinSssEligible,
@@ -519,9 +527,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     discardBoost = budgetSnapshot.distantDiscardBoost,
                     isAvatarOrAttachment = isAvatarOrAtt,
                 )
-                val secondaryTargetDim = SharedSecondaryMaterialMapPolicy.resolve(
+                val secondaryTargetDim = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                     tierPolicy = tierPolicy,
                     budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
                     baseTargetDimension = targetDim,
                     distanceMeters = distMeters,
                     currentlyBound = hadSecondaryBound,
@@ -1531,7 +1541,13 @@ internal class WorldRendererMaterialTextureDelegate(
                 val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) || mouselookHeadHidden
                 val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures, selfBomOverride)
                 val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures, selfBomOverride)
-                val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
+                val effectiveId = resolveRlvaClassicAvatarTextureId(
+                    resolvedTextureId = resolved.textureId,
+                    isJelly = false,
+                    isHiddenByBomOrMouselook = bomHidden,
+                    isInvisible = resolved.isInvisible,
+                    override = rlvaCameraTextureOverride,
+                )
                 val tex = effectiveId?.let { id ->
                     val res = gpuTextures.get(
                         id = id,

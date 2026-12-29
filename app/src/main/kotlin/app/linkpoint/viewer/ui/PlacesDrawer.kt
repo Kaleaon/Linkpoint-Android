@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -161,6 +159,10 @@ fun PlacesDrawer(
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    DisposableEffect(host.hopItineraryController) {
+        host.hopItineraryController.onPanelOpened()
+        onDispose { host.hopItineraryController.onPanelClosed() }
+    }
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
@@ -549,6 +551,7 @@ fun PlacesDrawer(
         showCollapseToggle: Boolean,
         panelFillHeight: Boolean,
     ) -> Unit = { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
+        val density = LocalLinkpointDensity.current
         ThemedToolPanel(
             title = placesTitle,
             subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
@@ -588,15 +591,24 @@ fun PlacesDrawer(
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             widthPolicy = placesWidthPolicy,
-            bodyPaddingOverride = if (isCompactHeight) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else null,
-            bodySpacingOverride = if (isCompactHeight) 2.dp else null,
+            bodyPaddingOverride = if (isCompactHeight) {
+                PaddingValues(
+                    horizontal = density.controlHorizontalPadding,
+                    vertical = density.compactSpacing,
+                )
+            } else {
+                null
+            },
+            bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
             modifier = panelModifier,
         ) {
             PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (isCompactHeight) density.compactSpacing else density.listSpacing,
+                    ),
                 ) {
                     if (!isConnected) {
                         SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
@@ -731,7 +743,7 @@ fun PlacesDrawer(
                         }
                     }
                     AdaptiveComposerInputBar(
-                        horizontalSpacing = 6.dp,
+                        horizontalSpacing = density.compactSpacing,
                         secondaryActions = historyNavActions,
                         leadingSecondaryActions = true,
                         overflowButtonTestTag = "places_slurl_more_button",
@@ -785,7 +797,10 @@ fun PlacesDrawer(
                                     enabled = canLocationTeleport && slurlInput.isNotBlank(),
                                     onClick = triggerQuickTeleport,
                                     contentPadding = if (isCompactBar) {
-                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        PaddingValues(
+                                            horizontal = density.controlHorizontalPadding,
+                                            vertical = density.controlVerticalPadding,
+                                        )
                                     } else {
                                         null
                                     },
@@ -849,7 +864,7 @@ fun PlacesDrawer(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        imageVector = LinkpointIcons.Action.PlaylistAdd,
                         contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
                         tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )

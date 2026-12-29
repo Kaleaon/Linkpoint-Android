@@ -14,33 +14,19 @@ val hasCoreTestFixtures =
     !isImportBuild && isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasViewerUiStateTestFixtures =
+    !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 
 android {
     namespace = "app.linkpoint.viewer.uistate"
-}
 
-// Align transitive AndroidX artifacts pulled by compose-bom / viewer-host to the
-// exact versions already verified in gradle/verification-metadata.xml.
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        when ("${requested.group}:${requested.name}") {
-            "androidx.activity:activity",
-            "androidx.activity:activity-ktx",
-            -> useVersion(libs.versions.activityCompose.get())
-
-            "androidx.core:core-ktx" -> useVersion("1.18.0")
-
-            "androidx.emoji2:emoji2-views-helper" -> useVersion("1.4.0")
-
-            "androidx.lifecycle:lifecycle-service",
-            "androidx.lifecycle:lifecycle-viewmodel",
-            -> useVersion(libs.versions.lifecycle.get())
-        }
+    testFixtures {
+        enable = hasViewerUiStateTestFixtures
     }
 }
 
 dependencies {
-    api(project(":viewer-host"))
+    api(project(":viewer-contracts"))
     api(project(":viewer-theme"))
     implementation(project(":core"))
     implementation(project(":viewer-data"))
@@ -52,6 +38,9 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    if (hasViewerUiStateTestFixtures) {
+        testFixturesImplementation(project(":viewer-data"))
+    }
     if (hasViewerUiStateTestSources) {
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))

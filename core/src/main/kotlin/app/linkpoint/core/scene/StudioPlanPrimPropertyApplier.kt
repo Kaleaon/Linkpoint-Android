@@ -215,12 +215,13 @@ internal class StudioPlanPrimPropertyApplier(
             for ((faceIdx, override) in prim.faceMaterialOverrides.entries.sortedBy { it.key }) {
                 if (faceIdx < 0) continue
                 val rawMatId = prim.materialIds.getOrNull(faceIdx)
+                val promotedMatId = rawMatId?.let { promotedMaterialMap[it] }
+                val resolvedMatId = promotedMatId ?: rawMatId
                 val bundledBase = rawMatId?.let { projectPbrMaterials[it] }
+                    ?: promotedMatId?.let { projectPbrMaterials[it] }
                 val rawBaseMaterial = if (bundledBase != null) {
                     bundledBase
                 } else {
-                    val promotedMatId = rawMatId?.let { promotedMaterialMap[it] }
-                    val resolvedMatId = promotedMatId ?: rawMatId
                     val isGridHostedBase = resolvedMatId != null &&
                         !MaterialFetcher.isSentinelMaterialId(resolvedMatId) &&
                         !LocalTextureRegistry.isLocalTextureId(resolvedMatId) &&
@@ -376,7 +377,7 @@ internal class StudioPlanPrimPropertyApplier(
     suspend fun flushPendingMaterials(
         pendingMaterials: PendingMaterialBatches,
         expectedRegionId: String,
-        onChunkFlushed: suspend (Set<Long>) -> Unit = {},
+        onChunkFlushed: suspend (touchedProjectPrimIds: Set<Long>) -> Unit = {},
     ): MaterialBatchFlushResult {
         val failedMaterialPrimIds = HashSet<Long>()
         for (chunk in pendingMaterials.pbrApplies.chunked(MAX_MATERIAL_UPDATES)) {

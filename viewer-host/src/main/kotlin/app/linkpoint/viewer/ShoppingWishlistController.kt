@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.HopItinerary
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -69,6 +71,8 @@ class ShoppingWishlistController(
     private val lock = Any()
     private val serializedIoDispatcher: CoroutineDispatcher? = scope?.let { ioDispatcher.limitedParallelism(1) }
     private var boundAccountScope: String? = null
+    private var hydratedAccountScope: String? = null
+    private var hydratingAccountScope: String? = null
     private var bindGeneration: Long = 0L
     private var locallyMutatedInGeneration: Boolean = false
     private var hydrationJob: Job? = null
@@ -80,6 +84,10 @@ class ShoppingWishlistController(
     val isAccountBound: Boolean
         get() = synchronized(lock) { boundAccountScope != null }
 
+    /**
+     * Binds [accountScope] without reading persisted wishlist items from disk, cancelling any
+     * in-flight hydration and clearing stale prior-account state on account change.
+     */
     fun bindAccount(accountScope: String) {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) {
@@ -89,28 +97,27 @@ class ShoppingWishlistController(
         val coroutineScope = scope
         val dispatcher = serializedIoDispatcher
         if (coroutineScope == null || dispatcher == null) {
-            val loaded = synchronized(lock) {
+            synchronized(lock) {
                 boundAccountScope = normalized
                 bindGeneration++
                 locallyMutatedInGeneration = false
-                store.load(normalized)
-            }
-            _state.update {
-                it.copy(
-                    items = loaded.items,
-                    pendingPurchaseConfirmation = null,
-                )
+                hydratedAccountScope = null
+                hydrateSyncLocked(normalized)
+                _state.update { it.copy(pendingPurchaseConfirmation = null) }
             }
             return
         }
 
         synchronized(lock) {
-            val changed = boundAccountScope == null || !boundAccountScope.equals(normalized, ignoreCase = true)
+            val accountChanged = boundAccountScope == null || !boundAccountScope.equals(normalized, ignoreCase = true)
             boundAccountScope = normalized
-            val generation = ++bindGeneration
+            bindGeneration++
             locallyMutatedInGeneration = false
             hydrationJob?.cancel()
-            if (changed) {
+            hydrationJob = null
+            hydratingAccountScope = null
+            if (accountChanged) {
+                hydratedAccountScope = null
                 _state.update {
                     it.copy(
                         items = emptyList(),
@@ -118,20 +125,82 @@ class ShoppingWishlistController(
                     )
                 }
             }
-            hydrationJob = coroutineScope.launch(dispatcher) {
-                val loaded = store.load(normalized)
-                synchronized(lock) {
-                    if (bindGeneration != generation || boundAccountScope != normalized) return@launch
-                    if (locallyMutatedInGeneration) return@launch
-                    _state.update {
-                        it.copy(
-                            items = loaded.items,
-                            pendingPurchaseConfirmation = null,
-                        )
-                    }
+        }
+    }
+
+    /**
+     * Idempotently hydrates persisted wishlist items for the bound account (asynchronously on
+     * [serializedIoDispatcher] when a [scope] is provided). Discards stale results if the bound
+     * account changes, resets, or is trimmed while in-flight, and preserves newer local mutations.
+     */
+    fun ensureHydrated() {
+        synchronized(lock) {
+            ensureHydratedLocked()
+        }
+    }
+
+    /**
+     * Trims idle shopping wishlist memory according to [tier] without deleting persisted files.
+     * On [MemoryTrimTier.AGGRESSIVE], dehydrates closed drawer items back to an unhydrated state
+     * so they reload from disk on next open.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (!tier.isAggressive) return
+        synchronized(lock) {
+            val current = _state.value
+            if (current.drawerOpen || current.pendingPurchaseConfirmation != null) {
+                return
+            }
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountScope = null
+            hydratedAccountScope = null
+            bindGeneration++
+            locallyMutatedInGeneration = false
+            _state.update { it.copy(items = emptyList()) }
+        }
+    }
+
+    private fun ensureHydratedLocked() {
+        val targetScope = boundAccountScope ?: return
+        if (hydratedAccountScope == targetScope) return
+        val coroutineScope = scope
+        val dispatcher = serializedIoDispatcher
+        if (coroutineScope == null || dispatcher == null) {
+            hydrateSyncLocked(targetScope)
+            return
+        }
+        if (hydrationJob?.isActive == true && hydratingAccountScope == targetScope) return
+        hydrationJob?.cancel()
+        val generation = bindGeneration
+        hydratingAccountScope = targetScope
+        hydrationJob = coroutineScope.launch(dispatcher) {
+            val loaded = store.load(targetScope)
+            synchronized(lock) {
+                if (
+                    bindGeneration != generation ||
+                    boundAccountScope != targetScope ||
+                    hydratingAccountScope != targetScope
+                ) {
+                    return@launch
                 }
+                hydratedAccountScope = targetScope
+                hydratingAccountScope = null
+                hydrationJob = null
+                if (locallyMutatedInGeneration) return@launch
+                _state.update { it.copy(items = loaded.items) }
             }
         }
+    }
+
+    private fun hydrateSyncLocked(targetScope: String) {
+        if (hydratedAccountScope == targetScope) return
+        hydrationJob?.cancel()
+        hydrationJob = null
+        hydratingAccountScope = null
+        val loaded = store.load(targetScope)
+        hydratedAccountScope = targetScope
+        _state.update { it.copy(items = loaded.items) }
     }
 
     /** Clears bound account scope and in-memory state on logout or disconnect. */
@@ -141,16 +210,21 @@ class ShoppingWishlistController(
         }
     }
 
+    /** Evicts in-memory state and queued saves for [accountScope] without performing disk I/O. */
+    internal fun evictAccountInMemory(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+    }
+
     /** Evicts in-memory state if [accountScope] is bound and deletes persisted wishlist files for it. */
     fun clearAccount(accountScope: String) {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && current.equals(normalized, ignoreCase = true)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.remove(scopeKey(normalized))
+            evictAccountInMemoryLocked(normalized)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -163,18 +237,32 @@ class ShoppingWishlistController(
         }
     }
 
+    /**
+     * Evicts in-memory state synchronously and awaits deletion of persisted wishlist files for
+     * [accountScope] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearAccountAndAwait(accountScope: String) {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            evictAccountInMemoryLocked(normalized)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearAccount(normalized)
+        } else {
+            withContext(dispatcher) {
+                store.clearAccount(normalized)
+            }
+        }
+    }
+
     /** Evicts in-memory state if the bound account belongs to [gridCacheKey] and purges grid storage. */
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val current = boundAccountScope
-            if (current != null && ShoppingWishlistStore.matchesGrid(current, safeGrid)) {
-                resetLocked()
-            }
-            val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
-                ShoppingWishlistStore.matchesGrid(pending.accountScope, safeGrid)
-            }
+            evictGridInMemoryLocked(safeGrid)
             val coroutineScope = scope
             val dispatcher = serializedIoDispatcher
             if (coroutineScope == null || dispatcher == null) {
@@ -187,9 +275,49 @@ class ShoppingWishlistController(
         }
     }
 
+    /**
+     * Evicts in-memory state synchronously and awaits purging of persisted wishlist files for
+     * [gridCacheKey] on [serializedIoDispatcher] when configured.
+     */
+    suspend fun clearGridAndAwait(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            evictGridInMemoryLocked(safeGrid)
+        }
+        val dispatcher = serializedIoDispatcher
+        if (dispatcher == null) {
+            store.clearGrid(gridCacheKey)
+        } else {
+            withContext(dispatcher) {
+                store.clearGrid(gridCacheKey)
+            }
+        }
+    }
+
+    private fun evictAccountInMemoryLocked(normalized: String) {
+        val current = boundAccountScope
+        if (current != null && current.equals(normalized, ignoreCase = true)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.remove(scopeKey(normalized))
+    }
+
+    private fun evictGridInMemoryLocked(safeGrid: String) {
+        val current = boundAccountScope
+        if (current != null && ShoppingWishlistStore.matchesGrid(current, safeGrid)) {
+            resetLocked()
+        }
+        val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
+            ShoppingWishlistStore.matchesGrid(pending.accountScope, safeGrid)
+        }
+    }
+
     private fun resetLocked() {
         hydrationJob?.cancel()
         hydrationJob = null
+        hydratingAccountScope = null
+        hydratedAccountScope = null
         bindGeneration++
         locallyMutatedInGeneration = false
         boundAccountScope = null
@@ -198,6 +326,7 @@ class ShoppingWishlistController(
 
     fun openDrawer() {
         _state.update { it.copy(drawerOpen = true) }
+        ensureHydrated()
     }
 
     fun dismissDrawer() {
@@ -302,6 +431,16 @@ class ShoppingWishlistController(
         objectName: String,
         salePrice: Int?,
     ): ShoppingWishlistItem? {
+        synchronized(lock) {
+            val activeScope = boundAccountScope
+            if (activeScope != null && hydratedAccountScope != activeScope) {
+                if (scope == null || serializedIoDispatcher == null) {
+                    hydrateSyncLocked(activeScope)
+                } else {
+                    ensureHydratedLocked()
+                }
+            }
+        }
         val matched = ShoppingWishlistReducer.findMatchingForPurchase(
             items = _state.value.items,
             vendorObjectId = vendorObjectId,
@@ -356,7 +495,6 @@ class ShoppingWishlistController(
     ): InventoryActionLogic.DemoTrashPlan {
         val seenIds = HashSet<UUID>()
         val targets = ArrayList<InventoryTarget>()
-        val itemsById = inventoryState.items.values.flatten().associateBy { it.id }
         for (entry in _state.value.items) {
             if (entry.decision != WishlistDecision.SKIPPED && entry.decision != WishlistDecision.PURCHASED) {
                 continue
@@ -367,16 +505,16 @@ class ShoppingWishlistController(
             if (entry.linkedDemoIsFolder) {
                 val folder = inventoryState.folders[uuid]
                 if (folder != null) {
-                    targets.add(InventoryTarget.Folder(folder))
+                    val _ = targets.add(InventoryTarget.Folder(folder))
                 } else {
-                    itemsById[uuid]?.let { targets.add(InventoryTarget.Item(it)) }
+                    inventoryState.findItem(uuid)?.let { val _ = targets.add(InventoryTarget.Item(it)) }
                 }
             } else {
-                val item = itemsById[uuid]
+                val item = inventoryState.findItem(uuid)
                 if (item != null) {
-                    targets.add(InventoryTarget.Item(item))
+                    val _ = targets.add(InventoryTarget.Item(item))
                 } else {
-                    inventoryState.folders[uuid]?.let { targets.add(InventoryTarget.Folder(it)) }
+                    inventoryState.folders[uuid]?.let { val _ = targets.add(InventoryTarget.Folder(it)) }
                 }
             }
         }
@@ -402,6 +540,7 @@ class ShoppingWishlistController(
         val results = ArrayList<WishlistDemoLinkCandidate>()
 
         for (folder in inventoryState.folders.values) {
+            if (!InventoryActionLogic.isDemoFolder(folder)) continue
             if (
                 folder.isProtectedDefault ||
                 inventoryState.isProtectedFolder(folder.id) ||
@@ -414,10 +553,9 @@ class ShoppingWishlistController(
             ) {
                 continue
             }
-            if (!InventoryActionLogic.isDemoFolder(folder)) continue
             val score = scoreDemoName(folder.name, titleTokens, creatorTokens)
             if (score > 0) {
-                results.add(
+                val _ = results.add(
                     WishlistDemoLinkCandidate(
                         id = folder.id,
                         name = folder.name,
@@ -430,6 +568,9 @@ class ShoppingWishlistController(
 
         for (folderItems in inventoryState.items.values) {
             for (invItem in folderItems) {
+                if (!InventoryActionLogic.isDemoText(invItem.name) && !InventoryActionLogic.isDemoText(invItem.description)) {
+                    continue
+                }
                 if (
                     inventoryState.isLibraryItem(invItem) ||
                     inventoryState.isItemInCurrentOutfit(invItem) ||
@@ -437,12 +578,9 @@ class ShoppingWishlistController(
                 ) {
                     continue
                 }
-                if (!InventoryActionLogic.isDemoText(invItem.name) && !InventoryActionLogic.isDemoText(invItem.description)) {
-                    continue
-                }
                 val score = scoreDemoName("${invItem.name} ${invItem.description}", titleTokens, creatorTokens)
                 if (score > 0) {
-                    results.add(
+                    val _ = results.add(
                         WishlistDemoLinkCandidate(
                             id = invItem.id,
                             name = invItem.name,
@@ -465,15 +603,15 @@ class ShoppingWishlistController(
         return inventoryState.folders.values
             .asSequence()
             .filter { folder ->
-                !folder.isProtectedDefault &&
+                InventoryActionLogic.isDemoFolder(folder) &&
+                    !folder.isProtectedDefault &&
                     !inventoryState.isProtectedFolder(folder.id) &&
                     !inventoryState.isLibraryFolder(folder.id) &&
                     !inventoryState.isCurrentOutfitFolder(folder.id) &&
                     folder.id != inventoryState.rootId &&
                     folder.id != inventoryState.libraryRootId &&
                     folder.id != trashId &&
-                    !inventoryState.isFolderInTrash(folder.id) &&
-                    InventoryActionLogic.isDemoFolder(folder)
+                    !inventoryState.isFolderInTrash(folder.id)
             }
             .map { folder ->
                 WishlistDemoLinkCandidate(
@@ -517,13 +655,16 @@ class ShoppingWishlistController(
     }
 
     private fun mutateSnapshot(transform: (ShoppingWishlistSnapshot) -> ShoppingWishlistSnapshot): Boolean = synchronized(lock) {
-        val scope = boundAccountScope ?: return false
+        val accountScope = boundAccountScope ?: return false
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentSnap = ShoppingWishlistSnapshot(items = _state.value.items)
         val nextSnap = transform(currentSnap)
         if (nextSnap == currentSnap) return true
         locallyMutatedInGeneration = true
         _state.update { it.copy(items = nextSnap.items) }
-        persistSnapshotLocked(scope, nextSnap)
+        persistSnapshotLocked(accountScope, nextSnap)
         true
     }
 

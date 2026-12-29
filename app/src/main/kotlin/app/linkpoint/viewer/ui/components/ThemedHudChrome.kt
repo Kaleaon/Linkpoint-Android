@@ -139,16 +139,37 @@ internal fun resolveHudSurfaceBorderPolicy(
     }
     val toolPanelChrome = LookResolver.toolPanelChromeFor(pack)
     if (toolPanelChrome.frameOwnsOuterBorder) {
-        val surfaceBorder = if (toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-            null
-        } else {
-            borderOverride
+        return when (toolPanelChrome.surfaceCornerFrame) {
+            SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> HudSurfaceBorderPolicy(
+                surfaceBorder = null,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
+
+            SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
+                val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
+                    ?.takeIf { it != Color.Unspecified }
+                if (borderOverride != null && overrideSolidColor != null) {
+                    HudSurfaceBorderPolicy(
+                        surfaceBorder = null,
+                        rimBorderColor = overrideSolidColor,
+                        rimBorderWidth = borderOverride.width,
+                    )
+                } else {
+                    HudSurfaceBorderPolicy(
+                        surfaceBorder = null,
+                        rimBorderColor = null,
+                        rimBorderWidth = 1.dp,
+                    )
+                }
+            }
+
+            else -> HudSurfaceBorderPolicy(
+                surfaceBorder = borderOverride,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
         }
-        return HudSurfaceBorderPolicy(
-            surfaceBorder = surfaceBorder,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
-        )
     }
     val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
@@ -238,6 +259,33 @@ internal fun rememberChromeArtDecoMetallicStyle(
 }
 
 /**
+ * Resolves the [ArtDecoMetallicStyle] for [themedChromeSurfaceDecoration], calibrating any
+ * semantic [rimBorderColor] override against [surfaceBackground] at WCAG AA chrome/text contrast
+ * floors instead of painting a colliding flat surface border.
+ */
+internal fun resolveArtDecoChromeRimStyle(
+    artDecoMetallicStyle: ArtDecoMetallicStyle?,
+    accentColor: Color,
+    rimBorderColor: Color?,
+    highContrast: Boolean,
+    surfaceBackground: Color,
+): ArtDecoMetallicStyle = if (rimBorderColor != null) {
+    resolveArtDecoMetallicStyle(
+        metallic = null,
+        fallbackAccent = rimBorderColor,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+} else {
+    artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
+        metallic = null,
+        fallbackAccent = accentColor,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+}
+
+/**
  * Composable entry point for [themedChromeSurfaceDecoration] that automatically resolves
  * [ArtDecoMetallicStyle] from [LocalLinkpoint] and accessibility state whenever [pack] uses
  * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -286,6 +334,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         showChevronNotches = showChevronNotches,
         topSurfaceColor = topSurfaceColor,
         frameContainerColor = frameContainerColor,
+        artDecoSurfaceBackground = frameSurfaceBackground,
     )
 }
 
@@ -307,6 +356,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
+    artDecoSurfaceBackground: Color? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -373,7 +423,13 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         ChromeSurfaceDecorationKind.STANDARD -> this
     }
     return when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
-        SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = accentColor,
+                surfaceBackground = frameContainerColor ?: containerColorOverride ?: colorScheme.surfaceContainerLow,
+                highContrast = highContrast,
+            ),
+        )
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
             accentColor = accentColor,
@@ -407,14 +463,22 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         }
 
         SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
-            val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
-                metallic = null,
-                fallbackAccent = accentColor,
+            val resolvedStyle = resolveArtDecoChromeRimStyle(
+                artDecoMetallicStyle = artDecoMetallicStyle,
+                accentColor = accentColor,
+                rimBorderColor = rimBorderColor,
                 highContrast = highContrast,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                surfaceBackground = artDecoSurfaceBackground
+                    ?: frameContainerColor
+                    ?: containerColorOverride
+                    ?: colorScheme.surfaceContainerLow,
             )
+            val outerStrokeWidth = if (rimBorderColor != null) rimBorderWidth else 1.dp
+            val bracketStrokeWidth = if (rimBorderColor != null) maxOf(1.5.dp, rimBorderWidth) else 1.5.dp
             treatmentModifier.artDecoSteppedFrame(
                 style = resolvedStyle,
+                outerStrokeWidth = outerStrokeWidth,
+                bracketStrokeWidth = bracketStrokeWidth,
                 drawOuterPerimeter = drawRim,
             )
         }
@@ -846,6 +910,49 @@ fun ThemedHudSurface(
     }
 }
 
+/** Resolved contrast-safe surface, border, and prompt text colors for [ThemedTerminalBanner]. */
+internal data class TerminalBannerColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val promptTextColor: Color,
+    val border: BorderStroke,
+)
+
+/**
+ * Resolves WCAG-compliant banner surface, border, and prompt text colors for [ThemedTerminalBanner],
+ * respecting [ResolvedLook.chromeFloor] and [ResolvedLook.textFloor] across standard and High
+ * Contrast modes.
+ */
+internal fun resolveTerminalBannerColors(
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): TerminalBannerColors {
+    val bannerSurface = look.headerBackground
+    val rawBorderColor = ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        bannerSurface,
+        look.chromeFloor,
+    )
+    val border = look.borderStroke(
+        color = rawBorderColor,
+        width = layout.borderWidth.coerceAtLeast(1.dp),
+        containerColor = bannerSurface,
+    )
+    val resolvedBorderColor = (border.brush as? SolidColor)?.value ?: rawBorderColor
+    val promptTextColor = ColorContrast.ensureMinContrast(
+        look.headerForeground,
+        bannerSurface,
+        look.textFloor,
+    )
+    return TerminalBannerColors(
+        containerColor = bannerSurface,
+        borderColor = resolvedBorderColor,
+        promptTextColor = promptTextColor,
+        border = border,
+    )
+}
+
 /**
  * Framed wireframe terminal banner with a `1.dp` contrast-verified border, a bold `>` prompt
  * cue, and a bottom rule matching the Terminal layout grid language.
@@ -858,16 +965,10 @@ fun ThemedTerminalBanner(
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val bannerSurface = look.headerBackground
-    val borderColor = ColorContrast.ensureMinContrast(
-        cs.primary,
-        bannerSurface,
-        ColorContrast.WCAG_AA_CHROME,
-    )
-    val promptTextColor = ColorContrast.ensureMinContrast(
-        look.headerForeground,
-        bannerSurface,
-        ColorContrast.WCAG_AA_TEXT,
+    val bannerColors = resolveTerminalBannerColors(
+        layout = layout,
+        colorScheme = cs,
+        look = look,
     )
     val bannerLabel = label
         .removePrefix("//")
@@ -879,8 +980,8 @@ fun ThemedTerminalBanner(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
-            containerColor = bannerSurface,
-            border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+            containerColor = bannerColors.containerColor,
+            border = bannerColors.border,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -894,12 +995,12 @@ fun ThemedTerminalBanner(
                     text = ">",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = promptTextColor,
+                    color = bannerColors.promptTextColor,
                 )
                 Text(
                     text = bannerLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = promptTextColor,
+                    color = bannerColors.promptTextColor,
                 )
             }
         }
@@ -1189,7 +1290,7 @@ fun ThemedHudChip(
                     text = displayLabel,
                     style = LocalTextStyle.current.copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                        fontWeight = if (isActive) {
                             FontWeight.Bold
                         } else {
                             FontWeight.Medium
@@ -1343,7 +1444,7 @@ fun ThemedHudChip(
     val effectiveSeparatorBorder = if (
         enabled &&
         recessedColors == null &&
-        !showStatefulActiveCue &&
+        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
         effectiveBorder != null &&
         separatorColor != null
     ) {
@@ -1475,25 +1576,22 @@ fun ThemedHudChip(
         highContrast = highContrast,
         separatorBorder = effectiveSeparatorBorder,
     )
+    val isFrostedChip = !recessed &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        !isActive &&
+        glassEnabled &&
+        !inFrostedBackdropHost
+    val frostedChipCornerRadii = if (isFrostedChip) {
+        resolveHudChipFrostedCornerRadii(pack = pack, shape = resolvedShape)
+    } else {
+        null
+    }
+    val frostedChipAlpha = hudChipFrostedGlassAlpha(
+        enabled = enabled,
+        hudOverlaySurfaceAlpha = resolvedLook.hudOverlaySurfaceAlpha,
+    )
     val skinSurfaceModifier = when {
-        !recessed &&
-            resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED &&
-            !isActive &&
-            glassEnabled &&
-            !inFrostedBackdropHost -> {
-            val frostedCornerRadii = resolveHudChipFrostedCornerRadii(pack = pack, shape = resolvedShape)
-            Modifier.themedLiquidGlass(
-                cornerRadius = frostedCornerRadii.topStart,
-                alpha = hudChipFrostedGlassAlpha(
-                    enabled = enabled,
-                    hudOverlaySurfaceAlpha = resolvedLook.hudOverlaySurfaceAlpha,
-                ),
-                refractionStrength = 0.8f,
-                borderColor = chipBorderPolicy.rimBorderColor,
-                rimWidth = chipBorderPolicy.rimBorderWidth,
-                cornerRadii = frostedCornerRadii,
-            )
-        }
+        isFrostedChip -> Modifier
 
         resolvedLook.retroControlBevel.enabled ->
             Modifier.retroBevelChrome(
@@ -1564,7 +1662,16 @@ fun ThemedHudChip(
         !resolvedLook.usesSkeuomorphTactileBevel()
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
-        Row(
+        ThemedFrostedGlassHost(
+            active = isFrostedChip,
+            cornerRadius = frostedChipCornerRadii?.topStart ?: 22.dp,
+            glassAlpha = frostedChipAlpha,
+            refractionStrength = 0.8f,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = effectiveFg,
+            borderColor = chipBorderPolicy.rimBorderColor,
+            rimWidth = chipBorderPolicy.rimBorderWidth,
+            cornerRadii = frostedChipCornerRadii,
             modifier = modifier
                 .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .then(semanticsModifier)
@@ -1573,115 +1680,120 @@ fun ThemedHudChip(
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                )
-                .then(skinSurfaceModifier)
-                .clip(resolvedShape)
-                .then(aeroGlossModifier)
-                .then(
-                    if (effectiveBg != Color.Transparent) {
-                        Modifier.background(effectiveBg, resolvedShape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .then(
-                    chipBorderPolicy.modifierBorder?.let { modifierBorder ->
-                        val separatorBorder = chipBorderPolicy.separatorBorder
-                        if (separatorBorder != null) {
-                            // Modifier.border draws after drawContent(), so the outer stroke comes
-                            // first in the chain and paints over the outer half of the wider inner
-                            // separator stroke (matching lcarsActivePrimaryBorderModifier).
-                            Modifier
-                                .themedBorder(
-                                    border = modifierBorder,
-                                    shape = resolvedShape,
-                                    enforceContrast = false,
-                                )
-                                .themedBorder(
-                                    border = separatorBorder,
-                                    shape = resolvedShape,
-                                    enforceContrast = false,
-                                )
-                        } else {
-                            Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
-                        }
-                    } ?: Modifier,
-                )
-                .then(topPivotBarModifier)
-                .themedInteractiveState(
-                    interactionSource = chipInteractionSource,
-                    enabled = enabled,
-                    shape = resolvedShape,
-                    pointerIcon = PointerIcon.Hand,
-                    stateTokens = stateTokens,
-                    borderWidth = resolvedLook.controlBorderWidth,
-                    drawBorder = drawInteractiveBorder,
-                )
-                .padding(
-                    horizontal = densityTokens.hudChipHorizontalPadding,
-                    vertical = densityTokens.menuItemVerticalPadding,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(
-                densityTokens.hudChipIconGap,
-                Alignment.CenterHorizontally,
-            ),
         ) {
-            if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(resolvedLook.hudStatusIndicatorShape)
-                        .background(
-                            when {
-                                isActive -> effectiveFg
-                                enabled -> stateTokens.switchUncheckedLedIndicatorColor
-                                else -> stateTokens.hudDisabledBorderColor
-                            },
-                        ),
-                )
-            }
-            if (showStatefulActiveCue && showLabel) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Confirm,
-                    contentDescription = null,
-                    tint = effectiveFg,
-                    modifier = Modifier.size(14.dp),
-                )
-            } else if (icon != null) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = effectiveFg,
-                    modifier = Modifier.size(if (showLabel) 16.dp else 20.dp),
-                )
-            } else if (showStatefulActiveCue) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Confirm,
-                    contentDescription = null,
-                    tint = effectiveFg,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-            if (showLabel) {
-                Text(
-                    text = displayLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+            val chipFg = if (isFrostedChip) LocalContentColor.current else effectiveFg
+            Row(
+                modifier = Modifier
+                    .then(skinSurfaceModifier)
+                    .clip(resolvedShape)
+                    .then(aeroGlossModifier)
+                    .then(
+                        if (effectiveBg != Color.Transparent) {
+                            Modifier.background(effectiveBg, resolvedShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        chipBorderPolicy.modifierBorder?.let { modifierBorder ->
+                            val separatorBorder = chipBorderPolicy.separatorBorder
+                            if (separatorBorder != null) {
+                                // Modifier.border draws after drawContent(), so the outer stroke comes
+                                // first in the chain and paints over the outer half of the wider inner
+                                // separator stroke (matching lcarsActivePrimaryBorderModifier).
+                                Modifier
+                                    .themedBorder(
+                                        border = modifierBorder,
+                                        shape = resolvedShape,
+                                        enforceContrast = false,
+                                    )
+                                    .themedBorder(
+                                        border = separatorBorder,
+                                        shape = resolvedShape,
+                                        enforceContrast = false,
+                                    )
+                            } else {
+                                Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
+                            }
+                        } ?: Modifier,
+                    )
+                    .then(topPivotBarModifier)
+                    .themedInteractiveState(
+                        interactionSource = chipInteractionSource,
+                        enabled = enabled,
+                        shape = resolvedShape,
+                        pointerIcon = PointerIcon.Hand,
+                        stateTokens = stateTokens,
+                        borderWidth = resolvedLook.controlBorderWidth,
+                        drawBorder = drawInteractiveBorder,
+                    )
+                    .padding(
+                        horizontal = densityTokens.hudChipHorizontalPadding,
+                        vertical = densityTokens.menuItemVerticalPadding,
                     ),
-                    color = effectiveFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
-                        .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
-                )
-            }
-            if (trailingContent != null) {
-                CompositionLocalProvider(LocalContentColor provides effectiveFg) {
-                    trailingContent()
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(
+                    densityTokens.hudChipIconGap,
+                    Alignment.CenterHorizontally,
+                ),
+            ) {
+                if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(resolvedLook.hudStatusIndicatorShape)
+                            .background(
+                                when {
+                                    isActive -> chipFg
+                                    enabled -> stateTokens.switchUncheckedLedIndicatorColor
+                                    else -> stateTokens.hudDisabledBorderColor
+                                },
+                            ),
+                    )
+                }
+                if (showStatefulActiveCue && showLabel) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = chipFg,
+                        modifier = Modifier.size(14.dp),
+                    )
+                } else if (icon != null) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = chipFg,
+                        modifier = Modifier.size(if (showLabel) 16.dp else 20.dp),
+                    )
+                } else if (showStatefulActiveCue) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = chipFg,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                if (showLabel) {
+                    Text(
+                        text = displayLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = resolvedLook.hudChipLabelFontFamily,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                        ),
+                        color = chipFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
+                            .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
+                    )
+                }
+                if (trailingContent != null) {
+                    CompositionLocalProvider(LocalContentColor provides chipFg) {
+                        trailingContent()
+                    }
                 }
             }
         }

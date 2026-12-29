@@ -819,8 +819,9 @@ internal fun FocusableHorizontalStrip(
 private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
- * chevron indicators across frosted glass envelopes and opaque navigation bar surfaces.
+ * Resolves a WCAG 2.2 AA non-text contrast (`>= 3.0:1`, or `>= 4.5:1` in High Contrast via
+ * [ResolvedLook.chromeFloor]) tint for [AdaptiveCompactNavBar] overflow chevron indicators across
+ * frosted glass envelopes and opaque navigation bar surfaces.
  */
 internal fun resolveAdaptiveNavOverflowChevronTint(
     colorScheme: ColorScheme,
@@ -837,7 +838,7 @@ internal fun resolveAdaptiveNavOverflowChevronTint(
     return ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = fadeColor.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
 }
 
@@ -1150,6 +1151,26 @@ internal fun resolveShellCompactHeightPolicy(
 }
 
 /**
+ * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
+ * floating start rail instead of a leading-pane bottom dock.
+ *
+ * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
+ * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
+ * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ */
+internal fun shouldUseLiquidGlassBookCompactRail(
+    effectiveNavChrome: NavChrome,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean,
+    isCompactHeight: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+    !keypadActive &&
+    hasBookLeadingPane &&
+    isCompactHeight &&
+    !compactPolicy.useStartRail
+
+/**
  * Resolves whether the active shell should lift [MoreScreen] and nested subscreen
  * navigation into its top app bar instead of letting subscreens render stacked inline headers.
  *
@@ -1330,6 +1351,29 @@ internal fun resolveShellDestinationBadges(
     NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
     NavDestination.GROUPS to unreadNotices.coerceAtLeast(0),
 )
+
+/**
+ * Rolls unread counts from hidden or overflowed badged destinations (`CHAT`, `FRIENDS`, `GROUPS`)
+ * onto [NavDestination.MORE] based on [visibleNavDestinations], without double-counting shared
+ * group notices (`unreadNotices`) or rolling them into `MORE` while `FRIENDS` is visible.
+ */
+internal fun resolveShellDestinationBadgesWithMoreRollup(
+    baseBadges: Map<NavDestination, Int>,
+    visibleNavDestinations: Collection<NavDestination>,
+): Map<NavDestination, Int> {
+    val chatCount = (baseBadges[NavDestination.CHAT] ?: 0).coerceAtLeast(0)
+    val friendsCount = (baseBadges[NavDestination.FRIENDS] ?: 0).coerceAtLeast(0)
+    val unreadNotices = (baseBadges[NavDestination.GROUPS] ?: 0).coerceAtLeast(0)
+    val pendingOffersCount = (friendsCount - unreadNotices).coerceAtLeast(0)
+    val chatVisible = NavDestination.CHAT in visibleNavDestinations
+    val friendsVisible = NavDestination.FRIENDS in visibleNavDestinations
+    val groupsVisible = NavDestination.GROUPS in visibleNavDestinations
+    val moreCount =
+        (if (!chatVisible) chatCount else 0) +
+            (if (!friendsVisible) pendingOffersCount else 0) +
+            (if (!friendsVisible && !groupsVisible) unreadNotices else 0)
+    return baseBadges + (NavDestination.MORE to moreCount)
+}
 
 /**
  * Observes incremental session unread/social counters ([ViewerSession.chatUnreadState],

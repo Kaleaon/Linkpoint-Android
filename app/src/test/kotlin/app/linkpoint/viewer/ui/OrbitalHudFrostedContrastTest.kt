@@ -646,40 +646,46 @@ class OrbitalHudFrostedContrastTest {
     @Test
     fun orbitalSnackbarStyle_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
+        val overlayRegressionPalettes = setOf(
+            "liquid_glass",
+            "liquid_sky",
+            "aero",
+            "solarpunk",
+        )
         val auditRegressionPalettes = setOf(
             "retro_os",
             "metro_zune",
             "liquid_glass_dark",
-            "liquid_glass",
             "metro_magenta",
             "lcars_picard",
             "aurora",
-        )
+        ) + overlayRegressionPalettes
         var checkedRegressions = 0
 
         for (palette in Palettes.ALL) {
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
-            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra, palette.effects)
+            if (palette.key in overlayRegressionPalettes) {
+                assertTrue(
+                    "${palette.key} must have paletteOverlayEnabled = true for overlay calibration test",
+                    look.paletteOverlayEnabled,
+                )
+            }
             val style = resolveLinkpointSnackbarStyle(look, scheme)
 
-            val opaqueContainer = style.containerColor.copy(alpha = 1f)
-            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = opaqueContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = style.containerColor,
+                isLight = ColorContrast.isLightSurface(style.containerColor),
+                colorScheme = scheme,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
             )
-            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedTint,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            assertEquals(4, envelope.size)
+            val envelope = frostedSpec.compositeEnvelope
+            assertEquals(5, envelope.size)
 
             // Opaque inverseSurface contrast
             assertMinContrast(
@@ -880,6 +886,12 @@ class OrbitalHudFrostedContrastTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
             assertMinContrast(
+                "${palette.key} frosted panel leadingBadgeColor vs opaqueHeaderBg",
+                frostedStyle.leadingBadgeColor,
+                opaqueHeaderBg,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
                 "${palette.key} frosted panel bodyContentColor vs surfaceContainerHigh",
                 frostedStyle.bodyContentColor,
                 scheme.surfaceContainerHigh,
@@ -910,6 +922,12 @@ class OrbitalHudFrostedContrastTest {
                     frostedStyle.closeIconTint,
                     bg,
                     ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted panel leadingBadgeColor vs headerEnvelope[$idx]",
+                    frostedStyle.leadingBadgeColor,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
                 )
             }
             panelEnvelope.forEachIndexed { idx, bg ->
@@ -953,6 +971,12 @@ class OrbitalHudFrostedContrastTest {
                 opaqueStyle.closeIconTint,
                 opaqueHeaderBg,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "${palette.key} opaque panel leadingBadgeColor vs opaqueHeaderBg",
+                opaqueStyle.leadingBadgeColor,
+                opaqueHeaderBg,
+                ColorContrast.WCAG_AA_CHROME,
             )
             assertMinContrast(
                 "${palette.key} opaque panel bodyContentColor vs surfaceContainerHigh",
@@ -2220,6 +2244,7 @@ class OrbitalHudFrostedContrastTest {
             assertMinContrast("${palette.key} HC opaque panel subtitleColor", opaquePanel.subtitleColor, opaqueHeaderBg, highContrastLook.textFloor)
             assertMinContrast("${palette.key} HC opaque panel headerSubtitleColor", opaquePanel.headerSubtitleColor, opaqueHeaderBg, highContrastLook.textFloor)
             assertMinContrast("${palette.key} HC opaque panel closeIconTint", opaquePanel.closeIconTint, opaqueHeaderBg, highContrastLook.textFloor)
+            assertMinContrast("${palette.key} HC opaque panel leadingBadgeColor", opaquePanel.leadingBadgeColor, opaqueHeaderBg, highContrastLook.chromeFloor)
 
             // 2. Orbital HUD tool panel: direct frosted path (highContrast = true, glassEnabled = true)
             val frostedPanel = panelChromeStyle(
@@ -2250,6 +2275,7 @@ class OrbitalHudFrostedContrastTest {
                 assertMinContrast("${palette.key} HC frosted panel subtitleColor vs header[$idx]", frostedPanel.subtitleColor, bg, highContrastLook.textFloor)
                 assertMinContrast("${palette.key} HC frosted panel headerSubtitleColor vs header[$idx]", frostedPanel.headerSubtitleColor, bg, highContrastLook.textFloor)
                 assertMinContrast("${palette.key} HC frosted panel closeIconTint vs header[$idx]", frostedPanel.closeIconTint, bg, highContrastLook.textFloor)
+                assertMinContrast("${palette.key} HC frosted panel leadingBadgeColor vs header[$idx]", frostedPanel.leadingBadgeColor, bg, highContrastLook.chromeFloor)
             }
 
             // 3. Orbital HUD modal: runtime High Contrast (glassEnabled = false)
@@ -2454,6 +2480,77 @@ class OrbitalHudFrostedContrastTest {
             )
             inputEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast("${palette.key} HC frosted desktop input text vs env[$idx]", inputText, bg, highContrastLook.textFloor)
+            }
+        }
+    }
+
+    @Test
+    fun orbitalDualRingColors_meetWcagAaAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL, cs, highContrast = highContrast)
+                val radarSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+                val colors = resolveOrbitalDualRingColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    reticleHalo = extra.reticleHalo,
+                    radarSurfaceColor = radarSurface,
+                    highContrast = highContrast,
+                )
+
+                assertEquals(
+                    "${palette.key} Orbital dual-ring halo must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.halo.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} Orbital dual-ring innerRing must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.innerRing.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} Orbital dual-ring outerRing must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.outerRing.alpha,
+                    0.0001f,
+                )
+
+                assertMinContrast(
+                    "${palette.key} Orbital innerRing vs halo (highContrast=$highContrast)",
+                    colors.innerRing,
+                    colors.halo,
+                    minRatio,
+                )
+                assertMinContrast(
+                    "${palette.key} Orbital outerRing vs halo (highContrast=$highContrast)",
+                    colors.outerRing,
+                    colors.halo,
+                    minRatio,
+                )
+
+                val backdrops = listOf(
+                    "surfaceContainerLow" to radarSurface,
+                    "#000000" to ColorContrast.BLACK,
+                    "#FFFFFF" to ColorContrast.WHITE,
+                )
+                for ((label, bg) in backdrops) {
+                    val haloVsBg = ColorContrast.contrastRatio(colors.halo, bg)
+                    val innerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(colors.innerRing, bg))
+                    val outerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(colors.outerRing, bg))
+                    assertTrue(
+                        "${palette.key} Orbital innerRing effective contrast ${"%.2f".format(innerEffective)}:1 < ${"%.1f".format(minRatio)}:1 vs $label (highContrast=$highContrast)",
+                        innerEffective >= minRatio - CONTRAST_EPSILON,
+                    )
+                    assertTrue(
+                        "${palette.key} Orbital outerRing effective contrast ${"%.2f".format(outerEffective)}:1 < ${"%.1f".format(minRatio)}:1 vs $label (highContrast=$highContrast)",
+                        outerEffective >= minRatio - CONTRAST_EPSILON,
+                    )
+                }
             }
         }
     }

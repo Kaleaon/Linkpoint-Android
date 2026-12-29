@@ -46,7 +46,6 @@ val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
 val HUD_STAND_BUTTON_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
 val HUD_SEATED_STAND_BUTTON_CLEARANCE: Dp = HUD_STAND_BUTTON_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
 val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
-val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
 val HUD_MACRO_STRIP_VERTICAL_ROW_PADDING: Dp = 8.dp
 val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
@@ -126,17 +125,6 @@ fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssenti
     DefaultTopEssentialsChip.entries
 } else {
     DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
-}
-
-fun estimateDefaultTopStartChipWidthsDp(
-    isTabletViewport: Boolean,
-    densityProfile: DensityProfile = DensityProfile.STANDARD,
-    fontScale: Float = 1f,
-): List<Float> {
-    val densityTokens = LookResolver.densityTokensFor(densityProfile)
-    return defaultTopEssentialsChips(isTabletViewport = isTabletViewport).map { chip ->
-        chip.estimatedWidthDp(densityTokens = densityTokens, fontScale = fontScale)
-    }
 }
 
 val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp

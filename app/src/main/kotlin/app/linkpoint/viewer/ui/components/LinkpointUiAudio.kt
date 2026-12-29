@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.activity.BackEventCompat
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
@@ -153,6 +152,8 @@ fun Modifier.audioCombinedClickable(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     longClickSound: UiInteractionSound? = sound,
     hapticEffect: HapticEffect? = null,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = null,
     onClick: () -> Unit,
 ): Modifier {
     require(onClickLabel.isNotBlank()) {
@@ -174,35 +175,52 @@ fun Modifier.audioCombinedClickable(
             handler()
         }
     }
-    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-    val base = this.combinedClickable(
-        enabled = enabled,
-        onClickLabel = onClickLabel,
-        role = role,
-        onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
-        onLongClick = wrappedLongClick,
-        onDoubleClick = onDoubleClick?.let { handler ->
-            {
-                if (sound != null) {
-                    performUiAudio(sound)
-                }
-                if (hapticEffect != null) {
-                    performHaptic(hapticEffect)
-                }
-                handler()
-            }
-        },
-        hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
-        onClick = {
+    val wrappedDoubleClick: (() -> Unit)? = onDoubleClick?.let { handler ->
+        {
             if (sound != null) {
                 performUiAudio(sound)
             }
             if (hapticEffect != null) {
                 performHaptic(hapticEffect)
             }
-            onClick()
-        },
-    )
+            handler()
+        }
+    }
+    val wrappedOnClick: () -> Unit = {
+        if (sound != null) {
+            performUiAudio(sound)
+        }
+        if (hapticEffect != null) {
+            performHaptic(hapticEffect)
+        }
+        onClick()
+    }
+    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
+    val base = if (interactionSource != null || indication != null) {
+        this.combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
+            onLongClick = wrappedLongClick,
+            onDoubleClick = wrappedDoubleClick,
+            hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
+            onClick = wrappedOnClick,
+        )
+    } else {
+        this.combinedClickable(
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
+            onLongClick = wrappedLongClick,
+            onDoubleClick = wrappedDoubleClick,
+            hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
+            onClick = wrappedOnClick,
+        )
+    }
     return if (enabled && wrappedLongClick != null && !onLongClickLabel.isNullOrBlank()) {
         base.semantics {
             customActions = listOf(
@@ -446,29 +464,6 @@ fun Modifier.audioSelectable(
             onClick()
         },
     )
-}
-
-/**
- * Audio-aware [BackHandler] wrapper that reads [LocalUiAudioFeedback] and dispatches [sound]
- * (defaulting to [UiInteractionSound.DRAWER_CLOSE]) before invoking [onBack] when [enabled] is
- * `true`. Pass `sound = null` for intentionally quiet back actions or callbacks that already emit
- * transition audio.
- */
-@Composable
-fun AudioBackHandler(
-    enabled: Boolean = true,
-    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
-    onBack: () -> Unit,
-) {
-    val performUiAudio = LocalUiAudioFeedback.current
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val currentSound by rememberUpdatedState(sound)
-    val currentOnBack by rememberUpdatedState(onBack)
-    // ui-audio-primitive: AudioBackHandler wraps Compose BackHandler with UI audio
-    BackHandler(enabled = enabled) {
-        currentSound?.let(currentPerformUiAudio)
-        currentOnBack()
-    }
 }
 
 /**

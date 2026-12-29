@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -84,6 +85,27 @@ fun SkinSwitchIndicator(
             drawBorder = resolved.shouldDrawInteractiveBorder(),
         ),
         stateTokens = stateTokens,
+    )
+}
+
+internal data class ArtDecoDiamondSwitchGeometry(
+    val trackWidth: Dp,
+    val trackHeight: Dp,
+    val thumbSide: Dp,
+    val thumbRotatedBounds: Dp,
+    val horizontalInset: Dp,
+)
+
+internal fun resolveArtDecoDiamondSwitchGeometry(
+    borderWidth: Dp,
+): ArtDecoDiamondSwitchGeometry {
+    val safeBorderWidth = borderWidth.coerceAtLeast(0.dp)
+    return ArtDecoDiamondSwitchGeometry(
+        trackWidth = 48.dp,
+        trackHeight = 24.dp,
+        thumbSide = 12.dp,
+        thumbRotatedBounds = 17.dp,
+        horizontalInset = safeBorderWidth + 2.dp,
     )
 }
 
@@ -285,7 +307,7 @@ private fun SkinSwitchIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .bevel3DFrame(
-                        raised = !checked,
+                        raised = !checked && !(enabled && pressed),
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )
@@ -470,7 +492,11 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(
+                        resolveSwissControlBorderWidth(resolved),
+                        if (checked) resolved.controlTrackOn else resolved.controlBorder,
+                        resolved.controlTrackShape,
+                    )
                     .padding(3.dp)
                     .testTag("skin_switch_swiss"),
             ) {
@@ -627,26 +653,34 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco architectural rule switch with rotated diamond thumb
+            val geometry = resolveArtDecoDiamondSwitchGeometry(resolved.controlBorderWidth)
             val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .size(width = 48.dp, height = 24.dp)
+                    .size(width = geometry.trackWidth, height = geometry.trackHeight)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
+                    .padding(horizontal = geometry.horizontalInset)
                     .testTag("skin_switch_artdeco"),
             ) {
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                        .size(14.dp)
-                        .rotate(45f)
-                        .clip(resolved.controlThumbShape)
-                        .background(thumbBg),
-                )
+                        .size(geometry.thumbRotatedBounds)
+                        .testTag("skin_switch_artdeco_thumb"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(geometry.thumbSide)
+                            .rotate(45f)
+                            .clip(RectangleShape)
+                            .background(thumbBg),
+                    )
+                }
             }
         }
 

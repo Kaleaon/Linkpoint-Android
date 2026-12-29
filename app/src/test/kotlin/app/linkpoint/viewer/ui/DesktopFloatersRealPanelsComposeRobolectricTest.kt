@@ -12,9 +12,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -26,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -38,6 +43,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -48,6 +55,8 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1202,6 +1211,271 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun narrowChatFloaterCollapsesUtilitiesAndRestoresOnLiveResizeAcrossChromePacks() {
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (packKey in CHROME_PACK_KEYS) {
+            composeRule.runOnIdle {
+                activePackKey = packKey
+                host.chatNavigationState.clearAll()
+                host.imTarget.value = null
+                host.conferenceTarget.value = null
+                host.groupTarget.value = null
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+            }
+            composeRule.waitForIdle()
+
+            // Narrow widths (240dp and 360dp) collapse presence and search into chat_chrome_more_button.
+            for (narrowWidthDp in listOf(240, 360)) {
+                composeRule.runOnIdle {
+                    host.floatLayoutPanel(
+                        panelId = "chat",
+                        rect = LpRect(xDp = 40, yDp = 40, widthDp = narrowWidthDp, heightDp = 360),
+                    )
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+                composeRule.onNodeWithTag("presence_status_chip").assertDoesNotExist()
+                composeRule.onNodeWithTag("local_chat_search_button").assertDoesNotExist()
+
+                val moreBtn = composeRule.onNodeWithTag("chat_chrome_more_button")
+                val _ = moreBtn.assertIsDisplayed()
+                val _ = moreBtn.assertWidthIsAtLeast(48.dp)
+                val _ = moreBtn.assertHeightIsAtLeast(48.dp)
+                val _ = moreBtn.performClick()
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("chat_chrome_presence_action").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("local_chat_search_button").assertIsDisplayed()
+
+                // Dismiss overflow menu by clicking local_chat_search_button, then reset search state.
+                val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
+                composeRule.waitForIdle()
+                composeRule.runOnIdle {
+                    host.chatNavigationState.clearAll()
+                }
+                composeRule.waitForIdle()
+            }
+
+            // Live transient resize (persist = false) to 480dp restores inline presence and search
+            // without closing or reopening the Chat floater.
+            composeRule.runOnIdle {
+                host.floatLayoutPanel(
+                    panelId = "chat",
+                    rect = LpRect(xDp = 40, yDp = 40, widthDp = 480, heightDp = 360),
+                    persist = false,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("presence_status_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("local_chat_search_button").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+
+            // Live transient resize back below 440dp collapses them again immediately.
+            composeRule.runOnIdle {
+                host.floatLayoutPanel(
+                    panelId = "chat",
+                    rect = LpRect(xDp = 40, yDp = 40, widthDp = 360, heightDp = 360),
+                    persist = false,
+                )
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("presence_status_chip").assertDoesNotExist()
+            composeRule.onNodeWithTag("local_chat_search_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+
+            // At 440dp outer width, LCARS (elbow bar) and Win95 (sharp bevel inset) subtract chrome
+            // width so inner body width drops below 440dp and stays collapsed, while polished
+            // (0 inset, 0 elbow bar) has 440dp inner width and shows inline controls.
+            composeRule.runOnIdle {
+                host.floatLayoutPanel(
+                    panelId = "chat",
+                    rect = LpRect(xDp = 40, yDp = 40, widthDp = 440, heightDp = 360),
+                )
+            }
+            composeRule.waitForIdle()
+
+            if (packKey == "polished") {
+                val _ = composeRule.onNodeWithTag("presence_status_chip").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("local_chat_search_button").assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("presence_status_chip").assertDoesNotExist()
+                composeRule.onNodeWithTag("local_chat_search_button").assertDoesNotExist()
+            }
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("chat")
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun narrowLowTabCountFloatersReceiveInnerBodyWidthOnFirstCompositionAcrossChromePacks() {
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+        val firstPassProvidedWidths = mutableMapOf<String, Dp?>()
+        val expectedBodyWidths = mutableMapOf<String, Dp>()
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        val look = LocalLinkpointLook.current
+                        val layout = LayoutPacks.byKey(activePackKey)
+                        val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                        val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+                        val sharpBevelInset = resolveFloaterSharpBevelFrameInset(
+                            look = look,
+                            layout = layout,
+                            isSharpBevel = isSharpBevel,
+                        )
+                        val elbowBarWidth = if (chrome.showElbowBar) {
+                            (chrome.elbowWidth / 4f).coerceAtLeast(look.lcars.headerHorizontalPadding)
+                        } else {
+                            0.dp
+                        }
+                        expectedBodyWidths[activePackKey] = (240.dp - sharpBevelInset * 2 - elbowBarWidth)
+                            .coerceAtLeast(0.dp)
+
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                            panelContentOverride = { panelId ->
+                                val key = "$activePackKey/$panelId"
+                                if (key !in firstPassProvidedWidths) {
+                                    firstPassProvidedWidths[key] = LocalCompactNavBarAvailableWidth.current
+                                }
+                                DesktopFloaterPanelContent(
+                                    host = host,
+                                    panelId = panelId,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val lowTabCountCases = listOf(
+            "chat" to ScreenSubViewRegistry.SCREEN_CHAT,
+            "radar" to ScreenSubViewRegistry.SCREEN_RADAR,
+            "groups" to ScreenSubViewRegistry.SCREEN_GROUPS,
+            "settings" to ScreenSubViewRegistry.SCREEN_SETTINGS,
+        )
+        val narrowRect = LpRect(xDp = 40, yDp = 40, widthDp = 240, heightDp = 360)
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            for ((panelId, screenKey) in lowTabCountCases) {
+                val entries = host.subViews.entriesFor(screenKey)
+                assertTrue(
+                    "[$packKey/$panelId] Expected <= 3 sub-view tabs for low-tab-count regression case",
+                    entries.size <= 3,
+                )
+                val firstEntry = entries.first()
+                val lastEntry = entries.last()
+                val firstTag = subViewTabTestTag(screenKey, firstEntry.id)
+                val lastTag = subViewTabTestTag(screenKey, lastEntry.id)
+
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    host.floatLayoutPanel(panelId, narrowRect)
+                }
+                composeRule.waitForIdle()
+
+                val expectedWidth = expectedBodyWidths.getValue(packKey)
+                assertEquals(
+                    "[$packKey/$panelId] FloaterWindowFrame must provide inner body width on first composition pass",
+                    expectedWidth,
+                    firstPassProvidedWidths["$packKey/$panelId"],
+                )
+
+                val _ = composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+                val firstBounds = composeRule.onNodeWithTag(firstTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "[$packKey/$panelId] First tab $firstTag must have positive unclipped width",
+                    firstBounds.width.value > 0f,
+                )
+                assertTrue(
+                    "[$packKey/$panelId] First tab $firstTag must have positive unclipped height",
+                    firstBounds.height.value > 0f,
+                )
+
+                val lastNode = composeRule.onAllNodesWithTag(lastTag, useUnmergedTree = true).onLast()
+                if (composeRule.onAllNodes(hasTestTag(lastTag) and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                ) {
+                    val _ = lastNode.performScrollTo()
+                }
+                val _ = lastNode.assertIsDisplayed()
+                val lastBounds = lastNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "[$packKey/$panelId] Last tab $lastTag must have positive unclipped width",
+                    lastBounds.width.value > 0f,
+                )
+                assertTrue(
+                    "[$packKey/$panelId] Last tab $lastTag must have positive unclipped height",
+                    lastBounds.height.value > 0f,
+                )
+                val _ = lastNode.performClick()
+                composeRule.waitForIdle()
+
+                assertEquals(
+                    "[$packKey/$panelId] Clicking last tab $lastTag in narrow floater must select ${lastEntry.id}",
+                    lastEntry.id,
+                    host.subViews.activeSubView(screenKey),
+                )
+
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    host.closeLayoutPanel(panelId)
+                }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
     private fun subViewTabTestTag(screenKey: String, entryId: String): String = when (screenKey) {
         ScreenSubViewRegistry.SCREEN_CHAT -> when (entryId) {
             "local" -> "chat_tab_local"
@@ -1407,6 +1681,157 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             hasText(assetsCardTitle, ignoreCase = true) and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
             useUnmergedTree = true,
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun soundScreenInsideSettingsFloaterPreservesVoicePanelChromeHeader() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("settings_sound_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelState = requireNotNull(host.layoutState.value.panels["settings"])
+        val resolved = resolveDesktopFloaterRect(
+            panelId = "settings",
+            panelState = panelState.copy(floatRectDp = null),
+            viewport = viewport,
+            packKey = "polished",
+        )
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("settings", resolved)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_body_settings", useUnmergedTree = true).assertIsDisplayed()
+        if (composeRule.onAllNodesWithTag("settings_audio_voice_open_mixer_button", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            val _ = composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                .performScrollToNode(hasTestTag("settings_panel_toggle_$SETTINGS_AUDIO_VOICE_PANEL_KEY"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_panel_toggle_$SETTINGS_AUDIO_VOICE_PANEL_KEY", useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+        val _ = composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_audio_voice_open_mixer_button"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_open_mixer_button", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_sound", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasTestTag("voice_controls_sheet") and hasAnyAncestor(hasTestTag("floater_body_settings")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("voice_controls_sheet")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val embeddedStatusRows = composeRule.onAllNodes(
+            hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("floater_body_settings")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected SoundScreen inside settings floater not to render tool_panel_embedded_status_row",
+            embeddedStatusRows.isEmpty(),
+        )
+    }
+
+    @Test
+    fun chatVoiceControlsSheetInsideChatFloaterPreservesHeaderAndCloseAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val voiceStateField = VoiceController::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val previousVoiceState = voiceStateFlow.value
+        voiceStateFlow.value = VoiceSessionState.CONNECTED
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey("polished"),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("chat_voice_sheet_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val panelState = requireNotNull(host.layoutState.value.panels["chat"])
+            val resolved = resolveDesktopFloaterRect(
+                panelId = "chat",
+                panelState = panelState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = "polished",
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("chat", resolved)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_chat", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNode(
+                hasTestTag("chat_voice_channel_button") and hasAnyAncestor(hasTestTag("floater_body_chat")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("chat_voice_controls_sheet", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNode(
+                hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            val embeddedStatusRows = composeRule.onAllNodes(
+                hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
+            assertTrue(
+                "Expected chat_voice_controls_sheet not to render tool_panel_embedded_status_row",
+                embeddedStatusRows.isEmpty(),
+            )
+
+            val closeContentDescription = app.getString(
+                R.string.shell_chrome_close_named_cd,
+                app.getString(R.string.social_voice_title),
+            )
+            val _ = composeRule.onNode(
+                hasContentDescription(closeContentDescription) and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("chat_voice_controls_sheet", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            voiceStateFlow.value = previousVoiceState
+        }
     }
 
     private companion object {

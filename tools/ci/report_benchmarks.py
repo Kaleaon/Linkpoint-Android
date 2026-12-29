@@ -21,12 +21,18 @@ import math
 import os
 import re
 import sys
-from typing import Any
+from typing import Any, Sequence
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments
+from perfetto_trace_catalog import (
+    ALL_VIEWPORT_RENDERER_TRACE_METRICS,
+    CORE_VIEWPORT_RENDERER_TRACE_METRICS,
+    REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS,
+    SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
+)
 from strict_json import (
     HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
     RUN_ID_RE as _RUN_ID_RE,
@@ -131,13 +137,25 @@ def validate_workload_contract(
     *,
     manifest_path: str | os.PathLike[str] | None = None,
     allow_pending_calibration: bool = False,
+    required_tiers: Sequence[str] | None = None,
+    warnings: list[dict[str, str]] | None = None,
     source: str = "<baseline>",
 ) -> dict[str, Any]:
     if not isinstance(contract, dict):
         raise ValueError(f"Baseline file {source!r} is missing a valid 'workloadContract' JSON object")
     manifest = load_canonical_workloads(manifest_path)
     expected_manifest_sha = compute_canonical_manifest_sha256(manifest)
-    expected_fingerprints = compute_canonical_tier_fingerprints(manifest)
+    all_expected_fingerprints = compute_canonical_tier_fingerprints(manifest)
+    if required_tiers is None:
+        expected_fingerprints = all_expected_fingerprints
+    else:
+        expected_fingerprints = {}
+        for tier_id in required_tiers:
+            if tier_id not in all_expected_fingerprints:
+                raise ValueError(
+                    f"Unknown required canonical workload tier {tier_id!r} for baseline file {source!r}"
+                )
+            expected_fingerprints[tier_id] = all_expected_fingerprints[tier_id]
 
     if contract.get("manifest") != CANONICAL_WORKLOADS_REL_PATH:
         raise ValueError(
@@ -186,6 +204,21 @@ def validate_workload_contract(
                 f"Baseline file {source!r} workloadContract must not contain 'pendingCalibration'; "
                 "recalibrate and regenerate the candidate baseline against tools/ci/canonical_workloads.json"
             )
+        pending = contract["pendingCalibration"]
+        if not isinstance(pending, dict):
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.pendingCalibration must be a JSON object"
+            )
+        if warnings is not None:
+            reason = str(pending.get("reason") or "").strip()
+            reason_suffix = f" ({reason})" if reason else ""
+            warnings.append({
+                "key": f"{os.path.basename(source)}::workloadContract",
+                "message": (
+                    f"Baseline file {source!r} carries active workloadContract.pendingCalibration"
+                    f"{reason_suffix}; recalibrate and promote against tools/ci/canonical_workloads.json."
+                ),
+            })
         return contract
 
     if manifest_sha != expected_manifest_sha:
@@ -612,43 +645,14 @@ MACROBENCHMARK_TIMING_METRICS = (
     "timeToInitialDisplayMs",
     "timeToFullDisplayMs",
 )
-MACROBENCHMARK_SAMPLED_METRICS = (
-    "frameDurationCpuMs",
-    "frameOverrunMs",
-    "rendererFrameDurationMs",
-    "rendererRenderDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-    "rendererSceneSyncDurationMs",
-    "rendererAvatarSkinDurationMs",
-    "rendererGpuTextureUploadDurationMs",
-    "rendererTextureDecodeDurationMs",
-    "rendererMeshDecodeDurationMs",
-)
-REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererFrameDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-)
-# Top-level renderer frame sections required for every viewport workload.
-CORE_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererFrameDurationMs",
-    "rendererRenderDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-)
-# Subsystem sections that are optional per workload when a workload does not
-# trigger that subsystem (for example, zero-mesh workloads emit no MeshDecode).
-SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererSceneSyncDurationMs",
-    "rendererAvatarSkinDurationMs",
-    "rendererGpuTextureUploadDurationMs",
-    "rendererTextureDecodeDurationMs",
-    "rendererMeshDecodeDurationMs",
-)
+# Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
 # on the comparison workflows only after provenance-verified candidate baselines land.
-ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
-    *CORE_VIEWPORT_RENDERER_TRACE_METRICS,
-    *SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
+MACROBENCHMARK_SAMPLED_METRICS = (
+    "frameDurationCpuMs",
+    "frameOverrunMs",
+    *ALL_VIEWPORT_RENDERER_TRACE_METRICS,
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
@@ -1706,6 +1710,9 @@ def validate_baseline_document(
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
+    workload_contract_warnings: list[dict[str, str]] | None = None,
+    allow_pending_workload_calibration: bool = True,
+    manifest_path: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1716,6 +1723,15 @@ def validate_baseline_document(
         raise ValueError(
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
+        )
+
+    if "workloadContract" in data:
+        validate_workload_contract(
+            data.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=allow_pending_workload_calibration,
+            warnings=workload_contract_warnings,
+            source=source,
         )
 
     if require_run_provenance:
@@ -2152,6 +2168,9 @@ def load_baseline(
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
+    workload_contract_warnings: list[dict[str, str]] | None = None,
+    allow_pending_workload_calibration: bool = True,
+    manifest_path: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -2166,6 +2185,9 @@ def load_baseline(
         require_max_spread=require_max_spread,
         require_renderer_trace_baselines=require_renderer_trace_baselines,
         spread_warnings=spread_warnings,
+        workload_contract_warnings=workload_contract_warnings,
+        allow_pending_workload_calibration=allow_pending_workload_calibration,
+        manifest_path=manifest_path,
     )
 
 
@@ -3873,6 +3895,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         spread_warnings: list[dict[str, str]] | None = [] if args.warn_on_spread else None
+        workload_contract_warnings: list[dict[str, str]] = []
         try:
             baseline_doc = load_baseline(
                 args.validate_baseline,
@@ -3881,6 +3904,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_max_spread=args.require_max_spread,
                 require_renderer_trace_baselines=args.require_renderer_trace_baselines,
                 spread_warnings=spread_warnings,
+                workload_contract_warnings=workload_contract_warnings,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -3903,6 +3927,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if spread_warnings:
             for item in spread_warnings:
+                title = escape_annotation_property(item["key"])
+                body = escape_annotation_value(item["message"])
+                print(f"::warning title={title}::{body}")
+        if workload_contract_warnings:
+            for item in workload_contract_warnings:
                 title = escape_annotation_property(item["key"])
                 body = escape_annotation_value(item["message"])
                 print(f"::warning title={title}::{body}")
@@ -3935,9 +3964,13 @@ def main(argv: list[str] | None = None) -> int:
         records = merge_rerun_suite_records(records, merge_records)
 
     baseline_data: dict[str, Any] | None = None
+    workload_contract_warnings: list[dict[str, str]] = []
     if args.baseline:
         try:
-            baseline_data = load_baseline(args.baseline)
+            baseline_data = load_baseline(
+                args.baseline,
+                workload_contract_warnings=workload_contract_warnings,
+            )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             parse_errors.append({"file": args.baseline, "message": str(exc)})
 
@@ -4036,7 +4069,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not upstream_failed:
         emit_annotations(
-            comparison["warnings"],
+            comparison["warnings"] + workload_contract_warnings,
             comparison["failures"],
             parse_errors,
             downgrade_regression_errors=args.no_fail_on_regression,

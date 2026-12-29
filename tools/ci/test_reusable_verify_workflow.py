@@ -136,7 +136,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
-    "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-3",
+    "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-4",
 }
 
 EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
@@ -1025,7 +1025,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
-        ci_concurrency = ci_wf.get("concurrency") or {}
+        self.assertNotIn("concurrency", ci_wf)
+        ci_concurrency = (ci_wf["jobs"]["verify"]).get("concurrency") or {}
         self.assertEqual(
             " ".join(str(ci_concurrency.get("group") or "").split()),
             (
@@ -1038,6 +1039,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ci_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
+        guardrails_conc = (ci_wf["jobs"]["main-static-guardrails"]).get("concurrency") or {}
+        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn(
             "prune-superseded-caches",
             ci_wf["jobs"],
@@ -1541,6 +1545,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--require-run-provenance", aggregate)
         self.assertNotIn("--warn-on-spread", aggregate)
 
+    def test_downstream_jobs_do_not_depend_on_repo_guardrails_while_verify_gate_enforces_it(self) -> None:
+        guardrails_job = self._jobs["repo-guardrails"]
+        self.assertNotIn("needs", guardrails_job)
+        self.assertNotIn("if", guardrails_job)
+
+        for job_id, job in self._jobs.items():
+            if job_id in {"detect-changes", "repo-guardrails", "verify-gate"}:
+                continue
+            needs = job.get("needs", [])
+            needs_list = [needs] if isinstance(needs, str) else list(needs)
+            self.assertIn(
+                "detect-changes",
+                needs_list,
+                f"Job {job_id!r} must depend on detect-changes",
+            )
+            self.assertNotIn(
+                "repo-guardrails",
+                needs_list,
+                f"Job {job_id!r} must not depend on repo-guardrails",
+            )
+            self.assertNotIn(
+                "needs.repo-guardrails",
+                str(job.get("if") or ""),
+                f"Job {job_id!r} must not reference needs.repo-guardrails in if",
+            )
+
+        verify_gate_job = self._jobs["verify-gate"]
+        self.assertIn("repo-guardrails", verify_gate_job.get("needs", []))
+        verify_gate_runs = "\n".join(
+            str(step.get("run") or "")
+            for step in verify_gate_job.get("steps", [])
+            if isinstance(step, dict)
+        )
+        self.assertIn('if [ "${REPO_GUARDRAILS_RESULT}" != "success" ]; then', verify_gate_runs)
+
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         self.assertNotIn("app-test-and-lint", self._jobs)
 
@@ -1706,10 +1745,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
 
         unit_job = self._jobs["app-unit-tests"]
+        self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
         self.assertEqual(unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
-        self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
+        self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2, 3])
         unit_steps = unit_job["steps"]
         unit_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(unit_steps) if isinstance(s, dict) and s.get("id")
@@ -1720,13 +1760,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         unit_run = str(unit_step.get("run") or "")
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', unit_run)
-        self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
+        self.assertIn("-Plinkpoint.testShardCount=4", unit_run)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
         self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
+        _, restore_config_step = unit_by_id["restore-config-cache"]
+        self.assertIn(
+            "-Plinkpoint.testShardCount=4",
+            str(restore_config_step.get("with", {}).get("task-signature") or ""),
+        )
 
         unit_junit_steps = [
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
@@ -1831,7 +1876,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             lint_release_job.get("needs"),
             [
                 "detect-changes",
-                "repo-guardrails",
                 "ci-helper-tests",
                 "android-spotless",
                 "app-compile-debug",
@@ -1847,7 +1891,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             lint_release_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
-                "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
@@ -1897,7 +1940,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 job = self._jobs[job_id]
                 self.assertEqual(
                     job.get("needs"),
-                    ["detect-changes", "repo-guardrails", *fast_wave_jobs],
+                    ["detect-changes", *fast_wave_jobs],
                 )
                 job_if = str(job.get("if") or "")
                 for fast_job_id in fast_wave_jobs:
@@ -2690,7 +2733,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             benchmarks_job.get("needs"),
             [
                 "detect-changes",
-                "repo-guardrails",
                 "ci-helper-tests",
                 "core-and-mockgrid",
                 "android-spotless",
@@ -2706,7 +2748,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             benchmarks_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
-                "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
                 "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
@@ -2797,7 +2838,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             macro_job.get("needs"),
             [
                 "detect-changes",
-                "repo-guardrails",
                 "ci-helper-tests",
                 "android-spotless",
                 "app-compile-debug",
@@ -2812,7 +2852,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             macro_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
-                "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
@@ -4738,7 +4777,7 @@ fi
 
         # Negative regression: fail if two canonical writers can run in parallel.
         mutated_parallel = copy.deepcopy(self._jobs)
-        mutated_parallel["app-build"]["needs"] = ["detect-changes", "repo-guardrails"]
+        mutated_parallel["app-build"]["needs"] = ["detect-changes"]
         for step in mutated_parallel["app-build"]["steps"]:
             if isinstance(step, dict) and str(step.get("uses") or "").startswith(
                 "gradle/actions/setup-gradle@"
@@ -5147,10 +5186,12 @@ fi
             "import-build-compile must still run when unrelated fast-wave jobs are skipped",
         )
 
-        # 4. ci.yml cancel-in-progress cancels superseded PR and merge-group
-        # runs; main pushes and manual workflow_dispatch finish without cancellation.
+        # 4. ci.yml verify job cancel-in-progress cancels superseded PR and merge-group
+        # runs; main pushes and manual workflow_dispatch finish without cancellation,
+        # while main-static-guardrails runs in its own per-run concurrency group.
         ci_wf = _load_workflow(CI_YML)
-        ci_cancel_expr = str((ci_wf.get("concurrency") or {}).get("cancel-in-progress") or "")
+        self.assertNotIn("concurrency", ci_wf)
+        ci_cancel_expr = str((ci_wf["jobs"]["verify"].get("concurrency") or {}).get("cancel-in-progress") or "")
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="pull_request", ref="refs/pull/42/merge"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
@@ -5203,6 +5244,48 @@ fi
         self.assertIn("emulatorMacrobenchmarkFailOnNew", report_run)
         self.assertIn("FAIL_ON_NEW_ARGS+=(--fail-on-new)", report_run)
         self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", report_run)
+
+    def test_setup_android_gmd_defaults_fresh_install_and_nightly_soak_workflows_isolate_backends(
+        self,
+    ) -> None:
+        gmd_action = _load_workflow(
+            REPO_ROOT / ".github" / "actions" / "setup-android-gmd" / "action.yml"
+        )
+        use_cache_input = (gmd_action.get("inputs") or {}).get("use-cache") or {}
+        self.assertEqual(str(use_cache_input.get("default") or ""), "false")
+
+        gmd_steps = gmd_action["runs"]["steps"]
+        restore_step = next(s for s in gmd_steps if s.get("id") == "restore-android-gmd")
+        save_step = next(s for s in gmd_steps if s.get("id") == "save-android-gmd")
+        self.assertIn("inputs.use-cache == 'true'", str(restore_step.get("if") or ""))
+        self.assertIn("inputs.use-cache == 'true'", str(save_step.get("if") or ""))
+
+        for workflow_path, step_id, slice_dir, filament_method, gles_method in (
+            (
+                PSS_SOAK_BASELINE_REFRESH_YML,
+                "pss-soak-tests",
+                "build/reports/pss-soak-slices",
+                "filamentMultiTeleportPssSoakAndTrimReclamation",
+                "glesMultiTeleportPssSoakAndTrimReclamation",
+            ),
+            (
+                THERMAL_STABILITY_BASELINE_REFRESH_YML,
+                "thermal-stability-tests",
+                "build/reports/thermal-stability-slices",
+                "filamentThermalStabilityAndDiagnosticsExport",
+                "glesThermalStabilityAndDiagnosticsExport",
+            ),
+        ):
+            wf = _load_workflow(workflow_path)
+            steps = next(iter(wf["jobs"].values()))["steps"]
+            test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == step_id)
+            run_script = str(test_step.get("run") or "")
+            self.assertIn(":app:pixel6Api34AtdSetup", run_script)
+            self.assertIn("wipe_and_reinstall_gmd", run_script)
+            self.assertIn(filament_method, run_script)
+            self.assertIn(gles_method, run_script)
+            self.assertIn(slice_dir, run_script)
+            self.assertIn("preserve_slice_outputs", run_script)
 
 
 if __name__ == "__main__":

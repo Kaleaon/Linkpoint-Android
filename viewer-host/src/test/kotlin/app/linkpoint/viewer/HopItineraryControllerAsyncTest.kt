@@ -10,7 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -271,10 +273,12 @@ class HopItineraryControllerAsyncTest {
             )
 
             controller.bindAccount(accountA)
+            controller.ensureHydrated()
             assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
 
             // Switch to account B while account A's hydration is still running.
             controller.bindAccount(accountB)
+            controller.ensureHydrated()
             allowLoadAFinish.countDown()
 
             // Wait for load(B) to start, apply a local edit before it finishes, then release load(B).
@@ -297,10 +301,105 @@ class HopItineraryControllerAsyncTest {
         }
     }
 
+    @Test
+    fun clearAccountAndAwaitAndClearGridAndAwaitWaitForInFlightSavesAndLeaveZeroFilesOnDisk() {
+        val gridKey = "custom-grid-1234567890abcdef"
+        val accountScope = "${gridKey}_${"a".repeat(64)}"
+        val dir = tempFolder.newFolder("hop_clear_await")
+
+        val saveStarted = CountDownLatch(1)
+        val allowSaveFinish = CountDownLatch(1)
+        val gatedStore = CountingHopItineraryStore(
+            storageDir = dir,
+            onSave = {
+                saveStarted.countDown()
+                val _ = allowSaveFinish.await(5, TimeUnit.SECONDS)
+            },
+        )
+
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "hop-clear-await-io") }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val ioScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val controller = HopItineraryController(
+                store = gatedStore,
+                activeGridScopeProvider = { gridKey },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+
+            // 1) In-flight persistSnapshotLocked finishes before clearAccountAndAwait deletes the file.
+            controller.bindAccount(accountScope)
+            val _ = controller.createItinerary("In-Flight Account Tour")
+            assertTrue(saveStarted.await(5, TimeUnit.SECONDS))
+
+            runBlocking {
+                val clearDeferred = async {
+                    controller.clearAccountAndAwait(accountScope)
+                }
+                // Release the slow in-flight save; clearAccountAndAwait must run after it on serializedIoDispatcher.
+                allowSaveFinish.countDown()
+                clearDeferred.await()
+            }
+
+            assertFalse(controller.isAccountBound)
+            assertTrue(controller.state.value.itineraries.isEmpty())
+            assertEquals(1, gatedStore.saveCount.get())
+            assertEquals(1, gatedStore.clearAccountCount.get())
+            assertTrue(gatedStore.load(accountScope).itineraries.isEmpty())
+            assertTrue(gatedStore.perGridBytesOnDisk().isEmpty())
+
+            // 2) Slow in-flight save finishes before clearGridAndAwait deletes the grid directory.
+            val gridSaveStarted = CountDownLatch(1)
+            val allowGridSaveFinish = CountDownLatch(1)
+            val gridStore = CountingHopItineraryStore(
+                storageDir = tempFolder.newFolder("hop_clear_grid_await"),
+                onSave = {
+                    gridSaveStarted.countDown()
+                    val _ = allowGridSaveFinish.await(5, TimeUnit.SECONDS)
+                },
+            )
+            val gridController = HopItineraryController(
+                store = gridStore,
+                activeGridScopeProvider = { gridKey },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+
+            gridController.bindAccount(accountScope)
+            val _ = gridController.createItinerary("In-Flight Grid Tour")
+            assertTrue(gridSaveStarted.await(5, TimeUnit.SECONDS))
+
+            runBlocking {
+                val clearDeferred = async {
+                    gridController.clearGridAndAwait(gridKey)
+                }
+                allowGridSaveFinish.countDown()
+                clearDeferred.await()
+            }
+
+            assertFalse(gridController.isAccountBound)
+            assertTrue(gridController.state.value.itineraries.isEmpty())
+            assertEquals(1, gridStore.saveCount.get())
+            assertEquals(1, gridStore.clearGridCount.get())
+            assertTrue(gridStore.load(accountScope).itineraries.isEmpty())
+            assertTrue(gridStore.perGridBytesOnDisk().isEmpty())
+        } finally {
+            ioScope.cancel()
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
     private class CountingHopItineraryStore(
         storageDir: File,
         private val onLoad: (String) -> Unit = {},
         private val onLoadFinished: (String) -> Unit = {},
+        private val onSave: () -> Unit = {},
     ) : HopItineraryStore(storageDir) {
         val loadCount = AtomicInteger(0)
         val saveCount = AtomicInteger(0)
@@ -330,6 +429,7 @@ class HopItineraryControllerAsyncTest {
         override fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
             val _ = saveCount.incrementAndGet()
             val _ = ioThreads.add(Thread.currentThread().name)
+            onSave()
             super.save(accountScope, snapshot)
         }
 

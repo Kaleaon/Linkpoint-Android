@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -14,23 +15,17 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -86,31 +81,24 @@ internal fun InventoryDestinationFolderPickerDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!errorMessage.isNullOrBlank()) {
-                val errorColors = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR)
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = errorColors.container,
+                ThemedInlineStatusBanner(
+                    message = errorMessage,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointAssertiveAlert()
                         .let { if (errorTestTag != null) it.testTag(errorTestTag) else it },
-                ) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = errorColors.content,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                    )
-                }
+                )
             }
             if (!statusNotice.isNullOrBlank()) {
-                Text(
-                    text = statusNotice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ThemedInlineStatusBanner(
+                    message = statusNotice,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointPoliteStatus()
                         .let { if (statusNoticeTestTag != null) it.testTag(statusNoticeTestTag) else it },
                 )
             }
@@ -126,11 +114,11 @@ internal fun InventoryDestinationFolderPickerDialog(
                     .testTag(filterTestTag),
             )
             if (destinations.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_info_no_matching_destination_folders),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.social_info_no_matching_destination_folders),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    liveRegionMode = LiveRegionMode.Polite,
                 )
             } else {
                 CompactChromeAdaptiveList(
@@ -169,13 +157,14 @@ internal fun InventoryDestinationFolderPickerDialog(
                         modifier = if (isCurrentParent && disableCurrentParent) {
                             Modifier.fillMaxWidth()
                         } else {
-                            Modifier
-                                .fillMaxWidth()
+                            Modifier.fillMaxWidth()
                                 .themedEnabledState(enabled)
-                                .audioClickable(enabled = enabled, role = Role.Button) {
-                                    if (!enabled) return@audioClickable
-                                    onSelectFolder(dest)
-                                }
+                        },
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (!enabled) return@SafeListItem
+                            onSelectFolder(dest)
                         },
                     )
                 }

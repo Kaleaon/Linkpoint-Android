@@ -182,9 +182,14 @@ interface ViewerHostAudioVoiceDomain {
     fun setAuroraProgressiveAvatarStreaming(enabled: Boolean)
     fun setHudVoiceCaptionsScale(scale: Float)
     fun setHudSoundRadarScale(scale: Float)
+
+    fun setHudSideToolbarScale(scale: Float)
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
+    fun ensurePerformanceDeckHydrated()
+    fun onPerformanceDeckPanelOpened()
+    fun onPerformanceDeckPanelClosed()
 }
 
 internal class ViewerHostAudioVoiceDomainImpl(
@@ -903,6 +908,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
+                lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
+            }
             uiSounds.onSettingsChanged(n)
             if (prev.customUiSoundUuids != n.customUiSoundUuids) {
                 uiSounds.preloadConfiguredSounds(n)
@@ -1112,6 +1120,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
         updateHudOverlayLayoutSettings { it.copy(soundRadarScale = scale) }
     }
 
+    override fun setHudSideToolbarScale(scale: Float) = with(host) {
+        updateHudOverlayLayoutSettings { it.copy(sideToolbarScale = scale) }
+    }
+
     override fun setSoundRadarVisible(visible: Boolean) = with(host) {
         setSoundRadarVisibleImpl(visible)
     }
@@ -1122,5 +1134,17 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun performanceDeckNotificationState(): LiveSetNotificationState? = with(host) {
         performanceDeckController.currentNotificationState()
+    }
+
+    override fun ensurePerformanceDeckHydrated() = with(host) {
+        performanceDeckController.ensureHydrated()
+    }
+
+    override fun onPerformanceDeckPanelOpened() = with(host) {
+        performanceDeckController.onPanelOpened()
+    }
+
+    override fun onPerformanceDeckPanelClosed() = with(host) {
+        performanceDeckController.onPanelClosed()
     }
 }

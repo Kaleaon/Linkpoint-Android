@@ -245,6 +245,46 @@ fun TextStyle.scaledForHudOverlay(
 }
 
 /**
+ * Shared scaling tokens for secondary 2D HUD overlays so touch targets, icons, and typography
+ * scale proportionally from one clamped cluster scale while enforcing [HUD_MIN_TOUCH_TARGET].
+ */
+data class SecondaryHudOverlayScaleTokens(
+    val clampedScale: Float,
+    val touchTargetMinSize: Dp,
+    val iconSize: Dp,
+    val minMetadataDp: Int = 0,
+) {
+    /** Scales [style] proportionally using [clampedScale] and [minMetadataDp]. */
+    fun scaleTextStyle(style: TextStyle): TextStyle = style.scaledForHudOverlay(
+        scale = clampedScale,
+        minMetadataDp = minMetadataDp,
+    )
+
+    /** Scales a base icon dimension [baseIconSize] proportionally using [clampedScale]. */
+    fun scaledIconSize(baseIconSize: Dp): Dp = (baseIconSize.value * clampedScale).dp
+}
+
+/**
+ * Computes [SecondaryHudOverlayScaleTokens] from a raw HUD cluster [scale], clamping to the
+ * supported range (`0.75f..1.40f`), preserving the `48.dp` minimum touch-target floor, and
+ * scaling [baseIconSize] proportionally.
+ */
+fun computeSecondaryHudOverlayScaleTokens(
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    baseTouchTarget: Dp = HUD_MIN_TOUCH_TARGET,
+    baseIconSize: Dp = 16.dp,
+    minMetadataDp: Int = 0,
+): SecondaryHudOverlayScaleTokens {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return SecondaryHudOverlayScaleTokens(
+        clampedScale = clampedScale,
+        touchTargetMinSize = computeScaledTouchTargetDp(scale = clampedScale, baseDp = baseTouchTarget),
+        iconSize = (baseIconSize.value * clampedScale).dp,
+        minMetadataDp = minMetadataDp,
+    )
+}
+
+/**
  * Computes the available width inside Slot 1 (Top-Start) so overlays such as
  * [WorldPerformanceMonitorOverlay] respect [perfOverlayScale] while never colliding with
  * Slot 2 (Top-End) even when [McpHudKillSwitchChip] is visible on a 360dp phone.
@@ -401,13 +441,17 @@ fun computeMinimapBudget(
     largeTypeEnabled: Boolean = false,
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
     topStripHeightDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
 ): WorldMinimapBudget {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val isCompactMinimap = viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH
     val baseWidth = if (isCompactMinimap) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val baseCanvas = if (isCompactMinimap) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+    val startInset = maxOf(10.dp + extraHorizontalInsetDp, sideToolbarStartClearanceDp)
+    val endInset = maxOf(10.dp + extraHorizontalInsetDp, sideToolbarEndClearanceDp)
     val maxSafeWidth = minOf(
-        (viewportWidthDp - (10.dp + extraHorizontalInsetDp) * 2).coerceAtLeast(HUD_MINIMAP_MIN_WIDTH),
+        (viewportWidthDp - startInset - endInset).coerceAtLeast(HUD_MINIMAP_MIN_WIDTH),
         (viewportWidthDp * 0.68f).coerceAtLeast(HUD_MINIMAP_MIN_WIDTH),
     )
     val width = (baseWidth.value * clampedScale).dp.coerceIn(HUD_MINIMAP_MIN_WIDTH, maxSafeWidth)

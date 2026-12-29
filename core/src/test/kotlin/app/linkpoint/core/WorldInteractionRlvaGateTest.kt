@@ -391,6 +391,8 @@ class WorldInteractionRlvaGateTest {
         }
         assertFalse(h.gate.requireRlvaEditAllowed(localId = 200L))
         assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
+        assertFalse(h.gate.requireRlvaEditAllowed(localId = 500L))
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
 
         // A different controller granting @edit:<uuid>=add cannot bypass CollarA's @edit_sec=n.
         val _ = h.rlva.processCommand(
@@ -451,9 +453,13 @@ class WorldInteractionRlvaGateTest {
         assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
         assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
 
-        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$worldRootId=add,editattach:$selfAttachRootId=add")
+        // Granting @editworld unlocks the world linkset while leaving attachments blocked until @editattach is granted.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$worldRootId=add")
         assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
         assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editattach:$selfAttachRootId=add")
         assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
         assertTrue(h.gate.canEditObject(localId = 301L).isAllowed)
 
@@ -516,6 +522,9 @@ class WorldInteractionRlvaGateTest {
 
         // Unloaded object defaults to WORLD scope and enforces @edit_sec=n.
         val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit_sec=n")
+        assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        // Cross-object exception is ignored under @edit_sec=n.
         val _ = h.rlva.processCommand(controllerB, "RelayB", "@edit:$unloadedId=add")
         assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
 
@@ -534,5 +543,98 @@ class WorldInteractionRlvaGateTest {
         // @editobj:<uuid>=n overrides the unloaded UUID even when all other locks are exempted.
         val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$unloadedId=n")
         assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+    }
+
+    @Test
+    fun `split controller child and root touch exceptions succeed under sec and permissive across all scopes`() {
+        val h = Harness()
+        populateScene(h)
+        val otherAttachChildId = UUID.fromString("66666666-6666-4666-8666-666666666662")
+        h.scene.putForTest(
+            SimObject(
+                localId = 402L,
+                fullId = otherAttachChildId,
+                parentId = 401L,
+                position = Vec3(0.1f, 0f, 0f),
+            ),
+        )
+        val controllerB = UUID.fromString("88888888-8888-4888-8888-888888888888")
+        val denier = UUID.fromString("99999999-9999-4999-8999-999999999999")
+
+        // 1. @touchworld_sec=n split across Controller A (root) and Controller B (child).
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@touchworld_sec=n,touchworld:$worldRootId=add")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@touchworld_sec=n,touchworld:$worldChildId=add")
+        assertFalse(h.gate.queryTouchReach(200L).allowed)
+        assertTrue(h.gate.queryTouchReach(201L).allowed)
+
+        // 2. @touchattachself_sec=n split across Controller A (root) and Controller B (child via @touchattach).
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@touchattachself_sec=n,touchattachself:$selfAttachRootId=add")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@touchattachself_sec=n,touchattach:$selfAttachChildId=add")
+        assertFalse(h.gate.queryTouchReach(300L).allowed)
+        assertTrue(h.gate.queryTouchReach(301L).allowed)
+
+        // 3. @touchattachother_sec=n split across Controller A (root) and Controller B (child).
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@touchattachother_sec=n,touchattachother:$otherAttachRootId=add")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@touchattachother_sec=n,touchattachother:$otherAttachChildId=add")
+        assertFalse(h.gate.queryTouchReach(401L).allowed)
+        assertTrue(h.gate.queryTouchReach(402L).allowed)
+
+        // 4. @touchhud_sec=n split across Controller A (root) and Controller B (child).
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@touchhud_sec=n,touchhud:$hudRootId=add")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@touchhud_sec=n,touchhud:$hudChildId=add")
+        assertFalse(h.gate.queryTouchReach(500L).allowed)
+        assertTrue(h.gate.queryTouchReach(501L).allowed)
+
+        // 5. @permissive=n with plain restrictions split across controllers for all four scopes.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@clear")
+        val _ = h.rlva.processCommand(
+            controllerId,
+            "CollarA",
+            "@permissive=n," +
+                "touchworld=n,touchworld:$worldRootId=add," +
+                "touchattachself=n,touchattachself:$selfAttachRootId=add," +
+                "touchattachother=n,touchattachother:$otherAttachRootId=add," +
+                "touchhud=n,touchhud:$hudRootId=add",
+        )
+        val _ = h.rlva.processCommand(
+            controllerB,
+            "CollarB",
+            "@touchworld=n,touchworld:$worldChildId=add," +
+                "touchattachself=n,touchattachself:$selfAttachChildId=add," +
+                "touchattachother=n,touchattachother:$otherAttachChildId=add," +
+                "touchhud=n,touchhud:$hudChildId=add",
+        )
+        assertFalse(h.gate.queryTouchReach(200L).allowed)
+        assertTrue(h.gate.queryTouchReach(201L).allowed)
+        assertFalse(h.gate.queryTouchReach(300L).allowed)
+        assertTrue(h.gate.queryTouchReach(301L).allowed)
+        assertFalse(h.gate.queryTouchReach(401L).allowed)
+        assertTrue(h.gate.queryTouchReach(402L).allowed)
+        assertFalse(h.gate.queryTouchReach(500L).allowed)
+        assertTrue(h.gate.queryTouchReach(501L).allowed)
+
+        // 6. Per-prim @touchme=n and @touchthis:<uuid>=n on either child or root override split exceptions.
+        val _ = h.rlva.processCommand(worldChildId, "WorldChild", "@touchme=n")
+        assertFalse(h.gate.queryTouchReach(201L).allowed)
+        val _ = h.rlva.processCommand(worldChildId, "WorldChild", "@clear")
+        assertTrue(h.gate.queryTouchReach(201L).allowed)
+
+        val _ = h.rlva.processCommand(worldRootId, "WorldRoot", "@touchme=n")
+        assertFalse(h.gate.queryTouchReach(201L).allowed)
+        val _ = h.rlva.processCommand(worldRootId, "WorldRoot", "@clear")
+        assertTrue(h.gate.queryTouchReach(201L).allowed)
+
+        val _ = h.rlva.processCommand(denier, "Denier", "@touchthis:$hudChildId=n")
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
+        val _ = h.rlva.processCommand(denier, "Denier", "@clear")
+        val _ = h.rlva.processCommand(denier, "Denier", "@touchthis:$hudRootId=n")
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
     }
 }
