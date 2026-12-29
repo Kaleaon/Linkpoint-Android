@@ -995,7 +995,7 @@ class PrefsPerGridCacheTest {
     }
 
     @Test
-    fun removeAndUpdateCustomGridStripUnifiedPresetSkyAssetsOnlyWhenGridScopeIsUnused() {
+    fun stripUnifiedPresetSkyAssetsForGridScopesStripsMatchingScopesOnly() {
         val sp = PerGridTestSharedPreferences()
         val prefs = Prefs(sp)
         val gridA = Grid(
@@ -1008,21 +1008,11 @@ class PrefsPerGridCacheTest {
             label = "Custom Grid B",
             loginUrl = "https://login.gridb.example:8002/",
         )
-        val osgridAlias = Grid(
-            key = LoginClient.customGridKey(Grid.OSGRID.loginUrl, "osgrid-sky-alias"),
-            label = "OSgrid Alias",
-            loginUrl = "HTTPS://LOGIN.OSGRID.ORG:443/",
-        )
-        val _ = prefs.addCustomGrid(gridA)
-        val _ = prefs.addCustomGrid(gridB)
-        val _ = prefs.addCustomGrid(osgridAlias)
 
         val scopeA = GridCacheKey.fromGrid(gridA)
         val scopeB = GridCacheKey.fromGrid(gridB)
-        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
         val assetA = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val assetB = UUID.fromString("22222222-2222-4222-8222-222222222222")
-        val assetOsgrid = UUID.fromString("33333333-3333-4333-8333-333333333333")
 
         prefs.saveUnifiedVisualPresets(
             listOf(
@@ -1050,17 +1040,6 @@ class PrefsPerGridCacheTest {
                     ),
                 ),
                 app.linkpoint.viewer.UnifiedVisualPreset(
-                    id = "preset-osgrid",
-                    name = "OSgrid Scene",
-                    sky = app.linkpoint.viewer.UnifiedSkySnapshot(
-                        activePreset = "OSgrid Inventory Sky",
-                        sunAzimuthDeg = 90f,
-                        sunElevationDeg = 35f,
-                        activeAssetId = assetOsgrid,
-                        activeAssetGridKey = osgridScope,
-                    ),
-                ),
-                app.linkpoint.viewer.UnifiedVisualPreset(
                     id = "preset-builtin",
                     name = "Built-in Sunset",
                     sky = app.linkpoint.viewer.UnifiedSkySnapshot(
@@ -1074,39 +1053,27 @@ class PrefsPerGridCacheTest {
             ),
         )
 
-        // 1. Removing an aliased custom grid (OSgrid alias) must preserve OSgrid's preset sky asset.
-        val _ = prefs.removeCustomGrid(osgridAlias.key)
-        val afterAliasDelete = prefs.loadUnifiedVisualPresets().associateBy { it.id }
-        assertEquals(assetOsgrid, afterAliasDelete["preset-osgrid"]?.sky?.activeAssetId)
-        assertEquals(osgridScope, afterAliasDelete["preset-osgrid"]?.sky?.activeAssetGridKey)
-        assertEquals("OSgrid Inventory Sky", afterAliasDelete["preset-osgrid"]?.sky?.activePreset)
+        // 1. Empty or non-matching scopes must return false and leave all presets intact.
+        assertFalse(prefs.stripUnifiedPresetSkyAssetsForGridScopes(emptySet()))
+        assertFalse(prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf("unmatched_scope")))
 
-        // 2. Removing an unaliased custom grid (Grid A) must strip Grid A's sky asset and reset activePreset to Region,
+        // 2. Stripping scopeA must clear Grid A's sky asset and reset activePreset to Region,
         //    while preserving sun angles, other domains, Grid B's preset, and built-in presets.
-        val _ = prefs.removeCustomGrid(gridA.key)
-        val afterGridADelete = prefs.loadUnifiedVisualPresets().associateBy { it.id }
-        val cleanedA = requireNotNull(afterGridADelete["preset-a"])
+        assertTrue(prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(scopeA)))
+        val afterStripA = prefs.loadUnifiedVisualPresets().associateBy { it.id }
+        val cleanedA = requireNotNull(afterStripA["preset-a"])
         assertEquals("Region", cleanedA.sky?.activePreset)
         assertNull(cleanedA.sky?.activeAssetId)
         assertNull(cleanedA.sky?.activeAssetGridKey)
         assertEquals(210f, cleanedA.sky?.sunAzimuthDeg ?: 0f, 0.001f)
         assertEquals(22f, cleanedA.sky?.sunElevationDeg ?: 0f, 0.001f)
         assertEquals(0.5f, cleanedA.look?.exposureEv ?: 0f, 0.001f)
-        assertEquals(assetB, afterGridADelete["preset-b"]?.sky?.activeAssetId)
-        assertEquals(scopeB, afterGridADelete["preset-b"]?.sky?.activeAssetGridKey)
-        assertEquals("Sunset", afterGridADelete["preset-builtin"]?.sky?.activePreset)
+        assertEquals(assetB, afterStripA["preset-b"]?.sky?.activeAssetId)
+        assertEquals(scopeB, afterStripA["preset-b"]?.sky?.activeAssetGridKey)
+        assertEquals("Sunset", afterStripA["preset-builtin"]?.sky?.activePreset)
 
-        // 3. Updating Grid B to a new login URI (changing its GridCacheKey) when oldScope is unused must strip Grid B's sky asset.
-        val _ = prefs.updateCustomGrid(
-            gridB.key,
-            gridB.copy(loginUrl = "https://login.gridb-v2.example:8002/"),
-        )
-        val afterGridBUpdate = prefs.loadUnifiedVisualPresets().associateBy { it.id }
-        val cleanedB = requireNotNull(afterGridBUpdate["preset-b"])
-        assertEquals("Region", cleanedB.sky?.activePreset)
-        assertNull(cleanedB.sky?.activeAssetId)
-        assertNull(cleanedB.sky?.activeAssetGridKey)
-        assertEquals(assetOsgrid, afterGridBUpdate["preset-osgrid"]?.sky?.activeAssetId)
+        // 3. Re-stripping scopeA is a no-op and returns false.
+        assertFalse(prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(scopeA)))
     }
 
     private fun PerGridTestSharedPreferences.keysContaining(fragment: String): Boolean = data.keys.any { it.contains(fragment) && it != "custom_grids" && it != "saved_account_profiles" }

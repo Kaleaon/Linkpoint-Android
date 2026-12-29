@@ -1878,6 +1878,32 @@ class Prefs(
         unifiedVisualPresetsJson = app.linkpoint.viewer.UnifiedVisualPresetCodec.encode(presets)
     }
 
+    fun stripUnifiedPresetSkyAssetsForGridScopes(scopes: Set<String>): Boolean {
+        if (scopes.isEmpty()) return false
+        val currentPresets = loadUnifiedVisualPresets()
+        if (currentPresets.isEmpty()) return false
+        var changed = false
+        val cleanedPresets = currentPresets.map { preset ->
+            val sky = preset.sky
+            if (sky != null && sky.activeAssetId != null && sky.activeAssetGridKey != null && sky.activeAssetGridKey in scopes) {
+                changed = true
+                preset.copy(
+                    sky = sky.copy(
+                        activePreset = "Region",
+                        activeAssetId = null,
+                        activeAssetGridKey = null,
+                    ),
+                )
+            } else {
+                preset
+            }
+        }
+        if (changed) {
+            saveUnifiedVisualPresets(cleanedPresets)
+        }
+        return changed
+    }
+
     fun loadPhototoolsSkyState(): app.linkpoint.viewer.PhototoolsSkyState {
         val decoded = app.linkpoint.viewer.PhototoolsSkyStateCodec.decode(phototoolsSkyStateJson)
         return if (decoded.activeAssetId != null) {

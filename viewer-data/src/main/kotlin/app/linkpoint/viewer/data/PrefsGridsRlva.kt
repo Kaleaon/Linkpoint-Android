@@ -11,7 +11,6 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPolicy
 import app.linkpoint.core.tools.RlvaTrustPreset
-import app.linkpoint.viewer.UnifiedVisualPresetCodec
 import java.util.Locale
 import java.util.UUID
 
@@ -84,8 +83,8 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     }
     val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
         Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
-    val purgeScopes = if (oldScope != incomingScope && !oldScopeInUse) setOf(oldScope) else emptySet()
-    val keysToPurge = if (purgeScopes.isNotEmpty()) {
+    val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
+        val purgeScopes = setOf(oldScope)
         if (blobStore.isFileBacked) {
             val _ = blobStore.deleteByGridScopes(purgeScopes)
         }
@@ -93,12 +92,8 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     } else {
         emptyList()
     }
-    val cleanedUnifiedPresetsJson = stripUnifiedPresetSkyAssetsForGridScopes(purgeScopes)
     editPrefs {
         putString("custom_grids", Grid.encodeCustomList(updated))
-        if (cleanedUnifiedPresetsJson != null) {
-            putString(Prefs.KEY_UNIFIED_VISUAL_PRESETS, cleanedUnifiedPresetsJson)
-        }
         for (storedKey in keysToPurge) {
             remove(storedKey)
         }
@@ -214,19 +209,11 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
             }
         }
         val savedAccountsChanged = filteredSavedAccounts.size != currentSavedAccounts.size
-        val cleanedUnifiedPresetsJson = if (!gridScopeInUse) {
-            stripUnifiedPresetSkyAssetsForGridScopes(setOf(gridScope))
-        } else {
-            null
-        }
         val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey && (!gridScopeInUse || cleanKey != gridScope)
         editPrefs {
             putString("custom_grids", Grid.encodeCustomList(updated))
             if (savedAccountsChanged) {
                 putString("saved_account_profiles", SavedAccountCodec.encode(filteredSavedAccounts))
-            }
-            if (cleanedUnifiedPresetsJson != null) {
-                putString(Prefs.KEY_UNIFIED_VISUAL_PRESETS, cleanedUnifiedPresetsJson)
             }
             for (storedKey in matchingKeys) {
                 remove(storedKey)
@@ -240,29 +227,6 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
         }
         updated
     }
-}
-
-private fun Prefs.stripUnifiedPresetSkyAssetsForGridScopes(scopes: Set<String>): String? {
-    if (scopes.isEmpty()) return null
-    val currentPresets = loadUnifiedVisualPresets()
-    if (currentPresets.isEmpty()) return null
-    var changed = false
-    val cleanedPresets = currentPresets.map { preset ->
-        val sky = preset.sky
-        if (sky != null && sky.activeAssetId != null && sky.activeAssetGridKey != null && sky.activeAssetGridKey in scopes) {
-            changed = true
-            preset.copy(
-                sky = sky.copy(
-                    activePreset = "Region",
-                    activeAssetId = null,
-                    activeAssetGridKey = null,
-                ),
-            )
-        } else {
-            preset
-        }
-    }
-    return if (changed) UnifiedVisualPresetCodec.encode(cleanedPresets) else null
 }
 
 fun Prefs.loadContacts(gridScope: String = activeGridCacheKey): List<Contact> {

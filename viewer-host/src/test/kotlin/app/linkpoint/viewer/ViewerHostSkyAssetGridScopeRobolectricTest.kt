@@ -324,4 +324,56 @@ class ViewerHostSkyAssetGridScopeRobolectricTest {
         assertNull(afterDeletePersisted.sky?.activeAssetId)
         assertNull(afterDeletePersisted.sky?.activeAssetGridKey)
     }
+
+    @Test
+    fun finishCustomGridUpdateStripsOldGridUnifiedPresetsOnlyWhenScopeIsUnused() = runBlocking {
+        val osgridAlias = Grid(
+            key = LoginClient.customGridKey(Grid.OSGRID.loginUrl, "host-osgrid-update-alias"),
+            label = "OSgrid Update Alias",
+            loginUrl = "HTTPS://LOGIN.OSGRID.ORG:443/",
+        )
+        val host = createHost("update_custom_grid", customGrids = listOf(customGridB, osgridAlias))
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val assetB = UUID.fromString("12121212-1111-4222-8333-444444444444")
+        val assetOsgrid = UUID.fromString("34343434-1111-4222-8333-555555555555")
+
+        host.switchActiveGridCacheLocked(customGridB)
+        host.auroraWeather.setPhototoolsSkyPreset("Grid B Sky", azimuthDeg = 180f, elevationDeg = 30f, activeAssetId = assetB)
+        val presetB = requireNotNull(host.saveUnifiedVisualPreset("Grid B Preset", setOf(UnifiedPresetDomain.SKY)))
+
+        host.switchActiveGridCacheLocked(Grid.OSGRID)
+        host.auroraWeather.setPhototoolsSkyPreset("OSgrid Sky", azimuthDeg = 95f, elevationDeg = 42f, activeAssetId = assetOsgrid)
+        val presetOsgrid = requireNotNull(host.saveUnifiedVisualPreset("OSgrid Preset", setOf(UnifiedPresetDomain.SKY)))
+
+        // Updating an aliased grid (osgridAlias -> new URI) must preserve OSgrid's preset sky asset because Grid.OSGRID still uses osgridScope.
+        val updatedAlias = osgridAlias.copy(loginUrl = "https://login.other-grid.example:8002/")
+        val _ = host.finishCustomGridUpdateImpl(
+            existingGrid = osgridAlias,
+            updatedGrid = updatedAlias,
+            updatedList = listOf(customGridB, updatedAlias),
+        )
+        host.awaitGridCacheIdle()
+        val afterAliasUpdate = host.unifiedVisualPresets.value.first { it.id == presetOsgrid.id }
+        assertEquals(assetOsgrid, afterAliasUpdate.sky?.activeAssetId)
+        assertEquals(osgridScope, afterAliasUpdate.sky?.activeAssetGridKey)
+
+        // Updating customGridB to a new login URI (unused old scope) must strip presetB's sky asset in memory and on disk.
+        val updatedGridB = customGridB.copy(loginUrl = "https://login.skygridb-v2.example:8002/")
+        val _ = host.finishCustomGridUpdateImpl(
+            existingGrid = customGridB,
+            updatedGrid = updatedGridB,
+            updatedList = listOf(updatedGridB, updatedAlias),
+        )
+        host.awaitGridCacheIdle()
+        val afterUpdateInMemory = host.unifiedVisualPresets.value.first { it.id == presetB.id }
+        assertEquals("Region", afterUpdateInMemory.sky?.activePreset)
+        assertNull(afterUpdateInMemory.sky?.activeAssetId)
+        assertNull(afterUpdateInMemory.sky?.activeAssetGridKey)
+
+        val afterUpdatePersisted = host.prefs.loadUnifiedVisualPresets().first { it.id == presetB.id }
+        assertEquals("Region", afterUpdatePersisted.sky?.activePreset)
+        assertNull(afterUpdatePersisted.sky?.activeAssetId)
+        assertNull(afterUpdatePersisted.sky?.activeAssetGridKey)
+        assertEquals(assetOsgrid, host.prefs.loadUnifiedVisualPresets().first { it.id == presetOsgrid.id }.sky?.activeAssetId)
+    }
 }

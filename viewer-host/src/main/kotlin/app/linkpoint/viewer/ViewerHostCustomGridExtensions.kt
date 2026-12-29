@@ -478,7 +478,9 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
         customGrids.value = updated
         if (!removedCacheKeyInUse) {
-            unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
+            if (prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(removedCacheKey))) {
+                unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
+            }
         }
         savedAccounts.value = remainingSavedAccounts
         refreshActiveGrid()
