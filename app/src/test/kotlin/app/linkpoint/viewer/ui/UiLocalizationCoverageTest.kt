@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.model.CombatLogEventKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -7183,5 +7184,75 @@ class UiLocalizationCoverageTest {
                 missingOrBlank.joinToString("\n"),
             missingOrBlank.isEmpty(),
         )
+    }
+
+
+    @Test
+    fun combatLogEnumLabelResAndAllLocaleCatalogsAndLocaleFormattersGuardrails() {
+        val mapped = CombatLogEventKind.entries.map { it.labelRes() }
+        assertEquals(
+            "Every CombatLogEventKind must map to a distinct non-zero @StringRes",
+            CombatLogEventKind.entries.size,
+            mapped.distinct().count { it != 0 },
+        )
+
+        val requiredKeys = listOf(
+            "world_combat_log_detail_collision",
+            "world_combat_log_detail_damage",
+            "world_combat_log_detail_death",
+            "world_combat_log_detail_heal",
+            "world_combat_log_detail_reset",
+            "world_combat_log_hp_format",
+            "world_combat_log_hp_positive_format",
+            "world_combat_log_source_detail_format",
+        )
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            val xmlFile = resolveLocaleCatalogFile(resDir, dirName, "strings.xml")
+            assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            val present = mutableMapOf<String, String>()
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string") {
+                    present[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                }
+            }
+            for (key in requiredKeys) {
+                if (present[key].isNullOrBlank()) {
+                    missing += "$dirName/strings.xml missing or blank <string name=\"$key\">"
+                }
+            }
+        }
+        assertEquals(
+            "All combat log detail and HP format keys must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
+
+        // Verify LocaleFormatters-backed rate, numeric field, pass hours, and distance helpers
+        assertEquals("1,5", formatCombatRate(1.5f, Locale.GERMANY))
+        assertEquals("1.5", formatCombatRate(1.5f, Locale.US))
+        assertEquals("1,5", formatNumericField(1.5f, Locale.GERMANY))
+        assertEquals("1.5", formatNumericField(1.5f, Locale.US))
+        assertTrue(validateParcelPassInput(sellPasses = true, priceText = "10", hoursText = "1,5", locale = Locale.GERMANY).isValid)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1,5", Locale.GERMANY)!!, 0.001f)
+        assertEquals("1,5", sanitizeDistanceInput("1,5", Locale.GERMANY))
     }
 }

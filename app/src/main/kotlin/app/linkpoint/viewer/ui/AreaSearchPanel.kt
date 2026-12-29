@@ -91,6 +91,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -172,7 +174,10 @@ data class AreaSearchActionCallbacks(
 internal fun parseOptionalSalePrice(input: String): Int? = input.trim().toIntOrNull()?.takeIf { it >= 0 }
 
 /** Parses an optional non-negative finite distance in meters; blank, negative, or invalid text returns `null`. */
-internal fun parseOptionalDistanceMeters(input: String): Float? = input.trim().toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+internal fun parseOptionalDistanceMeters(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): Float? = LocaleFormatters.parseDecimalFloat(input, locale)?.takeIf { it >= 0f }
 
 internal data class AreaSearchClickActionOption(
     val value: Int?,
@@ -198,14 +203,18 @@ internal val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
     AreaSearchClickActionOption(ClickAction.IGNORE, R.string.world_build_studio_click_action_ignore, "area_filter_click_action_ignore"),
 )
 
-internal fun sanitizeDistanceInput(input: String): String {
-    var seenDot = false
+internal fun sanitizeDistanceInput(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val localeDecimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    var seenSeparator = false
     return buildString(input.length) {
         for (ch in input) {
             if (ch.isDigit()) {
                 append(ch)
-            } else if (ch == '.' && !seenDot) {
-                seenDot = true
+            } else if ((ch == '.' || ch == ',' || ch == localeDecimalSeparator) && !seenSeparator) {
+                seenSeparator = true
                 append(ch)
             }
         }
