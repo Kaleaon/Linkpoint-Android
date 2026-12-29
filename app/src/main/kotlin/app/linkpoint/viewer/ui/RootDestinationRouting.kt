@@ -648,22 +648,7 @@ internal fun RootDestinationBody(
  * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
  * composers and text fields sit flush above the keyboard without wasting vertical space.
  */
-@Composable
-internal fun rememberImeVisible(): Boolean {
-    val density = LocalDensity.current
-    return WindowInsets.ime.getBottom(density) > 0
-}
-
-/**
- * Applies a [Scaffold]'s inner padding, consumes those insets so system bars are never
- * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
- * visibly above the on-screen soft keyboard in edge-to-edge mode.
- */
-internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
-    .padding(scaffoldPadding)
-    .consumeWindowInsets(scaffoldPadding)
-    .imePadding()
-    .fillMaxSize()
+    // rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
 
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,

@@ -45,7 +45,6 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -79,25 +78,6 @@ internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
 internal const val LINKSET_PARTS_INITIAL_VISIBLE_LIMIT = 25
 
-/**
- * Lightweight UI model representing one prim in a multi-prim linkset inside the Object Inspector.
- */
-internal data class LinksetPartInspectorItem(
-    val linkIndex: Int,
-    val localId: Long,
-    val fullId: UUID?,
-    val isRoot: Boolean,
-    val name: String,
-    val description: String,
-    val creatorId: UUID?,
-    val creatorName: String,
-    val ownerId: UUID?,
-    val ownerName: String,
-    val creationDate: Long,
-    val isScripted: Boolean,
-    val propertiesLoaded: Boolean,
-)
-
 private fun UUID?.takeNonZeroUuid(): UUID? = this?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
 
 /**
@@ -116,53 +96,6 @@ internal fun formatObjectRotationDegrees(rotation: Quat): String {
         LocaleFormatters.formatDecimal(normalize(euler.x), decimals = 1),
         LocaleFormatters.formatDecimal(normalize(euler.y), decimals = 1),
         LocaleFormatters.formatDecimal(normalize(euler.z), decimals = 1),
-    )
-}
-
-/**
- * Maps deterministic root-first [members] (from `SceneStore.linksetMembers`) into
- * [LinksetPartInspectorItem] rows enriched with cached `ObjectProperties` and resolved names.
- */
-internal fun buildLinksetPartInspectorItems(
-    members: List<SimObject>,
-    propsMap: Map<UUID, ObjectPropertiesInfo>,
-    propsLookup: (Long, UUID?) -> ObjectPropertiesInfo?,
-    knownNames: Map<UUID, String>,
-    knownGroupNames: Map<UUID, String> = emptyMap(),
-    unnamedLabel: String,
-): List<LinksetPartInspectorItem> = members.mapIndexed { index, member ->
-    val fullId = member.fullId.takeNonZeroUuid()
-    val partProps = fullId?.let { propsMap[it] } ?: propsLookup(member.localId, fullId)
-    val name =
-        partProps?.name?.takeIf { it.isNotBlank() }
-            ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: member.text?.takeIf { it.isNotBlank() }
-            ?: unnamedLabel
-    val description = partProps?.description?.takeIf { it.isNotBlank() } ?: ""
-    val creatorId = partProps?.creatorId.takeNonZeroUuid()
-    val creatorName = creatorId?.let { id -> knownNames[id]?.takeIf { it.isNotBlank() } } ?: "—"
-    val ownerId = (partProps?.ownerId ?: member.ownerId).takeNonZeroUuid()
-    val groupId = partProps?.groupId.takeNonZeroUuid()
-    val ownerName =
-        when {
-            ownerId != null -> knownNames[ownerId]?.takeIf { it.isNotBlank() } ?: "—"
-            groupId != null -> knownGroupNames[groupId]?.takeIf { it.isNotBlank() } ?: "—"
-            else -> "—"
-        }
-    LinksetPartInspectorItem(
-        linkIndex = index + 1,
-        localId = member.localId,
-        fullId = fullId,
-        isRoot = index == 0,
-        name = name,
-        description = description,
-        creatorId = creatorId,
-        creatorName = creatorName,
-        ownerId = ownerId,
-        ownerName = ownerName,
-        creationDate = partProps?.creationDate ?: 0L,
-        isScripted = (member.updateFlags and FLAG_SCRIPTED_MASK) != 0L,
-        propertiesLoaded = partProps != null,
     )
 }
 
@@ -544,11 +477,12 @@ private fun LinksetPartInspectorRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
             ) {
-                if (part.creatorId != null) {
+                val creatorId = part.creatorId
+                if (creatorId != null) {
                     ThemedButton(
                         onClick = {
                             onOpenProfile(
-                                part.creatorId,
+                                creatorId,
                                 part.creatorName.takeUnless { it == "—" } ?: creatorProfileFallback,
                             )
                         },
@@ -560,11 +494,12 @@ private fun LinksetPartInspectorRow(
                         Text(stringResource(R.string.world_world_action_creator_profile))
                     }
                 }
-                if (part.ownerId != null && part.ownerId != part.creatorId) {
+                val ownerId = part.ownerId
+                if (ownerId != null && ownerId != creatorId) {
                     ThemedButton(
                         onClick = {
                             onOpenProfile(
-                                part.ownerId,
+                                ownerId,
                                 part.ownerName.takeUnless { it == "—" } ?: ownerProfileFallback,
                             )
                         },

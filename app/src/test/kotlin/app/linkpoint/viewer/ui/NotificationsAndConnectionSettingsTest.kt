@@ -15,7 +15,12 @@ class NotificationsAndConnectionSettingsTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-    private fun readAppSource(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+    private fun readAppSource(relPath: String): String = listOf(
+        File(relPath),
+        File("app", relPath),
+        File("feature-settings", relPath),
+        File("../feature-settings", relPath),
+    ).first { it.exists() }.readText()
 
     @Test
     fun notificationsAndConnectionPanelsPreserveAllTagsAndUseThemedComponents() {
@@ -25,8 +30,6 @@ class NotificationsAndConnectionSettingsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/KeywordAlertsSettingsPanel.kt",
         ) + readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationsSettingsPanel.kt",
-        ) + readAppSource(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ConnectionSettingsPanel.kt",
         )
         val requiredTags = listOf(
             "settings_keyword_alerts_panel",
