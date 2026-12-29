@@ -486,8 +486,28 @@ class ParcelAudioBarLogicTest {
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = true,
                 barCornerRadius = orbitalFloatingRadius,
+                frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
             ),
         )
+
+        for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            val frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(frameOwnedPack).frameOwnsOuterBorder
+            assertTrue("${frameOwnedPack.key} must own outer border", frameOwnsOuterBorder)
+            for (floating in listOf(false, true)) {
+                val radius = resolveParcelAudioBarCornerRadius(
+                    floatingOverlay = floating,
+                    layout = frameOwnedPack,
+                )
+                assertFalse(
+                    "${frameOwnedPack.key} (floating=$floating) must suppress bottom divider when frameOwnsOuterBorder is true",
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floating,
+                        barCornerRadius = radius,
+                        frameOwnsOuterBorder = frameOwnsOuterBorder,
+                    ),
+                )
+            }
+        }
     }
 
     @Test

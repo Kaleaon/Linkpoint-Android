@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
+import app.linkpoint.viewer.ui.components.ChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
@@ -88,6 +89,15 @@ internal fun resolveChatComposerBarShape(
 } else {
     RectangleShape
 }
+
+/**
+ * Shows the flush top divider only when [Composer] has neither an explicit surface border nor a
+ * corner frame that already owns the outer perimeter (e.g. Art Deco stepped frame or Stargate
+ * tactical frame).
+ */
+internal fun shouldShowChatComposerTopDivider(
+    barChrome: ChromeSurfaceFramingSpec,
+): Boolean = barChrome.surfaceBorder == null && !barChrome.frameOwnsOuterBorder
 
 @Composable
 internal fun Composer(
@@ -287,7 +297,7 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (barChrome.surfaceBorder == null) {
+            if (shouldShowChatComposerTopDivider(barChrome)) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("chat_composer_top_divider"),
                     color = barChrome.dividerColor ?: Color.Unspecified,
