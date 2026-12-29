@@ -238,6 +238,7 @@ class ThemedSegmentedSelectorSwissRobolectricTest {
             look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha),
             swiss.bottomHairlineColor,
         )
+        assertEquals(1.dp, swiss.bottomHairlineWidth)
         assertEquals(2.dp, swiss.activeUnderlineDp)
         assertEquals(FontWeight.Bold, swiss.selectedFontWeight)
         assertEquals(FontWeight.Medium, swiss.unselectedFontWeight)
@@ -665,5 +666,76 @@ class ThemedSegmentedSelectorSwissRobolectricTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag("people_tab_all_pipboy_prompt", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun swissHighContrastScalesBottomHairlineTo2dpAndActiveUnderlineTo3dp() {
+        var hcTokens: SegmentedSelectorVisualTokens? = null
+        var hcHudTokens: SegmentedSelectorVisualTokens? = null
+        var selected by mutableStateOf("grid")
+        val lightPalette = Palettes.ALL.first { it.light }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = lightPalette,
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                hcTokens = resolveSegmentedSelectorVisualTokens(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackOutline,
+                    glassEnabled = false,
+                    useHudScrim = false,
+                )
+                hcHudTokens = resolveSegmentedSelectorVisualTokens(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackOutline,
+                    glassEnabled = false,
+                    useHudScrim = true,
+                )
+                Column(
+                    modifier = Modifier
+                        .width(380.dp)
+                        .background(cs.surface)
+                        .padding(8.dp),
+                ) {
+                    ThemedSegmentedSelector(
+                        options = listOf(
+                            ThemedSegmentedOption(value = "grid", label = "Grid", testTag = "swiss_hc_grid"),
+                            ThemedSegmentedOption(value = "rules", label = "Rules", testTag = "swiss_hc_rules"),
+                        ),
+                        selectedValue = selected,
+                        onSelect = { selected = it },
+                        role = Role.Tab,
+                        fillMaxWidth = true,
+                        containerTestTag = "swiss_hc_selector",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tokens = checkNotNull(hcTokens)
+        assertTrue("Swiss High Contrast SegStyle.TEXT must draw bottom hairline", tokens.drawsBottomHairline)
+        assertEquals(2.dp, tokens.bottomHairlineWidth)
+        assertEquals(3.dp, tokens.activeUnderlineDp)
+
+        val hudTokens = checkNotNull(hcHudTokens)
+        assertTrue(hudTokens.drawsBottomHairline)
+        assertEquals(2.dp, hudTokens.bottomHairlineWidth)
+        assertEquals(3.dp, hudTokens.activeUnderlineDp)
+
+        val _ = composeRule.onNodeWithTag("swiss_hc_selector").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_hc_grid").assertIsDisplayed().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("swiss_hc_rules").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("swiss_hc_rules").assertIsSelected()
     }
 }

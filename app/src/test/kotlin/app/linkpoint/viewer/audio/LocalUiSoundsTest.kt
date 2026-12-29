@@ -1017,12 +1017,15 @@ class LocalUiSoundsTest {
     @Test
     fun `notificationChannelFor maps all notification effects and leaves non-notification effects procedural`() {
         assertEquals(BackgroundNotificationChannel.PRIVATE_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.IM_RECEIVED))
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.GROUP_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.GROUP_NOTICE))
         assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
-        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
-        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_OFFLINE))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.ALERT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_OFFLINE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_INCREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_DECREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.INVENTORY_UNPACKED))
@@ -1174,6 +1177,125 @@ class LocalUiSoundsTest {
         testScope.advanceUntilIdle()
         assertEquals(1, pool.playCalls.size)
         assertEquals(0, createdPlayers.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `silent WORLD_ALERTS tone silences ALERT without silencing FRIEND_ONLINE or FRIEND_OFFLINE`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.WORLD_ALERTS) Prefs.NOTIFICATION_TONE_SILENT else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // ALERT remains mapped to WORLD_ALERTS and is silenced without acquiring focus or touching players.
+        assertFalse(sounds.play(UiSoundEffect.ALERT))
+        testScope.advanceUntilIdle()
+        assertEquals(0, bridge.focusRequestCount)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, createdPlayers.size)
+        assertEquals(0, pool.playCalls.size)
+
+        // FRIEND_ONLINE and FRIEND_OFFLINE are decoupled from WORLD_ALERTS and still play procedural chimes.
+        assertTrue(sounds.play(UiSoundEffect.FRIEND_ONLINE))
+        testScope.advanceUntilIdle()
+        assertEquals(0, createdPlayers.size)
+        assertEquals(1, pool.playCalls.size)
+
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.FRIEND_OFFLINE))
+        testScope.advanceUntilIdle()
+        assertEquals(0, createdPlayers.size)
+        assertEquals(2, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `custom WORLD_ALERTS tone overrides ALERT without overriding FRIEND_ONLINE or FRIEND_OFFLINE procedural chimes`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        val worldAlertsUri = "content://media/internal/audio/media/50"
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.WORLD_ALERTS) worldAlertsUri else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // FRIEND_ONLINE and FRIEND_OFFLINE play procedural chimes via SoundPool instead of the WORLD_ALERTS ringtone.
+        assertTrue(sounds.play(UiSoundEffect.FRIEND_ONLINE))
+        testScope.advanceUntilIdle()
+        assertEquals(0, createdPlayers.size)
+        assertEquals(1, pool.playCalls.size)
+
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.FRIEND_OFFLINE))
+        testScope.advanceUntilIdle()
+        assertEquals(0, createdPlayers.size)
+        assertEquals(2, pool.playCalls.size)
+
+        // ALERT still follows the custom WORLD_ALERTS ringtone.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(worldAlertsUri, createdPlayers[0].preparedUri)
+        assertEquals(2, pool.playCalls.size)
+        createdPlayers[0].simulateCompletion()
+        testScope.runCurrent()
+
+        // An explicit channel argument still takes precedence over notificationChannelFor(effect).
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.FRIEND_ONLINE, channel = BackgroundNotificationChannel.WORLD_ALERTS))
+        testScope.runCurrent()
+        assertEquals(2, createdPlayers.size)
+        assertEquals(worldAlertsUri, createdPlayers[1].preparedUri)
+        assertEquals(2, pool.playCalls.size)
+        createdPlayers[1].simulateCompletion()
+        testScope.advanceUntilIdle()
         sounds.release()
     }
 

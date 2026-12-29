@@ -84,6 +84,7 @@ internal fun resolveGlesTerrainTriplanarEnabled(
     deviceTier: DeviceTier,
     thermalThrottling: Boolean = false,
     gpuOverloaded: Boolean = false,
+    terrainTriplanarRequested: Boolean = preset.level >= GraphicsPreset.HIGH.level,
 ): Boolean = es3Pipeline &&
     allowOffscreenPostProcessing &&
     !batterySaverEnabled &&
@@ -91,7 +92,7 @@ internal fun resolveGlesTerrainTriplanarEnabled(
     !gpuOverloaded &&
     RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa &&
     budgetTier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-    preset.level >= GraphicsPreset.HIGH.level
+    terrainTriplanarRequested
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,

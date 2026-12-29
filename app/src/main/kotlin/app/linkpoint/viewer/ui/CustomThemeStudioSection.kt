@@ -356,7 +356,7 @@ internal fun CustomThemeStudioTabContent(
                 .fillMaxWidth()
                 .testTag("theme_studio_two_column_layout"),
             stackedModifier = Modifier.fillMaxWidth(),
-            primaryTwoPaneModifier = { Modifier.width(264.dp) },
+            primaryTwoPaneModifier = { Modifier.widthIn(min = 240.dp, max = 264.dp) },
             secondaryTwoPaneModifier = { Modifier.weight(1f) },
             horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
             verticalAlignment = Alignment.Top,
