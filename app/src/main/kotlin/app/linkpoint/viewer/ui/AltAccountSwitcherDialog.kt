@@ -167,7 +167,7 @@ fun AltAccountSwitcherDialog(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
                         Text(stringResource(R.string.social_presence_and_logs_auto_reply))
                     }
                 }
