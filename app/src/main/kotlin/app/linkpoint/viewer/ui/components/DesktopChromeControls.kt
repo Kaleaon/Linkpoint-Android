@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -406,6 +409,7 @@ internal fun DesktopMenuBarTrigger(
     frameModifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    onHovered: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
@@ -455,6 +459,13 @@ internal fun DesktopMenuBarTrigger(
 
     val effectiveMinWidth = maxOf(minWidth, DESKTOP_MIN_TARGET_SIZE)
     val effectiveMinHeight = maxOf(minHeight, DESKTOP_MIN_TARGET_SIZE)
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val currentOnHovered by rememberUpdatedState(onHovered)
+    LaunchedEffect(isHovered) {
+        if (isHovered) {
+            currentOnHovered?.invoke()
+        }
+    }
 
     ThemedSurface(
         modifier = modifier
@@ -566,6 +577,7 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onHovered: (() -> Unit)? = null,
     shape: Shape = resolveDesktopDropdownMenuItemShape(LocalLinkpointLook.current),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
@@ -580,6 +592,13 @@ internal fun DesktopDropdownMenuItemRow(
         stateTokens.dropdownDisabledContentColor
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val currentOnHovered by rememberUpdatedState(onHovered)
+    LaunchedEffect(isHovered, enabled) {
+        if (enabled && isHovered) {
+            currentOnHovered?.invoke()
+        }
+    }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
             value = checked,
