@@ -2136,7 +2136,9 @@ class LookTokenAndControlContractTest {
             "LinkpointAsyncStateView.kt must contain zero raw Surface calls",
             rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
         )
-        val destSrc = readAppSource(migratedFiles[2])
+        val destSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt") +
+            "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleSeverityToggleChip.kt")
         // The All counter and the three severity counters share
         // GridConsoleSeverityToggleChip, which applies look.badgeShape
         // once for all four call sites. One findAll distinguishes both

@@ -144,6 +144,8 @@ class RezStudioPlanWizardComposeRobolectricTest {
         var autoEmitObjectUpdate: Boolean = true
         var autoUpdateSceneOnDelink: Boolean = true
         var autoApplyLinkToScene: Boolean = true
+        var flushMaterialUpdatesResult: Boolean = true
+        var updateObjectMediaResult: Boolean = true
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onRequestTextureUploadQuote: (suspend (String) -> Unit)? = null
         private var nextLocalId = 5001L
@@ -255,7 +257,15 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
-        override suspend fun flushMaterialUpdates(): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = flushMaterialUpdatesResult
+        override suspend fun updateObjectMedia(
+            localId: Long,
+            faceEntries: Map<Int, MediaEntry?>,
+        ): Result<List<MediaEntry?>> = if (updateObjectMediaResult) {
+            Result.success(emptyList())
+        } else {
+            Result.failure(IllegalStateException("ObjectMedia failed"))
+        }
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
         override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {}
         override fun updateObjectAnimesh(localId: Long, enabled: Boolean) {}
@@ -2353,6 +2363,156 @@ class RezStudioPlanWizardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, session.textureUploadCalls)
+    }
+
+    @Test
+    fun partialMaterialFailureDisplaysMaterialMediaWarningBannerAndRetryGuidance() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.flushMaterialUpdatesResult = false
+        val statusMessages = ArrayList<Pair<String, Boolean>>()
+        val gridMatId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-444444444444")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-mat-fail", projectName = "Material Failure Plan"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MaterialWall",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatId),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    onStatus = { msg, isError -> statusMessages += msg to isError },
+                    initialProject = project,
+                    rezObjectTimeoutMs = 50L,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_outcome_material_media_warning_banner")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_outcome_material_media_warning_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Material updates failed on 1 prim.", substring = true)
+            .assertTextContains("Run reconcile again", substring = true)
+
+        assertTrue("Expected onStatus to be invoked", statusMessages.isNotEmpty())
+        val (statusText, isError) = statusMessages.last()
+        assertEquals(false, isError)
+        assertTrue(
+            "Expected onStatus to include material failure warning, got: $statusText",
+            statusText.contains("Material updates failed on 1 prim.") && statusText.contains("Run reconcile again"),
+        )
+    }
+
+    @Test
+    fun partialMediaFailureDisplaysMaterialMediaWarningBannerAndRetryGuidance() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.updateObjectMediaResult = false
+        val statusMessages = ArrayList<Pair<String, Boolean>>()
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-media-fail", projectName = "Media Failure Plan"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MediaScreen",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 0.1f,
+                    sz = 1f,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            currentUrl = "https://example.invalid/media",
+                            homeUrl = "https://example.invalid/media",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    onStatus = { msg, isError -> statusMessages += msg to isError },
+                    initialProject = project,
+                    rezObjectTimeoutMs = 50L,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_outcome_material_media_warning_banner")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_outcome_material_media_warning_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Media updates failed on 1 prim.", substring = true)
+            .assertTextContains("Run reconcile again", substring = true)
+
+        assertTrue("Expected onStatus to be invoked", statusMessages.isNotEmpty())
+        val (statusText, isError) = statusMessages.last()
+        assertEquals(false, isError)
+        assertTrue(
+            "Expected onStatus to include media failure warning, got: $statusText",
+            statusText.contains("Media updates failed on 1 prim.") && statusText.contains("Run reconcile again"),
+        )
     }
 
     companion object {

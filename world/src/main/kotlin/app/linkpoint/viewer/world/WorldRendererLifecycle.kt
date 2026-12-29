@@ -503,6 +503,7 @@ internal fun WorldRenderer.createBgPrepWorker(): BackgroundFramePrepWorker = Bac
 internal fun WorldRenderer.createGeometryWorker(): BackgroundGeometryWorker = BackgroundGeometryWorker(
     threadName = "linkpoint-filament-geometry",
     maxReadyBytes = BackgroundGeometryWorker.readyBytesCeilingForPool(sharedPool.maxGeometryPoolBytes),
+    workerCount = BackgroundGeometryWorker.workerCountForDeviceTier(deviceTier),
     tidProvider = { Process.myTid() },
     onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
 )
