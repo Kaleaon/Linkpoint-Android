@@ -1878,10 +1878,25 @@ class Prefs(
         unifiedVisualPresetsJson = app.linkpoint.viewer.UnifiedVisualPresetCodec.encode(presets)
     }
 
-    fun loadPhototoolsSkyState(): app.linkpoint.viewer.PhototoolsSkyState = app.linkpoint.viewer.PhototoolsSkyStateCodec.decode(phototoolsSkyStateJson)
+    fun loadPhototoolsSkyState(): app.linkpoint.viewer.PhototoolsSkyState {
+        val decoded = app.linkpoint.viewer.PhototoolsSkyStateCodec.decode(phototoolsSkyStateJson)
+        return if (decoded.activeAssetId != null) {
+            decoded.copy(
+                activePreset = "Region",
+                activeAssetId = null,
+            )
+        } else {
+            decoded
+        }
+    }
 
     fun savePhototoolsSkyState(state: app.linkpoint.viewer.PhototoolsSkyState) {
-        phototoolsSkyStateJson = app.linkpoint.viewer.PhototoolsSkyStateCodec.encode(state)
+        val persisted = if (state.activeAssetId != null) {
+            state.copy(activeAssetId = null)
+        } else {
+            state
+        }
+        phototoolsSkyStateJson = app.linkpoint.viewer.PhototoolsSkyStateCodec.encode(persisted)
     }
 
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */

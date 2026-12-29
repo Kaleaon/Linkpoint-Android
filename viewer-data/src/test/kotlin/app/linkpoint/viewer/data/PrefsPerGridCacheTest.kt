@@ -964,5 +964,150 @@ class PrefsPerGridCacheTest {
         assertTrue(prefs.loadSavedAccounts().none { it.gridKey == aliasingCustomGrid.key })
     }
 
+    @Test
+    fun saveAndLoadPhototoolsSkyStateOmitActiveAssetIdFromDiskWhilePreservingBuiltInPresetAndSunAngles() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+
+        prefs.savePhototoolsSkyState(
+            app.linkpoint.viewer.PhototoolsSkyState(
+                activePreset = "Golden Hour",
+                sunAzimuthDeg = 245f,
+                sunElevationDeg = 18f,
+                activeAssetId = assetId,
+            ),
+        )
+        assertFalse(prefs.phototoolsSkyStateJson.contains(assetId.toString()))
+        val loaded = prefs.loadPhototoolsSkyState()
+        assertEquals("Golden Hour", loaded.activePreset)
+        assertEquals(245f, loaded.sunAzimuthDeg, 0.001f)
+        assertEquals(18f, loaded.sunElevationDeg, 0.001f)
+        assertNull(loaded.activeAssetId)
+
+        // Legacy persisted JSON that still carries activeAssetId must strip it on load and reset activePreset to Region.
+        prefs.phototoolsSkyStateJson = """{"v":1,"activePreset":"GridA Sky","sunAzimuthDeg":120.0,"sunElevationDeg":32.0,"activeAssetId":"$assetId"}"""
+        val migrated = prefs.loadPhototoolsSkyState()
+        assertEquals("Region", migrated.activePreset)
+        assertEquals(120f, migrated.sunAzimuthDeg, 0.001f)
+        assertEquals(32f, migrated.sunElevationDeg, 0.001f)
+        assertNull(migrated.activeAssetId)
+    }
+
+    @Test
+    fun removeAndUpdateCustomGridStripUnifiedPresetSkyAssetsOnlyWhenGridScopeIsUnused() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val gridA = Grid(
+            key = "custom_grid_a",
+            label = "Custom Grid A",
+            loginUrl = "https://login.grida.example:8002/",
+        )
+        val gridB = Grid(
+            key = "custom_grid_b",
+            label = "Custom Grid B",
+            loginUrl = "https://login.gridb.example:8002/",
+        )
+        val osgridAlias = Grid(
+            key = LoginClient.customGridKey(Grid.OSGRID.loginUrl, "osgrid-sky-alias"),
+            label = "OSgrid Alias",
+            loginUrl = "HTTPS://LOGIN.OSGRID.ORG:443/",
+        )
+        val _ = prefs.addCustomGrid(gridA)
+        val _ = prefs.addCustomGrid(gridB)
+        val _ = prefs.addCustomGrid(osgridAlias)
+
+        val scopeA = GridCacheKey.fromGrid(gridA)
+        val scopeB = GridCacheKey.fromGrid(gridB)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val assetA = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val assetB = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val assetOsgrid = UUID.fromString("33333333-3333-4333-8333-333333333333")
+
+        prefs.saveUnifiedVisualPresets(
+            listOf(
+                app.linkpoint.viewer.UnifiedVisualPreset(
+                    id = "preset-a",
+                    name = "Grid A Scene",
+                    sky = app.linkpoint.viewer.UnifiedSkySnapshot(
+                        activePreset = "Grid A Inventory Sky",
+                        sunAzimuthDeg = 210f,
+                        sunElevationDeg = 22f,
+                        activeAssetId = assetA,
+                        activeAssetGridKey = scopeA,
+                    ),
+                    look = app.linkpoint.core.scene.CinematicLookSettings(exposureEv = 0.5f),
+                ),
+                app.linkpoint.viewer.UnifiedVisualPreset(
+                    id = "preset-b",
+                    name = "Grid B Scene",
+                    sky = app.linkpoint.viewer.UnifiedSkySnapshot(
+                        activePreset = "Grid B Inventory Sky",
+                        sunAzimuthDeg = 110f,
+                        sunElevationDeg = 40f,
+                        activeAssetId = assetB,
+                        activeAssetGridKey = scopeB,
+                    ),
+                ),
+                app.linkpoint.viewer.UnifiedVisualPreset(
+                    id = "preset-osgrid",
+                    name = "OSgrid Scene",
+                    sky = app.linkpoint.viewer.UnifiedSkySnapshot(
+                        activePreset = "OSgrid Inventory Sky",
+                        sunAzimuthDeg = 90f,
+                        sunElevationDeg = 35f,
+                        activeAssetId = assetOsgrid,
+                        activeAssetGridKey = osgridScope,
+                    ),
+                ),
+                app.linkpoint.viewer.UnifiedVisualPreset(
+                    id = "preset-builtin",
+                    name = "Built-in Sunset",
+                    sky = app.linkpoint.viewer.UnifiedSkySnapshot(
+                        activePreset = "Sunset",
+                        sunAzimuthDeg = 265f,
+                        sunElevationDeg = 6f,
+                        activeAssetId = null,
+                        activeAssetGridKey = null,
+                    ),
+                ),
+            ),
+        )
+
+        // 1. Removing an aliased custom grid (OSgrid alias) must preserve OSgrid's preset sky asset.
+        val _ = prefs.removeCustomGrid(osgridAlias.key)
+        val afterAliasDelete = prefs.loadUnifiedVisualPresets().associateBy { it.id }
+        assertEquals(assetOsgrid, afterAliasDelete["preset-osgrid"]?.sky?.activeAssetId)
+        assertEquals(osgridScope, afterAliasDelete["preset-osgrid"]?.sky?.activeAssetGridKey)
+        assertEquals("OSgrid Inventory Sky", afterAliasDelete["preset-osgrid"]?.sky?.activePreset)
+
+        // 2. Removing an unaliased custom grid (Grid A) must strip Grid A's sky asset and reset activePreset to Region,
+        //    while preserving sun angles, other domains, Grid B's preset, and built-in presets.
+        val _ = prefs.removeCustomGrid(gridA.key)
+        val afterGridADelete = prefs.loadUnifiedVisualPresets().associateBy { it.id }
+        val cleanedA = requireNotNull(afterGridADelete["preset-a"])
+        assertEquals("Region", cleanedA.sky?.activePreset)
+        assertNull(cleanedA.sky?.activeAssetId)
+        assertNull(cleanedA.sky?.activeAssetGridKey)
+        assertEquals(210f, cleanedA.sky?.sunAzimuthDeg ?: 0f, 0.001f)
+        assertEquals(22f, cleanedA.sky?.sunElevationDeg ?: 0f, 0.001f)
+        assertEquals(0.5f, cleanedA.look?.exposureEv ?: 0f, 0.001f)
+        assertEquals(assetB, afterGridADelete["preset-b"]?.sky?.activeAssetId)
+        assertEquals(scopeB, afterGridADelete["preset-b"]?.sky?.activeAssetGridKey)
+        assertEquals("Sunset", afterGridADelete["preset-builtin"]?.sky?.activePreset)
+
+        // 3. Updating Grid B to a new login URI (changing its GridCacheKey) when oldScope is unused must strip Grid B's sky asset.
+        val _ = prefs.updateCustomGrid(
+            gridB.key,
+            gridB.copy(loginUrl = "https://login.gridb-v2.example:8002/"),
+        )
+        val afterGridBUpdate = prefs.loadUnifiedVisualPresets().associateBy { it.id }
+        val cleanedB = requireNotNull(afterGridBUpdate["preset-b"])
+        assertEquals("Region", cleanedB.sky?.activePreset)
+        assertNull(cleanedB.sky?.activeAssetId)
+        assertNull(cleanedB.sky?.activeAssetGridKey)
+        assertEquals(assetOsgrid, afterGridBUpdate["preset-osgrid"]?.sky?.activeAssetId)
+    }
+
     private fun PerGridTestSharedPreferences.keysContaining(fragment: String): Boolean = data.keys.any { it.contains(fragment) && it != "custom_grids" && it != "saved_account_profiles" }
 }

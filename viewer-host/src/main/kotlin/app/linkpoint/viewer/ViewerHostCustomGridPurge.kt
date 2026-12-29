@@ -125,6 +125,7 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
         activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
 
     if (shouldPurgeOldCacheKey) {
+        unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
         val _ = EventReminderScheduler.cancelRemindersForGrid(
             context = app,
             gridScope = oldCacheKey,
