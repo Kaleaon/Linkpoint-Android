@@ -377,6 +377,13 @@ interface ViewerSessionInventoryApi {
 
     /** Side-effect-free check for whether RLVa permits editing the target object. */
     fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean
+
+    /**
+     * Side-effect-free check for whether RLVa blocks land or parcel pass purchases
+     * (`@buy=n`, `@pay=n`, `@interact=n`). Returns the blocking [SessionNoticeReason],
+     * or `null` when allowed.
+     */
+    fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean = rlva.enabled): SessionNoticeReason?
     fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean = rlva.enabled,
@@ -556,4 +563,16 @@ interface ViewerSessionInventoryApi {
         position: Vec3 = Vec3.ZERO,
         rlvaEnabled: Boolean = rlva.enabled,
     ): RlvaTouchReach
+
+    /**
+     * Side-effect-free unified RLVa check for viewport click actions and first-click Shared Media.
+     */
+    fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long = 0L,
+        objectId: UUID? = null,
+        position: Vec3 = Vec3.ZERO,
+        isFirstClickMedia: Boolean = false,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaClickActionDecision
 }

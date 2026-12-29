@@ -386,6 +386,30 @@ class ArSpatialInspectorModelsTest {
             ),
         )
         assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
+                allowScreenSpaceRefraction = true,
+                allowLitBlend = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
+                allowScreenSpaceRefraction = false,
+                allowLitBlend = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT,
+                allowScreenSpaceRefraction = false,
+                allowLitBlend = false,
+            ),
+        )
+        assertEquals(
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
             resolveArInspectorFaceShader(
                 shader = WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,

@@ -419,6 +419,20 @@ class ReflectionProbeRenderingTest {
             "material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);" in rawMirrorMat,
         )
         assertTrue(
+            "prim_mirror.mat must normalize legacy specular chromaticity with specPeak guard",
+            "vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must wire linearized specChroma into material.specularColorFactor in legacy branch and vec3(1.0) in glTF branch",
+            "material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));" in rawMirrorMat &&
+                "material.specularColorFactor = vec3(1.0);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must apply material.specularColorFactor to dielectricF0 before computing mirrorF0",
+            "vec3 mirrorDielectricF0 = min(vec3(dielectricF0) * material.specularColorFactor, vec3(1.0));" in rawMirrorMat &&
+                "vec3 mirrorF0 = mix(mirrorDielectricF0, material.baseColor.rgb, material.metallic);" in rawMirrorMat,
+        )
+        assertTrue(
             "prim_mirror.mat must restore dielectric diffuse IBL via 2-band SH",
             "uIblDiffuseSh0" in rawMirrorMat &&
                 "uIblDiffuseSh3" in rawMirrorMat &&

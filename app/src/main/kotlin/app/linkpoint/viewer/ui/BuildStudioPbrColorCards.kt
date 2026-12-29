@@ -338,6 +338,7 @@ internal fun rememberBuildStudioColorSamplerState(
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeViewportRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var activeCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
+    var pendingCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var captureInFlight by remember { mutableStateOf(false) }
 
     val hasRequestedCameraPermission: () -> Boolean = { host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested }
@@ -349,6 +350,27 @@ internal fun rememberBuildStudioColorSamplerState(
         reason = CameraPermissionReason.COLOR_EYEDROPPER,
         hasRequestedPermission = hasRequestedCameraPermission,
         markPermissionRequested = markCameraPermissionRequested,
+        onGranted = {
+            cameraPermissionGranted = true
+            cameraPermissionDenied = false
+            cameraPermissionPermanentlyDenied = false
+            pendingCameraRequest?.let {
+                activeCameraRequest = it
+                pendingCameraRequest = null
+            }
+        },
+        onDenied = {
+            cameraPermissionGranted = false
+            cameraPermissionDenied = true
+            cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                granted = false,
+                shouldShowRationale = shouldShowCameraRationale(ctx),
+            )
+            pendingCameraRequest?.let {
+                activeCameraRequest = it
+                pendingCameraRequest = null
+            }
+        },
     )
 
     DisposableEffect(lifecycleOwner, ctx) {
@@ -367,28 +389,16 @@ internal fun rememberBuildStudioColorSamplerState(
     }
 
     fun requestCameraPermissionForEyedropper(pendingRequest: ActiveColorSampleRequest? = null) {
-        cameraPermissionRequester.request(
-            onGranted = {
-                cameraPermissionGranted = true
-                cameraPermissionDenied = false
-                cameraPermissionPermanentlyDenied = false
-                pendingRequest?.let { activeCameraRequest = it }
-            },
-            onDenied = {
-                cameraPermissionGranted = false
-                cameraPermissionDenied = true
-                cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-                    granted = false,
-                    shouldShowRationale = shouldShowCameraRationale(ctx),
-                )
-                pendingRequest?.let { activeCameraRequest = it }
-            },
-        )
+        if (pendingRequest != null) {
+            pendingCameraRequest = pendingRequest
+        }
+        cameraPermissionRequester.request()
     }
 
     fun closeCameraEyedropper() {
         cameraPermissionRequester.dismissRecovery()
         activeCameraRequest = null
+        pendingCameraRequest = null
         cameraPermissionPermanentlyDenied = false
     }
 

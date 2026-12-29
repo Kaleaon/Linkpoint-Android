@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
@@ -80,6 +81,8 @@ internal class LindenPaymentModalState(
     val lp: LinkpointColors,
     val balance: Int?,
     val isConnected: Boolean,
+    val payBlockedByRlva: Boolean = false,
+    val payBlockedMessage: String? = null,
     val biometricPaymentEnabled: Boolean,
     val biometricPaymentThreshold: Int,
     val spendGuardrails: LindenSpendGuardrailConfig,
@@ -511,7 +514,7 @@ private fun LindenPaymentEntryFooterSection(
             validation = evaluation.validation,
             isConnected = isConnected,
             recipientNameVerified = recipientNameVerified,
-        )
+        ) && !payBlockedByRlva
         val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
         ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -528,12 +531,21 @@ private fun LindenPaymentEntryFooterSection(
             ThemedButton(
                 enabled = canReview,
                 onClick = {
+                    if (payBlockedByRlva) {
+                        submitError = payBlockedMessage
+                        return@ThemedButton
+                    }
                     submitError = null
                     submitRejectedReason = null
                     step = PaymentModalStep.CONFIRM
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        if (payBlockedByRlva && payBlockedMessage != null) {
+                            stateDescription = payBlockedMessage
+                        }
+                    }
                     .testTag("payment_review_button"),
             ) {
                 Text(
@@ -677,7 +689,7 @@ private fun LindenPaymentConfirmActionsRow(
                 guardrailAcknowledged = guardrailAcknowledged,
                 isConnected = isConnected,
                 recipientNameVerified = recipientNameVerified,
-            ) && !authenticatingBiometric
+            ) && !authenticatingBiometric && !payBlockedByRlva
         val biometricPromptTitle = stringResource(
             R.string.commerce_linden_payment_biometric_title,
             confirmedAmount,
@@ -763,6 +775,10 @@ private fun LindenPaymentConfirmActionsRow(
             ThemedButton(
                 enabled = canConfirmSend,
                 onClick = {
+                    if (payBlockedByRlva) {
+                        submitError = payBlockedMessage
+                        return@ThemedButton
+                    }
                     if (target is PaymentTarget.AssetUploadFee) {
                         uploadConfirmed = true
                         onDismiss()
@@ -819,6 +835,11 @@ private fun LindenPaymentConfirmActionsRow(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        if (payBlockedByRlva && payBlockedMessage != null) {
+                            stateDescription = payBlockedMessage
+                        }
+                    }
                     .testTag("payment_confirm_send_button"),
             ) {
                 val formattedConfirmedAmount = LocaleFormatters.isolateLtr(
@@ -928,6 +949,12 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
             ) {
                 if (!isConnected) {
                     SimulatorReconnectingBanner(testTag = "payment_reconnecting_banner")
+                }
+                if (payBlockedByRlva && payBlockedMessage != null) {
+                    CommerceRlvaBlockedBanner(
+                        message = payBlockedMessage,
+                        testTag = "payment_rlva_blocked_banner",
+                    )
                 }
                 PaymentTargetSummaryCard(
                     target = target,

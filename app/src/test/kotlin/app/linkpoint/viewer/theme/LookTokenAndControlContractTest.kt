@@ -1542,7 +1542,11 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/StargateCommandShell.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicWinampShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicWin95Shell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicFrutigerAeroShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicPspXmbShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicMacAquaShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
@@ -2132,7 +2136,9 @@ class LookTokenAndControlContractTest {
             "LinkpointAsyncStateView.kt must contain zero raw Surface calls",
             rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
         )
-        val destSrc = readAppSource(migratedFiles[2])
+        val destSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt") +
+            "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleSeverityToggleChip.kt")
         // The All counter and the three severity counters share
         // GridConsoleSeverityToggleChip, which applies look.badgeShape
         // once for all four call sites. One findAll distinguishes both

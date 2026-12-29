@@ -655,9 +655,25 @@ class ParcelAudioBarComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
 
-        // 4. Non-Liquid Glass floating bar (0.dp corner radius) retains bottom divider
+        // 4. Floating ORBITAL capsule suppresses bottom divider while docked ORBITAL retains it
         composeRule.runOnUiThread {
             activePack = LayoutPacks.ORBITAL
+            floatingOverlay = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            floatingOverlay = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+
+        // 5. Non-capsule floating bar (0.dp corner radius) retains bottom divider
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.DEFAULT
             floatingOverlay = true
             highContrast = true
         }
