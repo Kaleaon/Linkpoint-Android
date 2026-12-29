@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -366,10 +370,12 @@ fun WorldMinimapOverlay(
     val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
+    var panelHasFocus by remember { mutableStateOf(false) }
     NonModalPanelFocusEffect(
         panelFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = state.visible,
+        panelHasFocus = { panelHasFocus },
     )
     val currentSelfPosState by rememberUpdatedState(selfPosState)
     val currentCameraYawRadState by rememberUpdatedState(cameraYawRadState)
@@ -478,6 +484,7 @@ fun WorldMinimapOverlay(
         val stackCollapsedHeader = chromeMetrics.stackCollapsedHeader
         ThemedHudSurface(
             modifier = modifier
+                .onFocusChanged { panelHasFocus = it.hasFocus }
                 .then(widthModifier)
                 .then(heightConstraintModifier)
                 .defaultMinSize(minHeight = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
@@ -597,6 +604,7 @@ fun WorldMinimapOverlay(
 
     ThemedHudSurface(
         modifier = modifier
+            .onFocusChanged { panelHasFocus = it.hasFocus }
             .then(widthModifier)
             .then(heightConstraintModifier)
             .semantics { paneTitle = miniMapLabel }
@@ -604,8 +612,21 @@ fun WorldMinimapOverlay(
         accentColor = cs.primary,
         showTopStrip = true,
     ) {
-        Box {
-            Column(modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+        BoxWithConstraints {
+            val verticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+            val chromeBudgetDp = if (stackExpandedHeader) 220.dp else 132.dp
+            val effectiveRadarCanvasSize = if (maxHeight.value.isFinite() && maxHeight < radarCanvasSize + chromeBudgetDp) {
+                (maxHeight - chromeBudgetDp).coerceIn(48.dp, radarCanvasSize)
+            } else {
+                radarCanvasSize
+            }
+            val needsCompactScroll = maxHeight.value.isFinite() && maxHeight <= effectiveRadarCanvasSize + chromeBudgetDp
+            Column(
+                modifier = Modifier
+                    .then(if (needsCompactScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(verticalPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
                 MinimapExpandedHeader(
                     stackExpandedHeader = stackExpandedHeader,
                     state = state,
@@ -650,7 +671,7 @@ fun WorldMinimapOverlay(
                 val maxPanExclusionHeightPx = with(LocalDensity.current) { MINIMAP_PAN_EXCLUSION_MAX_HEIGHT.toPx() }
                 Box(
                     modifier = Modifier
-                        .size(radarCanvasSize)
+                        .size(effectiveRadarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
                         .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyScope, background = cs.background))

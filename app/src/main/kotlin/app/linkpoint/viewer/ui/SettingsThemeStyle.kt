@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.brutalistAwareBorderColor
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -252,7 +253,7 @@ internal fun resolveSettingsAccentBadgeColors(
     val border = if (layout.navChrome == NavChrome.TOP_PIVOT) {
         null
     } else {
-        look.borderStroke(color = accent.copy(alpha = 0.55f), containerColor = bg)
+        look.borderStroke(color = look.brutalistAwareBorderColor(accent, alpha = 0.55f), containerColor = bg)
     }
     return SettingsAccentBadgeColors(
         containerColor = bg,

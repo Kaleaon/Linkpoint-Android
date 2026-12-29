@@ -710,7 +710,7 @@ internal fun resolvePresetGroupCardBorder(
     null
 } else {
     look.borderStroke(
-        color = groupAccent.copy(alpha = 0.72f),
+        color = look.brutalistAwareBorderColor(groupAccent, alpha = 0.72f),
         width = look.emphasisBorderWidth(1.5.dp),
     )
 }

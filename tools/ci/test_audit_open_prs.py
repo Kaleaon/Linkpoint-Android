@@ -7524,10 +7524,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         ci_on = ci_wf.get("on", ci_wf.get("true"))
         ci_event_types = ci_on["pull_request"]["types"]
         self.assertEqual(set(ci_event_types), {"opened", "synchronize", "reopened", "ready_for_review", "closed"})
-        verify_if = str(ci_wf["jobs"]["verify"].get("if") or "")
+        self.assertNotIn("concurrency", ci_wf)
+        ci_jobs = ci_wf["jobs"]
+        verify_if = str(ci_jobs["verify"].get("if") or "")
         self.assertNotIn("duplicate-pr", verify_if)
         self.assertNotIn("label", verify_if)
-        ci_group_expr = str((ci_wf.get("concurrency") or {}).get("group") or "")
+        ci_group_expr = str((ci_jobs["verify"].get("concurrency") or {}).get("group") or "")
+        guardrails_conc = ci_jobs["main-static-guardrails"].get("concurrency") or {}
+        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         eval_group = WorkflowConfigTest._eval_gha_concurrency_group
 
         # Label-only changes have no CI run and cannot take its concurrency slot.

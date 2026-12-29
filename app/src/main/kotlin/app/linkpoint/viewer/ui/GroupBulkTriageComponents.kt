@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -325,35 +327,34 @@ internal fun GroupMembersBulkActionBar(
             .testTag("group_members_bulk_action_bar"),
     ) {
         ThemedHorizontalDivider()
-        Row(
+        ThemedSelectionActionBar(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = cs.surfaceContainer,
+            contentPadding = PaddingValues(
+                horizontal = density.screenPadding,
+                vertical = density.menuItemVerticalPadding,
+            ),
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
             modifier = Modifier
-                .fillMaxWidth()
-                .then(if (applyOverlayBottomPadding) Modifier.shellOverlayBottomPadding() else Modifier)
-                .padding(
-                    horizontal = density.screenPadding,
-                    vertical = density.menuItemVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.group_members_selected_count,
-                    selectedCount,
-                    selectedCount,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("group_members_selected_count_label"),
-            )
-            ThemedFlowActionRow(
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
+                .then(if (applyOverlayBottomPadding) Modifier.shellOverlayBottomPadding() else Modifier),
+            summary = {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.group_members_selected_count,
+                        selectedCount,
+                        selectedCount,
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("group_members_selected_count_label"),
+                )
+            },
+            actions = {
                 if (canManageRoles) {
                     ThemedButton(
                         onClick = onBulkRoles,
@@ -397,8 +398,8 @@ internal fun GroupMembersBulkActionBar(
                         Text(stringResource(R.string.group_members_bulk_action_ban))
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -636,10 +637,10 @@ internal fun BulkAssignRolesDialog(
             }
 
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_bulk_roles_error"),
                 )

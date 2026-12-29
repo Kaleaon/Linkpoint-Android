@@ -1,14 +1,35 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -20,8 +41,10 @@ import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -142,5 +165,156 @@ class PhototoolsStudioLightComposeTest {
         }
         val _ = composeRule.onNodeWithTag("phototools_studio_light_thermal_cap")
             .assertExists()
+    }
+
+    @Test
+    fun presetsAndGelSwatchesStayWithin320dpBounds() {
+        val state = StudioLightState.fromPreset(StudioLightPreset.REMBRANDT, enabled = true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .verticalScroll(rememberScrollState())
+                        .testTag("studio_rig_320dp_container"),
+                ) {
+                    PhototoolsStudioLightRigSection(
+                        studioLight = state,
+                        thermalCapActive = false,
+                        onStudioLightChange = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val containerBounds = composeRule
+            .onNodeWithTag("studio_rig_320dp_container")
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        val _ = composeRule.onNodeWithTag("phototools_studio_presets_row").assertExists()
+        for (preset in StudioLightPreset.entries) {
+            val node = composeRule
+                .onNodeWithTag("phototools_studio_preset_${preset.id}")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Preset ${preset.id} left (${bounds.left}) should be >= container left (${containerBounds.left})",
+                bounds.left >= containerBounds.left - 1f,
+            )
+            assertTrue(
+                "Preset ${preset.id} right (${bounds.right}) should be <= container right (${containerBounds.right})",
+                bounds.right <= containerBounds.right + 1f,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_studio_gel_swatches").assertExists()
+        for (swatch in StudioLightGelSwatch.entries) {
+            val node = composeRule
+                .onNodeWithTag("phototools_studio_gel_${swatch.id}")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Gel swatch ${swatch.id} left (${bounds.left}) should be >= container left (${containerBounds.left})",
+                bounds.left >= containerBounds.left - 1f,
+            )
+            assertTrue(
+                "Gel swatch ${swatch.id} right (${bounds.right}) should be <= container right (${containerBounds.right})",
+                bounds.right <= containerBounds.right + 1f,
+            )
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun orbitPadSupportsDpadCaptureSteppingAndTalkBackCustomActions() {
+        val initial = StudioLightState.fromPreset(StudioLightPreset.REMBRANDT, enabled = true)
+        var rigState by mutableStateOf(
+            initial.copy(
+                key = initial.key.copy(enabled = false),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsStudioLightRigSection(
+                        studioLight = rigState,
+                        thermalCapActive = false,
+                        onStudioLightChange = { rigState = it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pad = composeRule.onNodeWithTag("phototools_studio_orbit_pad")
+        val _ = pad.performScrollTo().requestFocus()
+        composeRule.waitForIdle()
+        val _ = pad.assertIsFocused()
+        val _ = pad.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+        // Enter capture with DirectionCenter
+        val _ = pad.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = pad.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = pad.assert(
+            SemanticsMatcher("orbit pad stateDescription includes readout and capture state") { node ->
+                val stateDesc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                stateDesc != null && stateDesc.contains("45") && stateDesc.contains("32")
+            },
+        )
+
+        // Step azimuth right and elevation up — also enables the previously disabled Key slot
+        val startAz = rigState.key.azimuthDegrees
+        val startEl = rigState.key.elevationDegrees
+        val _ = pad.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertTrue("D-pad stepping should enable a disabled light slot", rigState.key.enabled)
+        assertTrue("DirectionRight should increase azimuth", rigState.key.azimuthDegrees > startAz)
+
+        val azAfterRight = rigState.key.azimuthDegrees
+        val _ = pad.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        assertTrue("DirectionUp should increase elevation", rigState.key.elevationDegrees > startEl)
+
+        val elAfterUp = rigState.key.elevationDegrees
+        val _ = pad.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertTrue("DirectionLeft should decrease azimuth", rigState.key.azimuthDegrees < azAfterRight)
+
+        val _ = pad.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        assertTrue("DirectionDown should decrease elevation", rigState.key.elevationDegrees < elAfterUp)
+
+        // Exit capture with Back while retaining focus on the orbit pad
+        val _ = pad.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = pad.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        val _ = pad.assertIsFocused()
+
+        // Verify TalkBack customActions step azimuth and elevation without touch drag
+        val actions = pad.fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
+        assertNotNull("Orbit pad should expose TalkBack customActions", actions)
+        assertEquals(4, actions!!.size)
+        val azBeforeAction = rigState.key.azimuthDegrees
+        val elBeforeAction = rigState.key.elevationDegrees
+        val orbitRight = actions.first { it.label.contains("Right", ignoreCase = true) }
+        val orbitUp = actions.first { it.label.contains("Up", ignoreCase = true) }
+        composeRule.runOnUiThread {
+            assertTrue(orbitRight.action())
+        }
+        composeRule.waitForIdle()
+        assertTrue("TalkBack Orbit Right should increase azimuth", rigState.key.azimuthDegrees > azBeforeAction)
+        composeRule.runOnUiThread {
+            assertTrue(orbitUp.action())
+        }
+        composeRule.waitForIdle()
+        assertTrue("TalkBack Orbit Up should increase elevation", rigState.key.elevationDegrees > elBeforeAction)
     }
 }

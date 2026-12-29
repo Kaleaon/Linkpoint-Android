@@ -13,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -39,7 +39,7 @@ internal fun TelemetryVerbositySettingsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = look.densityTokens
+    val density = LocalLinkpointDensity.current
     val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val roundedDistance = drawDistanceMeters.roundToInt()
 
@@ -115,8 +115,11 @@ internal fun TelemetryVerbositySettingsCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            .padding(
+                                horizontal = density.cardPadding,
+                                vertical = density.rowVerticalPadding,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),

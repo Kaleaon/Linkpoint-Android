@@ -42,6 +42,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
@@ -132,10 +134,10 @@ internal fun DofTapFocusReticleOverlay(
                     )
                 }
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CHIP,
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
-                    borderColor = cs.onSurface.copy(alpha = 0.14f),
+                    borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier.padding(top = densityTokens.microSpacing),
@@ -218,10 +220,10 @@ internal fun DofTapFocusReticleOverlay(
                 }
 
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CHIP,
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
-                    borderColor = reticleAccent.copy(alpha = 0.48f),
+                    borderColor = cs.themedBorderTint(reticleAccent, alpha = 0.48f),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -246,13 +248,17 @@ internal fun DofTapFocusReticleOverlay(
                 if (tapTarget.isTrackableEntity) {
                     ThemedSurface(
                         onClick = onToggleTrackSubject,
-                        role = ThemedSurfaceRole.CHIP,
+                        role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = if (isTracking) reticleAccent.copy(alpha = 0.22f) else reticleGlassSurface,
-                        borderColor = if (isTracking) {
-                            reticleAccent.copy(alpha = 0.65f)
+                        containerColor = if (isTracking) {
+                            cs.themedSurfaceTint(reticleAccent, alpha = 0.22f)
                         } else {
-                            cs.onSurface.copy(alpha = 0.18f)
+                            reticleGlassSurface
+                        },
+                        borderColor = if (isTracking) {
+                            cs.themedBorderTint(reticleAccent, alpha = 0.65f)
+                        } else {
+                            cs.themedBorderTint(cs.onSurface, alpha = 0.18f, opaqueFallback = cs.outlineVariant)
                         },
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
@@ -279,9 +285,9 @@ internal fun DofTapFocusReticleOverlay(
                             Text(
                                 text = stringResource(
                                     if (isTracking) {
-                                        R.string.world_phototools_dof_tracking_active
-                                    } else {
                                         R.string.world_phototools_dof_track_subject
+                                    } else {
+                                        R.string.world_phototools_dof_track_subject_cd
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
@@ -304,10 +310,10 @@ internal fun DofTapFocusReticleOverlay(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.BAR,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.badgeShape,
                 containerColor = reticleGlassSurface,
-                borderColor = cs.onSurface.copy(alpha = 0.14f),
+                borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                 shadowElevation = look.cardElevation,
                 modifier = Modifier
                     .safeTopBarPadding()
@@ -325,9 +331,9 @@ internal fun DofTapFocusReticleOverlay(
                     ),
                 ) {
                     val promptRes = when (captureSlot) {
-                        DofTapFocusCaptureSlot.ACTIVE -> R.string.world_phototools_dof_tap_prompt
-                        DofTapFocusCaptureSlot.POINT_A -> R.string.world_phototools_dof_tap_prompt_a
-                        DofTapFocusCaptureSlot.POINT_B -> R.string.world_phototools_dof_tap_prompt_b
+                        DofTapFocusCaptureSlot.ACTIVE -> R.string.world_phototools_dof_tap_focus_prompt
+                        DofTapFocusCaptureSlot.POINT_A -> R.string.world_phototools_dof_tap_focus_prompt_a
+                        DofTapFocusCaptureSlot.POINT_B -> R.string.world_phototools_dof_tap_focus_prompt_b
                     }
                     Text(
                         text = stringResource(promptRes),
@@ -338,10 +344,10 @@ internal fun DofTapFocusReticleOverlay(
                     )
                     ThemedSurface(
                         onClick = onDoneTapFocus,
-                        role = ThemedSurfaceRole.CHIP,
+                        role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
-                        containerColor = cs.onSurface.copy(alpha = 0.14f),
-                        borderColor = cs.onSurface.copy(alpha = 0.14f),
+                        containerColor = cs.themedSurfaceTint(cs.onSurface, alpha = 0.14f),
+                        borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -356,7 +362,7 @@ internal fun DofTapFocusReticleOverlay(
                             ),
                         ) {
                             Text(
-                                text = stringResource(R.string.world_phototools_dof_tap_done),
+                                text = stringResource(R.string.world_phototools_dof_done),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = reticlePrimaryInk,

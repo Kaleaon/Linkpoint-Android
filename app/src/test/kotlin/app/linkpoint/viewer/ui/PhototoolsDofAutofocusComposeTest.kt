@@ -1,8 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.DofTapFocusTarget
@@ -29,6 +35,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -302,5 +309,156 @@ class PhototoolsDofAutofocusComposeTest {
         assertTrue(trackingToggled)
         assertTrue(doneClicked)
         assertFalse(look.dofRackFocus.activePull != null)
+    }
+
+    @Test
+    fun phototoolsDofControlsPreservesTrackSubjectAndCollectsLiveFlow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val liveDistanceFlow = MutableStateFlow(4.6f)
+        var currentLook by mutableStateOf(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.AUTO,
+                dofFocusDistanceMeters = 2.5f,
+            ),
+        )
+        val emitted = mutableListOf<CinematicLookSettings>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsDofControls(
+                        cinematicLook = currentLook,
+                        liveDofFocusDistanceMeters = null,
+                        liveDofFocusDistanceMetersFlow = liveDistanceFlow,
+                        enabled = true,
+                        onUpdateLook = { next ->
+                            emitted += next
+                            currentLook = next
+                        },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_dof_mode_track_subject")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(DofFocusMode.TRACK_SUBJECT, emitted.last().dofFocusMode)
+        assertEquals(4.6f, emitted.last().dofFocusDistanceMeters, 1e-4f)
+        val _ = composeRule.onNodeWithTag("phototools_dof_mode_track_subject").assertIsSelected()
+
+        liveDistanceFlow.value = 7.8f
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
+            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 7.8f))
+
+        val _ = composeRule.onNodeWithTag("phototools_dof_mode_locked")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(DofFocusMode.LOCKED, emitted.last().dofFocusMode)
+        assertEquals(7.8f, emitted.last().dofFocusDistanceMeters, 1e-4f)
+    }
+
+    @Test
+    fun phototoolsDofControlsTrackSubjectFallsBackAndClampsWhenLiveFlowIsNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var liveDistance by mutableStateOf<Float?>(5.2f)
+        var currentLook by mutableStateOf(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.TRACK_SUBJECT,
+                dofFocusDistanceMeters = 999f,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsDofControls(
+                        cinematicLook = currentLook,
+                        liveDofFocusDistanceMeters = liveDistance,
+                        liveDofFocusDistanceMetersFlow = null,
+                        enabled = true,
+                        onUpdateLook = { currentLook = it },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
+            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 5.2f))
+
+        liveDistance = null
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
+            .assertTextEquals(
+                app.getString(
+                    R.string.world_phototools_dof_distance_meters,
+                    CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                ),
+            )
+
+        currentLook = currentLook.copy(dofFocusDistanceMeters = 0.01f)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
+            .assertTextEquals(
+                app.getString(
+                    R.string.world_phototools_dof_distance_meters,
+                    CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                ),
+            )
+    }
+
+    @Test
+    fun dofTapFocusReticleOverlayDifferentiatesTrackingAndNonTrackingChipLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var currentLook by mutableStateOf(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.TRACK_SUBJECT,
+                dofFocusDistanceMeters = 3.0f,
+                dofTapFocusTarget = DofTapFocusTarget(
+                    distanceMeters = 3.0f,
+                    screenNormX = 0.5f,
+                    screenNormY = 0.5f,
+                    localId = 77L,
+                    trackSubject = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                DofTapFocusReticleOverlay(
+                    cinematicLook = currentLook,
+                    tapFocusPickMode = false,
+                    captureSlot = DofTapFocusCaptureSlot.ACTIVE,
+                    liveFocusDistanceMeters = 3.0f,
+                    onDoneTapFocus = {},
+                    onToggleTrackSubject = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("dof_focus_reticle_track_chip")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertTextEquals(app.getString(R.string.world_phototools_dof_track_subject))
+
+        currentLook = currentLook.copy(
+            dofFocusMode = DofFocusMode.LOCKED,
+            dofTapFocusTarget = currentLook.dofTapFocusTarget?.copy(trackSubject = false),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("dof_focus_reticle_track_chip")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertTextEquals(app.getString(R.string.world_phototools_dof_track_subject_cd))
     }
 }

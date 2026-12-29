@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
@@ -45,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
@@ -495,6 +498,11 @@ internal fun FindLinkRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val rowPadding = PaddingValues(
+        horizontal = LocalLinkpointDensity.current.listSpacing,
+        vertical = LocalLinkpointDensity.current.microSpacing,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
@@ -502,64 +510,65 @@ internal fun FindLinkRow(
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
-            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                action = selectLabel,
-                entity = match.linkItem.name,
-                fallbackEntity = match.folderBreadcrumb,
-            )
-            ThemedCheckbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() },
-                enabled = enabled && match.isMutableInBulk,
-                modifier = Modifier
-                    .semantics { contentDescription = checkboxContentDescription }
-                    .testTag("link_manager_find_cb_${match.linkItem.id}"),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = match.linkItem.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+        val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+            action = selectLabel,
+            entity = match.linkItem.name,
+            fallbackEntity = match.folderBreadcrumb,
+        )
+        AdaptiveContentActionRow(
+            modifier = Modifier.defaultMinSize(minHeight = 56.dp),
+            contentPadding = rowPadding,
+            horizontalSpacing = listSpacing,
+            content = {
+                ThemedCheckbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelect() },
+                    enabled = enabled && match.isMutableInBulk,
+                    modifier = Modifier
+                        .semantics { contentDescription = checkboxContentDescription }
+                        .testTag("link_manager_find_cb_${match.linkItem.id}"),
                 )
-                Text(
-                    text = when {
-                        match.isInCurrentOutfit -> "${match.folderBreadcrumb} · ${stringResource(R.string.link_manager_protected_cof)}"
-                        match.isInLibrary -> "${match.folderBreadcrumb} · ${stringResource(R.string.link_manager_protected_library)}"
-                        else -> match.folderBreadcrumb
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onJump,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("link_manager_jump_${match.linkItem.id}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(stringResource(R.string.link_manager_jump))
-            }
-        }
+                Spacer(modifier = Modifier.width(listSpacing))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = match.linkItem.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            match.isInCurrentOutfit -> "${match.folderBreadcrumb} · ${stringResource(R.string.link_manager_protected_cof)}"
+                            match.isInLibrary -> "${match.folderBreadcrumb} · ${stringResource(R.string.link_manager_protected_library)}"
+                            else -> match.folderBreadcrumb
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            actions = {
+                ThemedButton(
+                    onClick = onJump,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("link_manager_jump_${match.linkItem.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.OpenExternal,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(stringResource(R.string.link_manager_jump))
+                }
+            },
+        )
     }
 }
 
@@ -631,6 +640,11 @@ internal fun BrokenLinkRow(
         BrokenLinkReason.SELF_OR_CYCLE -> stringResource(R.string.link_manager_broken_reason_cycle)
         BrokenLinkReason.TARGET_MISSING -> stringResource(R.string.link_manager_broken_reason_missing)
     }
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val rowPadding = PaddingValues(
+        horizontal = LocalLinkpointDensity.current.listSpacing,
+        vertical = LocalLinkpointDensity.current.microSpacing,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
@@ -638,64 +652,103 @@ internal fun BrokenLinkRow(
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
-            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                action = selectLabel,
-                entity = entry.linkItem.name,
-                fallbackEntity = entry.folderBreadcrumb,
-            )
-            ThemedCheckbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() },
-                enabled = enabled && entry.isDeletableInBulk,
-                modifier = Modifier
-                    .semantics { contentDescription = checkboxContentDescription }
-                    .testTag("link_manager_broken_cb_${entry.linkItem.id}"),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.linkItem.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (entry.isInCurrentOutfit) {
-                        "$reasonLabel · ${stringResource(R.string.link_manager_protected_cof)}"
-                    } else {
-                        reasonLabel
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!entry.isFolderLink) {
-                ThemedButton(
-                    onClick = onReplaceSource,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("link_manager_replace_source_${entry.linkItem.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SwapHoriz,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+        val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+        val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+            action = selectLabel,
+            entity = entry.linkItem.name,
+            fallbackEntity = entry.folderBreadcrumb,
+        )
+        if (!entry.isFolderLink) {
+            AdaptiveContentActionRow(
+                modifier = Modifier.defaultMinSize(minHeight = 56.dp),
+                contentPadding = rowPadding,
+                horizontalSpacing = listSpacing,
+                content = {
+                    ThemedCheckbox(
+                        checked = selected,
+                        onCheckedChange = { onToggleSelect() },
+                        enabled = enabled && entry.isDeletableInBulk,
+                        modifier = Modifier
+                            .semantics { contentDescription = checkboxContentDescription }
+                            .testTag("link_manager_broken_cb_${entry.linkItem.id}"),
                     )
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text(stringResource(R.string.link_manager_replace_source))
+                    Spacer(modifier = Modifier.width(listSpacing))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.linkItem.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (entry.isInCurrentOutfit) {
+                                "$reasonLabel · ${stringResource(R.string.link_manager_protected_cof)}"
+                            } else {
+                                reasonLabel
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = onReplaceSource,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("link_manager_replace_source_${entry.linkItem.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapHoriz,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text(stringResource(R.string.link_manager_replace_source))
+                    }
+                },
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .padding(rowPadding),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedCheckbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelect() },
+                    enabled = enabled && entry.isDeletableInBulk,
+                    modifier = Modifier
+                        .semantics { contentDescription = checkboxContentDescription }
+                        .testTag("link_manager_broken_cb_${entry.linkItem.id}"),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.linkItem.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (entry.isInCurrentOutfit) {
+                            "$reasonLabel · ${stringResource(R.string.link_manager_protected_cof)}"
+                        } else {
+                            reasonLabel
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

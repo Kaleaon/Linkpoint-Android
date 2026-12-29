@@ -12,13 +12,16 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.data.MaterialSwatchDto
+import app.linkpoint.viewer.data.SwatchFaceDto
+import app.linkpoint.viewer.data.SwatchLegacyMaterialDto
+import app.linkpoint.viewer.data.SwatchTextureTransformDto
+import app.linkpoint.viewer.data.decodeMaterialSwatchDtos
+import app.linkpoint.viewer.data.encodeMaterialSwatchDtos
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 /**
@@ -256,12 +259,6 @@ class BuildStudioSwatchSessionRegistry {
 
 object BuildStudioMaterialSwatchLogic {
     const val MAX_SWATCHES = BuildStudioMaterialSwatchSession.MAX_SWATCHES
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
 
     /**
      * Samples the complete material state of [obj] at [faceIndex] from `SimObject.textures`,
@@ -515,7 +512,7 @@ object BuildStudioMaterialSwatchLogic {
 
         val pbrObjectId = targetObject.fullId
         if (channels.pbrMaterial && swatch.hasPbr && pbrObjectId == null) {
-            return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
+            return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE)
         }
         val targetFaces = BuildStudioTextureContracts.resolveTargetFaces(faceIdx, faceCount)
         val currentTe = currentTextureSnapshot.toTextureEntry()
@@ -658,11 +655,11 @@ object BuildStudioMaterialSwatchLogic {
     }
 
     /** Serializes a list of [MaterialSwatch] entries to JSON. */
-    fun encodeSwatchesJson(swatches: List<MaterialSwatch>): String = json.encodeToString(swatches.map(::swatchToDto))
+    fun encodeSwatchesJson(swatches: List<MaterialSwatch>): String = encodeMaterialSwatchDtos(swatches.map(::swatchToDto))
 
     /** Deserializes a list of [MaterialSwatch] entries from JSON, skipping malformed entries. */
     fun decodeSwatchesJson(rawJson: String): List<MaterialSwatch> = runCatching {
-        json.decodeFromString<List<MaterialSwatchDto>>(rawJson).mapNotNull(::dtoToSwatch)
+        decodeMaterialSwatchDtos(rawJson).mapNotNull(::dtoToSwatch)
     }.getOrDefault(emptyList())
 
     private fun swatchToDto(s: MaterialSwatch): MaterialSwatchDto = MaterialSwatchDto(
@@ -774,54 +771,3 @@ object BuildStudioMaterialSwatchLogic {
         )
     }.getOrNull()
 }
-
-@Serializable
-private data class SwatchFaceDto(
-    val textureId: String = FaceAppearance.BLANK_ID.toString(),
-    val color: List<Float> = listOf(1f, 1f, 1f, 1f),
-    val repeatU: Float = 1f,
-    val repeatV: Float = 1f,
-    val offsetU: Float = 0f,
-    val offsetV: Float = 0f,
-    val rotation: Float = 0f,
-    val glow: Float = 0f,
-    val fullbright: Boolean = false,
-    val bumpiness: Int = 0,
-    val shininess: Int = 0,
-    val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
-)
-
-@Serializable
-private data class SwatchTextureTransformDto(
-    val repeatU: Float = 1f,
-    val repeatV: Float = 1f,
-    val offsetU: Float = 0f,
-    val offsetV: Float = 0f,
-    val rotation: Float = 0f,
-)
-
-@Serializable
-private data class SwatchLegacyMaterialDto(
-    val normalMapId: String? = null,
-    val normalTransform: SwatchTextureTransformDto = SwatchTextureTransformDto(),
-    val specularMapId: String? = null,
-    val specularTransform: SwatchTextureTransformDto = SwatchTextureTransformDto(),
-    val specularColor: List<Float> = listOf(1f, 1f, 1f, 1f),
-    val specularExponent: Int = 51,
-    val environmentIntensity: Int = 0,
-    val diffuseAlphaMode: Int = LegacyAlphaMode.BLEND.wireValue,
-    val alphaMaskCutoff: Int = 0,
-)
-
-@Serializable
-private data class MaterialSwatchDto(
-    val id: String,
-    val label: String,
-    val pinned: Boolean = false,
-    val face: SwatchFaceDto,
-    val legacyMaterial: SwatchLegacyMaterialDto? = null,
-    val pbrBaseMaterialId: String? = null,
-    val pbrOverrideGltfJson: String? = null,
-    val sourceObjectName: String? = null,
-    val sourceFaceIndex: Int? = null,
-)

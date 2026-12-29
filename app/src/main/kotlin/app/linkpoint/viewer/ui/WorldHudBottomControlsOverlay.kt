@@ -335,15 +335,15 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     paneTestTag = "world_inline_subview_hinge_pane",
                     modifier = Modifier.fillMaxSize(),
                 ) { overlayMetrics ->
-                    val inlineStartPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                    val inlineEndPad = if (
-                        overlayMetrics.isConstrained &&
+                    val isBookConstrained = overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
-                    ) {
-                        inlineStartPad
-                    } else {
-                        maxOf(inlineStartPad, trailingDrawerClearance)
-                    }
+                    val (inlineStartPad, inlineEndPad) = computeWorldInlineSubViewHorizontalPadding(
+                        baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                        sideToolbarStartClearance = sideToolbarStartClearance,
+                        sideToolbarEndClearance = sideToolbarEndClearance,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        isBookConstrained = isBookConstrained,
+                    )
                     val isTabletopConstrained = overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.TABLETOP
                     val effectiveInlineBottomPadding = clampTabletopOverlayBottomPaddingDp(
@@ -682,6 +682,27 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     } else {
                         Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.VOICE_CAPTIONS)
                     }
+                }
+            }
+            val worldSnackbarBottomClearanceState =
+                app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState.current
+            val chatBarBottomSpacingDp = LocalLinkpointDensity.current.compactSpacing
+            val measuredChatBarHeightDp = if (chatInputBarHeightPxState.intValue > 0) {
+                with(density) { chatInputBarHeightPxState.intValue.toDp() }
+            } else {
+                chatBarMinHeight
+            }
+            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent && !imeVisible) {
+                chatBarBottomSpacingDp + extraHudPadBottom + measuredChatBarHeightDp
+            } else {
+                0.dp
+            }
+            LaunchedEffect(worldSnackbarBottomClearanceState, reportedWorldSnackbarBottomClearanceDp) {
+                worldSnackbarBottomClearanceState?.clearanceDp = reportedWorldSnackbarBottomClearanceDp
+            }
+            DisposableEffect(worldSnackbarBottomClearanceState) {
+                onDispose {
+                    worldSnackbarBottomClearanceState?.clearanceDp = 0.dp
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {

@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -619,8 +620,8 @@ internal fun LureCard(
         LureResponseStatus.DECLINED -> cs.outlineVariant
     }
     val iconContainerColor = when (status) {
-        LureResponseStatus.PENDING -> cs.secondary.copy(alpha = 0.16f)
-        LureResponseStatus.ACCEPTED -> cs.primary.copy(alpha = 0.16f)
+        LureResponseStatus.PENDING -> cs.themedSurfaceTint(cs.secondary, alpha = 0.16f)
+        LureResponseStatus.ACCEPTED -> cs.themedSurfaceTint(cs.primary, alpha = 0.16f)
         LureResponseStatus.DECLINED -> cs.surfaceContainerHigh
     }
     val iconTint = when (status) {

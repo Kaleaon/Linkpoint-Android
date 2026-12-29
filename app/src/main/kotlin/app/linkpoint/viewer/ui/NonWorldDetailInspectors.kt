@@ -264,6 +264,8 @@ internal fun ChatDetailInspector(
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
+        ChatDetailSelection.ImList -> stringResource(R.string.chat_im_inbox_heading)
+        ChatDetailSelection.GroupList -> stringResource(R.string.inbound_share_dest_group_chat)
         is ChatDetailSelection.Im -> thread.peerName.ifBlank { "—" }
         is ChatDetailSelection.Conference -> thread.name.ifBlank { "—" }
         is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
@@ -302,6 +304,31 @@ internal fun ChatDetailInspector(
         }
 
         when (thread) {
+            ChatDetailSelection.ImList -> ChatDetailListContextCard(
+                isConnected = isConnected,
+                countLabelRes = R.string.chat_im_inbox_heading,
+                count = remember(chat, conferenceChat) {
+                    chat.asSequence().filter { it.kind == ChatKind.IM }.mapNotNull { it.sessionId }.distinct().count() +
+                        conferenceChat.size
+                },
+                secondaryLabelRes = R.string.tab_friends,
+                secondaryCount = remember(friends) { friends.count { it.online == true } },
+                emptyMessageRes = R.string.chat_im_empty_message,
+                showEmpty = remember(chat, conferenceChat) {
+                    chat.none { it.kind == ChatKind.IM } && conferenceChat.isEmpty()
+                },
+            )
+
+            ChatDetailSelection.GroupList -> ChatDetailListContextCard(
+                isConnected = isConnected,
+                countLabelRes = R.string.tab_groups,
+                count = groups.size,
+                secondaryLabelRes = R.string.chat_group_session_active,
+                secondaryCount = remember(groupChat) { groupChat.count { it.value.isNotEmpty() } },
+                emptyMessageRes = R.string.chat_group_empty,
+                showEmpty = groups.isEmpty(),
+            )
+
             ChatDetailSelection.Local -> {
                 val recentSpeakerNames = remember(chat) {
                     chat
@@ -1693,7 +1720,9 @@ internal fun ObjectsDetailInspector(
             LocaleFormatters.formatInteger(liveWorldPos.z.toInt())
 
         val isAttachment = selected.isAttachment || (selectedSceneObj != null && host.session.scene.isAttached(selectedSceneObj))
-        val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
+        val isSelfAvatar = selected.isAvatar &&
+            host.session.selfId != null &&
+            (targetFullId ?: selectedFullId) == host.session.selfId
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
         val props = liveProps
@@ -1820,6 +1849,8 @@ internal fun ParcelDetailInspector(
             return@Column
         }
 
+        val activeTabKey = selectionState.selectedParcelTabKey
+        val activeTabLabel = stringResource(parcelDetailTabLabelRes(activeTabKey))
         val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
             objectOwners.firstOrNull { it.ownerId == ownerId }
         }
@@ -1873,6 +1904,11 @@ internal fun ParcelDetailInspector(
                         modifier = Modifier.testTag("detail_parcel_name"),
                     )
                     DetailMetadataRow(
+                        label = stringResource(R.string.split_detail_label_type),
+                        value = activeTabLabel,
+                        modifier = Modifier.testTag("detail_parcel_active_tab"),
+                    )
+                    DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_owner),
                         value = ownerText,
                     )
@@ -1892,6 +1928,12 @@ internal fun ParcelDetailInspector(
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_description),
                             value = currentParcel.description,
+                        )
+                    }
+                    if (activeTabKey == "objects" && selectedOwner == null) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.enum_parcel_admin_tab_objects),
+                            value = LocaleFormatters.formatInteger(objectOwners.size),
                         )
                     }
                     if (selectedOwner != null) {

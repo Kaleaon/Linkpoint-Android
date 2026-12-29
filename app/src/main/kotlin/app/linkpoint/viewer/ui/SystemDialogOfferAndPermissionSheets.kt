@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,7 +47,6 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -140,10 +140,10 @@ internal fun OfferSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "offer_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("offer_reconnecting_notice"),
             )
@@ -404,10 +404,10 @@ internal fun ScriptPermissionSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_permission_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_permission_reconnecting_notice"),
             )
@@ -519,6 +519,7 @@ internal fun ExperiencePermissionSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var isSubmitting by remember(prompt.experienceId) { mutableStateOf(false) }
     var actionError by remember(prompt.experienceId) { mutableStateOf<String?>(null) }
 
@@ -543,7 +544,7 @@ internal fun ExperiencePermissionSheetContent(
                 val result = host.session.answerExperiencePermission(prompt, decision)
                 val err = result.exceptionOrNull()
                 if (err != null) {
-                    actionError = err.message?.takeIf { it.isNotBlank() } ?: disconnectedMsg
+                    actionError = err.toUserFacingError(ctx, fallbackMessage = disconnectedMsg)
                 }
             } catch (e: CancellationException) {
                 throw e

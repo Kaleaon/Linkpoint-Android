@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -70,7 +71,7 @@ internal fun QueuedChatBubble(
         colorScheme = cs,
         rawAccentColor = accentColor,
         bubbleBg = bubbleBg,
-        bubbleBorder = accentColor.copy(alpha = 0.50f),
+        bubbleBorder = cs.themedBorderTint(accentColor, alpha = 0.50f),
     )
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {

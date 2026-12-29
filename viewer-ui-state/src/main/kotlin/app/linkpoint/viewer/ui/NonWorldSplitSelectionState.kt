@@ -26,6 +26,10 @@ import java.util.UUID
 sealed interface ChatDetailSelection {
     data object Local : ChatDetailSelection
 
+    data object ImList : ChatDetailSelection
+
+    data object GroupList : ChatDetailSelection
+
     data class Im(
         val peerId: UUID,
         val peerName: String,
@@ -45,6 +49,8 @@ sealed interface ChatDetailSelection {
 /** Stable per-thread storage key for scoping composer drafts to the active [ChatDetailSelection]. */
 fun ChatDetailSelection.draftStorageKey(): String = when (this) {
     ChatDetailSelection.Local -> "local"
+    ChatDetailSelection.ImList -> "im_list"
+    ChatDetailSelection.GroupList -> "group_list"
     is ChatDetailSelection.Im -> "im:$peerId"
     is ChatDetailSelection.Conference -> "conference:$sessionId"
     is ChatDetailSelection.Group -> "group:$groupId"
@@ -78,6 +84,10 @@ fun selectChatDetailMessages(
 ): List<ChatDetailMessage> {
     if (maxMessages <= 0) return emptyList()
     return when (selection) {
+        ChatDetailSelection.ImList,
+        ChatDetailSelection.GroupList,
+        -> emptyList()
+
         ChatDetailSelection.Local ->
             chat
                 .asSequence()
@@ -132,6 +142,13 @@ fun selectChatDetailMessages(
             }
     }
 }
+
+/** Composite selection key for Parcel split-pane context, tracking both tab and object owner. */
+@Immutable
+data class ParcelDetailSelectionKey(
+    val tabKey: String,
+    val objectOwnerId: UUID?,
+)
 
 /** One-shot request from [InventoryDetailInspector] asking [InventoryScreen] to open an item. */
 data class InventoryOpenItemRequest(
@@ -201,6 +218,12 @@ class NonWorldSplitSelectionState {
 
     var selectedParcelObjectOwnerId: UUID? by mutableStateOf(null)
         private set
+
+    val selectedParcelKey: ParcelDetailSelectionKey
+        get() = ParcelDetailSelectionKey(
+            tabKey = selectedParcelTabKey,
+            objectOwnerId = selectedParcelObjectOwnerId,
+        )
 
     var selectedTransactionId: Long? by mutableStateOf(null)
         private set
@@ -391,5 +414,4 @@ class NonWorldSplitSelectionState {
 val LocalNonWorldSplitSelection = compositionLocalOf<NonWorldSplitSelectionState?> { null }
 
 /** Simulator-local IDs may be recycled; an unknown or stale UUID must never authorize a live action. */
-fun matchesObjectInspectorIdentity(expected: UUID?, actual: UUID?): Boolean =
-    expected != null && expected != UUID(0L, 0L) && expected == actual
+fun matchesObjectInspectorIdentity(expected: UUID?, actual: UUID?): Boolean = expected != null && expected != UUID(0L, 0L) && expected == actual

@@ -19,7 +19,6 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
-import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
@@ -30,6 +29,26 @@ import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JournalBuildObjectSnapshotDto
+import app.linkpoint.viewer.data.JournalFaceDto
+import app.linkpoint.viewer.data.JournalFeaturesSnapshotDto
+import app.linkpoint.viewer.data.JournalFlagsDto
+import app.linkpoint.viewer.data.JournalFlexibleDto
+import app.linkpoint.viewer.data.JournalLegacyMaterialDto
+import app.linkpoint.viewer.data.JournalLegacyMaterialSnapshotDto
+import app.linkpoint.viewer.data.JournalLegacyTextureTransformDto
+import app.linkpoint.viewer.data.JournalLightDto
+import app.linkpoint.viewer.data.JournalLightImageDto
+import app.linkpoint.viewer.data.JournalPbrMaterialSnapshotDto
+import app.linkpoint.viewer.data.JournalPhysicsDto
+import app.linkpoint.viewer.data.JournalPrimParamsDto
+import app.linkpoint.viewer.data.JournalReflectionProbeDto
+import app.linkpoint.viewer.data.JournalSaleDto
+import app.linkpoint.viewer.data.JournalSculptDto
+import app.linkpoint.viewer.data.JournalTextureSnapshotDto
+import app.linkpoint.viewer.data.JournalVec3Dto
+import app.linkpoint.viewer.data.decodeJournalBuildObjectSnapshotDto
+import app.linkpoint.viewer.data.encodeJournalBuildObjectSnapshotDto
 import app.linkpoint.viewer.ui.BuildEditKind
 import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
 import app.linkpoint.viewer.ui.BuildLegacyMaterialSnapshot
@@ -46,9 +65,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -182,16 +198,10 @@ internal class BuildStudioUndoJournal(
     companion object {
         const val DEFAULT_DEBOUNCE_MS = 250L
 
-        private val json = Json {
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-            explicitNulls = false
-        }
-
-        internal fun encodeSnapshot(snapshot: BuildObjectSnapshot): String = json.encodeToString(snapshotToDto(snapshot))
+        internal fun encodeSnapshot(snapshot: BuildObjectSnapshot): String = encodeJournalBuildObjectSnapshotDto(snapshotToDto(snapshot))
 
         internal fun decodeSnapshot(rawJson: String): BuildObjectSnapshot? = runCatching {
-            dtoToSnapshot(json.decodeFromString<JournalBuildObjectSnapshotDto>(rawJson))
+            dtoToSnapshot(decodeJournalBuildObjectSnapshotDto(rawJson))
         }.getOrNull()
 
         private fun snapshotToDto(s: BuildObjectSnapshot): JournalBuildObjectSnapshotDto = JournalBuildObjectSnapshotDto(
@@ -602,183 +612,6 @@ internal fun rememberBuildStudioUndoJournal(
         )
     }
 }
-
-@Serializable
-private data class JournalVec3Dto(val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
-
-@Serializable
-private data class JournalPrimParamsDto(
-    val pathCurve: Int = 0x10,
-    val profileCurve: Int = 1,
-    val pathBegin: Float = 0f,
-    val pathEnd: Float = 1f,
-    val pathScaleX: Float = 1f,
-    val pathScaleY: Float = 1f,
-    val shearX: Float = 0f,
-    val shearY: Float = 0f,
-    val twist: Float = 0f,
-    val twistBegin: Float = 0f,
-    val radiusOffset: Float = 0f,
-    val taperX: Float = 0f,
-    val taperY: Float = 0f,
-    val revolutions: Float = 1f,
-    val skew: Float = 0f,
-    val profileBegin: Float = 0f,
-    val profileEnd: Float = 1f,
-    val profileHollow: Float = 0f,
-)
-
-@Serializable
-private data class JournalFaceDto(
-    val textureId: String = FaceAppearance.BLANK_ID.toString(),
-    val color: List<Float> = listOf(1f, 1f, 1f, 1f),
-    val repeatU: Float = 1f,
-    val repeatV: Float = 1f,
-    val glow: Float = 0f,
-    val offsetU: Float = 0f,
-    val offsetV: Float = 0f,
-    val rotation: Float = 0f,
-    val fullbright: Boolean = false,
-    val materialId: String? = null,
-    val bumpiness: Int = 0,
-    val shininess: Int = 0,
-    val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
-    val hasMedia: Boolean = false,
-    val mediaReservedFlags: Int = 0,
-)
-
-@Serializable
-private data class JournalTextureSnapshotDto(
-    val defaultFace: JournalFaceDto,
-    val explicitFaces: Map<String, JournalFaceDto> = emptyMap(),
-)
-
-@Serializable
-private data class JournalLightDto(
-    val colorR: Float,
-    val colorG: Float,
-    val colorB: Float,
-    val intensity: Float,
-    val radius: Float,
-    val falloff: Float,
-    val cutoff: Float,
-)
-
-@Serializable
-private data class JournalLightImageDto(
-    val texture: String,
-    val fov: Float,
-    val focus: Float,
-    val ambiance: Float,
-)
-
-@Serializable
-private data class JournalFlexibleDto(
-    val softness: Int = 2,
-    val gravity: Float = 0.3f,
-    val drag: Float = 2.0f,
-    val wind: Float = 0.0f,
-    val tension: Float = 1.0f,
-    val force: JournalVec3Dto = JournalVec3Dto(),
-)
-
-@Serializable
-private data class JournalPhysicsDto(
-    val physicsShapeType: Int = ObjectPhysicsData.PHYSICS_SHAPE_PRIM,
-    val density: Float = ObjectPhysicsData.DEFAULT_DENSITY,
-    val friction: Float = ObjectPhysicsData.DEFAULT_FRICTION,
-    val restitution: Float = ObjectPhysicsData.DEFAULT_RESTITUTION,
-    val gravityMultiplier: Float = ObjectPhysicsData.DEFAULT_GRAVITY_MULTIPLIER,
-)
-
-@Serializable
-private data class JournalReflectionProbeDto(
-    val ambiance: Float = 0f,
-    val clipDistance: Float = 0f,
-    val isBox: Boolean = false,
-    val isDynamic: Boolean = false,
-    val isMirror: Boolean = false,
-)
-
-@Serializable
-private data class JournalFeaturesSnapshotDto(
-    val light: JournalLightDto? = null,
-    val lightImage: JournalLightImageDto? = null,
-    val flexible: JournalFlexibleDto? = null,
-    val physicsData: JournalPhysicsDto? = null,
-    val reflectionProbe: JournalReflectionProbeDto? = null,
-    val isAnimesh: Boolean = false,
-    val physicalMaterial: Int = PhysicalMaterial.WOOD,
-)
-
-@Serializable
-private data class JournalFlagsDto(
-    val physics: Boolean = false,
-    val temporary: Boolean = false,
-    val phantom: Boolean = false,
-    val castShadows: Boolean = true,
-)
-
-@Serializable
-private data class JournalSaleDto(
-    val saleType: Int = 0,
-    val salePrice: Int = 0,
-)
-
-@Serializable
-private data class JournalLegacyTextureTransformDto(
-    val repeatU: Float = 1f,
-    val repeatV: Float = 1f,
-    val offsetU: Float = 0f,
-    val offsetV: Float = 0f,
-    val rotation: Float = 0f,
-)
-
-@Serializable
-private data class JournalLegacyMaterialDto(
-    val normalMapId: String? = null,
-    val normalTransform: JournalLegacyTextureTransformDto = JournalLegacyTextureTransformDto(),
-    val specularMapId: String? = null,
-    val specularTransform: JournalLegacyTextureTransformDto = JournalLegacyTextureTransformDto(),
-    val specularColor: List<Float> = listOf(1f, 1f, 1f, 1f),
-    val specularExponent: Int = 51,
-    val environmentIntensity: Int = 0,
-    val diffuseAlphaMode: Int = LegacyAlphaMode.BLEND.wireValue,
-    val alphaMaskCutoff: Int = 0,
-)
-
-@Serializable
-private data class JournalLegacyMaterialSnapshotDto(
-    val faces: Map<String, JournalLegacyMaterialDto> = emptyMap(),
-)
-
-@Serializable
-private data class JournalPbrMaterialSnapshotDto(
-    val baseMaterialIds: Map<String, String> = emptyMap(),
-    val overridesGltfJson: Map<String, String> = emptyMap(),
-)
-
-@Serializable
-private data class JournalSculptDto(
-    val assetId: String,
-    val type: Int,
-)
-
-@Serializable
-private data class JournalBuildObjectSnapshotDto(
-    val position: JournalVec3Dto,
-    val rotationEulerDeg: JournalVec3Dto,
-    val scale: JournalVec3Dto,
-    val params: JournalPrimParamsDto,
-    val texture: JournalTextureSnapshotDto,
-    val features: JournalFeaturesSnapshotDto,
-    val flags: JournalFlagsDto,
-    val sale: JournalSaleDto,
-    val kind: String,
-    val legacyMaterial: JournalLegacyMaterialSnapshotDto = JournalLegacyMaterialSnapshotDto(),
-    val pbrMaterial: JournalPbrMaterialSnapshotDto = JournalPbrMaterialSnapshotDto(),
-    val sculpt: JournalSculptDto? = null,
-)
 
 internal class BuildStudioExtendedFields(
     initialFlags: BuildObjectFlagsSnapshot,
