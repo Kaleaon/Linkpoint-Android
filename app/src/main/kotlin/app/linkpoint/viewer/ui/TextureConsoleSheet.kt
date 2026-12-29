@@ -326,9 +326,9 @@ fun TextureConsoleSheet(
                     .testTag("texture_console_freeze_button"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), // guardrail-allow-literal-spacing: compact pill icon-label gap
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     Icon(
                         imageVector = if (isFrozen) LinkpointIcons.Media.Play else LinkpointIcons.Action.ScrollFreeze,
@@ -439,9 +439,9 @@ fun TextureConsoleSheet(
                             .testTag("texture_console_sort_button"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact sort dropdown label-chevron gap
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.texture_console_sort_label, currentSortLabel),
@@ -568,7 +568,7 @@ fun TextureConsoleSheet(
                 style = monoLabelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(top = 6.dp)
+                    .padding(top = density.compactSpacing)
                     .linkpointPoliteStatus()
                     .testTag("texture_console_truncated_notice"),
             )
@@ -580,7 +580,7 @@ fun TextureConsoleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp)
-                    .padding(vertical = 24.dp)
+                    .padding(vertical = density.sectionSpacing)
                     .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("texture_console_empty_state"),
                 contentAlignment = Alignment.Center,
@@ -680,9 +680,9 @@ private fun TextureConsoleSummaryStrip(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .padding(vertical = look.densityTokens.menuItemVerticalPadding)
             .testTag("texture_console_summary_strip"),
-        verticalArrangement = Arrangement.spacedBy(6.dp), // guardrail-allow-literal-spacing: compact telemetry summary bar stack
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         Text(
             text = stringResource(R.string.texture_console_vram_summary, usedText, budgetText, pctText),
@@ -793,8 +793,8 @@ private fun TextureConsoleRowCard(
             .testTag("texture_console_row_${entry.id}"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact two-line diagnostic row spacing
+            modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
         ) {
             val densityTokens = look.densityTokens
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -845,7 +845,7 @@ private fun TextureConsoleRowCard(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp), // guardrail-allow-literal-spacing: compact UUID-to-badge gap
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = entry.shortUuid,
@@ -862,7 +862,7 @@ private fun TextureConsoleRowCard(
                                 modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(densityTokens.compactSpacing))
                         Text(
                             text = formatTextureConsoleBytes(entry.residentGpuBytes),
                             style = MaterialTheme.typography.titleSmall
