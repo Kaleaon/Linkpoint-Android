@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -379,6 +380,7 @@ fun AttachmentPointPickerDialog(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .testTag("attach_picker_filters"),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
@@ -432,6 +434,7 @@ fun AttachmentPointPickerDialog(
                 borderColor = cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("attach_picker_displacement_preview"),
             ) {
                 Column(
@@ -482,6 +485,7 @@ fun AttachmentPointPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = densityTokens.rowVerticalPadding)
+                    .linkpointPoliteStatus()
                     .testTag("attach_picker_empty_filter"),
             )
         } else {
