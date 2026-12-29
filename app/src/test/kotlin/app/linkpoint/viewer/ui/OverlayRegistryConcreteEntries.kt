@@ -2934,11 +2934,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 120. PresenceAndLogsUi.kt#PresenceSettingsDialog
+        // 120. PresenceSettingsDialog.kt#PresenceSettingsDialog
         ConcreteOverlayEntry(
             surfaceId = "presence_settings_dialog",
             displayName = "Presence Settings Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "PresenceSettingsDialog.kt",
             composableSymbol = "PresenceSettingsDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
