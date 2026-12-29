@@ -70,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -353,6 +354,16 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
     }
+    val effectiveHeaderBgRef = if (
+        pack.navChrome == NavChrome.ORBITAL_HUD &&
+        !isFrostedGlass &&
+        headerBackground != Color.Transparent &&
+        headerBackground.alpha < 1f
+    ) {
+        ColorContrast.compositeOver(headerBackground, opaqueSurfaceRef)
+    } else {
+        headerBgRef
+    }
     val headerForeground = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
@@ -370,14 +381,14 @@ internal fun modalChromeTokens(
 
         else -> ColorContrast.ensureMinContrast(
             fg = headerFg,
-            bg = headerBgRef,
+            bg = effectiveHeaderBgRef,
             minRatio = textFloor,
         )
     }
 
     val subtitleBgRef = when {
         style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER -> opaqueSurfaceRef
-        style.headerBackground != Color.Transparent -> headerBgRef
+        style.headerBackground != Color.Transparent -> effectiveHeaderBgRef
         else -> opaqueSurfaceRef
     }
     val subtitleColor = when {
@@ -447,7 +458,7 @@ internal fun modalChromeTokens(
 
         headerBackground != Color.Transparent && headerBackground.alpha < 1f -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
-            backgrounds = listOf(headerSubtitleBgRef, headerBgRef).distinct(),
+            backgrounds = listOf(headerSubtitleBgRef, effectiveHeaderBgRef).distinct(),
             minRatio = textFloor,
         )
 
@@ -609,7 +620,7 @@ internal fun modalChromeTokens(
         opaqueSurfaceRef = opaqueSurfaceRef,
         contentColor = contentColor,
         headerForeground = headerForeground,
-        headerBackgroundRef = headerBgRef,
+        headerBackgroundRef = effectiveHeaderBgRef,
         subtitleColor = subtitleColor,
         subtitleBackgroundRef = subtitleBgRef,
         borderColor = borderColor,
