@@ -4,9 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -737,7 +734,7 @@ internal fun PalettePolarityIcon(
     tint: Color,
 ) {
     Icon(
-        imageVector = if (isLight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+        imageVector = if (isLight) LinkpointIcons.System.LightMode else LinkpointIcons.System.DarkMode,
         contentDescription = stringResource(
             if (isLight) {
                 R.string.settings_appearance_palette_light_cd
