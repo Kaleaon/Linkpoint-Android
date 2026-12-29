@@ -366,6 +366,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
         frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+        glossRimBorderColor = surfacePolicy.glossRimBorderColor,
         overlayColor = look.paletteOverlayColor,
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
@@ -374,6 +375,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         drawRim = surfacePolicy.surfaceBorder == null,
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
+        minChromeContrast = look.chromeFloor,
     )
     val decorated = treatmentModifier.rememberChromeSurfaceFrame(
         pack = layout,

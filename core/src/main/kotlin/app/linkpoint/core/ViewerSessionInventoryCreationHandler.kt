@@ -25,6 +25,7 @@ internal suspend fun ViewerSession.copyInventoryFromNotecardAsyncImpl(
     objectId: UUID = Messages.NULL_UUID,
     deliveryTimeoutMs: Long = 3_500L,
 ): UUID {
+    requireRlvaCanViewNote()
     requireConnected()
     require(notecardItemId != Messages.NULL_UUID) { "Notecard item ID is unavailable." }
     require(embeddedItem.itemId != Messages.NULL_UUID) { "Embedded item ID is unavailable." }
@@ -329,6 +330,7 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
     requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
+    requireRlvaDestinationAllowed(folderId)
     NotecardParser.requireValidBodyByteLength(bodyText)
     val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
     val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
@@ -387,6 +389,7 @@ internal suspend fun ViewerSession.createScriptAsyncImpl(
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.SCRIPT))
     requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.SCRIPT))
+    requireRlvaDestinationAllowed(folderId)
     val cleanName = name.trim().ifBlank { "New Script" }.take(63)
     val cleanDesc = description.trim().take(127)
     val outcome = createInventoryItemViaUdpWithDiagnostics(
@@ -423,6 +426,7 @@ internal suspend fun ViewerSession.createWearableAsyncImpl(
     )
     requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.WEARABLE))
     requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.WEARABLE))
+    requireRlvaDestinationAllowed(targetFolder)
     val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
     val cleanDesc = description.trim().take(127)
     val wearable = LLWearable.createDefault(

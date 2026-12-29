@@ -120,7 +120,7 @@ class HudTapMacroResolverTest {
             ownLocalId = 20L,
             knownName = { names[it] },
             canShowHud = { true },
-            canTouchHud = { true },
+            canTouchHud = { _, _ -> true },
         )
         assertTrue("Expected Resolved, got $resolved", resolved is HudTapMacroResolution.Resolved)
         val ok = resolved as HudTapMacroResolution.Resolved
@@ -191,7 +191,7 @@ class HudTapMacroResolverTest {
             ownLocalId = 30L,
             knownName = { null },
             canShowHud = { true },
-            canTouchHud = { true },
+            canTouchHud = { _, _ -> true },
         )
         assertTrue("Expected Resolved by relative transform, got $resolved", resolved is HudTapMacroResolution.Resolved)
         assertEquals(601L, (resolved as HudTapMacroResolution.Resolved).targetLocalId)
@@ -225,7 +225,7 @@ class HudTapMacroResolverTest {
             ownLocalId = 10L,
             knownName = { null },
             canShowHud = { false },
-            canTouchHud = { true },
+            canTouchHud = { _, _ -> true },
         )
         assertTrue(blockedShow is HudTapMacroResolution.BlockedByRlva)
         assertTrue((blockedShow as HudTapMacroResolution.BlockedByRlva).hudHidden)
@@ -236,7 +236,7 @@ class HudTapMacroResolverTest {
             ownLocalId = 10L,
             knownName = { null },
             canShowHud = { true },
-            canTouchHud = { false },
+            canTouchHud = { _, _ -> false },
         )
         assertTrue(blockedTouch is HudTapMacroResolution.BlockedByRlva)
         assertFalse((blockedTouch as HudTapMacroResolution.BlockedByRlva).hudHidden)
@@ -247,7 +247,7 @@ class HudTapMacroResolverTest {
             ownLocalId = 10L,
             knownName = { null },
             canShowHud = { true },
-            canTouchHud = { true },
+            canTouchHud = { _, _ -> true },
         )
         assertTrue(detached is HudTapMacroResolution.HudNotWorn)
     }
@@ -344,7 +344,7 @@ class HudTapMacroResolverTest {
                 updateTouchObject = { _, _, _, _, _, _, _ -> },
                 endTouchObject = { localId, _, _, _, _, _, _ -> endCalls += localId },
                 canShowHudProvider = { true },
-                canTouchHudProvider = { true },
+                canTouchHudProvider = { _, _ -> true },
             )
             val execRes = coord.executeHudTapMacro(
                 macro = HudTapMacro(
@@ -364,5 +364,82 @@ class HudTapMacroResolverTest {
         } finally {
             testScope.cancel()
         }
+    }
+
+    @Test
+    fun resolvesMacroForWhitelistedChildPrimWhileBlockingLockedSiblingUnderRlvaTouchHud() {
+        val attachItemId = UUID.randomUUID()
+        val rootFullId = UUID.randomUUID()
+        val allowedChildFullId = UUID.randomUUID()
+        val blockedChildFullId = UUID.randomUUID()
+        val scene = buildHudScene(
+            ownLocalId = 10L,
+            rootLocalId = 100L,
+            rootFullId = rootFullId,
+            attachItemId = attachItemId,
+            childLocalId = 101L,
+            childFullId = allowedChildFullId,
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = blockedChildFullId,
+                parentId = 100L,
+                position = Vec3(0.05f, -0.12f, -0.04f),
+                rotation = Quat.IDENTITY,
+            ),
+        )
+
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n,touchhud:$allowedChildFullId=add")
+
+        val allowedMacro = HudTapMacro(
+            id = "m-allowed",
+            label = "Allowed Button",
+            hudKey = HudStableKey.AttachItem(attachItemId),
+            hudLabel = "Control HUD",
+            childFullId = allowedChildFullId,
+        )
+        val blockedMacro = HudTapMacro(
+            id = "m-blocked",
+            label = "Blocked Button",
+            hudKey = HudStableKey.AttachItem(attachItemId),
+            hudLabel = "Control HUD",
+            childFullId = blockedChildFullId,
+        )
+
+        val allowedRes = HudTapMacroResolver.resolve(
+            macro = allowedMacro,
+            scene = scene,
+            ownLocalId = 10L,
+            knownName = { null },
+            canShowHud = rlva::canShowHud,
+            canTouchHud = rlva::canTouchHud,
+        )
+        assertTrue("Expected Resolved for whitelisted child, got $allowedRes", allowedRes is HudTapMacroResolution.Resolved)
+        assertEquals(101L, (allowedRes as HudTapMacroResolution.Resolved).targetLocalId)
+
+        val blockedRes = HudTapMacroResolver.resolve(
+            macro = blockedMacro,
+            scene = scene,
+            ownLocalId = 10L,
+            knownName = { null },
+            canShowHud = rlva::canShowHud,
+            canTouchHud = rlva::canTouchHud,
+        )
+        assertEquals(HudTapMacroResolution.BlockedByRlva(hudHidden = false), blockedRes)
+
+        // Per-prim @touchthis on either the child or root still blocks the whitelisted child macro.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchthis:$rootFullId=n")
+        val deniedByRoot = HudTapMacroResolver.resolve(
+            macro = allowedMacro,
+            scene = scene,
+            ownLocalId = 10L,
+            knownName = { null },
+            canShowHud = rlva::canShowHud,
+            canTouchHud = rlva::canTouchHud,
+        )
+        assertEquals(HudTapMacroResolution.BlockedByRlva(hudHidden = false), deniedByRoot)
     }
 }

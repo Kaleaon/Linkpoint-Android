@@ -193,6 +193,7 @@ internal fun WearOutfitsScreen(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),

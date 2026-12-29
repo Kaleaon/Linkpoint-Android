@@ -377,6 +377,13 @@ interface ViewerSessionInventoryApi {
 
     /** Side-effect-free check for whether RLVa permits editing the target object. */
     fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean
+
+    /**
+     * Side-effect-free check for whether RLVa blocks land or parcel pass purchases
+     * (`@buy=n`, `@pay=n`, `@interact=n`). Returns the blocking [SessionNoticeReason],
+     * or `null` when allowed.
+     */
+    fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean = rlva.enabled): SessionNoticeReason?
     fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean = rlva.enabled,

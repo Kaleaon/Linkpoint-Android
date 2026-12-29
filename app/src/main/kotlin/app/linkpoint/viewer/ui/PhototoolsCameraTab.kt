@@ -1,14 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,9 +22,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRailAnchorPose
+import app.linkpoint.core.scene.CameraRailDirection
+import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
+import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -32,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -42,6 +52,8 @@ import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PhototoolsCameraTabContent(
@@ -367,5 +379,329 @@ internal fun PhototoolsCameraTabContent(
                 },
             )
         }
+    }
+}
+
+@StringRes
+private fun CameraRailPreset.labelRes(): Int = when (this) {
+    CameraRailPreset.ORBIT_360 -> R.string.phototools_camera_rail_preset_orbit_360
+    CameraRailPreset.ARC_180 -> R.string.phototools_camera_rail_preset_arc_180
+    CameraRailPreset.PEDESTAL_RISE -> R.string.phototools_camera_rail_preset_pedestal_rise
+    CameraRailPreset.DOLLY_PUSH_IN -> R.string.phototools_camera_rail_preset_dolly_push_in
+}
+
+@StringRes
+private fun CameraRailDirection.labelRes(): Int = when (this) {
+    CameraRailDirection.CLOCKWISE -> R.string.phototools_camera_rail_direction_cw
+    CameraRailDirection.COUNTER_CLOCKWISE -> R.string.phototools_camera_rail_direction_ccw
+}
+
+@Composable
+internal fun PhototoolsCameraRailSection(
+    cameraRig: CameraRig?,
+    bookmarks: List<CameraBookmark>,
+    savedRails: List<CameraRail>,
+    railPlaybackState: CameraRailPlaybackState,
+    videoRecordingSupported: Boolean,
+    videoRecordingBusy: Boolean,
+    onSaveRail: (CameraRail) -> Unit,
+    onDeleteRail: (String) -> Unit,
+    onPreviewRail: (CameraRail) -> Unit,
+    onRecordRail: (CameraRail) -> Unit,
+    onStopRail: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var selectedPreset by remember { mutableStateOf<CameraRailPreset?>(null) }
+    var draftAnchorPose by remember(cameraRig) { mutableStateOf<CameraRailAnchorPose?>(null) }
+    var selectedDirection by remember { mutableStateOf(CameraRailDirection.CLOCKWISE) }
+    var selectedIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var durationSeconds by remember { mutableFloatStateOf(CameraRail.DEFAULT_DURATION_SECONDS) }
+    var selectedEasing by remember { mutableStateOf(CameraRailEasing.EASE_IN_OUT) }
+
+    val bookmarkById = remember(bookmarks) { bookmarks.associateBy { it.id } }
+    val selectedKeyframes = remember(selectedIds, bookmarkById) {
+        selectedIds.mapNotNull { bookmarkById[it] }.take(CameraRail.MAX_KEYFRAMES)
+    }
+    val canRunDraft = selectedPreset != null || selectedKeyframes.size >= CameraRail.MIN_KEYFRAMES
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("phototools_camera_rail_section"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedHorizontalDivider()
+        ThemedSectionTitle(stringResource(R.string.phototools_camera_rail_section))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.phototools_camera_rail_presets_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
+            ) {
+                for (direction in CameraRailDirection.entries) {
+                    ThemedChip(
+                        selected = selectedDirection == direction,
+                        onClick = { selectedDirection = direction },
+                        label = { Text(stringResource(direction.labelRes())) },
+                        modifier = Modifier.testTag("phototools_rail_direction_${direction.shortKey}"),
+                    )
+                }
+            }
+        }
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            for (preset in CameraRailPreset.entries) {
+                val isSelected = selectedPreset == preset
+                ThemedChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) {
+                            selectedPreset = null
+                            draftAnchorPose = null
+                        } else {
+                            selectedPreset = preset
+                            selectedIds = emptyList()
+                            draftAnchorPose = cameraRig?.captureRailAnchorPose()
+                        }
+                    },
+                    label = { Text(stringResource(preset.labelRes())) },
+                    modifier = Modifier.testTag("phototools_rail_preset_${preset.name.lowercase()}"),
+                )
+            }
+        }
+        val activePreset = selectedPreset
+        Text(
+            text = when {
+                activePreset != null -> stringResource(
+                    R.string.phototools_camera_rail_preset_selected,
+                    stringResource(activePreset.labelRes()),
+                    stringResource(selectedDirection.labelRes()),
+                )
+
+                selectedKeyframes.isEmpty() -> stringResource(R.string.phototools_camera_rail_hint)
+
+                else -> stringResource(R.string.phototools_camera_rail_selected_count, selectedKeyframes.size)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("phototools_rail_status"),
+        )
+        if (bookmarks.isNotEmpty()) {
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                for (bookmark in bookmarks) {
+                    val orderIdx = selectedIds.indexOf(bookmark.id)
+                    val isSelected = orderIdx >= 0
+                    ThemedChip(
+                        selected = isSelected,
+                        enabled = isSelected || selectedKeyframes.size < CameraRail.MAX_KEYFRAMES,
+                        onClick = {
+                            selectedPreset = null
+                            draftAnchorPose = null
+                            selectedIds = if (isSelected) {
+                                selectedIds.filterNot { it == bookmark.id }
+                            } else {
+                                (selectedIds + bookmark.id).take(CameraRail.MAX_KEYFRAMES)
+                            }
+                        },
+                        label = {
+                            Text(if (isSelected) "${orderIdx + 1}. ${bookmark.name}" else bookmark.name)
+                        },
+                        modifier = Modifier.testTag("phototools_rail_keyframe_${bookmark.id}"),
+                    )
+                }
+            }
+        }
+        ThemedLabeledSlider(
+            label = stringResource(R.string.phototools_camera_rail_duration),
+            value = durationSeconds,
+            onValueChange = { durationSeconds = it },
+            valueRange = CameraRail.MIN_DURATION_SECONDS..60f,
+            unit = SliderValueUnit.INTEGER,
+            sliderModifier = Modifier.testTag("phototools_rail_duration_slider"),
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            for (easing in CameraRailEasing.entries) {
+                ThemedChip(
+                    selected = selectedEasing == easing,
+                    onClick = { selectedEasing = easing },
+                    label = { Text(stringResource(easing.labelRes())) },
+                    modifier = Modifier.testTag("phototools_rail_easing_${easing.name.lowercase()}"),
+                )
+            }
+        }
+        val draftRailName = stringResource(
+            R.string.phototools_camera_rail_default_name,
+            savedRails.size + 1,
+            durationSeconds.roundToInt(),
+        )
+        val presetLabelText = activePreset?.let { stringResource(it.labelRes()) }
+        val directionLabelText = stringResource(selectedDirection.labelRes())
+        fun buildDraftRail(recordOnPlay: Boolean): CameraRail {
+            val preset = selectedPreset
+            if (preset != null) {
+                val basePresetName = "${presetLabelText ?: preset.label} $directionLabelText (${durationSeconds.roundToInt()}s)"
+                val presetName = disambiguateCameraRailName(basePresetName, savedRails)
+                val anchor = draftAnchorPose ?: cameraRig?.captureRailAnchorPose()?.also { draftAnchorPose = it }
+                return if (anchor != null) {
+                    preset.buildRailFromAnchor(
+                        anchor = anchor,
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                } else {
+                    preset.buildRail(
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                }
+            }
+            return CameraRail(
+                id = UUID.randomUUID().toString(),
+                name = disambiguateCameraRailName(draftRailName, savedRails),
+                keyframes = selectedKeyframes,
+                durationSeconds = durationSeconds,
+                easing = selectedEasing,
+                recordOnPlay = recordOnPlay,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (railPlaybackState.isPlaying) {
+                ThemedChip(
+                    label = stringResource(R.string.phototools_camera_rail_stop),
+                    icon = LinkpointIcons.Media.Stop,
+                    checked = true,
+                    accent = cs.error,
+                    onClick = onStopRail,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_rail_stop"),
+                )
+            } else {
+                ThemedChip(
+                    label = stringResource(R.string.phototools_camera_rail_preview),
+                    icon = LinkpointIcons.Media.Play,
+                    enabled = canRunDraft,
+                    onClick = { if (canRunDraft) onPreviewRail(buildDraftRail(recordOnPlay = false)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_rail_preview"),
+                )
+                ThemedChip(
+                    label = stringResource(R.string.phototools_camera_rail_record),
+                    icon = LinkpointIcons.Media.Video,
+                    enabled = canRunDraft && videoRecordingSupported && !videoRecordingBusy,
+                    accent = cs.primary,
+                    onClick = { if (canRunDraft) onRecordRail(buildDraftRail(recordOnPlay = true)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_rail_record"),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedChip(
+                label = stringResource(R.string.phototools_camera_rail_save),
+                icon = LinkpointIcons.Action.Save,
+                enabled = canRunDraft,
+                onClick = {
+                    if (canRunDraft) {
+                        onSaveRail(buildDraftRail(recordOnPlay = false))
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_rail_save"),
+            )
+            ThemedChip(
+                label = stringResource(R.string.phototools_camera_rail_clear),
+                icon = LinkpointIcons.Action.Restart,
+                enabled = selectedPreset != null || selectedIds.isNotEmpty(),
+                onClick = {
+                    selectedPreset = null
+                    draftAnchorPose = null
+                    selectedIds = emptyList()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_rail_clear"),
+            )
+        }
+        if (savedRails.isNotEmpty()) {
+            for (rail in savedRails) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    ThemedChip(
+                        label = rail.name,
+                        icon = LinkpointIcons.Media.Play,
+                        onClick = { onPreviewRail(rail) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_saved_rail_${rail.id}"),
+                    )
+                    ThemedEntityIconButton(
+                        actionLabel = stringResource(R.string.phototools_camera_rail_delete),
+                        entityName = rail.name,
+                        icon = LinkpointIcons.Action.Trash,
+                        iconSize = 18.dp,
+                        onClick = { onDeleteRail(rail.id) },
+                        modifier = Modifier.testTag("phototools_delete_rail_${rail.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun disambiguateCameraRailName(
+    baseName: String,
+    existingRails: List<CameraRail>,
+): String {
+    val trimmedBase = baseName.trim()
+    val existingLower = existingRails.mapTo(HashSet()) { it.name.trim().lowercase() }
+    if (trimmedBase.lowercase() !in existingLower) {
+        return trimmedBase
+    }
+    var suffix = 2
+    while (true) {
+        val candidate = "$trimmedBase #$suffix"
+        if (candidate.lowercase() !in existingLower) {
+            return candidate
+        }
+        suffix++
     }
 }

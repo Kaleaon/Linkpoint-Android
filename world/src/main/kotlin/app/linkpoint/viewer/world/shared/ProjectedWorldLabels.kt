@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.model.OverheadChatBuffer
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
@@ -42,6 +44,7 @@ enum class ProjectedWorldLabelKind {
     VOICE_CAPTION_BUBBLE,
     SPATIAL_PIN,
     OBJECT_BUDGET,
+    RENDER_METADATA,
 }
 
 /**
@@ -282,6 +285,9 @@ object WorldLabelProjector {
         objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
         avatarNameplateConfig: AvatarNameplateRenderConfig = AvatarNameplateRenderConfig.DEFAULT,
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
+        renderMetadataMask: Int = 0,
+        renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -339,6 +345,9 @@ object WorldLabelProjector {
         objectBudgetBadges = objectBudgetBadges,
         avatarNameplateConfig = avatarNameplateConfig,
         briefRevealTimestampsMs = briefRevealTimestampsMs,
+        renderMetadataMask = renderMetadataMask,
+        renderMetadataRangeMeters = renderMetadataRangeMeters,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
     )
 
     /**
@@ -394,6 +403,9 @@ object WorldLabelProjector {
         objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
         avatarNameplateConfig: AvatarNameplateRenderConfig = AvatarNameplateRenderConfig.DEFAULT,
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
+        renderMetadataMask: Int = 0,
+        renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedWorldLabel> {
         val effectiveNameplateMode = if (!showAvatarNameplates) AvatarNameplateMode.OFF else avatarNameplateConfig.mode
         val includeNameplates = (effectiveNameplateMode.isEnabled && allowAvatarNames) || showComplexityXRay
@@ -410,12 +422,15 @@ object WorldLabelProjector {
             maxSpatialPins > 0 &&
             spatialPinMaxDistanceMeters > 0f
         val includeObjectBudget = showObjectBudgetXRay && objectBudgetBadges.isNotEmpty()
+        val renderMetadataLabelMask = renderMetadataMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK
+        val includeRenderMetadata = renderMetadataLabelMask != 0 && renderMetadataRangeMeters > 0f
         if (!showHoverText &&
             !includeNameplates &&
             !includeChatBubbles &&
             !includeVoiceCaptionBubbles &&
             !includeSpatialPins &&
-            !includeObjectBudget
+            !includeObjectBudget &&
+            !includeRenderMetadata
         ) {
             return emptyList()
         }
@@ -428,6 +443,7 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
@@ -454,6 +470,7 @@ object WorldLabelProjector {
                 val dz = wt.first.z - pose.eye.z
                 val distSq = dx * dx + dy * dy + dz * dz
                 if (distSq > maxDistSq) continue
+                if (!isSelf && distSq > maxAvatarDistSq) continue
 
                 val distMeters = sqrt(distSq)
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
@@ -680,6 +697,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
 
@@ -748,6 +767,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -813,6 +834,8 @@ object WorldLabelProjector {
                     mouselookSelfVisibility = mouselookSelfVisibility,
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                    eye = pose.eye,
+                    maxAvatarDistSq = maxAvatarDistSq,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -925,7 +948,101 @@ object WorldLabelProjector {
             emptyList()
         }
 
-        if (selectedVoiceLabels.isEmpty() && selectedSpatialPinLabels.isEmpty()) {
+        val selectedRenderMetadataLabels = if (includeRenderMetadata) {
+            val metaRange = renderMetadataRangeMeters.coerceIn(
+                RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS,
+                RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+            )
+            val metaRangeSq = metaRange * metaRange
+            val metaFar = minOf(farPlane, metaRange + 8f)
+            val metaCandidates = ArrayList<ProjectedWorldLabel>(RenderMetadataOverlayCollector.DEFAULT_MAX_METADATA_LABELS)
+            val nearby = ArrayList<SimObject>()
+            scene.queryVisibleWorldObjects(
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                maxDistanceMeters = metaRange,
+                culler = null,
+                outObjects = nearby,
+            )
+            for (obj in nearby) {
+                if (obj.isAvatar) continue
+                if (obj.localId == selfLocalId) continue
+                if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
+                val attachRoot = scene.attachmentRoot(obj)
+                if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
+                val resolved = resolveObjectLabelAnchor(
+                    obj = obj,
+                    attachRoot = attachRoot,
+                    scene = scene,
+                    selfLocalId = selfLocalId,
+                    selfAvatarId = selfAvatarId,
+                    nowNanos = nowNanos,
+                    avatarPoseProvider = avatarPoseProvider,
+                    hideSelfAttachments = hideSelfAttachments,
+                    hideSelfHeadOnly = hideSelfHeadOnly,
+                    mouselookSelfVisibility = mouselookSelfVisibility,
+                    isRiggedProvider = isRiggedProvider,
+                    riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                ) ?: continue
+                val worldPos = resolved.worldPos
+                val dx = worldPos.x - pose.eye.x
+                val dy = worldPos.y - pose.eye.y
+                val dz = worldPos.z - pose.eye.z
+                val distSq = dx * dx + dy * dy + dz * dz
+                if (distSq > metaRangeSq) continue
+                val distMeters = sqrt(distSq)
+                val metricText = RenderMetadataOverlayCollector.formatProjectedMetadataText(
+                    obj = obj,
+                    effectiveMask = renderMetadataLabelMask,
+                    distanceMeters = distMeters,
+                ) ?: continue
+                val anchor = Vec3(
+                    worldPos.x,
+                    worldPos.y,
+                    worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET,
+                )
+                val projected = projectPointWithBasis(
+                    worldPoint = anchor,
+                    eye = pose.eye,
+                    fwd = fwd,
+                    right = right,
+                    camUp = camUp,
+                    tanHalfFov = tanHalfFov,
+                    safeAspect = safeAspect,
+                    nearPlane = nearPlane,
+                    farPlane = metaFar,
+                    viewportOffsetX = viewportOffsetX,
+                    vpWidth = vpWidth,
+                    height = height,
+                ) ?: continue
+                metaCandidates += ProjectedWorldLabel(
+                    localId = obj.localId xor 0x524D_4554_0000_0000L,
+                    kind = ProjectedWorldLabelKind.RENDER_METADATA,
+                    text = metricText,
+                    secondaryText = null,
+                    textColorArgb = 0xFF7DD3FC.toInt(),
+                    screenX = projected.x,
+                    screenY = projected.y,
+                    distanceMeters = distMeters,
+                    objectFullId = obj.fullId,
+                )
+            }
+            if (metaCandidates.size > 1) {
+                metaCandidates.sortBy { it.distanceMeters }
+            }
+            val metaCap = RenderMetadataOverlayCollector.DEFAULT_MAX_METADATA_LABELS
+                .coerceAtMost((maxLabels - selectedVoiceLabels.size - selectedSpatialPinLabels.size).coerceAtLeast(0))
+            if (metaCandidates.size > metaCap) {
+                ArrayList(metaCandidates.subList(0, metaCap))
+            } else {
+                metaCandidates
+            }
+        } else {
+            emptyList()
+        }
+
+        if (selectedVoiceLabels.isEmpty() && selectedSpatialPinLabels.isEmpty() && selectedRenderMetadataLabels.isEmpty()) {
             if (candidates.size <= 1) return candidates
             candidates.sortBy { it.distanceMeters }
             return if (candidates.size > maxLabels) {
@@ -935,7 +1052,7 @@ object WorldLabelProjector {
             }
         }
 
-        val reservedCount = selectedVoiceLabels.size + selectedSpatialPinLabels.size
+        val reservedCount = selectedVoiceLabels.size + selectedSpatialPinLabels.size + selectedRenderMetadataLabels.size
         val remainingSlots = (maxLabels - reservedCount).coerceAtLeast(0)
         candidates.sortBy { it.distanceMeters }
         val combined = ArrayList<ProjectedWorldLabel>(minOf(candidates.size, remainingSlots) + reservedCount)
@@ -944,6 +1061,7 @@ object WorldLabelProjector {
         }
         combined.addAll(selectedVoiceLabels)
         combined.addAll(selectedSpatialPinLabels)
+        combined.addAll(selectedRenderMetadataLabels)
         combined.sortBy { it.distanceMeters }
         return combined
     }
@@ -1049,6 +1167,7 @@ object WorldLabelProjector {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        maxAvatarDistanceMeters: Float? = null,
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -1060,6 +1179,7 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedScriptErrorBadge>(groups.size.coerceAtMost(maxBadges))
@@ -1086,6 +1206,8 @@ object WorldLabelProjector {
                 mouselookSelfVisibility = mouselookSelfVisibility,
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                eye = pose.eye,
+                maxAvatarDistSq = maxAvatarDistSq,
             ) ?: continue
             val worldPos = resolved.worldPos
 
@@ -1139,6 +1261,12 @@ object WorldLabelProjector {
         val halfHeight: Float,
     )
 
+    private fun resolveMaxAvatarDistSq(maxAvatarDistanceMeters: Float?): Float = if (maxAvatarDistanceMeters != null && maxAvatarDistanceMeters.isFinite() && maxAvatarDistanceMeters >= 0f) {
+        maxAvatarDistanceMeters * maxAvatarDistanceMeters
+    } else {
+        Float.POSITIVE_INFINITY
+    }
+
     private fun resolveObjectLabelAnchor(
         obj: SimObject,
         attachRoot: SimObject?,
@@ -1152,6 +1280,8 @@ object WorldLabelProjector {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot?,
         isRiggedProvider: (SimObject) -> Boolean,
         riggedHalfExtentsProvider: (SimObject) -> Vec3?,
+        eye: Vec3,
+        maxAvatarDistSq: Float,
     ): ObjectLabelAnchor? {
         val animeshRoot = scene.animeshRoot(obj)
         if (attachRoot != null) {
@@ -1171,6 +1301,14 @@ object WorldLabelProjector {
                     return null
                 }
                 val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: return null
+                if (!isSelfOwner && maxAvatarDistSq.isFinite()) {
+                    val avDx = avPos.x - eye.x
+                    val avDy = avPos.y - eye.y
+                    val avDz = avPos.z - eye.z
+                    if (avDx * avDx + avDy * avDy + avDz * avDz > maxAvatarDistSq) {
+                        return null
+                    }
+                }
                 val isRigged = isRiggedProvider(obj)
                 if (isRigged && animeshRoot == null) {
                     val halfHeight = (

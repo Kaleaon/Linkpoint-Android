@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -32,11 +33,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -230,15 +232,21 @@ internal fun LslPreprocessorSettingsPanel(
             }
 
             folderNotice?.let { notice ->
-                ThemedInlineStatusText(
-                    text = notice,
+                ThemedInlineStatusBanner(
+                    message = notice,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("settings_lsl_preproc_folder_notice"),
                 )
             }
 
             if (isFolderPermissionRevoked) {
-                ThemedInlineStatusText(
-                    text = stringResource(R.string.settings_lsl_preproc_local_folder_permission_revoked),
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_lsl_preproc_local_folder_permission_revoked),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("settings_lsl_preproc_folder_revoked_notice"),
                 )
             }

@@ -407,6 +407,101 @@ internal class WorldInteractionRlvaGate(
         return RlvaClickActionDecision(allowed = false, typedReason = reason)
     }
 
+    /**
+     * Evaluate whether purchasing land or a parcel access pass is permitted by RLVa
+     * (`@buy=n`, `@pay=n`, and `@interact=n`).
+     */
+    fun canBuyLandOrPass(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        if (!rlvaEnabled || !rlva.enabled) return Decision.Allowed
+        if (rlva.isRestricted("buy")) return BLOCKED_BUY_DECISION
+        if (rlva.isRestricted("pay")) return BLOCKED_PAY_DECISION
+        if (!rlva.canInteract()) return BLOCKED_INTERACT_DECISION
+        return Decision.Allowed
+    }
+
+    /**
+     * Guard for parcel land and parcel access pass purchase RPCs. Emits
+     * [SessionNoticeReason.RlvaBuyRestricted], [SessionNoticeReason.RlvaPayRestricted], or
+     * [SessionNoticeReason.RlvaInteractRestricted] when blocked and returns the [Decision].
+     */
+    fun requireRlvaLandPurchaseAllowed(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        val decision = canBuyLandOrPass(rlvaEnabled)
+        if (decision is Decision.Blocked) {
+            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
+        }
+        return decision
+    }
+
+    /**
+     * Evaluate whether terraforming land or returning parcel/estate objects is permitted by RLVa
+     * (`@interact=n`, `@edit=n`, `@edit_sec=n`, `@editworld=n`, `@editobj:<uuid>=n`, and
+     * `@permissive=n` exception rules under [RlvaEngine.EditScope.WORLD]).
+     *
+     * Avoids scene traversal when neither [localId] nor [objectId] is supplied.
+     */
+    fun canModifyLandOrReturnObjects(
+        localId: Long? = null,
+        objectId: UUID? = null,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): Decision {
+        if (!rlvaEnabled || !rlva.enabled) return Decision.Allowed
+        if (!rlva.canInteract()) return BLOCKED_INTERACT_DECISION
+
+        val effectiveLocalId = localId?.takeIf { it > 0L }
+        val effectiveObjectId = objectId?.takeIf { it != NULL_UUID }
+        val candidateIds = if (effectiveLocalId == null && effectiveObjectId == null) {
+            emptyList()
+        } else {
+            val sceneObj = effectiveLocalId?.let { scene.get(it) }
+                ?: effectiveObjectId?.let { scene.findByFullId(it) }
+            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+            val linksetRoot = sceneObj?.let { scene.linksetRoot(it) }
+            val childId = sceneObj?.fullId
+            val rootId = (attachRoot ?: linksetRoot)?.fullId
+            if (effectiveObjectId == null && childId == null && rootId == null) {
+                emptyList()
+            } else {
+                buildList(3) {
+                    if (effectiveObjectId != null) {
+                        val _ = add(effectiveObjectId)
+                    }
+                    if (childId != null && childId != effectiveObjectId) {
+                        val _ = add(childId)
+                    }
+                    if (rootId != null && rootId != effectiveObjectId && rootId != childId) {
+                        val _ = add(rootId)
+                    }
+                }
+            }
+        }
+        return if (rlva.canEditTarget(RlvaEngine.EditScope.WORLD, candidateIds)) {
+            Decision.Allowed
+        } else {
+            BLOCKED_EDIT_DECISION
+        }
+    }
+
+    /**
+     * Guard for terrain editing, terrain undo, and parcel/estate object return RPCs. Emits
+     * [SessionNoticeReason.RlvaInteractRestricted] or [SessionNoticeReason.RlvaEditRestricted]
+     * when blocked and returns the [Decision].
+     */
+    fun requireRlvaLandEditAllowed(
+        localId: Long? = null,
+        objectId: UUID? = null,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): Decision {
+        val decision = canModifyLandOrReturnObjects(
+            localId = localId,
+            objectId = objectId,
+            rlvaEnabled = rlvaEnabled,
+        )
+        if (decision is Decision.Blocked) {
+            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
+        }
+        return decision
+    }
+
     private fun classifyTarget(
         sceneObj: SimObject?,
         attachRoot: SimObject?,
@@ -434,27 +529,23 @@ internal class WorldInteractionRlvaGate(
         childId: UUID?,
         rootId: UUID?,
     ): Boolean {
-        if (!rlva.canInteract()) return false
-        if (!rlva.canTouchMe(childId)) return false
-        if (rootId != null && rootId != childId && !rlva.canTouchMe(rootId)) return false
-        if (!rlva.canTouchThis(childId)) return false
-        if (rootId != null && rootId != childId && !rlva.canTouchThis(rootId)) return false
-        val hasDistinctRoot = rootId != null && rootId != childId
-        return when (kind) {
-            TargetKind.HUD -> rlva.canTouchHud(childId, rootId)
-
-            TargetKind.SELF_ATTACHMENT ->
-                rlva.canTouchAttachSelf(childId) || (hasDistinctRoot && rlva.canTouchAttachSelf(rootId))
-
-            TargetKind.OTHER_ATTACHMENT ->
-                rlva.canTouchAttachOther(childId) || (hasDistinctRoot && rlva.canTouchAttachOther(rootId))
-
-            TargetKind.WORLD_OBJECT ->
-                rlva.canTouchWorld(childId) || (hasDistinctRoot && rlva.canTouchWorld(rootId))
+        val scope = when (kind) {
+            TargetKind.HUD -> RlvaEngine.TouchScope.HUD
+            TargetKind.SELF_ATTACHMENT -> RlvaEngine.TouchScope.SELF_ATTACHMENT
+            TargetKind.OTHER_ATTACHMENT -> RlvaEngine.TouchScope.OTHER_ATTACHMENT
+            TargetKind.WORLD_OBJECT -> RlvaEngine.TouchScope.WORLD
         }
+        val candidateIds = when {
+            childId == null && rootId == null -> emptyList()
+            childId == null -> listOf(rootId!!)
+            rootId == null || rootId == childId -> listOf(childId)
+            else -> listOf(childId, rootId)
+        }
+        return rlva.canTouchTarget(scope, candidateIds)
     }
 
     companion object {
+        private val NULL_UUID = UUID(0L, 0L)
         private const val TOUCH_RESTRICTED_MESSAGE = "Touching objects is blocked by RLVa restrictions."
         private const val EDIT_RESTRICTED_MESSAGE = "Editing objects is blocked by RLVa restrictions."
         private const val PAY_RESTRICTED_MESSAGE = "Paying objects or residents is blocked by RLVa restrictions."

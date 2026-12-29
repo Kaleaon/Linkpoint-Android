@@ -299,12 +299,12 @@ fun hudChipBorderColors(
         val backdrop = colorScheme.background.copy(alpha = 1f)
         val singleBandBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = opaqueAccent,
-            backgrounds = listOf(opaqueRefBg, backdrop, Color.White),
+            backgrounds = listOf(opaqueRefBg, backdrop, ColorContrast.WHITE),
             minRatio = chromeFloor,
         )
         val singleBandPasses = ColorContrast.contrastRatio(singleBandBorder, opaqueRefBg) >= chromeFloor &&
             ColorContrast.contrastRatio(singleBandBorder, backdrop) >= chromeFloor &&
-            ColorContrast.contrastRatio(singleBandBorder, Color.White) >= chromeFloor
+            ColorContrast.contrastRatio(singleBandBorder, ColorContrast.WHITE) >= chromeFloor
         if (!highContrast && singleBandPasses) {
             return HudChipBorderColors(borderColor = singleBandBorder)
         }
@@ -315,12 +315,12 @@ fun hudChipBorderColors(
         )
         val outerBorderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = opaqueAccent,
-            backgrounds = listOf(backdrop, Color.White, separatorColor),
+            backgrounds = listOf(backdrop, ColorContrast.WHITE, separatorColor),
             minRatio = chromeFloor,
         )
         val dualRingPasses = ColorContrast.contrastRatio(separatorColor, opaqueRefBg) >= chromeFloor &&
             ColorContrast.contrastRatio(outerBorderColor, backdrop) >= chromeFloor &&
-            ColorContrast.contrastRatio(outerBorderColor, Color.White) >= chromeFloor &&
+            ColorContrast.contrastRatio(outerBorderColor, ColorContrast.WHITE) >= chromeFloor &&
             ColorContrast.contrastRatio(outerBorderColor, separatorColor) >= chromeFloor
         return if (dualRingPasses || !singleBandPasses) {
             HudChipBorderColors(
@@ -630,7 +630,26 @@ fun hudChipBorder(
             enforceContrast = false,
         )
 
-        else -> resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        NavChrome.CYBERPUNK,
+        -> resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
     }
 } else {
     when {
