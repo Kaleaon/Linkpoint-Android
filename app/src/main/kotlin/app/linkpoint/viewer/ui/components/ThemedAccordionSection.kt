@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -23,28 +24,87 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
+import app.linkpoint.viewer.theme.subtleContainerTint
 
 /**
- * Resolves the border for [ThemedAccordionSection] headers from [look].
- * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
- * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
- * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ * Resolves the header surface shape for [ThemedAccordionSection] from [look].
+ * Returns `null` under [CardStyle.QUIET] (`LayoutPacks.PRESS`) and [CardStyle.RULE]
+ * (`LayoutPacks.RULE_RAIL`) so [ThemedSurface] uses the look-derived card shape (`RectangleShape`)
+ * instead of a hardcoded rounded shape, while preserving [fallbackShape] for all other packs.
  */
-internal fun resolveThemedAccordionBorder(
+internal fun resolveThemedAccordionHeaderShape(
     look: ResolvedLook,
-    borderColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    fallbackShape: Shape,
+): Shape? = if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
     null
 } else {
-    look.borderStroke(color = borderColor)
+    fallbackShape
+}
+
+/**
+ * Resolves the header fill for [ThemedAccordionSection].
+ * Danger sections preserve the subtle error container tint; non-danger borderless [CardStyle.TONAL]
+ * headers step up to [ColorScheme.surfaceContainerHighest] so they separate cleanly from
+ * `surfaceContainerHigh` tonal panels and bottom sheets, while non-tonal packs keep
+ * [ColorScheme.surfaceContainerHigh].
+ */
+internal fun resolveThemedAccordionHeaderContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+): Color = when {
+    isDanger -> colorScheme.subtleContainerTint(
+        tone = ContainerTone.ERROR,
+        highContrast = highContrast,
+    )
+
+    look.look.card == CardStyle.TONAL -> colorScheme.surfaceContainerHighest
+
+    else -> colorScheme.surfaceContainerHigh
+}
+
+internal data class ThemedAccordionBadgeColors(
+    val containerColor: Color,
+    val contentColor: Color,
+)
+
+/**
+ * Resolves the count badge container and text colors for [ThemedAccordionSection].
+ * Under [CardStyle.TONAL], non-danger badges use [ColorScheme.secondaryContainer] /
+ * [ColorScheme.onSecondaryContainer] so they remain visually distinct against the
+ * `surfaceContainerHighest` header fill across every palette; non-tonal packs keep
+ * [ColorScheme.surfaceContainerHighest] and danger badges preserve `errorContainer`.
+ */
+internal fun resolveThemedAccordionCountBadgeColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+): ThemedAccordionBadgeColors = when {
+    isDanger -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.errorContainer,
+        contentColor = colorScheme.onErrorContainer,
+    )
+
+    look.look.card == CardStyle.TONAL -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.secondaryContainer,
+        contentColor = colorScheme.onSecondaryContainer,
+    )
+
+    else -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.surfaceContainerHighest,
+        contentColor = colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
@@ -81,10 +141,28 @@ fun ThemedAccordionSection(
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
-    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
+    val headerBg = resolveThemedAccordionHeaderContainerColor(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+        highContrast = LocalHighContrastEnabled.current,
+    )
+    val countBadgeColors = resolveThemedAccordionCountBadgeColors(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+    )
     val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
+    val isLcarsPillCap = look.sectionTitleChrome.leadingIndicator == SectionTitleLeadingIndicator.LCARS_PILL_CAP
+    val titleStyle = if (isLcarsPillCap) {
+        MaterialTheme.typography.titleSmall.copy(
+            letterSpacing = look.headerLetterSpacing.sp,
+        )
+    } else {
+        MaterialTheme.typography.titleSmall
+    }
     val showActiveBadge = hasActiveOverride || activeCount > 0
     val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
         activeCount.toString()
@@ -94,15 +172,16 @@ fun ThemedAccordionSection(
 
     Column(
         modifier = containerModifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             containerColor = headerBg,
-            shape = MaterialTheme.shapes.small,
-            border = resolveThemedAccordionBorder(
+            shape = resolveThemedAccordionHeaderShape(
                 look = look,
-                borderColor = headerBorder,
+                fallbackShape = look.tileShape,
             ),
+            borderColor = headerBorder,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedExpandableRow(
@@ -116,6 +195,16 @@ fun ThemedAccordionSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier,
             ) {
+                if (isLcarsPillCap) {
+                    val lcars = look.lcars
+                    LcarsPillCap(
+                        color = accentTint,
+                        width = lcars.sectionCapWidth,
+                        height = lcars.sectionCapHeight,
+                        shape = lcars.pillShape,
+                        modifier = Modifier.testTag("themed_accordion_lcars_pill_cap"),
+                    )
+                }
                 if (icon != null) {
                     Icon(
                         imageVector = icon,
@@ -130,7 +219,7 @@ fun ThemedAccordionSection(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = titleStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = titleColor,
                         maxLines = 1,
@@ -151,7 +240,7 @@ fun ThemedAccordionSection(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.primaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = look.badgeShape,
                         modifier = activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
@@ -169,14 +258,14 @@ fun ThemedAccordionSection(
                 if (count != null && count > 0) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        containerColor = countBadgeColors.containerColor,
+                        shape = look.badgeShape,
                         modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
+                            color = countBadgeColors.contentColor,
                             modifier = Modifier.padding(
                                 horizontal = density.compactSpacing,
                                 vertical = density.microSpacing,
@@ -197,7 +286,7 @@ fun ThemedAccordionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = density.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 content = content,
             )
         }

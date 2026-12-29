@@ -34,6 +34,16 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                     (False, {"benchmarks": {"renderer.rendererGpuTextureUploadDurationMs.P99": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererTextureDecodeDurationMs.P50": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererMeshDecodeDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererHudRenderDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererHudSyncDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererProjectedLabelsDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererSculptDecodeDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererGpuMediaUploadDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererEventQueuePollDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeMaterialDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeSculptMapDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeAnimationDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeSettingsDurationMs.P50": {}}}, "1"),
                 ):
                     cfg.write_text(json.dumps({k: enabled if k == key else False for k in KEYS}))
                     baseline.write_text(json.dumps(metadata))
@@ -102,6 +112,46 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                     )
                     self.assertNotEqual(proc.returncode, 0)
                     self.assertNotIn("COMPARE", proc.stdout)
+
+    def test_workload_contract_with_pending_calibration_does_not_enable_ratchet_alone(self):
+        canonical_contract = report_benchmarks.build_canonical_workload_contract()
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "ratchet.json"
+            cfg.write_text(json.dumps({k: False for k in KEYS}))
+            baseline = Path(d) / "baseline.json"
+
+            # Uncalibrated baseline carrying pendingCalibration without provenance stays disabled (0).
+            baseline.write_text(json.dumps({
+                "workloadContract": {
+                    **canonical_contract,
+                    "manifestSha256": "0" * 64,
+                    "pendingCalibration": {
+                        "targetManifestSha256": canonical_contract["manifestSha256"],
+                        "targetTierFingerprints": dict(canonical_contract["tierFingerprints"]),
+                        "reason": "Pending calibration.",
+                    },
+                },
+                "benchmarks": {"FrameTimingBenchmark::case.frameDurationCpuMs.P50": {}},
+            }))
+            for key in KEYS:
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(cfg), str(baseline), key],
+                    capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(proc.stdout.strip(), "0")
+
+            # Calibrated baseline with clean workloadContract and benchmarksSha256 auto-enables (1).
+            baseline.write_text(json.dumps({
+                "workloadContract": canonical_contract,
+                "commit": {"benchmarksSha256": "a" * 64},
+                "benchmarks": {"FrameTimingBenchmark::case.frameDurationCpuMs.P50": {}},
+            }))
+            for key in KEYS:
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPT), str(cfg), str(baseline), key],
+                    capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(proc.stdout.strip(), "1")
 
 
 if __name__ == "__main__":

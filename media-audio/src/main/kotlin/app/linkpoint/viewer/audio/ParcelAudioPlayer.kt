@@ -350,16 +350,26 @@ class ParcelAudioPlayer(
     private var suspendedForCacheReset = false
     private var lastCastDispatchedUrl: String? = null
     private var lastCastDispatchedSource: CastMediaSource = CastMediaSource.NONE
+    private var lastCastDispatchedTitle: String? = null
+    private var lastCastDispatchedSubtitle: String? = null
+    private var lastCastDispatchedLocationHidden: Boolean = false
     private var castDispatchJob: Job? = null
     private val onCastDisconnected: () -> Unit = {
         // On Cast disconnect, keep local playback paused until the user explicitly chooses to play on the phone.
         if (lastMusicConfigured || lastMediaConfigured) {
             userPaused.value = true
         }
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
+        clearCastDispatchState()
+    }
+
+    private fun clearCastDispatchState() {
         castDispatchJob?.cancel()
         castDispatchJob = null
+        lastCastDispatchedUrl = null
+        lastCastDispatchedSource = CastMediaSource.NONE
+        lastCastDispatchedTitle = null
+        lastCastDispatchedSubtitle = null
+        lastCastDispatchedLocationHidden = false
     }
 
     init {
@@ -1036,10 +1046,7 @@ class ParcelAudioPlayer(
         lastMediaConfigured = false
         awaitingPostReconnectParcel = false
         suspendedForCacheReset = false
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
-        castDispatchJob?.cancel()
-        castDispatchJob = null
+        clearCastDispatchState()
         if (castCoordinator?.routeState?.value?.isConnected == true) {
             castCoordinator.stopRemote()
         }
@@ -1333,22 +1340,53 @@ class ParcelAudioPlayer(
                 }
                 if (desiredCastTarget == null) {
                     if (effectivePaused && lastCastDispatchedUrl != null) {
-                        castCoordinator.pauseRemote()
+                        if (locationHidden && !lastCastDispatchedLocationHidden) {
+                            clearCastDispatchState()
+                            castCoordinator.stopRemote()
+                        } else {
+                            castCoordinator.pauseRemote()
+                        }
                     } else if (lastCastDispatchedUrl != null) {
-                        castDispatchJob?.cancel()
-                        castDispatchJob = null
-                        lastCastDispatchedUrl = null
-                        lastCastDispatchedSource = CastMediaSource.NONE
+                        clearCastDispatchState()
                         castCoordinator.stopRemote()
                     }
                 } else {
                     val (targetUrl, targetSource) = desiredCastTarget
+                    val visibleParcelName = if (locationHidden) null else i.parcelName
+                    val visibleRegionName = if (locationHidden) null else regionName
+                    val castDisplayMetadata = when (targetSource) {
+                        CastMediaSource.PARCEL_MUSIC -> ParcelAudioMediaMetadataMapper.toDisplayMetadata(
+                            meta = _state.value.musicMeta,
+                            parcelName = visibleParcelName,
+                            regionName = visibleRegionName,
+                            fallbackTitle = resolveFallbackTitle(),
+                            hideLocation = locationHidden,
+                        )
+
+                        else -> ParcelAudioMediaMetadataMapper.toDisplayMetadata(
+                            meta = StreamMeta(
+                                nowPlaying = _state.value.mediaMeta.nowPlaying,
+                                station = i.media?.description,
+                            ),
+                            parcelName = visibleParcelName,
+                            regionName = visibleRegionName,
+                            fallbackTitle = resolveFallbackTitle(),
+                            hideLocation = locationHidden,
+                        )
+                    }
+                    val title = castDisplayMetadata.title
+                    val subtitle = castDisplayMetadata.subtitle
                     val shouldDispatch = targetUrl != lastCastDispatchedUrl ||
                         targetSource != lastCastDispatchedSource ||
+                        title != lastCastDispatchedTitle ||
+                        subtitle != lastCastDispatchedSubtitle ||
                         castState.activeMediaUrl == null
                     if (shouldDispatch) {
                         lastCastDispatchedUrl = targetUrl
                         lastCastDispatchedSource = targetSource
+                        lastCastDispatchedTitle = title
+                        lastCastDispatchedSubtitle = subtitle
+                        lastCastDispatchedLocationHidden = locationHidden
                         val filterEvaluator: ((String) -> MediaDomainEvaluation)? = mediaDomainFilter?.let { filter ->
                             { candidateUrl ->
                                 if ((targetSource == CastMediaSource.PARCEL_MUSIC && usingCustomUrl) || !i.cfg.mediaFilterEnabled) {
@@ -1358,23 +1396,6 @@ class ParcelAudioPlayer(
                                 }
                             }
                         }
-                        val title = when (targetSource) {
-                            CastMediaSource.PARCEL_MUSIC ->
-                                _state.value.musicMeta.nowPlaying
-                                    ?: _state.value.musicMeta.station
-                                    ?: i.parcelName
-                                    ?: resolveFallbackTitle()
-
-                            else ->
-                                _state.value.mediaMeta.nowPlaying
-                                    ?: i.media?.description?.takeIf { it.isNotBlank() }
-                                    ?: i.parcelName
-                                    ?: resolveFallbackTitle()
-                        }
-                        val subtitle = ParcelAudioMediaMetadataMapper.formatLocationSubtitle(
-                            parcelName = if (locationHidden) null else i.parcelName,
-                            regionName = if (locationHidden) null else regionName,
-                        )
                         castDispatchJob?.cancel()
                         castDispatchJob = scope.launch(mainDispatcher) {
                             val result = castCoordinator.castMedia(
@@ -1401,17 +1422,17 @@ class ParcelAudioPlayer(
                             }
                             syncMediaSession()
                         }
-                    } else if (!castState.isRemotePlaying) {
-                        castCoordinator.playRemote()
+                    } else {
+                        lastCastDispatchedLocationHidden = locationHidden
+                        if (!castState.isRemotePlaying) {
+                            castCoordinator.playRemote()
+                        }
                     }
                 }
             }
         } else {
             if (lastCastDispatchedUrl != null || castDispatchJob != null) {
-                castDispatchJob?.cancel()
-                castDispatchJob = null
-                lastCastDispatchedUrl = null
-                lastCastDispatchedSource = CastMediaSource.NONE
+                clearCastDispatchState()
             }
             val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
                 ?: observedFocusState
@@ -1592,10 +1613,7 @@ class ParcelAudioPlayer(
 
     fun release() {
         castCoordinator?.removeOnDisconnectListener(onCastDisconnected)
-        castDispatchJob?.cancel()
-        castDispatchJob = null
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
+        clearCastDispatchState()
         onMusicPlaybackInactive()
         lastMusicConfigured = false
         lastMediaConfigured = false

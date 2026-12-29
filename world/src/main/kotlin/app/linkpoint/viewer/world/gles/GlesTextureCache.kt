@@ -82,6 +82,14 @@ class GlesTextureCache(
     internal val pboIds = IntArray(PBO_RING_SIZE)
     internal val pboCapacities = IntArray(PBO_RING_SIZE)
     internal var pboRingCursor: Int = 0
+
+    /** Cumulative OpenGL ES 3.0 texture sub-image uploads staged through the PBO ring. */
+    var pboUploadCount: Long = 0L
+        internal set
+
+    /** Cumulative OpenGL ES 3.0 PBO staging failures that fell back to direct CPU uploads. */
+    var pboCpuFallbackCount: Long = 0L
+        internal set
     internal val topDownGlIds = HashSet<Int>()
     private val srgbGlIds = HashSet<Int>()
     private val anisotropicEligibleGlIds = HashSet<Int>()
@@ -351,9 +359,7 @@ class GlesTextureCache(
                 subRectOverride(texture, frame)
                 return
             }
-            glOps.glActiveTexture(GLES20.GL_TEXTURE0)
-            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
-            try {
+            val _ = runCheckedTextureUpload(texture.glId) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
                 uploadSubImage2D(
                     level = 0,
@@ -368,8 +374,6 @@ class GlesTextureCache(
                         val _ = buf.put(frame.rgba).flip()
                     },
                 )
-            } finally {
-                glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
         }
 
@@ -442,6 +446,18 @@ class GlesTextureCache(
 
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 
+    /** Total GPU bytes currently retained across active OpenGL ES 3.0 PBO staging slots. */
+    val pboRingBytes: Long
+        get() {
+            var total = 0L
+            for (i in pboIds.indices) {
+                if (pboIds[i] != 0) {
+                    total += pboCapacities[i].coerceAtLeast(0).toLong()
+                }
+            }
+            return total
+        }
+
     /** Thread-safe resident GPU bytes for [id], or `null` if not currently resident. */
     fun residentBytesForTexture(id: UUID): Long? = coordinator.residentBytesForTexture(id)
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
@@ -464,17 +480,16 @@ class GlesTextureCache(
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
-        if (tier.isAggressive) {
-            if (sharedPool == null) {
-                uploadPool.clear()
-            }
-            releaseOversizedPbos()
+        releaseOversizedPbos()
+        if (tier.isAggressive && sharedPool == null) {
+            uploadPool.clear()
         }
     }
 
     /** Evict inactive GPU textures on a region change while preserving active scene textures. */
     fun evictInactiveOnRegionChange() {
         coordinator.evictInactiveOnRegionChange()
+        releaseOversizedPbos()
     }
 
     fun initFallbacks() {

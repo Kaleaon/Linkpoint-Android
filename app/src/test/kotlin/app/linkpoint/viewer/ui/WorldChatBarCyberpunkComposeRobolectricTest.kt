@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,12 +16,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalHighContrastEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -118,5 +122,54 @@ class WorldChatBarCyberpunkComposeRobolectricTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun nearbyChatOverlayStripAndWorldChatBarHonorLiveLocalHighContrastEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sampleToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 77L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Vex",
+                text = "Signal locked.",
+                timestampMs = 1_000L,
+            ),
+            expiresAtMs = Long.MAX_VALUE,
+        )
+        var liveHighContrast by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("paper"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = false,
+            ) {
+                CompositionLocalProvider(LocalHighContrastEnabled provides liveHighContrast) {
+                    val look = LocalLinkpointLook.current
+                    NearbyChatOverlayStrip(
+                        toasts = listOf(sampleToast),
+                        translationStates = emptyMap(),
+                        privacyShieldActive = false,
+                        shape = look.badgeShape,
+                        onTapToast = {},
+                    )
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = remember { FocusRequester() },
+                        onOpenFullChat = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_chat_fading_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_bar").assertIsDisplayed()
+
+        composeRule.runOnUiThread { liveHighContrast = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_fading_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_bar").assertIsDisplayed()
     }
 }

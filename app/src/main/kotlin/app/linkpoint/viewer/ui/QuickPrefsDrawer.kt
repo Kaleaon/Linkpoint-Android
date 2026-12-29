@@ -98,6 +98,7 @@ import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.RenderSettingBounds
 import kotlin.math.roundToInt
 
 /**
@@ -132,6 +133,7 @@ fun QuickPrefsDrawer(
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val controlCap = rememberGraphicsControlCapabilities(host)
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
@@ -540,7 +542,7 @@ fun QuickPrefsDrawer(
                                 label = stringResource(R.string.settings_graphics_draw_distance_label),
                                 value = drawDistance,
                                 onValueChange = { host.setDrawDistanceMeters(it) },
-                                valueRange = 64f..256f,
+                                valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
                                 unit = SliderValueUnit.METERS,
                                 valueFormatter = { "${it.roundToInt()} m" },
                                 sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
@@ -611,10 +613,16 @@ fun QuickPrefsDrawer(
                                         },
                                     )
                                 }
+                                val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.settings_graphics_glow_bloom),
-                                    checked = glowOn,
+                                    summary = stringResource(glowBloomSummaryRes(controlCap.glowBloomSummaryKey(glowOn))),
+                                    checked = controlCap.effectiveGlowBloomChecked(glowOn),
+                                    enabled = controlCap.glowBloomEnabled,
                                     onCheckedChange = host::setGlowOn,
+                                    titleAccessory = glowBadgeLabel?.let { badgeLabel ->
+                                        { BackendCapabilityBadge(badgeLabel) }
+                                    },
                                     modifier = Modifier.testTag("quick_prefs_glow"),
                                 )
                                 val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()

@@ -48,7 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -97,6 +97,7 @@ internal fun HudToolbarToyboxSheet(
     host: ViewerHost,
     initialEdge: HudToolbarDockEdge = HudToolbarDockEdge.BOTTOM,
     onDismiss: () -> Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
     val layout by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -133,7 +134,7 @@ internal fun HudToolbarToyboxSheet(
             }
         },
         scrollableBody = true,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = archetype,
         modifier = Modifier.testTag("hud_toolbar_toybox_sheet"),
     ) {
         HudToolbarToyboxSheetBody(
@@ -388,8 +389,10 @@ internal fun HudToolbarToyboxSheetBody(
                     modifier = Modifier.testTag("hud_toolbar_no_matches"),
                 )
             } else {
-                AdaptiveTwoColumnGrid(
+                AdaptiveTileGrid(
                     items = availableSpecs,
+                    minColumnWidth = 176.dp,
+                    maxColumns = 4,
                     horizontalSpacing = densityTokens.listSpacing,
                     verticalSpacing = densityTokens.listSpacing,
                 ) { spec, itemModifier ->

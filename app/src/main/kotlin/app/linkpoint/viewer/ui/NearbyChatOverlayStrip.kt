@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -268,6 +272,7 @@ internal fun NearbyChatOverlayStrip(
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
+            val toastInteractionSource = remember(toast.entry.id) { MutableInteractionSource() }
             val ageFromNewest = (count - 1 - index).coerceAtLeast(0)
             val borderAlpha = when (ageFromNewest) {
                 0 -> 0.55f
@@ -314,7 +319,11 @@ internal fun NearbyChatOverlayStrip(
                 surfaceBackground = pillContainerColor,
             )
             val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
-            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && !highContrast && !look.highContrast) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
             val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
                 Modifier
             } else {
@@ -322,12 +331,17 @@ internal fun NearbyChatOverlayStrip(
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
                     NearbyChatToastChromeStyle.BEVEL_3D -> Modifier
 
-                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
+                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL -> {
+                        val toastBevelRaised = rememberSkeuomorphBevelRaised(
+                            look = look,
+                            interactionSource = toastInteractionSource,
+                        )
                         Modifier.roundedTactileBevel(
                             cornerRadius = pack.cornerMedium,
-                            raised = true,
+                            raised = toastBevelRaised,
                             drawRim = false,
                         )
+                    }
 
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
                     NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier
@@ -393,9 +407,9 @@ internal fun NearbyChatOverlayStrip(
                         Modifier.cyberpunkCornerTicks(
                             color = resolveWorldChatBarCyberpunkTickColor(
                                 colorScheme = cs,
-                                surfaceBackground = look.panelSurface,
+                                surfaceBackground = pillContainerColor,
                                 inputFocused = false,
-                                highContrast = look.highContrast,
+                                highContrast = highContrast || look.highContrast,
                             ),
                             cutSize = 5.dp,
                             armLength = 6.dp,
@@ -450,6 +464,8 @@ internal fun NearbyChatOverlayStrip(
                         },
                     )
                     .audioClickable(
+                        interactionSource = toastInteractionSource,
+                        indication = LocalIndication.current,
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,
                         onClick = onTapToast,
@@ -476,7 +492,10 @@ internal fun NearbyChatOverlayStrip(
                         append(body)
                     }
                     Box(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(

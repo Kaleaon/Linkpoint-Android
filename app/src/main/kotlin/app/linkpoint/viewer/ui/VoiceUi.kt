@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 internal fun shouldUseDirectHoldToTalkPill(
@@ -262,11 +261,12 @@ fun VoiceCockpitPill(
                 extra = lp,
                 highContrast = highContrast,
             )
-            val containerColor = if (pttActive) {
-                baseBg
-            } else {
-                resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
-            }
+            val containerColor = hudChipSolidBackgroundColor(
+                isActive = pttActive,
+                activeBaseBg = baseBg,
+                resolvedLook = resolvedLook,
+                colorScheme = cs,
+            )
             val border = if (pttActive) {
                 resolvedLook.borderStroke(
                     color = hudChipActiveBorderColor(
@@ -619,7 +619,7 @@ fun IncomingVoiceCallBanner(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_decline_button"),
                 ) {
-                    Icon(Icons.Filled.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.VoiceCallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_decline), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

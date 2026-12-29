@@ -102,12 +102,12 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     val _ = trackJournalStore.clearAccount(removedScope)
     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
     val _ = offlineOutboxStore.clearAccount(removedScope)
-    lindenLedger.clearAccount(removedScope)
+    lindenLedger.evictAccountInMemory(removedScope)
     performanceDeckController.clearAccount(removedScope)
-    landWatchdog.clearAccount(removedScope)
+    val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
-    hopItineraryController.clearAccount(removedScope)
-    shoppingWishlistController.clearAccount(removedScope)
+    hopItineraryController.evictAccountInMemory(removedScope)
+    shoppingWishlistController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
     offlineInventorySnapshotStore.clearAccount(removedScope)
@@ -120,6 +120,10 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
     cachedFavoritesRevision.value += 1L
     lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
+        lindenLedger.clearAccountAndAwait(removedScope)
+        landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)
+        hopItineraryController.clearAccountAndAwait(removedScope)
+        shoppingWishlistController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
@@ -475,7 +479,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             return StudioBuildSyncGatewayResult.Failed(targetMismatch)
         }
         val coordinator = StudioPlanRezCoordinator(
-            session = ViewerSessionStudioPlanAdapter(session),
+            session = ViewerSessionStudioPlanAdapter(session = session, materialFetcher = materials),
             manifestStore = studioBuildSyncManifestStore,
             accountScope = activeAccountKey(),
             assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
@@ -507,6 +511,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
                 uploadBundledAssets = payload.uploadBundledAssets,
                 prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                 prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
                 conflictResolution = payload.conflictResolution,
                 manifestProvenance = manifestProvenance,
                 approveInPlaceUpdates = payload.allowInPlaceUpdates,
@@ -525,8 +530,19 @@ internal fun mapStudioPlanRezOutcomeToGatewayResult(
             StudioBuildSyncGatewayResult.Completed
         }
 
-    is StudioPlanRezOutcome.Blocked ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+    is StudioPlanRezOutcome.Blocked -> {
+        val feeBlocker = outcome.preflight.blockers
+            .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
+            .firstOrNull()
+        if (feeBlocker != null) {
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+            )
+        } else {
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+        }
+    }
 
     is StudioPlanRezOutcome.ConflictDetected ->
         StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)

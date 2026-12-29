@@ -10,6 +10,8 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val hasCoreTestFixtures =
+    !isImportBuild && isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasViewerThemeTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
@@ -49,6 +51,9 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     if (hasViewerThemeTestSources) {
+        if (hasCoreTestFixtures) {
+            testImplementation(testFixtures(project(":core")))
+        }
         testImplementation(libs.junit)
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)

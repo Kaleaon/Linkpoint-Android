@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -62,11 +61,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -283,35 +284,14 @@ fun QrPairingSheet(
 
             // Screen-capture lock notice when secrets are displayed
             if (isSensitive) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    shape = panelShape,
-                    containerColor = cs.surfaceContainer,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("qr_secure_notice"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.Locked,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        Text(
-                            text = stringResource(R.string.qr_screen_capture_blocked),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.qr_screen_capture_blocked),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.System.Locked,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("qr_secure_notice"),
+                )
             }
 
             // Optional default-off secret token toggle (MCP pairing)
@@ -464,29 +444,14 @@ fun QrPairingSheet(
             }
 
             if (!footerNotice.isNullOrBlank()) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("qr_footer_notice"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.Locked,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = footerNotice,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = footerNotice,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.System.Locked,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("qr_footer_notice"),
+                )
             }
 
             // Bottom 48dp action buttons
@@ -560,7 +525,7 @@ fun QrPairingSheet(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Nfc,
+                                    imageVector = LinkpointIcons.System.Nfc,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -612,7 +577,7 @@ fun QrPairingSheet(
                             .testTag("qr_sheet_write_nfc_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Nfc,
+                            imageVector = LinkpointIcons.System.Nfc,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -622,33 +587,21 @@ fun QrPairingSheet(
                 }
 
                 nfcStatusMessage?.let { statusText ->
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.PANEL,
-                        shape = panelShape,
-                        containerColor = if (nfcStatusIsError) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
-                        border = if (nfcStatusIsError) {
-                            LocalLinkpointLook.current.borderStroke(color = cs.error)
+                    ThemedInlineStatusBanner(
+                        message = statusText,
+                        tone = if (nfcStatusIsError) {
+                            StatusBadgeTone.ERROR
                         } else {
-                            null
+                            StatusBadgeTone.POSITIVE
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (nfcStatusIsError) {
-                                    Modifier.linkpointAssertiveAlert()
-                                } else {
-                                    Modifier.linkpointPoliteStatus()
-                                },
-                            )
-                            .testTag("qr_nfc_status_banner"),
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (nfcStatusIsError) cs.error else cs.onSurface,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        )
-                    }
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = if (nfcStatusIsError) {
+                            LiveRegionMode.Assertive
+                        } else {
+                            LiveRegionMode.Polite
+                        },
+                        modifier = Modifier.testTag("qr_nfc_status_banner"),
+                    )
                 }
             }
         }

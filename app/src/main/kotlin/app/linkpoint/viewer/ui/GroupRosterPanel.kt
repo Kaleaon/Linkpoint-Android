@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -47,6 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -319,7 +319,11 @@ internal fun GroupRosterPanel(
                         .fillMaxWidth()
                         .weight(1f, fill = false),
                 ) {
-                    val stackRowActions = shouldStackCompactRosterActions(containerWidth = maxWidth, canModerate = canModerate)
+                    val stackRowActions = shouldStackCompactRosterActions(
+                        containerWidth = maxWidth,
+                        canModerate = canModerate,
+                        effectiveFontScale = currentEffectiveFontScale(),
+                    )
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -358,7 +362,12 @@ internal fun GroupRosterPanel(
                             }
                             val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
                             val participantActions: @Composable () -> Unit = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 0.dp,
+                                    verticalSpacing = LocalLinkpointDensity.current.microSpacing,
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                    fillMaxWidth = false,
+                                ) {
                                     if (p.isSelf) {
                                         ThemedIconButton(
                                             onClick = { onOpenProfile(p.id, p.name) },

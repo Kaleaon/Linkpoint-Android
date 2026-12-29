@@ -1,44 +1,24 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,32 +26,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -81,9 +48,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -94,15 +59,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
-import app.linkpoint.viewer.ui.components.linkpointDpadCapture
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -182,35 +143,6 @@ internal fun resolveHudOverlayLayoutPreviewStyle(
     }
 }
 
-internal data class Hud2dSnapGridStyle(
-    val cornerStyle: HudOverlayCornerStyle,
-    val outerCornerDp: Dp,
-    val activeCellCornerDp: Dp,
-)
-
-internal fun resolveHud2dSnapGridStyle(
-    layout: LayoutPack,
-    look: ResolvedLook,
-): Hud2dSnapGridStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
-    HudOverlayCornerStyle.CHAMFER -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = layout.cornerMedium.coerceAtLeast(8.dp),
-        activeCellCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
-    )
-
-    HudOverlayCornerStyle.SHARP -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = 0.dp,
-        activeCellCornerDp = 0.dp,
-    )
-
-    HudOverlayCornerStyle.ROUNDED -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
-        activeCellCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
-    )
-}
-
 internal data class Hud2dClusterOutlineStyle(
     val cornerStyle: HudOverlayCornerStyle,
     val outlineCornerDp: Dp,
@@ -236,7 +168,7 @@ internal fun resolveHud2dClusterOutlineStyle(
     )
 }
 
-private fun DrawScope.drawHudOverlayFrame(
+internal fun DrawScope.drawHudOverlayFrame(
     cornerStyle: HudOverlayCornerStyle,
     path: Path,
     color: Color,
@@ -332,6 +264,7 @@ fun HudOverlayLayoutControls(
     onShowAllClusters: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val windowClass = currentLinkpointWindowClass()
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
 
@@ -354,6 +287,8 @@ fun HudOverlayLayoutControls(
             visibility = visibility,
             thumbstickPlacement = thumbstickPlacement,
             previewOrientation = previewOrientation,
+            viewportWidthDp = windowClass.widthDp,
+            viewportHeightDp = windowClass.heightDp,
             modifier = Modifier.testTag("${tagPrefix}_preview"),
         )
 
@@ -817,6 +752,233 @@ private fun ClusterScaleSlider(
     )
 }
 
+private const val DEFAULT_PREVIEW_PHONE_SHORT_EDGE_DP = 360f
+private const val DEFAULT_PREVIEW_PHONE_LONG_EDGE_DP = 780f
+
+/**
+ * Resolves the virtual viewport dimensions in dp for [HudOverlayLayoutPreview], swapping width
+ * and height whenever [orientation] differs from the supplied window orientation and falling back
+ * to representative phone dimensions (`360x780dp` portrait / `780x360dp` landscape) when omitted
+ * or invalid.
+ */
+internal fun resolvePreviewViewportDp(
+    orientation: Hud2dLayoutOrientation,
+    viewportWidthDp: Float = 0f,
+    viewportHeightDp: Float = 0f,
+): Pair<Float, Float> {
+    val validInput = viewportWidthDp.isFinite() &&
+        viewportHeightDp.isFinite() &&
+        viewportWidthDp > 0f &&
+        viewportHeightDp > 0f
+    val rawW = if (validInput) viewportWidthDp else DEFAULT_PREVIEW_PHONE_SHORT_EDGE_DP
+    val rawH = if (validInput) viewportHeightDp else DEFAULT_PREVIEW_PHONE_LONG_EDGE_DP
+    val shortEdge = minOf(rawW, rawH)
+    val longEdge = maxOf(rawW, rawH)
+    return when (orientation) {
+        Hud2dLayoutOrientation.PORTRAIT -> shortEdge to longEdge
+        Hud2dLayoutOrientation.LANDSCAPE -> longEdge to shortEdge
+    }
+}
+
+/**
+ * Projected safe-area guide bounds in preview canvas pixels, derived directly from
+ * [WorldHudSlotLayout.compute2dSafeArea] on the resolved virtual viewport.
+ */
+internal data class HudOverlayPreviewSafeArea(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val viewportWidthDp: Float,
+    val viewportHeightDp: Float,
+    val safeAreaDp: HudRect,
+) {
+    val width: Float
+        get() = (right - left).coerceAtLeast(0f)
+
+    val height: Float
+        get() = (bottom - top).coerceAtLeast(0f)
+}
+
+/**
+ * Computes the preview safe-area guide by calling [WorldHudSlotLayout.compute2dSafeArea] on the
+ * resolved virtual viewport and projecting its normalized bounds onto the preview canvas.
+ */
+internal fun computeHudOverlayPreviewSafeArea(
+    settings: HudOverlayLayoutSettings,
+    orientation: Hud2dLayoutOrientation,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    viewportWidthDp: Float = 0f,
+    viewportHeightDp: Float = 0f,
+): HudOverlayPreviewSafeArea {
+    val (vpW, vpH) = resolvePreviewViewportDp(
+        orientation = orientation,
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val safeAreaDp = WorldHudSlotLayout.compute2dSafeArea(
+        viewportWidthDp = vpW,
+        viewportHeightDp = vpH,
+        layoutSettings = settings,
+    )
+    if (!canvasWidthPx.isFinite() || !canvasHeightPx.isFinite() || canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
+        return HudOverlayPreviewSafeArea(
+            left = 0f,
+            top = 0f,
+            right = 0f,
+            bottom = 0f,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            safeAreaDp = safeAreaDp,
+        )
+    }
+    val scaleX = canvasWidthPx / vpW
+    val scaleY = canvasHeightPx / vpH
+    val left = (safeAreaDp.left * scaleX).coerceIn(0f, canvasWidthPx)
+    val top = (safeAreaDp.top * scaleY).coerceIn(0f, canvasHeightPx)
+    val right = (safeAreaDp.right * scaleX).coerceIn(left, canvasWidthPx)
+    val bottom = (safeAreaDp.bottom * scaleY).coerceIn(top, canvasHeightPx)
+    return HudOverlayPreviewSafeArea(
+        left = left,
+        top = top,
+        right = right,
+        bottom = bottom,
+        viewportWidthDp = vpW,
+        viewportHeightDp = vpH,
+        safeAreaDp = safeAreaDp,
+    )
+}
+
+/**
+ * Lightweight preview indicator kinds for active non-cluster overlays rendered in the live 3D
+ * viewport (`SoundRadarOverlay`, `WorldInlineSubViewOverlay`, and `WorldSideToolbarDockRails`).
+ */
+internal enum class HudOverlayPreviewIndicatorKind {
+    SOUND_RADAR,
+    INLINE_CAM_GFX,
+    SIDE_TOOLBAR_DOCK_RAIL_LEFT,
+    SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
+}
+
+/**
+ * Computed schematic indicator rectangle inside [HudOverlayLayoutPreview] in canvas pixel
+ * coordinates for a non-cluster overlay.
+ */
+internal data class HudOverlayPreviewIndicator(
+    val kind: HudOverlayPreviewIndicatorKind,
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val isCircular: Boolean = false,
+) {
+    val right: Float
+        get() = left + width
+
+    val bottom: Float
+        get() = top + height
+}
+
+/**
+ * Computes lightweight preview indicators for active non-cluster overlays (`SoundRadarOverlay`,
+ * `WorldInlineSubViewOverlay`, and `WorldSideToolbarDockRails`) strictly inside the projected
+ * safe-area bounds.
+ */
+internal fun computeHudOverlayPreviewIndicators(
+    settings: HudOverlayLayoutSettings,
+    visibility: HudClusterVisibilitySettings?,
+    orientation: Hud2dLayoutOrientation,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    density: Float,
+    viewportWidthDp: Float = 0f,
+    viewportHeightDp: Float = 0f,
+    showSideToolbarDockRails: Boolean = true,
+): List<HudOverlayPreviewIndicator> {
+    if (!canvasWidthPx.isFinite() || !canvasHeightPx.isFinite() || canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
+        return emptyList()
+    }
+    val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
+    fun Float.dpToPx(): Float = this * safeDensity
+
+    val normalized = settings.normalized()
+    val previewSafeArea = computeHudOverlayPreviewSafeArea(
+        settings = normalized,
+        orientation = orientation,
+        canvasWidthPx = canvasWidthPx,
+        canvasHeightPx = canvasHeightPx,
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val safeLeft = previewSafeArea.left
+    val safeTop = previewSafeArea.top
+    val safeRight = previewSafeArea.right
+    val safeBottom = previewSafeArea.bottom
+    val safeWidth = previewSafeArea.width
+    val safeHeight = previewSafeArea.height
+    if (safeWidth <= 0f || safeHeight <= 0f) return emptyList()
+
+    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
+    val indicators = ArrayList<HudOverlayPreviewIndicator>(4)
+
+    if (visibility?.showSoundRadar == true) {
+        val maxDiameter = minOf(safeWidth, safeHeight) * 0.72f
+        val minDiameter = minOf(12f.dpToPx(), maxDiameter)
+        val diameter = (28f.dpToPx() * normalized.soundRadarScale).coerceIn(minDiameter, maxDiameter)
+        val left = (safeLeft + (safeWidth - diameter) * 0.5f).coerceIn(safeLeft, (safeRight - diameter).coerceAtLeast(safeLeft))
+        val top = (safeTop + (safeHeight - diameter) * 0.5f).coerceIn(safeTop, (safeBottom - diameter).coerceAtLeast(safeTop))
+        indicators += HudOverlayPreviewIndicator(
+            kind = HudOverlayPreviewIndicatorKind.SOUND_RADAR,
+            left = left,
+            top = top,
+            width = diameter,
+            height = diameter,
+            isCircular = true,
+        )
+    }
+
+    if (visibility?.showInlineCamGfxOverlay == true && !applyOneHandedStacking) {
+        val stripMaxW = (safeWidth * 0.44f).coerceAtMost(safeWidth)
+        val stripW = (44f.dpToPx()).coerceIn(minOf(18f.dpToPx(), stripMaxW), stripMaxW)
+        val stripMaxH = (safeHeight * 0.16f).coerceAtMost(safeHeight)
+        val stripH = (6f.dpToPx()).coerceIn(minOf(3f.dpToPx(), stripMaxH), stripMaxH)
+        val left = (safeLeft + (safeWidth - stripW) * 0.5f).coerceIn(safeLeft, (safeRight - stripW).coerceAtLeast(safeLeft))
+        val desiredTop = safeBottom - (16f.dpToPx()) - stripH
+        val top = desiredTop.coerceIn(safeTop, (safeBottom - stripH).coerceAtLeast(safeTop))
+        indicators += HudOverlayPreviewIndicator(
+            kind = HudOverlayPreviewIndicatorKind.INLINE_CAM_GFX,
+            left = left,
+            top = top,
+            width = stripW,
+            height = stripH,
+        )
+    }
+
+    if (showSideToolbarDockRails && !applyOneHandedStacking) {
+        val railW = minOf(3f.dpToPx(), safeWidth * 0.08f).coerceAtLeast(1f)
+        val railMaxH = (safeHeight * 0.36f).coerceAtMost(safeHeight)
+        val railH = (26f.dpToPx()).coerceIn(minOf(10f.dpToPx(), railMaxH), railMaxH)
+        val railTop = (safeTop + (safeHeight - railH) * 0.5f).coerceIn(safeTop, (safeBottom - railH).coerceAtLeast(safeTop))
+        indicators += HudOverlayPreviewIndicator(
+            kind = HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_LEFT,
+            left = safeLeft,
+            top = railTop,
+            width = railW,
+            height = railH,
+        )
+        indicators += HudOverlayPreviewIndicator(
+            kind = HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
+            left = (safeRight - railW).coerceAtLeast(safeLeft),
+            top = railTop,
+            width = railW,
+            height = railH,
+        )
+    }
+
+    return indicators
+}
+
 /**
  * Computed schematic block rectangle inside [HudOverlayLayoutPreview] in canvas pixel coordinates.
  */
@@ -837,12 +999,18 @@ internal data class HudOverlayPreviewBlock(
 
 /**
  * Returns whether [clusterId] should be rendered in [HudOverlayLayoutPreview].
- * When [visibility] is `null`, all bounded 2D cockpit clusters are rendered.
+ * [Hud2dClusterId.DESKTOP_CAMERA_HUD] is gated by [isDesktopViewport] (`>= 840dp x 480dp`),
+ * matching [isDesktopHudViewport] in the live 3D viewport. When [visibility] is `null`, all
+ * viewport-eligible 2D cockpit clusters are rendered.
  */
 internal fun isPreviewClusterVisible(
     clusterId: Hud2dClusterId,
     visibility: HudClusterVisibilitySettings?,
+    isDesktopViewport: Boolean = false,
 ): Boolean {
+    if (clusterId == Hud2dClusterId.DESKTOP_CAMERA_HUD && !isDesktopViewport) {
+        return false
+    }
     if (visibility == null) return true
     return when (clusterId) {
         Hud2dClusterId.TOP_ESSENTIALS -> visibility.showTopEssentialsBar
@@ -860,7 +1028,8 @@ internal fun isPreviewClusterVisible(
 
 /**
  * Pure geometry solver for [HudOverlayLayoutPreview] that mirrors live 2D HUD cluster placement
- * using [HudOverlayLayoutSettings.clusterPositionsFor], [WorldHudSlotLayout.defaultClusterPosition],
+ * using [WorldHudSlotLayout.compute2dSafeArea], [WorldHudSlotLayout.solve2dClusterLayout],
+ * [isDesktopHudViewport], [HudOverlayLayoutSettings.clusterPositionsFor],
  * [HudClusterVisibilitySettings], [ThumbstickPlacement], and portrait-only one-handed stacking.
  *
  * When portrait one-handed mode is active, saved portrait custom positions are suspended so the
@@ -868,7 +1037,7 @@ internal fun isPreviewClusterVisible(
  * thumb edge, `TOP_ESSENTIALS` relocates inward of the thumb stack as the vertical utility rail,
  * and remaining clusters fall back to [WorldHudSlotLayout.defaultClusterPosition].
  *
- * All returned rectangles are clamped inside the padded safe-area guide even at maximum cluster
+ * All returned rectangles are clamped inside the projected safe-area guide even at maximum cluster
  * scale and edge padding.
  */
 internal fun computeHudOverlayPreviewBlocks(
@@ -879,6 +1048,9 @@ internal fun computeHudOverlayPreviewBlocks(
     canvasWidthPx: Float,
     canvasHeightPx: Float,
     density: Float,
+    viewportWidthDp: Float = 0f,
+    viewportHeightDp: Float = 0f,
+    isDesktopViewport: Boolean? = null,
 ): List<HudOverlayPreviewBlock> {
     if (!canvasWidthPx.isFinite() || !canvasHeightPx.isFinite() || canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
         return emptyList()
@@ -887,29 +1059,41 @@ internal fun computeHudOverlayPreviewBlocks(
     fun Float.dpToPx(): Float = this * safeDensity
 
     val normalized = settings.normalized()
-    val padLeft = canvasWidthPx * normalized.horizontalPadding
-    val padRight = canvasWidthPx * normalized.horizontalPadding
-    val padTop = canvasHeightPx * normalized.topPadding
-    val padBottom = canvasHeightPx * normalized.bottomPadding
-    val safeWidth = (canvasWidthPx - padLeft - padRight).coerceAtLeast(12f.dpToPx())
-    val safeHeight = (canvasHeightPx - padTop - padBottom).coerceAtLeast(12f.dpToPx())
-    val innerGap = 3f.dpToPx()
-    val innerLeft = padLeft + innerGap
-    val innerTop = padTop + innerGap
-    val innerRight = (padLeft + safeWidth - innerGap).coerceAtLeast(innerLeft)
-    val innerBottom = (padTop + safeHeight - innerGap).coerceAtLeast(innerTop)
-    val innerWidth = (innerRight - innerLeft).coerceAtLeast(0f)
-    val innerHeight = (innerBottom - innerTop).coerceAtLeast(0f)
+    val previewSafeArea = computeHudOverlayPreviewSafeArea(
+        settings = normalized,
+        orientation = orientation,
+        canvasWidthPx = canvasWidthPx,
+        canvasHeightPx = canvasHeightPx,
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val vpW = previewSafeArea.viewportWidthDp
+    val vpH = previewSafeArea.viewportHeightDp
+    val safeAreaDp = previewSafeArea.safeAreaDp
+    val scaleX = canvasWidthPx / vpW
+    val scaleY = canvasHeightPx / vpH
+    val effectiveDesktopViewport = isDesktopViewport ?: isDesktopHudViewport(
+        viewportWidthDp = vpW.dp,
+        viewportHeightDp = vpH.dp,
+    )
 
-    val maxHalfW = ((safeWidth - innerGap * 3f) * 0.48f)
-        .coerceAtLeast(6f.dpToPx())
-        .coerceAtMost(innerWidth)
+    val safeLeft = previewSafeArea.left
+    val safeTop = previewSafeArea.top
+    val safeRight = previewSafeArea.right
+    val safeBottom = previewSafeArea.bottom
+    val safeWidth = previewSafeArea.width
+    val safeHeight = previewSafeArea.height
+    val stackGap = 3f.dpToPx()
 
-    fun clusterSize(clusterId: Hud2dClusterId): Pair<Float, Float> = when (clusterId) {
+    val maxHalfW = ((safeWidth - stackGap * 3f) * 0.48f)
+        .coerceAtLeast(minOf(6f.dpToPx(), safeWidth))
+        .coerceAtMost(safeWidth)
+
+    fun clusterSizePx(clusterId: Hud2dClusterId): Pair<Float, Float> = when (clusterId) {
         Hud2dClusterId.TOP_ESSENTIALS -> {
             val w = (34f.dpToPx() * normalized.topEssentialsScale)
                 .coerceIn(minOf(14f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (8f.dpToPx() * normalized.topEssentialsScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
             w to h
@@ -918,7 +1102,7 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.PERF_LAG -> {
             val w = (28f.dpToPx() * normalized.perfOverlayScale)
                 .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (9f.dpToPx() * normalized.perfOverlayScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
             w to h
@@ -927,7 +1111,7 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.MINIMAP -> {
             val w = (22f.dpToPx() * normalized.minimapScale)
                 .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.42f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.42f).coerceAtMost(safeHeight)
             val h = (20f.dpToPx() * normalized.minimapScale)
                 .coerceIn(minOf(10f.dpToPx(), hMax), hMax)
             w to h
@@ -935,15 +1119,15 @@ internal fun computeHudOverlayPreviewBlocks(
 
         Hud2dClusterId.CHAT_BAR -> {
             val w = (54f.dpToPx() * normalized.chatBarScale)
-                .coerceIn(minOf(24f.dpToPx(), innerWidth), innerWidth)
-            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+                .coerceIn(minOf(24f.dpToPx(), safeWidth), safeWidth)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (8f.dpToPx() * normalized.chatBarScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
             w to h
         }
 
         Hud2dClusterId.MOVEMENT_PAD -> {
-            val sMax = minOf(maxHalfW, (safeHeight * 0.36f).coerceAtMost(innerHeight))
+            val sMax = minOf(maxHalfW, (safeHeight * 0.36f).coerceAtMost(safeHeight))
             val s = (18f.dpToPx() * normalized.movementPadScale)
                 .coerceIn(minOf(10f.dpToPx(), sMax), sMax)
             s to s
@@ -952,7 +1136,7 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.ACTION_CLUSTER -> {
             val w = (24f.dpToPx() * normalized.actionClusterScale)
                 .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.34f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.34f).coerceAtMost(safeHeight)
             val h = (16f.dpToPx() * normalized.actionClusterScale)
                 .coerceIn(minOf(9f.dpToPx(), hMax), hMax)
             w to h
@@ -961,7 +1145,7 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.DESKTOP_CAMERA_HUD -> {
             val w = (24f.dpToPx() * normalized.desktopCameraHudScale)
                 .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.24f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.24f).coerceAtMost(safeHeight)
             val h = (12f.dpToPx() * normalized.desktopCameraHudScale)
                 .coerceIn(minOf(6f.dpToPx(), hMax), hMax)
             w to h
@@ -970,7 +1154,7 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.MACRO_STRIP -> {
             val w = (36f.dpToPx() * normalized.macroStripScale)
                 .coerceIn(minOf(16f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(safeHeight)
             val h = (7f.dpToPx() * normalized.macroStripScale)
                 .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
             w to h
@@ -978,8 +1162,8 @@ internal fun computeHudOverlayPreviewBlocks(
 
         Hud2dClusterId.VOICE_CAPTIONS -> {
             val w = (46f.dpToPx() * normalized.voiceCaptionsScale)
-                .coerceIn(minOf(20f.dpToPx(), innerWidth), innerWidth)
-            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+                .coerceIn(minOf(20f.dpToPx(), safeWidth), safeWidth)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(safeHeight)
             val h = (8f.dpToPx() * normalized.voiceCaptionsScale)
                 .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
             w to h
@@ -988,32 +1172,26 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.HOP_ITINERARY -> {
             val w = (30f.dpToPx() * normalized.hopItineraryScale)
                 .coerceIn(minOf(14f.dpToPx(), maxHalfW), maxHalfW)
-            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(safeHeight)
             val h = (7f.dpToPx() * normalized.hopItineraryScale)
                 .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
             w to h
         }
     }
 
-    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
-    val customPositions = if (applyOneHandedStacking) emptyMap() else normalized.clusterPositionsFor(orientation)
-
-    val (_, chatH) = clusterSize(Hud2dClusterId.CHAT_BAR)
-    val (moveSize, _) = clusterSize(Hud2dClusterId.MOVEMENT_PAD)
-    val (actionW, _) = clusterSize(Hud2dClusterId.ACTION_CLUSTER)
-    val chatVisible = isPreviewClusterVisible(Hud2dClusterId.CHAT_BAR, visibility)
-    val moveVisible = isPreviewClusterVisible(Hud2dClusterId.MOVEMENT_PAD, visibility)
-    val actionVisible = isPreviewClusterVisible(Hud2dClusterId.ACTION_CLUSTER, visibility)
-    val outerStackWidth = maxOf(if (moveVisible) moveSize else 0f, if (actionVisible) actionW else 0f)
-    val oneHandedBottomAnchor = if (chatVisible) {
-        (innerBottom - chatH - innerGap).coerceAtLeast(innerTop)
-    } else {
-        innerBottom
+    fun projectRectToBlock(clusterId: Hud2dClusterId, rectDp: HudRect): HudOverlayPreviewBlock {
+        val left = (rectDp.left * scaleX).coerceIn(safeLeft, safeRight)
+        val top = (rectDp.top * scaleY).coerceIn(safeTop, safeBottom)
+        val right = (rectDp.right * scaleX).coerceIn(left, safeRight)
+        val bottom = (rectDp.bottom * scaleY).coerceIn(top, safeBottom)
+        return HudOverlayPreviewBlock(
+            clusterId = clusterId,
+            left = left,
+            top = top,
+            width = (right - left).coerceAtLeast(0f),
+            height = (bottom - top).coerceAtLeast(0f),
+        )
     }
-    val oneHandedMoveTop = (oneHandedBottomAnchor - moveSize).coerceIn(
-        innerTop,
-        (innerBottom - moveSize).coerceAtLeast(innerTop),
-    )
 
     val renderOrder = listOf(
         Hud2dClusterId.TOP_ESSENTIALS,
@@ -1028,60 +1206,111 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.ACTION_CLUSTER,
     )
 
+    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
+    if (!applyOneHandedStacking) {
+        val customPositions = normalized.clusterPositionsFor(orientation)
+        val specs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(renderOrder.size)
+        for (clusterId in renderOrder) {
+            if (!isPreviewClusterVisible(clusterId, visibility, isDesktopViewport = effectiveDesktopViewport)) continue
+            val (wPx, hPx) = clusterSizePx(clusterId)
+            val widthDp = (wPx / scaleX).coerceIn(0f, safeAreaDp.width)
+            val heightDp = (hPx / scaleY).coerceIn(0f, safeAreaDp.height)
+            specs += WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = clusterId,
+                widthDp = widthDp,
+                heightDp = heightDp,
+                customPosition = customPositions[clusterId],
+            )
+        }
+        val solved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            clusters = specs,
+            layoutSettings = normalized,
+            thumbstickPlacement = thumbstickPlacement,
+        )
+        return specs.mapNotNull { spec ->
+            solved[spec.clusterId]?.let { placement ->
+                projectRectToBlock(spec.clusterId, placement.bounds)
+            }
+        }
+    }
+
+    val (_, chatH) = clusterSizePx(Hud2dClusterId.CHAT_BAR)
+    val (moveSize, _) = clusterSizePx(Hud2dClusterId.MOVEMENT_PAD)
+    val (actionW, _) = clusterSizePx(Hud2dClusterId.ACTION_CLUSTER)
+    val chatVisible = isPreviewClusterVisible(Hud2dClusterId.CHAT_BAR, visibility, isDesktopViewport = effectiveDesktopViewport)
+    val moveVisible = isPreviewClusterVisible(Hud2dClusterId.MOVEMENT_PAD, visibility, isDesktopViewport = effectiveDesktopViewport)
+    val actionVisible = isPreviewClusterVisible(Hud2dClusterId.ACTION_CLUSTER, visibility, isDesktopViewport = effectiveDesktopViewport)
+    val outerStackWidth = maxOf(if (moveVisible) moveSize else 0f, if (actionVisible) actionW else 0f)
+    val oneHandedBottomAnchor = if (chatVisible) {
+        (safeBottom - chatH - stackGap).coerceAtLeast(safeTop)
+    } else {
+        safeBottom
+    }
+    val oneHandedMoveTop = (oneHandedBottomAnchor - moveSize).coerceIn(
+        safeTop,
+        (safeBottom - moveSize).coerceAtLeast(safeTop),
+    )
+
     val blocks = ArrayList<HudOverlayPreviewBlock>(renderOrder.size)
     for (clusterId in renderOrder) {
-        if (!isPreviewClusterVisible(clusterId, visibility)) continue
-        val (rawW, rawH) = clusterSize(clusterId)
-        val (w, h) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
-            val railWMax = maxHalfW.coerceAtMost(innerWidth)
-            val railHMax = (safeHeight * 0.42f).coerceAtMost(innerHeight)
-            val railW = rawH.coerceIn(minOf(5f.dpToPx(), railWMax), railWMax)
-            val railH = rawW.coerceIn(minOf(14f.dpToPx(), railHMax), railHMax)
-            railW to railH
-        } else {
-            rawW to rawH
-        }
-        val maxLeft = (innerRight - w).coerceAtLeast(innerLeft)
-        val maxTop = (innerBottom - h).coerceAtLeast(innerTop)
-        val (left, top) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
-            val stackGap = if (outerStackWidth > 0f) innerGap else 0f
+        if (!isPreviewClusterVisible(clusterId, visibility, isDesktopViewport = effectiveDesktopViewport)) continue
+        val (rawW, rawH) = clusterSizePx(clusterId)
+        if (clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
+            val railWMax = maxHalfW.coerceAtMost(safeWidth)
+            val railHMax = (safeHeight * 0.42f).coerceAtMost(safeHeight)
+            val w = rawH.coerceIn(minOf(5f.dpToPx(), railWMax), railWMax)
+            val h = rawW.coerceIn(minOf(14f.dpToPx(), railHMax), railHMax)
+            val maxLeft = (safeRight - w).coerceAtLeast(safeLeft)
+            val maxTop = (safeBottom - h).coerceAtLeast(safeTop)
+            val railGap = if (outerStackWidth > 0f) stackGap else 0f
             val railLeft = when (normalized.oneHandedMode) {
-                OneHandedHudMode.RIGHT_THUMB -> (innerRight - outerStackWidth - stackGap - w).coerceIn(innerLeft, maxLeft)
-                OneHandedHudMode.LEFT_THUMB -> (innerLeft + outerStackWidth + stackGap).coerceIn(innerLeft, maxLeft)
-                OneHandedHudMode.OFF -> innerLeft
+                OneHandedHudMode.RIGHT_THUMB -> (safeRight - outerStackWidth - railGap - w).coerceIn(safeLeft, maxLeft)
+                OneHandedHudMode.LEFT_THUMB -> (safeLeft + outerStackWidth + railGap).coerceIn(safeLeft, maxLeft)
+                OneHandedHudMode.OFF -> safeLeft
             }
-            railLeft to (oneHandedBottomAnchor - h).coerceIn(innerTop, maxTop)
-        } else if (applyOneHandedStacking && (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER)) {
+            blocks += HudOverlayPreviewBlock(
+                clusterId = clusterId,
+                left = railLeft,
+                top = (oneHandedBottomAnchor - h).coerceIn(safeTop, maxTop),
+                width = w,
+                height = h,
+            )
+        } else if (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER) {
+            val maxLeft = (safeRight - rawW).coerceAtLeast(safeLeft)
+            val maxTop = (safeBottom - rawH).coerceAtLeast(safeTop)
             val stackedLeft = when (normalized.oneHandedMode) {
                 OneHandedHudMode.RIGHT_THUMB -> maxLeft
-                OneHandedHudMode.LEFT_THUMB -> innerLeft
-                OneHandedHudMode.OFF -> innerLeft
+                OneHandedHudMode.LEFT_THUMB -> safeLeft
+                OneHandedHudMode.OFF -> safeLeft
             }
             val stackedTop = if (clusterId == Hud2dClusterId.MOVEMENT_PAD) {
                 oneHandedMoveTop
             } else {
-                val anchor = if (moveVisible) oneHandedMoveTop - innerGap else oneHandedBottomAnchor
-                (anchor - h).coerceIn(innerTop, maxTop)
+                val anchor = if (moveVisible) oneHandedMoveTop - stackGap else oneHandedBottomAnchor
+                (anchor - rawH).coerceIn(safeTop, maxTop)
             }
-            stackedLeft to stackedTop
+            blocks += HudOverlayPreviewBlock(
+                clusterId = clusterId,
+                left = stackedLeft,
+                top = stackedTop,
+                width = rawW,
+                height = rawH,
+            )
         } else {
-            val pos = (
-                customPositions[clusterId] ?: WorldHudSlotLayout.defaultClusterPosition(
-                    clusterId = clusterId,
-                    thumbstickPlacement = thumbstickPlacement,
-                )
-                ).clamped()
-            val resolvedLeft = (innerLeft + pos.x * (maxLeft - innerLeft)).coerceIn(innerLeft, maxLeft)
-            val resolvedTop = (innerTop + pos.y * (maxTop - innerTop)).coerceIn(innerTop, maxTop)
-            resolvedLeft to resolvedTop
+            val pos = WorldHudSlotLayout.defaultClusterPosition(
+                clusterId = clusterId,
+                thumbstickPlacement = thumbstickPlacement,
+            ).clamped()
+            val boundsDp = WorldHudSlotLayout.resolveClusterBounds(
+                position = pos,
+                clusterWidthDp = (rawW / scaleX).coerceIn(0f, safeAreaDp.width),
+                clusterHeightDp = (rawH / scaleY).coerceIn(0f, safeAreaDp.height),
+                safeArea = safeAreaDp,
+            )
+            blocks += projectRectToBlock(clusterId, boundsDp)
         }
-        blocks += HudOverlayPreviewBlock(
-            clusterId = clusterId,
-            left = left,
-            top = top,
-            width = w,
-            height = h,
-        )
     }
     return blocks
 }
@@ -1102,6 +1331,8 @@ private fun HudOverlayLayoutPreview(
     visibility: HudClusterVisibilitySettings?,
     thumbstickPlacement: ThumbstickPlacement,
     previewOrientation: Hud2dLayoutOrientation,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1115,8 +1346,19 @@ private fun HudOverlayLayoutPreview(
         )
     }
     val shapePath = remember { Path() }
+    val (resolvedViewportWidthDp, resolvedViewportHeightDp) = resolvePreviewViewportDp(
+        orientation = previewOrientation,
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val isDesktopViewport = isDesktopHudViewport(
+        viewportWidthDp = resolvedViewportWidthDp.dp,
+        viewportHeightDp = resolvedViewportHeightDp.dp,
+    )
     val orientationLabel = stringResource(hud2dOrientationLabelRes(previewOrientation))
-    val visibleClusterCount = Hud2dClusterId.entries.count { isPreviewClusterVisible(it, visibility) }
+    val visibleClusterCount = Hud2dClusterId.entries.count {
+        isPreviewClusterVisible(it, visibility, isDesktopViewport = isDesktopViewport)
+    }
     val previewCd = stringResource(
         R.string.hud_layout_preview_cd,
         orientationLabel,
@@ -1144,15 +1386,21 @@ private fun HudOverlayLayoutPreview(
             val frameCornerPx = previewStyle.frameCornerDp.toPx()
             val safeAreaCornerPx = previewStyle.safeAreaCornerDp.toPx()
             val blockCornerPx = previewStyle.blockCornerDp.toPx()
-            val padLeft = size.width * settings.horizontalPadding
-            val padRight = size.width * settings.horizontalPadding
-            val padTop = size.height * settings.topPadding
-            val padBottom = size.height * settings.bottomPadding
-            val safeWidth = (size.width - padLeft - padRight).coerceAtLeast(12.dp.toPx())
-            val safeHeight = (size.height - padTop - padBottom).coerceAtLeast(12.dp.toPx())
+            val safeArea = computeHudOverlayPreviewSafeArea(
+                settings = settings,
+                orientation = previewOrientation,
+                canvasWidthPx = size.width,
+                canvasHeightPx = size.height,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+            )
             val safeAreaStroke = Stroke(
                 width = 1.25.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+            )
+            val indicatorStroke = Stroke(
+                width = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
             )
 
             // Outer viewport frame
@@ -1165,24 +1413,82 @@ private fun HudOverlayLayoutPreview(
                 cornerSizePx = frameCornerPx,
             )
 
-            // Padded safe-area guide
+            // Padded safe-area guide projected from WorldHudSlotLayout.compute2dSafeArea
             drawHudOverlayFrame(
                 cornerStyle = previewStyle.cornerStyle,
                 path = shapePath,
                 color = cs.primary.copy(alpha = 0.09f),
-                topLeft = Offset(padLeft, padTop),
-                size = Size(safeWidth, safeHeight),
+                topLeft = Offset(safeArea.left, safeArea.top),
+                size = Size(safeArea.width, safeArea.height),
                 cornerSizePx = safeAreaCornerPx,
             )
             drawHudOverlayFrame(
                 cornerStyle = previewStyle.cornerStyle,
                 path = shapePath,
                 color = previewStyle.safeAreaBorderColor,
-                topLeft = Offset(padLeft, padTop),
-                size = Size(safeWidth, safeHeight),
+                topLeft = Offset(safeArea.left, safeArea.top),
+                size = Size(safeArea.width, safeArea.height),
                 cornerSizePx = safeAreaCornerPx,
                 stroke = safeAreaStroke,
             )
+
+            // Lightweight non-cluster overlay cues (Sound Radar, Inline CAM/GFX, Side Dock Rails)
+            val previewIndicators = computeHudOverlayPreviewIndicators(
+                settings = settings,
+                visibility = visibility,
+                orientation = previewOrientation,
+                canvasWidthPx = size.width,
+                canvasHeightPx = size.height,
+                density = density,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+            )
+            for (indicator in previewIndicators) {
+                when (indicator.kind) {
+                    HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
+                        drawRoundRect(
+                            color = cs.secondary.copy(alpha = 0.55f),
+                            topLeft = Offset(indicator.left, indicator.top),
+                            size = Size(indicator.width, indicator.height),
+                            cornerRadius = CornerRadius(indicator.width * 0.5f, indicator.height * 0.5f),
+                            style = indicatorStroke,
+                        )
+                    }
+
+                    HudOverlayPreviewIndicatorKind.INLINE_CAM_GFX -> {
+                        drawHudOverlayFrame(
+                            cornerStyle = previewStyle.cornerStyle,
+                            path = shapePath,
+                            color = cs.primary.copy(alpha = 0.28f),
+                            topLeft = Offset(indicator.left, indicator.top),
+                            size = Size(indicator.width, indicator.height),
+                            cornerSizePx = blockCornerPx,
+                        )
+                        drawHudOverlayFrame(
+                            cornerStyle = previewStyle.cornerStyle,
+                            path = shapePath,
+                            color = cs.primary.copy(alpha = 0.65f),
+                            topLeft = Offset(indicator.left, indicator.top),
+                            size = Size(indicator.width, indicator.height),
+                            cornerSizePx = blockCornerPx,
+                            stroke = Stroke(width = 0.75.dp.toPx()),
+                        )
+                    }
+
+                    HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_LEFT,
+                    HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
+                    -> {
+                        drawHudOverlayFrame(
+                            cornerStyle = previewStyle.cornerStyle,
+                            path = shapePath,
+                            color = cs.outline.copy(alpha = 0.52f),
+                            topLeft = Offset(indicator.left, indicator.top),
+                            size = Size(indicator.width, indicator.height),
+                            cornerSizePx = blockCornerPx,
+                        )
+                    }
+                }
+            }
 
             // Per-cluster 2D HUD schematic blocks inside the safe area
             val previewBlocks = computeHudOverlayPreviewBlocks(
@@ -1193,6 +1499,9 @@ private fun HudOverlayLayoutPreview(
                 canvasWidthPx = size.width,
                 canvasHeightPx = size.height,
                 density = density,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                isDesktopViewport = isDesktopViewport,
             )
             for (block in previewBlocks) {
                 val blockColor = when (block.clusterId) {
@@ -1240,1248 +1549,4 @@ private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset)
     HudOverlayPaddingPreset.COMPACT -> R.string.hud_layout_padding_preset_compact
     HudOverlayPaddingPreset.COMFORTABLE -> R.string.hud_layout_padding_preset_comfortable
     HudOverlayPaddingPreset.SAFE_INSET -> R.string.hud_layout_padding_preset_safe_inset
-}
-
-/**
- * Live drag preview state surfaced to [Hud2dSnapGridOverlay] so the active snap cell and crosshair
- * highlight dynamically while the user drags a 2D HUD cluster.
- */
-internal data class Hud2dActiveDragGuide(
-    val clusterId: Hud2dClusterId,
-    val snappedPosition: Hud2dClusterPosition,
-    val clusterWidthDp: Float = 0f,
-    val clusterHeightDp: Float = 0f,
-    val previewBounds: HudRect? = null,
-    val wasDeflected: Boolean = false,
-    val rawBounds: HudRect? = null,
-)
-
-/**
- * Resolved snap guide footprint and crosshair anchor in dp coordinates for [Hud2dSnapGridOverlay].
- */
-internal data class Hud2dSnapGuideGeometry(
-    val highlightBoundsDp: HudRect,
-    val crosshairXDp: Float,
-    val crosshairYDp: Float,
-    val wasDeflected: Boolean = false,
-    val rawBoundsDp: HudRect? = null,
-)
-
-/**
- * Computes the active highlight rectangle and crosshair coordinates for [Hud2dSnapGridOverlay]
- * from [Hud2dActiveDragGuide.previewBounds] (or [WorldHudSlotLayout.resolveClusterBounds] when
- * cluster dimensions are supplied), falling back to cell-grid projection only when neither
- * preview bounds nor cluster dimensions are provided.
- */
-internal fun resolveHud2dSnapGuideGeometry(
-    activeDragGuide: Hud2dActiveDragGuide,
-    safeAreaDp: HudRect,
-    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
-    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
-): Hud2dSnapGuideGeometry {
-    val rawBounds = activeDragGuide.previewBounds
-        ?: if (
-            activeDragGuide.clusterWidthDp.isFinite() &&
-            activeDragGuide.clusterHeightDp.isFinite() &&
-            activeDragGuide.clusterWidthDp > 0f &&
-            activeDragGuide.clusterHeightDp > 0f
-        ) {
-            WorldHudSlotLayout.resolveClusterBounds(
-                position = activeDragGuide.snappedPosition,
-                clusterWidthDp = activeDragGuide.clusterWidthDp,
-                clusterHeightDp = activeDragGuide.clusterHeightDp,
-                safeArea = safeAreaDp,
-            )
-        } else {
-            null
-        }
-
-    val clampedRawPointerBounds = activeDragGuide.rawBounds
-        ?.takeIf { it.width > 0f && it.height > 0f }
-        ?.let { raw ->
-            val clampedLeft = raw.left.coerceIn(safeAreaDp.left, safeAreaDp.right)
-            val clampedTop = raw.top.coerceIn(safeAreaDp.top, safeAreaDp.bottom)
-            HudRect(
-                left = clampedLeft,
-                top = clampedTop,
-                right = raw.right.coerceIn(clampedLeft, safeAreaDp.right),
-                bottom = raw.bottom.coerceIn(clampedTop, safeAreaDp.bottom),
-            )
-        }
-
-    if (rawBounds != null && rawBounds.width > 0f && rawBounds.height > 0f) {
-        val clampedLeft = rawBounds.left.coerceIn(safeAreaDp.left, safeAreaDp.right)
-        val clampedTop = rawBounds.top.coerceIn(safeAreaDp.top, safeAreaDp.bottom)
-        val clampedRight = rawBounds.right.coerceIn(clampedLeft, safeAreaDp.right)
-        val clampedBottom = rawBounds.bottom.coerceIn(clampedTop, safeAreaDp.bottom)
-        val targetBounds = HudRect(
-            left = clampedLeft,
-            top = clampedTop,
-            right = clampedRight,
-            bottom = clampedBottom,
-        )
-        return Hud2dSnapGuideGeometry(
-            highlightBoundsDp = targetBounds,
-            crosshairXDp = targetBounds.left,
-            crosshairYDp = targetBounds.top,
-            wasDeflected = activeDragGuide.wasDeflected,
-            rawBoundsDp = clampedRawPointerBounds,
-        )
-    }
-
-    val safeCols = gridColumns.coerceAtLeast(1)
-    val safeRows = gridRows.coerceAtLeast(1)
-    val snap = activeDragGuide.snappedPosition.clamped()
-    val snapX = safeAreaDp.left + safeAreaDp.width * snap.x
-    val snapY = safeAreaDp.top + safeAreaDp.height * snap.y
-    val cellW = safeAreaDp.width / safeCols.toFloat()
-    val cellH = safeAreaDp.height / safeRows.toFloat()
-    val highlightLeft = (snapX - cellW * 0.5f).coerceIn(
-        safeAreaDp.left,
-        (safeAreaDp.right - cellW).coerceAtLeast(safeAreaDp.left),
-    )
-    val highlightTop = (snapY - cellH * 0.5f).coerceIn(
-        safeAreaDp.top,
-        (safeAreaDp.bottom - cellH).coerceAtLeast(safeAreaDp.top),
-    )
-    return Hud2dSnapGuideGeometry(
-        highlightBoundsDp = HudRect(
-            left = highlightLeft,
-            top = highlightTop,
-            right = (highlightLeft + cellW).coerceAtMost(safeAreaDp.right),
-            bottom = (highlightTop + cellH).coerceAtMost(safeAreaDp.bottom),
-        ),
-        crosshairXDp = snapX,
-        crosshairYDp = snapY,
-        wasDeflected = activeDragGuide.wasDeflected,
-        rawBoundsDp = clampedRawPointerBounds,
-    )
-}
-
-/** Returns the localized human-readable label resource for each 2D HUD cluster. */
-internal fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (clusterId) {
-    Hud2dClusterId.TOP_ESSENTIALS -> R.string.hud_layout_cluster_top_essentials
-    Hud2dClusterId.MOVEMENT_PAD -> R.string.hud_layout_cluster_movement_pad
-    Hud2dClusterId.ACTION_CLUSTER -> R.string.hud_layout_cluster_action_cluster
-    Hud2dClusterId.CHAT_BAR -> R.string.hud_layout_cluster_chat_bar
-    Hud2dClusterId.MINIMAP -> R.string.hud_layout_cluster_minimap
-    Hud2dClusterId.PERF_LAG -> R.string.hud_layout_cluster_perf_lag
-    Hud2dClusterId.DESKTOP_CAMERA_HUD -> R.string.hud_layout_cluster_desktop_camera_hud
-    Hud2dClusterId.MACRO_STRIP -> R.string.hud_layout_cluster_macro_strip
-    Hud2dClusterId.VOICE_CAPTIONS -> R.string.hud_layout_cluster_voice_captions
-    Hud2dClusterId.HOP_ITINERARY -> R.string.hud_layout_cluster_hop_itinerary
-}
-
-internal const val HUD_2D_SNAP_GRID_HALO_ALPHA: Float = 0.94f
-
-/** Resolved dual-layer foreground and halo colors for [Hud2dSnapGridOverlay]. */
-internal data class Hud2dSnapGridContrastColors(
-    val outerGuide: Color,
-    val outerGuideHalo: Color,
-    val gridLine: Color,
-    val gridLineHalo: Color,
-    val cornerTick: Color,
-    val cornerTickHalo: Color,
-    val activeSnap: Color,
-    val activeSnapHalo: Color,
-    val activeCellFill: Color,
-    val deflectedSnap: Color = activeSnap,
-    val deflectedSnapHalo: Color = activeSnapHalo,
-    val deflectedCellFill: Color = activeCellFill,
-)
-
-/**
- * Resolves contrasting dual-layer foreground and halo colors for [Hud2dSnapGridOverlay] so the
- * outer frame, interior grid lines, corner ticks, and active snap crosshair maintain >= 3.0:1
- * non-text contrast over both bright and dark 3D scenes across all 64 palettes.
- */
-internal fun resolveHud2dSnapGridContrastColors(
-    colorScheme: ColorScheme,
-    extra: LinkpointColors,
-): Hud2dSnapGridContrastColors {
-    fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
-        container = foreground,
-        preferred = extra.reticleHalo,
-        alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    ).copy(alpha = HUD_2D_SNAP_GRID_HALO_ALPHA)
-
-    val primaryHalo = resolveHalo(colorScheme.primary)
-    val primaryForeground = ColorContrast.ensureMinContrast(
-        fg = colorScheme.primary,
-        bg = primaryHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val activeSnapHalo = resolveHalo(colorScheme.tertiary)
-    val activeSnapForeground = ColorContrast.ensureMinContrast(
-        fg = colorScheme.tertiary,
-        bg = activeSnapHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val deflectedHalo = resolveHalo(colorScheme.secondary)
-    val deflectedForeground = ColorContrast.ensureMinContrast(
-        fg = colorScheme.secondary,
-        bg = deflectedHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-
-    return Hud2dSnapGridContrastColors(
-        outerGuide = primaryForeground,
-        outerGuideHalo = primaryHalo,
-        gridLine = primaryForeground,
-        gridLineHalo = primaryHalo,
-        cornerTick = primaryForeground,
-        cornerTickHalo = primaryHalo,
-        activeSnap = activeSnapForeground,
-        activeSnapHalo = activeSnapHalo,
-        activeCellFill = colorScheme.tertiary.copy(alpha = 0.16f),
-        deflectedSnap = deflectedForeground,
-        deflectedSnapHalo = deflectedHalo,
-        deflectedCellFill = colorScheme.secondary.copy(alpha = 0.22f),
-    )
-}
-
-private fun Modifier.consumeAllPointerEvents(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            event.changes.forEach { change ->
-                if (!change.isConsumed) {
-                    change.consume()
-                }
-            }
-        }
-    }
-}
-
-/**
- * Safe-area dashed snap grid drawn over the live 3D viewport while 2D HUD layout edit mode is
- * active. Consumes unconsumed background pointer events so missed drags do not pass through to
- * the 3D viewport, while edit banners and clusters rendered above remain interactive.
- */
-@Composable
-internal fun Hud2dSnapGridOverlay(
-    layoutSettings: HudOverlayLayoutSettings,
-    activeDragGuide: Hud2dActiveDragGuide?,
-    modifier: Modifier = Modifier,
-    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
-    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
-    trailingDrawerClearanceDp: Dp = 0.dp,
-    imeBottomInsetDp: Dp = 0.dp,
-) {
-    val cs = MaterialTheme.colorScheme
-    val extra = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    val gridStyle = remember(layout, look) { resolveHud2dSnapGridStyle(layout, look) }
-    val colors = remember(cs, extra) { resolveHud2dSnapGridContrastColors(cs, extra) }
-    val framePath = remember { Path() }
-
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .consumeAllPointerEvents()
-            .testTag("world_hud_2d_snap_grid_guide"),
-    ) {
-        val density = this
-        val safeAreaDp = WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = size.width / density.density,
-            viewportHeightDp = size.height / density.density,
-            layoutSettings = layoutSettings,
-            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
-            imeBottomInsetDp = imeBottomInsetDp.value,
-        )
-        val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
-        val top = (safeAreaDp.top * density.density).coerceIn(0f, size.height)
-        val right = (safeAreaDp.right * density.density).coerceIn(left, size.width)
-        val bottom = (safeAreaDp.bottom * density.density).coerceIn(top, size.height)
-        val rectW = (right - left).coerceAtLeast(32.dp.toPx())
-        val rectH = (bottom - top).coerceAtLeast(32.dp.toPx())
-        val cornerRad = gridStyle.outerCornerDp.toPx()
-        val strokePx = 1.25.dp.toPx()
-        val haloPadPx = 2.dp.toPx()
-        val outerDash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
-        val outerDashedHaloStroke = Stroke(
-            width = strokePx + haloPadPx,
-            pathEffect = outerDash,
-        )
-        val outerDashedStroke = Stroke(
-            width = strokePx,
-            pathEffect = outerDash,
-        )
-
-        // Outer safe-area dashed frame (halo backing + foreground)
-        drawHudOverlayFrame(
-            cornerStyle = gridStyle.cornerStyle,
-            path = framePath,
-            color = colors.outerGuideHalo,
-            topLeft = Offset(left, top),
-            size = Size(rectW, rectH),
-            cornerSizePx = cornerRad,
-            stroke = outerDashedHaloStroke,
-        )
-        drawHudOverlayFrame(
-            cornerStyle = gridStyle.cornerStyle,
-            path = framePath,
-            color = colors.outerGuide,
-            topLeft = Offset(left, top),
-            size = Size(rectW, rectH),
-            cornerSizePx = cornerRad,
-            stroke = outerDashedStroke,
-        )
-
-        // Interior dashed grid lines (halo pass then foreground pass for clean intersections)
-        val safeCols = gridColumns.coerceAtLeast(1)
-        val safeRows = gridRows.coerceAtLeast(1)
-        val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
-        val gridStrokePx = 1.dp.toPx()
-        val gridHaloStrokePx = gridStrokePx + haloPadPx
-        drawSnapGridInteriorLines(
-            color = colors.gridLineHalo,
-            strokeWidth = gridHaloStrokePx,
-            pathEffect = gridDash,
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom,
-            rectW = rectW,
-            rectH = rectH,
-            cols = safeCols,
-            rows = safeRows,
-        )
-        drawSnapGridInteriorLines(
-            color = colors.gridLine,
-            strokeWidth = gridStrokePx,
-            pathEffect = gridDash,
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom,
-            rectW = rectW,
-            rectH = rectH,
-            cols = safeCols,
-            rows = safeRows,
-        )
-
-        // Corner ticks (halo pass then foreground pass)
-        val tickLen = 14.dp.toPx()
-        val tickStroke = 2.dp.toPx()
-        val tickHaloStroke = tickStroke + haloPadPx
-        if (gridStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
-            val cutPx = cornerRad.coerceIn(0f, minOf(rectW, rectH) * 0.25f)
-            val maxTickReach = minOf(rectW, rectH) * 0.45f
-            val armEnd = maxOf(minOf(tickLen, maxTickReach), cutPx + 6.dp.toPx()).coerceAtMost(minOf(rectW, rectH) * 0.5f)
-            drawSnapGridChamferTicks(
-                color = colors.cornerTickHalo,
-                strokeWidth = tickHaloStroke,
-                left = left,
-                top = top,
-                right = right,
-                bottom = bottom,
-                cutPx = cutPx,
-                armEnd = armEnd,
-            )
-            drawSnapGridChamferTicks(
-                color = colors.cornerTick,
-                strokeWidth = tickStroke,
-                left = left,
-                top = top,
-                right = right,
-                bottom = bottom,
-                cutPx = cutPx,
-                armEnd = armEnd,
-            )
-        } else {
-            drawSnapGridStandardTicks(
-                color = colors.cornerTickHalo,
-                strokeWidth = tickHaloStroke,
-                left = left,
-                top = top,
-                right = right,
-                bottom = bottom,
-                cornerRad = cornerRad,
-                tickLen = tickLen,
-            )
-            drawSnapGridStandardTicks(
-                color = colors.cornerTick,
-                strokeWidth = tickStroke,
-                left = left,
-                top = top,
-                right = right,
-                bottom = bottom,
-                cornerRad = cornerRad,
-                tickLen = tickLen,
-            )
-        }
-
-        // Live snapped target crosshair when actively dragging a cluster
-        if (activeDragGuide != null) {
-            val guideGeometry = resolveHud2dSnapGuideGeometry(
-                activeDragGuide = activeDragGuide,
-                safeAreaDp = safeAreaDp,
-                gridColumns = safeCols,
-                gridRows = safeRows,
-            )
-            val highlightLeft = (guideGeometry.highlightBoundsDp.left * density.density).coerceIn(left, right)
-            val highlightTop = (guideGeometry.highlightBoundsDp.top * density.density).coerceIn(top, bottom)
-            val highlightW = (guideGeometry.highlightBoundsDp.width * density.density).coerceIn(0f, right - highlightLeft)
-            val highlightH = (guideGeometry.highlightBoundsDp.height * density.density).coerceIn(0f, bottom - highlightTop)
-            val snapX = (guideGeometry.crosshairXDp * density.density).coerceIn(left, right)
-            val snapY = (guideGeometry.crosshairYDp * density.density).coerceIn(top, bottom)
-            val targetFillColor = if (guideGeometry.wasDeflected) colors.deflectedCellFill else colors.activeCellFill
-            val targetStrokeColor = if (guideGeometry.wasDeflected) colors.deflectedSnap else colors.activeSnap
-            val targetHaloColor = if (guideGeometry.wasDeflected) colors.deflectedSnapHalo else colors.activeSnapHalo
-
-            // When deflected by a collision, draw a subtle ghost outline at the blocked raw cell
-            // and a dashed connector into the resolved highlight rectangle so the shift is clear.
-            if (guideGeometry.wasDeflected) {
-                val rawDp = guideGeometry.rawBoundsDp
-                val deflectDash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                if (rawDp != null && rawDp.width > 0f && rawDp.height > 0f) {
-                    val rawLeft = (rawDp.left * density.density).coerceIn(left, right)
-                    val rawTop = (rawDp.top * density.density).coerceIn(top, bottom)
-                    val rawW = (rawDp.width * density.density).coerceIn(0f, right - rawLeft)
-                    val rawH = (rawDp.height * density.density).coerceIn(0f, bottom - rawTop)
-                    drawHudOverlayFrame(
-                        cornerStyle = gridStyle.cornerStyle,
-                        path = framePath,
-                        color = targetStrokeColor.copy(alpha = 0.45f),
-                        topLeft = Offset(rawLeft, rawTop),
-                        size = Size(rawW, rawH),
-                        cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
-                        stroke = Stroke(width = 1.25.dp.toPx(), pathEffect = deflectDash),
-                    )
-                    val rawCenter = Offset(rawLeft + rawW * 0.5f, rawTop + rawH * 0.5f)
-                    val resolvedCenter = Offset(highlightLeft + highlightW * 0.5f, highlightTop + highlightH * 0.5f)
-                    drawLine(
-                        color = targetHaloColor,
-                        start = rawCenter,
-                        end = resolvedCenter,
-                        strokeWidth = 1.5.dp.toPx() + haloPadPx,
-                        pathEffect = deflectDash,
-                    )
-                    drawLine(
-                        color = targetStrokeColor,
-                        start = rawCenter,
-                        end = resolvedCenter,
-                        strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = deflectDash,
-                    )
-                }
-            }
-
-            drawHudOverlayFrame(
-                cornerStyle = gridStyle.cornerStyle,
-                path = framePath,
-                color = targetFillColor,
-                topLeft = Offset(highlightLeft, highlightTop),
-                size = Size(highlightW, highlightH),
-                cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
-            )
-            if (guideGeometry.wasDeflected && highlightW > 0f && highlightH > 0f) {
-                val highlightStrokePx = 2.dp.toPx()
-                val highlightDash = PathEffect.dashPathEffect(floatArrayOf(14f, 6f), 0f)
-                drawHudOverlayFrame(
-                    cornerStyle = gridStyle.cornerStyle,
-                    path = framePath,
-                    color = targetHaloColor,
-                    topLeft = Offset(highlightLeft, highlightTop),
-                    size = Size(highlightW, highlightH),
-                    cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
-                    stroke = Stroke(width = highlightStrokePx + haloPadPx, pathEffect = highlightDash),
-                )
-                drawHudOverlayFrame(
-                    cornerStyle = gridStyle.cornerStyle,
-                    path = framePath,
-                    color = targetStrokeColor,
-                    topLeft = Offset(highlightLeft, highlightTop),
-                    size = Size(highlightW, highlightH),
-                    cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
-                    stroke = Stroke(width = highlightStrokePx, pathEffect = highlightDash),
-                )
-            }
-            val snapStrokePx = 1.5.dp.toPx()
-            val snapHaloStrokePx = snapStrokePx + haloPadPx
-            val dotRadiusPx = 5.dp.toPx()
-            val dotHaloRadiusPx = dotRadiusPx + haloPadPx * 0.5f
-            drawLine(
-                color = targetHaloColor,
-                start = Offset(snapX, top),
-                end = Offset(snapX, bottom),
-                strokeWidth = snapHaloStrokePx,
-            )
-            drawLine(
-                color = targetHaloColor,
-                start = Offset(left, snapY),
-                end = Offset(right, snapY),
-                strokeWidth = snapHaloStrokePx,
-            )
-            drawCircle(
-                color = targetHaloColor,
-                radius = dotHaloRadiusPx,
-                center = Offset(snapX, snapY),
-            )
-            drawLine(
-                color = targetStrokeColor,
-                start = Offset(snapX, top),
-                end = Offset(snapX, bottom),
-                strokeWidth = snapStrokePx,
-            )
-            drawLine(
-                color = targetStrokeColor,
-                start = Offset(left, snapY),
-                end = Offset(right, snapY),
-                strokeWidth = snapStrokePx,
-            )
-            drawCircle(
-                color = targetStrokeColor,
-                radius = dotRadiusPx,
-                center = Offset(snapX, snapY),
-            )
-            if (guideGeometry.wasDeflected) {
-                drawCircle(
-                    color = targetStrokeColor,
-                    radius = dotRadiusPx + 4.dp.toPx(),
-                    center = Offset(snapX, snapY),
-                    style = Stroke(width = 1.5.dp.toPx()),
-                )
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawSnapGridInteriorLines(
-    color: Color,
-    strokeWidth: Float,
-    pathEffect: PathEffect,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    rectW: Float,
-    rectH: Float,
-    cols: Int,
-    rows: Int,
-) {
-    for (c in 1 until cols) {
-        val x = left + rectW * (c.toFloat() / cols.toFloat())
-        drawLine(
-            color = color,
-            start = Offset(x, top),
-            end = Offset(x, bottom),
-            strokeWidth = strokeWidth,
-            pathEffect = pathEffect,
-        )
-    }
-    for (r in 1 until rows) {
-        val y = top + rectH * (r.toFloat() / rows.toFloat())
-        drawLine(
-            color = color,
-            start = Offset(left, y),
-            end = Offset(right, y),
-            strokeWidth = strokeWidth,
-            pathEffect = pathEffect,
-        )
-    }
-}
-
-private fun DrawScope.drawSnapGridChamferTicks(
-    color: Color,
-    strokeWidth: Float,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cutPx: Float,
-    armEnd: Float,
-) {
-    // Top-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, top + cutPx), Offset(left + cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, top + cutPx), Offset(left, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, top), Offset(left + armEnd, top), strokeWidth, cap = StrokeCap.Square)
-    // Top-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, top), Offset(right, top + cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, top), Offset(right - cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, top + cutPx), Offset(right, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-}
-
-private fun DrawScope.drawSnapGridStandardTicks(
-    color: Color,
-    strokeWidth: Float,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cornerRad: Float,
-    tickLen: Float,
-) {
-    drawLine(color, Offset(left, top + cornerRad), Offset(left, top + tickLen), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cornerRad, top), Offset(left + tickLen, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - tickLen, top), Offset(right - cornerRad, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, top + cornerRad), Offset(right, top + tickLen), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), strokeWidth, cap = StrokeCap.Square)
-}
-
-internal const val HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA: Float = 0.4f
-
-/**
- * Returns `true` when an active 2D HUD drag guide overlaps [bannerBoundsDp], signaling that
- * [Hud2dLayoutEditBanner] should dim slightly so the user can inspect the top-center slot clearly.
- */
-internal fun isHud2dDragOverlappingBanner(
-    activeDragGuide: Hud2dActiveDragGuide?,
-    bannerBoundsDp: HudRect?,
-): Boolean {
-    if (activeDragGuide == null || bannerBoundsDp == null) return false
-    if (bannerBoundsDp.width <= 0f || bannerBoundsDp.height <= 0f) return false
-    return activeDragGuide.previewBounds?.overlaps(bannerBoundsDp) == true ||
-        activeDragGuide.rawBounds?.overlaps(bannerBoundsDp) == true
-}
-
-/**
- * Top-center priority banner shown while 2D HUD layout edit mode is active.
- * Exposes >= 48dp Reset Layout and Done buttons with deterministic Back dismissal, and dims
- * slightly without displacing clusters whenever an active drag overlaps its bounds.
- */
-@Composable
-internal fun Hud2dLayoutEditBanner(
-    hasCustomPositions: Boolean,
-    onResetLayout: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-    orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
-    dimmedForDragOverlap: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
-    val announceText = stringResource(R.string.hud_layout_edit_2d_banner_announce)
-    val orientationLabel = stringResource(hud2dOrientationLabelRes(orientation))
-    ThemedHudSurface(
-        accentColor = cs.primary,
-        modifier = modifier
-            .widthIn(max = 380.dp)
-            .graphicsLayer {
-                alpha = if (dimmedForDragOverlap) HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA else 1f
-            }
-            .linkpointPoliteStatus(announceText)
-            .testTag("world_hud_2d_edit_bar"),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(cs.primary, look.badgeShape),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.hud_layout_edit_2d_banner_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.hud_layout_edit_2d_banner_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
-            ) {
-                ThemedButton(
-                    onClick = onResetLayout,
-                    enabled = hasCustomPositions,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_2d_edit_reset"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(
-                        text = stringResource(R.string.hud_layout_edit_2d_reset_button, orientationLabel),
-                        color = if (hasCustomPositions) cs.onSurface else cs.onSurfaceVariant,
-                    )
-                }
-                ThemedButton(
-                    onClick = onDone,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
-                    ),
-                    contentPadding = LocalLinkpointDensity.current.rowContentPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_2d_edit_done"),
-                    variant = ThemedButtonVariant.TONAL,
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_done),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Compact placeholder shown inside any of the ten 2D HUD clusters (the six primary clusters:
- * Top Essentials, Movement Pad, Action Cluster, Chat Bar, Minimap, and Performance & Lag; plus
- * the four promoted secondary overlays: Desktop Camera HUD, Macro Strip, Voice Captions, and
- * Hop Itinerary) only while 2D HUD layout edit mode is active and the underlying overlay is
- * currently hidden, so users can still drag and snap all eligible clusters onto the grid.
- */
-@Composable
-internal fun Hud2dClusterPlaceholder(
-    clusterId: Hud2dClusterId,
-    modifier: Modifier = Modifier,
-) {
-    val label = stringResource(hud2dClusterLabelRes(clusterId))
-    ThemedHudSurface(
-        modifier = modifier.testTag("world_hud_2d_placeholder_${clusterId.key}"),
-    ) {
-        Text(
-            text = stringResource(R.string.hud_layout_cluster_hidden_placeholder, label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-        )
-    }
-}
-
-/**
- * Positions one of the ten 2D HUD clusters either at its default [BoxScope.align] slot (when no
- * custom position is stored and 2D edit mode is off) or at its safe-area clamped normalized grid
- * coordinates. During 2D edit mode, attaches a >= 48dp drag handle with live snap preview and
- * TalkBack nudge actions without intercepting normal touches when edit mode is inactive.
- */
-@Composable
-internal fun BoxScope.Hud2dClusterSlotBox(
-    clusterId: Hud2dClusterId,
-    editMode: Boolean,
-    viewportWidthDp: Dp,
-    viewportHeightDp: Dp,
-    layoutSettings: HudOverlayLayoutSettings,
-    thumbstickPlacement: ThumbstickPlacement,
-    protectedTopEndBounds: HudRect?,
-    defaultAlignment: Alignment,
-    modifier: Modifier = Modifier,
-    defaultModeModifier: Modifier = Modifier,
-    trailingDrawerClearanceDp: Dp = 0.dp,
-    imeBottomInsetDp: Dp = 0.dp,
-    resolvedBoundsOverride: HudRect? = null,
-    resolvedSnappedPositionOverride: Hud2dClusterPosition? = null,
-    dragPreviewContext: WorldHudSlotLayout.Hud2dDragPreviewContext? = null,
-    suspendCustomPositions: Boolean = false,
-    layoutOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = viewportWidthDp.value,
-        viewportHeightDp = viewportHeightDp.value,
-    ),
-    onContentSizeMeasured: ((widthDp: Float, heightDp: Float) -> Unit)? = null,
-    onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
-    onResetClusterPosition: (Hud2dClusterId) -> Unit,
-    onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val customPosition = layoutSettings.clusterPositionFor(clusterId, layoutOrientation)
-    val useGridPositioning = !suspendCustomPositions && (editMode || customPosition != null)
-    val density = LocalDensity.current
-    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
-
-    if (!useGridPositioning) {
-        Box(
-            modifier = Modifier
-                .align(defaultAlignment)
-                .widthIn(max = viewportWidthDp)
-                .then(defaultModeModifier).then(modifier)
-                .onSizeChanged { size ->
-                    latestOnContentSizeMeasured?.invoke(
-                        with(density) { size.width.toDp().value },
-                        with(density) { size.height.toDp().value },
-                    )
-                }
-                .testTag("world_hud_2d_cluster_${clusterId.key}"),
-        ) {
-            content()
-        }
-        return
-    }
-
-    val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    val outlineStyle = remember(layout, look) { resolveHud2dClusterOutlineStyle(layout, look) }
-    val outlinePath = remember { Path() }
-    var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
-    var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
-
-    val safeArea = remember(
-        viewportWidthDp,
-        viewportHeightDp,
-        layoutSettings,
-        trailingDrawerClearanceDp,
-        imeBottomInsetDp,
-    ) {
-        WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = viewportWidthDp.value,
-            viewportHeightDp = viewportHeightDp.value,
-            layoutSettings = layoutSettings,
-            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
-            imeBottomInsetDp = imeBottomInsetDp.value,
-        )
-    }
-    val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(
-        clusterId = clusterId,
-        thumbstickPlacement = thumbstickPlacement,
-    )
-    val measuredWidthDp = with(density) { measuredWidthPx.toDp().value }.coerceAtLeast(48f)
-    val measuredHeightDp = with(density) { measuredHeightPx.toDp().value }.coerceAtLeast(48f)
-    val resolvedBounds = resolvedBoundsOverride ?: remember(
-        effectivePos,
-        measuredWidthDp,
-        measuredHeightDp,
-        safeArea,
-        protectedTopEndBounds,
-    ) {
-        WorldHudSlotLayout.resolveClusterBounds(
-            position = effectivePos,
-            clusterWidthDp = measuredWidthDp,
-            clusterHeightDp = measuredHeightDp,
-            safeArea = safeArea,
-            protectedTopEndBounds = protectedTopEndBounds,
-        )
-    }
-
-    var isDragging by remember(clusterId) { mutableStateOf(false) }
-    var dragOffsetXDp by remember(clusterId) { mutableFloatStateOf(resolvedBounds.left) }
-    var dragOffsetYDp by remember(clusterId) { mutableFloatStateOf(resolvedBounds.top) }
-
-    val latestResolvedBounds by rememberUpdatedState(resolvedBounds)
-    val latestSafeArea by rememberUpdatedState(safeArea)
-    val latestProtectedTopEndBounds by rememberUpdatedState(protectedTopEndBounds)
-    val latestDragPreviewContext by rememberUpdatedState(dragPreviewContext)
-    val latestWidthDp by rememberUpdatedState(measuredWidthDp)
-    val latestHeightDp by rememberUpdatedState(measuredHeightDp)
-    val latestOnCommit by rememberUpdatedState(onCommitPosition)
-    val latestOnDragGuide by rememberUpdatedState(onDragGuideChange)
-
-    val resolvedSnappedPos = resolvedSnappedPositionOverride ?: remember(
-        resolvedBounds,
-        measuredWidthDp,
-        measuredHeightDp,
-        safeArea,
-    ) {
-        WorldHudSlotLayout.normalizedPositionFromOffset(
-            topLeftXDp = resolvedBounds.left,
-            topLeftYDp = resolvedBounds.top,
-            clusterWidthDp = resolvedBounds.width.takeIf { it > 0f } ?: measuredWidthDp,
-            clusterHeightDp = resolvedBounds.height.takeIf { it > 0f } ?: measuredHeightDp,
-            safeArea = safeArea,
-            snapToGrid = true,
-        )
-    }
-    val latestResolvedSnappedPos by rememberUpdatedState(resolvedSnappedPos)
-
-    val displayXDp = if (isDragging) {
-        dragOffsetXDp.coerceIn(
-            safeArea.left,
-            (safeArea.right - measuredWidthDp).coerceAtLeast(safeArea.left),
-        )
-    } else {
-        resolvedBounds.left
-    }
-    val displayYDp = if (isDragging) {
-        dragOffsetYDp.coerceIn(
-            safeArea.top,
-            (safeArea.bottom - measuredHeightDp).coerceAtLeast(safeArea.top),
-        )
-    } else {
-        resolvedBounds.top
-    }
-
-    val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
-    val clusterLabel = stringResource(hud2dClusterLabelRes(clusterId))
-    val (gridCol, gridRow) = resolvedSnappedPos.cellIndices()
-
-    val actualContentWidthDp = if (measuredWidthPx > 0) {
-        with(density) { measuredWidthPx.toDp().value }
-    } else {
-        resolvedBounds.width.coerceAtLeast(48f)
-    }
-    val clusterCenterXDp = displayXDp + actualContentWidthDp * 0.5f
-    val safeAreaCenterXDp = safeArea.left + safeArea.width * 0.5f
-    val isRightHalf = clusterCenterXDp > safeAreaCenterXDp
-    // Solver coordinates are physical viewport coordinates, including in RTL locales.
-    val handleAlignment = if (isRightHalf) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft
-    val clusterRightDp = (displayXDp + actualContentWidthDp).coerceAtMost(safeArea.right)
-    val maxHandleWidthDp = if (isRightHalf) {
-        (clusterRightDp - safeArea.left).coerceAtMost(safeArea.width).coerceAtLeast(48f)
-    } else {
-        (safeArea.right - displayXDp).coerceAtMost(safeArea.width).coerceAtLeast(48f)
-    }
-
-    Box(
-        modifier = Modifier
-            .align(AbsoluteAlignment.TopLeft)
-            .absoluteOffset {
-                IntOffset(
-                    x = (displayXDp * density.density).roundToInt(),
-                    y = (displayYDp * density.density).roundToInt(),
-                )
-            }
-            .testTag("world_hud_2d_cluster_${clusterId.key}"),
-    ) {
-        Box(
-            modifier = modifier
-                .onSizeChanged { size ->
-                    measuredWidthPx = size.width
-                    measuredHeightPx = size.height
-                    latestOnContentSizeMeasured?.invoke(
-                        with(density) { size.width.toDp().value },
-                        with(density) { size.height.toDp().value },
-                    )
-                }
-                .then(
-                    if (editMode) {
-                        Modifier.drawBehind {
-                            val outlineStroke = Stroke(
-                                width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-                            )
-                            drawHudOverlayFrame(
-                                cornerStyle = outlineStyle.cornerStyle,
-                                path = outlinePath,
-                                color = outlineColor,
-                                topLeft = Offset.Zero,
-                                size = size,
-                                cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
-                                stroke = outlineStroke,
-                            )
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
-            content()
-        }
-        if (editMode) {
-            fun resolveCandidatePreview(
-                candidate: Hud2dClusterPosition,
-            ): WorldHudSlotLayout.Hud2dDragPreviewResult {
-                val context = latestDragPreviewContext
-                if (context != null) {
-                    return WorldHudSlotLayout.resolveDragPreview(
-                        clusterId = clusterId,
-                        candidatePosition = candidate,
-                        clusterWidthDp = latestWidthDp,
-                        clusterHeightDp = latestHeightDp,
-                        context = context,
-                    )
-                }
-                val unprotectedRaw = WorldHudSlotLayout.resolveClusterBounds(
-                    position = candidate,
-                    clusterWidthDp = latestWidthDp,
-                    clusterHeightDp = latestHeightDp,
-                    safeArea = latestSafeArea,
-                    protectedTopEndBounds = null,
-                )
-                val resolvedRect = WorldHudSlotLayout.resolveClusterBounds(
-                    position = candidate,
-                    clusterWidthDp = latestWidthDp,
-                    clusterHeightDp = latestHeightDp,
-                    safeArea = latestSafeArea,
-                    protectedTopEndBounds = latestProtectedTopEndBounds,
-                )
-                val resolvedSnapped = WorldHudSlotLayout.normalizedPositionFromOffset(
-                    topLeftXDp = resolvedRect.left,
-                    topLeftYDp = resolvedRect.top,
-                    clusterWidthDp = resolvedRect.width,
-                    clusterHeightDp = resolvedRect.height,
-                    safeArea = latestSafeArea,
-                    snapToGrid = true,
-                )
-                val wasDeflected =
-                    kotlin.math.abs(resolvedRect.left - unprotectedRaw.left) > 0.5f ||
-                        kotlin.math.abs(resolvedRect.top - unprotectedRaw.top) > 0.5f
-                return WorldHudSlotLayout.Hud2dDragPreviewResult(
-                    placement = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
-                        clusterId = clusterId,
-                        bounds = resolvedRect,
-                        snappedPosition = resolvedSnapped,
-                        isCustom = true,
-                    ),
-                    wasDeflected = wasDeflected,
-                    rawBounds = unprotectedRaw,
-                )
-            }
-            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
-            val dragSurfaceSemantics = Modifier.semantics { contentDescription = handleCd }
-            val dragModifier = Modifier.pointerInput(clusterId, density) {
-                data class PreviewInputs(
-                    val candidate: Hud2dClusterPosition,
-                    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
-                    val widthDp: Float,
-                    val heightDp: Float,
-                    val safeArea: HudRect,
-                    val protectedTopEndBounds: HudRect?,
-                )
-
-                fun previewInputs(candidate: Hud2dClusterPosition): PreviewInputs = PreviewInputs(
-                    candidate = candidate,
-                    context = latestDragPreviewContext,
-                    widthDp = latestWidthDp,
-                    heightDp = latestHeightDp,
-                    safeArea = latestSafeArea,
-                    protectedTopEndBounds = latestProtectedTopEndBounds,
-                )
-
-                var lastInputs: PreviewInputs? = null
-                detectDragGestures(
-                    onDragStart = {
-                        isDragging = true
-                        dragOffsetXDp = latestResolvedBounds.left
-                        dragOffsetYDp = latestResolvedBounds.top
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
-                        )
-                        val preview = resolveCandidatePreview(candidate)
-                        lastInputs = previewInputs(candidate)
-                        latestOnDragGuide(
-                            Hud2dActiveDragGuide(
-                                clusterId = clusterId,
-                                snappedPosition = preview.placement.snappedPosition,
-                                clusterWidthDp = latestWidthDp,
-                                clusterHeightDp = latestHeightDp,
-                                previewBounds = preview.placement.bounds,
-                                wasDeflected = preview.wasDeflected,
-                                rawBounds = preview.rawBounds,
-                            ),
-                        )
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        dragOffsetXDp += dragAmount.x / density.density
-                        dragOffsetYDp += dragAmount.y / density.density
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
-                        )
-                        val inputs = previewInputs(candidate)
-                        if (inputs != lastInputs) {
-                            val preview = resolveCandidatePreview(candidate)
-                            lastInputs = inputs
-                            latestOnDragGuide(
-                                Hud2dActiveDragGuide(
-                                    clusterId = clusterId,
-                                    snappedPosition = preview.placement.snappedPosition,
-                                    clusterWidthDp = latestWidthDp,
-                                    clusterHeightDp = latestHeightDp,
-                                    previewBounds = preview.placement.bounds,
-                                    wasDeflected = preview.wasDeflected,
-                                    rawBounds = preview.rawBounds,
-                                ),
-                            )
-                        }
-                    },
-                    onDragEnd = {
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
-                        )
-                        // Obstacles and measured geometry can change even within the same grid cell.
-                        val preview = resolveCandidatePreview(candidate)
-                        lastInputs = null
-                        isDragging = false
-                        latestOnDragGuide(null)
-                        latestOnCommit(clusterId, preview.placement.snappedPosition)
-                    },
-                    onDragCancel = {
-                        lastInputs = null
-                        isDragging = false
-                        latestOnDragGuide(null)
-                    },
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .then(dragSurfaceSemantics)
-                    .consumeAllPointerEvents()
-                    .then(dragModifier)
-                    .testTag("world_hud_2d_drag_surface_${clusterId.key}"),
-            )
-
-            val nudgeLeftLabel = stringResource(R.string.hud_layout_edit_2d_nudge_left, clusterLabel)
-            val nudgeRightLabel = stringResource(R.string.hud_layout_edit_2d_nudge_right, clusterLabel)
-            val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
-            val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
-            val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
-            val context = LocalContext.current
-            var nudgeAnnouncement by remember(clusterId) { mutableStateOf<String?>(null) }
-
-            fun performDirectionalNudge(dxCells: Int, dyCells: Int) = dispatchHud2dDirectionalNudge(
-                context = context,
-                clusterId = clusterId,
-                clusterLabel = clusterLabel,
-                currentSnappedPosition = latestResolvedSnappedPos,
-                dxCells = dxCells,
-                dyCells = dyCells,
-                clusterWidthDp = latestWidthDp,
-                clusterHeightDp = latestHeightDp,
-                viewportWidthDp = viewportWidthDp.value,
-                viewportHeightDp = viewportHeightDp.value,
-                safeArea = latestSafeArea,
-                layoutSettings = layoutSettings,
-                thumbstickPlacement = thumbstickPlacement,
-                protectedTopEndBounds = latestProtectedTopEndBounds,
-                dragPreviewContext = latestDragPreviewContext,
-                onCommit = latestOnCommit,
-                onAnnouncement = { nudgeAnnouncement = it },
-            )
-
-            nudgeAnnouncement?.let { announcement ->
-                Box(
-                    modifier = Modifier
-                        .size(0.dp)
-                        .linkpointPoliteStatus(announcement)
-                        .testTag("world_hud_2d_nudge_status_${clusterId.key}"),
-                )
-            }
-
-            val handleCustomActions = listOf(
-                audioCustomAccessibilityAction(nudgeLeftLabel) {
-                    performDirectionalNudge(dxCells = -1, dyCells = 0)
-                    true
-                },
-                audioCustomAccessibilityAction(nudgeRightLabel) {
-                    performDirectionalNudge(dxCells = 1, dyCells = 0)
-                    true
-                },
-                audioCustomAccessibilityAction(nudgeUpLabel) {
-                    performDirectionalNudge(dxCells = 0, dyCells = -1)
-                    true
-                },
-                audioCustomAccessibilityAction(nudgeDownLabel) {
-                    performDirectionalNudge(dxCells = 0, dyCells = 1)
-                    true
-                },
-                audioCustomAccessibilityAction(resetClusterLabel) {
-                    onResetClusterPosition(clusterId)
-                    true
-                },
-            )
-
-            Box(
-                modifier = Modifier.matchParentSize(),
-                contentAlignment = handleAlignment,
-            ) {
-                ThemedHudSurface(
-                    accentColor = if (isDragging) cs.tertiary else cs.primary,
-                    modifier = Modifier
-                        .wrapContentSize(align = handleAlignment, unbounded = true)
-                        .widthIn(min = 48.dp, max = maxHandleWidthDp.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = handleCd
-                            customActions = handleCustomActions
-                        }
-                        .linkpointDpadCapture(
-                            onCapturedKeyEvent = { event ->
-                                if (event.type != KeyEventType.KeyDown) {
-                                    false
-                                } else {
-                                    val nudgeDelta = when (event.key) {
-                                        Key.DirectionLeft -> -1 to 0
-                                        Key.DirectionRight -> 1 to 0
-                                        Key.DirectionUp -> 0 to -1
-                                        Key.DirectionDown -> 0 to 1
-                                        else -> null
-                                    }
-                                    if (nudgeDelta != null) {
-                                        performDirectionalNudge(
-                                            dxCells = nudgeDelta.first,
-                                            dyCells = nudgeDelta.second,
-                                        )
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                            },
-                        )
-                        .consumeAllPointerEvents()
-                        .then(dragModifier)
-                        .testTag("world_hud_2d_drag_handle_${clusterId.key}"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DragIndicator,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = clusterLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text(
-                            text = "$gridCol,$gridRow",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            softWrap = false,
-                            modifier = Modifier.testTag("world_hud_2d_drag_handle_coords_${clusterId.key}"),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }

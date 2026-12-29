@@ -235,15 +235,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         VoiceCockpitPill(
                             host = host,
                             onOpenControls = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                val onOpenDockedPane = this@WorldHudTopEssentialsChips.onOpenDockedPane
-                                if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                    if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
-                                    onOpenDockedPane(SplitCockpitPane.VOICE)
-                                } else {
-                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
-                                }
+                                openOrToggleVoiceControls(toggle = true)
                             },
                             minHeight = topEssentialsChipMinHeight,
                             itemSpacing = topEssentialsSpacing,
@@ -1148,15 +1140,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             VoiceCockpitPill(
                                 host = host,
                                 onOpenControls = {
-                                    selectedPick = null
-                                    camControlsExpanded = false
-                                    val onOpenDockedPane = this@WorldHudTopOverlay.onOpenDockedPane
-                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                        if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
-                                        onOpenDockedPane(SplitCockpitPane.VOICE)
-                                    } else {
-                                        activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
-                                    }
+                                    openOrToggleVoiceControls(toggle = true)
                                 },
                                 minHeight = railButtonSize,
                                 itemSpacing = topEssentialsSpacing,
