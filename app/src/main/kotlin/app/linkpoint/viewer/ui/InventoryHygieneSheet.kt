@@ -394,6 +394,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -429,6 +430,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -508,6 +510,7 @@ internal fun InventoryHygieneSheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
