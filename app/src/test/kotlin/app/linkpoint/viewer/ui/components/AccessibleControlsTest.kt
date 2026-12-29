@@ -1266,6 +1266,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceVisualParamSlider.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
