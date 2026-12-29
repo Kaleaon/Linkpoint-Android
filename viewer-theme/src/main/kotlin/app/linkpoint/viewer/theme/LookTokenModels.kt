@@ -363,6 +363,59 @@ data class ToolPanelChromeTokens(
 }
 
 /**
+ * Immutable overlay and tool panel header padding insets resolved exhaustively for every
+ * [NavChrome] pack by [LookResolver.overlayHeaderPaddingFor].
+ */
+@Immutable
+data class OverlayHeaderPaddingTokens(
+    val start: Dp,
+    val end: Dp,
+    val top: Dp,
+    val bottom: Dp,
+) {
+    fun toPaddingValues(): PaddingValues = PaddingValues(
+        start = start,
+        end = end,
+        top = top,
+        bottom = bottom,
+    )
+}
+
+/**
+ * Exhaustive semantic top divider policy for `ThemedDialog` footers, resolved per [NavChrome]
+ * by [LookResolver.dialogFooterChromeFor].
+ */
+enum class DialogFooterDividerKind {
+    NONE,
+    EDITORIAL,
+    BRUTALIST,
+    SWISS_HAIRLINE,
+}
+
+/**
+ * Exhaustive semantic background fill policy for `ThemedDialog` footers, resolved per [NavChrome]
+ * by [LookResolver.dialogFooterChromeFor].
+ */
+enum class DialogFooterBackgroundRole {
+    SURFACE_DIM_TINT,
+    TRANSPARENT,
+}
+
+/**
+ * Immutable shared dialog footer chrome tokens resolved exhaustively for every [NavChrome] pack
+ * by [LookResolver.dialogFooterChromeFor].
+ */
+@Immutable
+data class DialogFooterChromeTokens(
+    val dividerKind: DialogFooterDividerKind,
+    val backgroundRole: DialogFooterBackgroundRole,
+    val horizontalInsetOffset: Dp,
+) {
+    val showDivider: Boolean
+        get() = dividerKind != DialogFooterDividerKind.NONE
+}
+
+/**
  * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
  * resolved per [NavChrome] by [LookResolver.hudChipChromeFor].
  */
@@ -1001,6 +1054,8 @@ data class ResolvedLook(
     val previewCardChrome: PreviewCardChrome,
     val presetGroupHeaderIndicator: PresetGroupHeaderIndicator,
     val toolPanelChrome: ToolPanelChromeTokens,
+    val overlayHeaderPadding: OverlayHeaderPaddingTokens,
+    val dialogFooterChrome: DialogFooterChromeTokens,
     val hudChipChrome: HudChipChromeTokens,
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,

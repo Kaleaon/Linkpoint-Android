@@ -61,6 +61,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DialogFooterBackgroundRole
+import app.linkpoint.viewer.theme.DialogFooterChromeTokens
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -120,6 +123,7 @@ val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
 internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
 internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
+internal const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -127,29 +131,26 @@ internal data class ThemedDialogFooterChrome(
     val showDivider: Boolean,
     val dividerTestTag: String?,
     val backgroundColor: Color,
+    val horizontalInsetOffset: Dp,
 )
 
 internal fun resolveThemedDialogFooterChrome(
-    headStyle: HeadStyle,
-    chromeProfile: ChromeProfile,
+    tokens: DialogFooterChromeTokens,
     colorScheme: ColorScheme,
-): ThemedDialogFooterChrome {
-    val isEditorial = headStyle == HeadStyle.EDITORIAL
-    val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
-    return ThemedDialogFooterChrome(
-        showDivider = isEditorial || isBrutalist,
-        dividerTestTag = when {
-            isEditorial -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
-            isBrutalist -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
-            else -> null
-        },
-        backgroundColor = if (isBrutalist) {
-            Color.Transparent
-        } else {
-            colorScheme.surfaceDim.copy(alpha = 0.22f)
-        },
-    )
-}
+): ThemedDialogFooterChrome = ThemedDialogFooterChrome(
+    showDivider = tokens.showDivider,
+    dividerTestTag = when (tokens.dividerKind) {
+        DialogFooterDividerKind.NONE -> null
+        DialogFooterDividerKind.EDITORIAL -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+    },
+    backgroundColor = when (tokens.backgroundRole) {
+        DialogFooterBackgroundRole.TRANSPARENT -> Color.Transparent
+        DialogFooterBackgroundRole.SURFACE_DIM_TINT -> colorScheme.surfaceDim.copy(alpha = 0.22f)
+    },
+    horizontalInsetOffset = tokens.horizontalInsetOffset,
+)
 
 /**
  * Resolves WCAG-verified modal chrome tokens (`>= resolved.textFloor` text, `>= resolved.chromeFloor`
@@ -1359,8 +1360,7 @@ internal fun ThemedDialog(
                                         .onSizeChanged { measuredFooterHeightPx = it.height },
                                 ) {
                                     val footerChrome = resolveThemedDialogFooterChrome(
-                                        headStyle = pack.look.head,
-                                        chromeProfile = resolvedLook.chromeProfile,
+                                        tokens = resolvedLook.dialogFooterChrome,
                                         colorScheme = cs,
                                     )
                                     if (footerChrome.showDivider) {
@@ -1390,8 +1390,8 @@ internal fun ThemedDialog(
                                             )
                                             .padding(
                                                 PaddingValues(
-                                                    start = dialogPad + 2.dp,
-                                                    end = dialogPad + 2.dp,
+                                                    start = dialogPad + footerChrome.horizontalInsetOffset,
+                                                    end = dialogPad + footerChrome.horizontalInsetOffset,
                                                     top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                     bottom = dialogPad,
                                                 ),

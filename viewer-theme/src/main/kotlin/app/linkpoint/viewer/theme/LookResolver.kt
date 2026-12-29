@@ -645,6 +645,30 @@ object LookResolver {
     fun toolPanelChromeFor(navChrome: NavChrome): ToolPanelChromeTokens = resolveToolPanelChrome(navChrome)
 
     /**
+     * Exhaustively resolves [OverlayHeaderPaddingTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its overlay header padding tokens are explicitly configured.
+     */
+    fun overlayHeaderPaddingFor(layout: LayoutPack): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(
+        navChrome = layout.navChrome,
+        lcars = lcarsTokensFor(layout),
+    )
+
+    fun overlayHeaderPaddingFor(
+        navChrome: NavChrome,
+        lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    ): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(navChrome, lcars)
+
+    /**
+     * Exhaustively resolves [DialogFooterChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its dialog footer chrome tokens are explicitly configured.
+     */
+    fun dialogFooterChromeFor(layout: LayoutPack): DialogFooterChromeTokens = dialogFooterChromeFor(layout.navChrome)
+
+    fun dialogFooterChromeFor(navChrome: NavChrome): DialogFooterChromeTokens = resolveDialogFooterChrome(navChrome)
+
+    /**
      * Exhaustively resolves [HudChipChromeTokens] for every [NavChrome] layout pack.
      * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
      * fails compilation until its HUD chip chrome tokens are explicitly configured.
@@ -1487,6 +1511,8 @@ object LookResolver {
             previewCardChrome = previewCardChromeFor(layout),
             presetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout),
             toolPanelChrome = toolPanelChromeFor(layout),
+            overlayHeaderPadding = overlayHeaderPaddingFor(layout.navChrome, lcarsTokens),
+            dialogFooterChrome = dialogFooterChromeFor(layout),
             hudChipChrome = hudChipChromeFor(layout),
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
