@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
 
 /**
  * Behavioral Robolectric Compose tests verifying that High-Contrast mode:
- * - keeps [LocalGlassEffectsEnabled] `false` and omits frosted/gloss shaders in [LiveDesignPreviewCardForTest],
+ * - keeps [LocalGlassEffectsEnabled] `false` and omits frosted/gloss shaders in [LiveDesignPreviewCard],
  * - forces [themedLiquidGlass] into opaque fallback with `>= 2.dp` border width and `>= 4.5:1` border contrast,
  * - renders [LiquidGlassShell] rail, top bar, and bottom dock with opaque high-contrast framing.
  */
@@ -115,7 +115,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
                         .fillMaxSize()
                         .background(Color.Magenta),
                 ) {
-                    LiveDesignPreviewCardForTest(
+                    LiveDesignPreviewCard(
                         activeLayout = LayoutPacks.LIQUID_GLASS,
                         activePalette = palette,
                         crtEffectsEnabled = false,
@@ -168,7 +168,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
                         .fillMaxSize()
                         .background(Color.Magenta),
                 ) {
-                    LiveDesignPreviewCardForTest(
+                    LiveDesignPreviewCard(
                         activeLayout = LayoutPacks.POLISHED,
                         activePalette = palette,
                         crtEffectsEnabled = false,
@@ -218,7 +218,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
                 glassEffectsEnabled = glassEffectsEnabled,
                 highContrastOverride = highContrastOverride,
             ) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = activeLayout,
                     activePalette = palette,
                     crtEffectsEnabled = false,
@@ -352,7 +352,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
                         .fillMaxSize()
                         .background(Color.Cyan),
                 ) {
-                    LiveDesignPreviewCardForTest(
+                    LiveDesignPreviewCard(
                         activeLayout = LayoutPacks.FRUTIGER_AERO,
                         activePalette = palette,
                         crtEffectsEnabled = false,

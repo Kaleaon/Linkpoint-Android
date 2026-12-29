@@ -1061,12 +1061,13 @@ internal class WorldRendererEnvironmentDelegate(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
+                presetLevel = currentGraphicsPreset().level,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
@@ -1302,9 +1303,8 @@ internal class WorldRendererEnvironmentDelegate(
     private fun syncAnisotropy() {
         with(host) {
             val powerPolicy = currentPowerLoadPolicy()
-            val preset = currentGraphicsPreset()
             val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-                preset = preset,
+                requestedAnisotropyLevel = anisotropyLevel,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalTier = appliedThermalTier,
                 thermalThrottling = powerPolicy.thermalThrottling,
@@ -1360,20 +1360,21 @@ internal class WorldRendererEnvironmentDelegate(
             )
             val viewQuality = FilamentRenderPolicy.resolveViewQuality(
                 presetLevel = effectiveTier,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 deviceTier = deviceTier,
                 powerPolicy = powerPolicy,
                 dynamicResolutionActive = appliedDynamicResolutionEnabled,
                 fsrUpscalingActive = appliedDynamicResolutionFsrActive,
                 motionVectorsSupported = motionVectorsSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                softShadowPcssRequested = softShadowPcssEnabled,
             )
             val cubemapCaptureActive = cubemapPoseOverride != null
             val profile = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
@@ -1390,6 +1391,8 @@ internal class WorldRendererEnvironmentDelegate(
                 directionalContactShadowsActive = directionalContactShadowsActive,
                 conserveMode = powerPolicy.conserveMode,
                 cubemapCaptureActive = cubemapCaptureActive,
+                terrainTriplanarRequested = terrainTriplanarEnabled,
+                volumetricCloudsRequested = volumetricCloudsEnabled,
             )
             val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
                 deviceTier = deviceTier,

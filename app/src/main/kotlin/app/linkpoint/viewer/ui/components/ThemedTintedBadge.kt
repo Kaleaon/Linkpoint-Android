@@ -57,15 +57,13 @@ fun ThemedTintedBadge(
     val density = LocalLinkpointDensity.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolved = cs.resolveTintedSurfaceText(
+        look = look,
         tintColor = tintColor,
         tintAlpha = tintAlpha,
         preferredContentColor = preferredContentColor,
         preferredSecondaryContentColor = preferredSecondaryContentColor,
         preferredBorderColor = preferredBorderColor,
-        extraBackdrops = buildList(1 + extraBackdrops.size) {
-            add(look.cardContrastSurface)
-            addAll(extraBackdrops)
-        },
+        extraBackdrops = extraBackdrops,
         highContrast = highContrast,
     )
     val effectiveHorizontalPadding = horizontalPadding ?: density.textButtonHorizontalPadding

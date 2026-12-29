@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -431,7 +431,11 @@ fun ThemedChip(
                             enabled = true,
                             selected = true,
                             borderColor = look.chipBorderColor,
-                            selectedBorderColor = look.chipActiveContainer,
+                            selectedBorderColor = resolveNestedFrostedActiveChipBorderColor(
+                                look = look,
+                                colorScheme = cs,
+                                isLight = look.isLight,
+                            ),
                             borderWidth = look.controlBorderWidth,
                             selectedBorderWidth = look.controlBorderWidth,
                         )
@@ -636,6 +640,19 @@ internal fun resolveThemedFilterChipBorder(
         selectedBorderWidth = look.controlBorderWidth,
     )
 }
+
+internal fun resolveNestedFrostedActiveChipBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean = look.isLight,
+): Color = calibrateNestedFrostedForeground(
+    rawForeground = look.chipBorderColor,
+    look = look,
+    colorScheme = colorScheme,
+    isLight = isLight,
+    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+    minRatio = look.chromeFloor,
+)
 
 @Composable
 internal fun resolveThemedAssistChipColors(
@@ -1092,20 +1109,30 @@ fun ThemedTabRow(
             )
         }
     }
-    val wrappedTabs: @Composable () -> Unit = if (useFrostedGlass) {
-        {
-            FrostedBackdropScope(
-                active = true,
-                containerTint = containerColor,
-                rawContentColor = contentColor,
-                glassAlpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
-            ) {
-                tabs()
+    val wrappedTabs: @Composable () -> Unit = when {
+        useFrostedGlass -> {
+            {
+                FrostedBackdropScope(
+                    active = true,
+                    containerTint = containerColor,
+                    rawContentColor = contentColor,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
+                ) {
+                    tabs()
+                }
             }
         }
-    } else {
-        tabs
+
+        useAeroGlossRow -> {
+            {
+                CompositionLocalProvider(LocalAeroGlossHost provides true) {
+                    tabs()
+                }
+            }
+        }
+
+        else -> tabs
     }
     if (scrollable) {
         PrimaryScrollableTabRow(
@@ -1221,16 +1248,30 @@ fun ThemedTab(
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val inAeroGlossHost = LocalAeroGlossHost.current
+    val tabRowStyle = resolveThemedTabRowStyle(
+        look = look,
+        inFrostedHost = LocalFrostedBackdropHost.current,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+        colorScheme = cs,
+    )
     val applyAquaTabGel = !isRetroBevel &&
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
         selected &&
         enabled &&
         cs.primaryContainer.alpha > 0f
-    val applyAeroTabGloss = !isRetroBevel &&
-        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
-        selected &&
-        enabled &&
-        cs.primaryContainer.alpha > 0f
+    val tabColors = resolveThemedTabColors(
+        look = look,
+        colorScheme = cs,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        tabRowContainerColor = tabRowStyle.containerColor,
+        selectedContainerColor = cs.primaryContainer,
+        inAeroGlossHost = inAeroGlossHost,
+        specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+        selected = selected,
+        enabled = enabled,
+    )
     val isTabPressed = if (isSkeuomorphBevel || applyAquaTabGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
@@ -1251,19 +1292,9 @@ fun ThemedTab(
     } else {
         null
     }
-    val effectiveSelectedContentColor = when {
-        aquaGelStyle != null -> aquaGelStyle.contentColor ?: selectedContentColor
-
-        applyAeroTabGloss -> ColorContrast.bestOnGlossedColor(
-            base = cs.primaryContainer,
-            highlight = ColorContrast.specularHighlightFor(cs, lp),
-            preferred = selectedContentColor,
-            alternate = cs.onPrimaryContainer,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-
-        else -> selectedContentColor
-    }
+    val effectiveSelectedContentColor = aquaGelStyle?.contentColor ?: tabColors.selectedContentColor
+    val effectiveUnselectedContentColor = tabColors.unselectedContentColor
+    val activeAeroTintColor = tabColors.selectedAeroTintColor
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
@@ -1331,13 +1362,28 @@ fun ThemedTab(
                                     cornerRadius = aquaGelStyle.cornerRadius,
                                 )
 
-                        applyAeroTabGloss ->
+                        tabColors.applyAeroTabGloss ->
                             Modifier.themedAeroGlossControl(
                                 tint = cs.primaryContainer,
                                 shape = look.navIndicatorShape,
                                 defaultCornerRadius = layout.navIndicatorRadius.topStart,
                                 drawRim = true,
                             )
+
+                        activeAeroTintColor != null ->
+                            Modifier
+                                .clip(look.navIndicatorShape)
+                                .background(activeAeroTintColor, look.navIndicatorShape)
+                                .then(
+                                    tabColors.selectedAeroRimColor?.let { rimColor ->
+                                        Modifier.themedBorder(
+                                            color = rimColor,
+                                            width = look.controlBorderWidth,
+                                            shape = look.navIndicatorShape,
+                                            enforceContrast = false,
+                                        )
+                                    } ?: Modifier,
+                                )
 
                         else -> Modifier
                     },
@@ -1347,7 +1393,7 @@ fun ThemedTab(
             text = styledText,
             icon = icon,
             selectedContentColor = effectiveSelectedContentColor,
-            unselectedContentColor = unselectedContentColor,
+            unselectedContentColor = effectiveUnselectedContentColor,
             interactionSource = resolvedInteractionSource,
         )
     }

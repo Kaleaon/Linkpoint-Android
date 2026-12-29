@@ -2,8 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -12,11 +16,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -861,6 +870,63 @@ class FavoriteWearablesTabRobolectricTest {
         assertTrue(
             "Expected Favorites list height >= 120dp on 640x360dp @ 1.5x fontScale when chrome folds into list, got ${listBounds.height}",
             listBounds.height >= 120.dp,
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun searchInputKeepsFocusTextAndCursorAcrossChromeFoldToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", sampleInventory())
+        setWornWearables(host.session, emptyMap())
+        setWornAttachmentIds(host.session, emptySet())
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        var containerHeight by mutableStateOf(600.dp)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.size(width = 400.dp, height = containerHeight)) {
+                        FavoriteWearablesTab(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchNode = composeRule.onNodeWithTag("outfits_favorites_search_input")
+        val _ = searchNode.performClick()
+        searchNode.performTextInput("Leather")
+        searchNode.performTextInputSelection(TextRange(3))
+        composeRule.waitForIdle()
+        val _ = searchNode.assertIsFocused()
+
+        // Shrink below 420.dp to fold subfolder strip and search/sort controls into LazyColumn.
+        composeRule.runOnUiThread { containerHeight = 360.dp }
+        composeRule.waitForIdle()
+
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Leather")
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+
+        // Expand back above 420.dp and verify focus, text, and cursor position survive unfolding.
+        composeRule.runOnUiThread { containerHeight = 600.dp }
+        composeRule.waitForIdle()
+
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Leather")
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
         )
     }
 }

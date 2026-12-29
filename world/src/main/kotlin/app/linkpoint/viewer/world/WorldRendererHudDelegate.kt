@@ -409,6 +409,13 @@ internal class WorldRendererHudDelegate(
                     host.camera.shutterSpeed,
                     host.camera.sensitivity,
                 )
+                val focusDistanceMeters = OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                    dofEnabled = view.depthOfFieldOptions.enabled,
+                    appliedFocusDistanceMeters = host.appliedDofFocusDistanceMeters,
+                )
+                if (focusDistanceMeters != null) {
+                    offscreenCamera.setFocusDistance(focusDistanceMeters)
+                }
                 val customProjection = arCoreCustomProjection
                 if (arCoreSessionActive && customProjection != null) {
                     offscreenCamera.setCustomProjection(
@@ -609,6 +616,12 @@ internal class WorldRendererHudDelegate(
                 ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
             avatarPhysicsDetail = avatarRenderer.avatarPhysicsDetail,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            basePresetLevel = basePresetLevel,
+            anisotropyLevel = anisotropyLevel,
+            terrainTriplanarEnabled = terrainTriplanarEnabled,
+            volumetricCloudsEnabled = volumetricCloudsEnabled,
+            softShadowPcssEnabled = softShadowPcssEnabled,
+            effectsBudgetTier = effectsBudgetTier,
         )
     }
 
@@ -621,6 +634,7 @@ internal class WorldRendererHudDelegate(
             batterySaverEnabled = effectiveBatterySaver,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             lightFarClipMeters = LIGHT_FAR_CLIP,
+            effectsBudgetTier = effectsBudgetTier,
         )
     }
 
@@ -879,6 +893,7 @@ internal class WorldRendererHudDelegate(
                 return false
             }
             scratchTx.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            d.transformRevision++
             d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
             d.worldCenterPos = Vec3(px, py, pz)
             d.worldCenterRot = Quat(qx, qy, qz, qw)

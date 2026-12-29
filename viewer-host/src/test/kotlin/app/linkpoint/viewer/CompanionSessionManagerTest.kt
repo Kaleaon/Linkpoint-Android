@@ -24,11 +24,15 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,6 +46,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CompanionSessionManagerTest {
@@ -2156,6 +2163,191 @@ class CompanionSessionManagerTest {
         runCurrent()
         assertEquals(0, manager.activeSessionCount())
         assertEquals(listOf(account), listener.detachedScopes)
+    }
+
+    @Test
+    fun startCompanionRegistersSessionAttachesObserversAndLaunchesLogin() = runTest(UnconfinedTestDispatcher()) {
+        val ariaScope = profileAria.normalizedIdentity()
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val attached = mutableListOf<Triple<String, String, ViewerSession>>()
+        val deliveredIms = mutableListOf<ChatEntry>()
+        val observedActiveCountsDuringCallbacks = mutableListOf<Int>()
+        val loginProfiles = mutableListOf<Pair<Grid, SavedAccountProfile>>()
+        lateinit var manager: CompanionSessionManager
+        val listener = object : CompanionEventListener {
+            override fun onCompanionStateChanged(activeCount: Int) {
+                val _ = observedActiveCountsDuringCallbacks.add(manager.activeSessionCount())
+                if (activeCount > 0) {
+                    assertNotNull(manager.sessionFor(ariaScope))
+                    assertEquals(profileAria, manager.profileFor(ariaScope))
+                }
+            }
+
+            override fun onCompanionSessionAttached(
+                accountScope: String,
+                residentName: String,
+                session: ViewerSession,
+            ) {
+                val _ = attached.add(Triple(accountScope, residentName, session))
+                assertEquals(1, manager.activeSessionCount())
+                assertTrue(manager.sessionFor(accountScope) === session)
+                assertEquals(profileAria, manager.profileFor(accountScope))
+            }
+
+            override fun onCompanionIncomingIm(
+                accountScope: String,
+                residentName: String,
+                entry: ChatEntry,
+            ) {
+                val _ = deliveredIms.add(entry)
+            }
+        }
+        manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = sessions,
+            loginAction = { grid, profile, _, _, _ ->
+                val _ = loginProfiles.add(grid to profile)
+                kotlinx.coroutines.awaitCancellation()
+            },
+        )
+
+        val result = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertEquals(CompanionStartResult.Started(ariaScope), result)
+        assertEquals(1, manager.activeSessionCount())
+        val createdSession = requireNotNull(sessions[ariaScope])
+        assertTrue(manager.sessionFor(ariaScope) === createdSession)
+        assertEquals(1, attached.size)
+        assertEquals(ariaScope, attached.single().first)
+        assertEquals(profileAria.residentName, attached.single().second)
+        assertTrue(attached.single().third === createdSession)
+        assertEquals(listOf(Grid.AGNI to profileAria), loginProfiles)
+        assertTrue(observedActiveCountsDuringCallbacks.contains(1))
+
+        val incoming = ChatEntry(
+            id = 901L,
+            fromId = UUID.randomUUID(),
+            fromName = "Observer.Check",
+            text = "Ping after attach",
+            kind = ChatKind.IM,
+            timestampMs = 1_700_000_123_000L,
+        )
+        setSessionFlow(createdSession, "_chat", listOf(incoming))
+        assertEquals(listOf(incoming), deliveredIms)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun concurrentStartAndDisconnectCompanionCompleteWithoutDeadlock() {
+        val managerScope = CoroutineScope(SupervisorJob())
+        val ariaScope = profileAria.normalizedIdentity()
+        val networkMonitor = BasicNetworkMonitor(initialOnline = true)
+        lateinit var manager: CompanionSessionManager
+        val listener = object : CompanionEventListener {
+            override fun onCompanionStateChanged(activeCount: Int) {
+                val _ = manager.activeSessionCount()
+                val _ = manager.sessionFor(ariaScope)
+                val _ = manager.profileFor(ariaScope)
+            }
+
+            override fun onCompanionSessionAttached(
+                accountScope: String,
+                residentName: String,
+                session: ViewerSession,
+            ) {
+                val _ = manager.activeSessionCount()
+                val _ = manager.sessionFor(accountScope)
+                val _ = manager.profileFor(accountScope)
+            }
+
+            override fun onCompanionSessionDetached(accountScope: String) {
+                val _ = manager.activeSessionCount()
+                val _ = manager.sessionFor(accountScope)
+            }
+        }
+        manager = CompanionSessionManager(
+            parentScope = managerScope,
+            activePrimaryAccountScope = { "secondlife|primary.resident" },
+            endpointPolicyForGrid = { EndpointPolicy.forGrid(allowsLocal = false) },
+            sessionFactory = { _, _, policy, sessionScope ->
+                CompanionSessionManager.createHeadlessCompanionSession(
+                    http = UrlConnectionHttp(endpointPolicy = policy),
+                    eventQueueHttp = UrlConnectionHttp(endpointPolicy = policy),
+                    scope = sessionScope,
+                    endpointPolicy = policy,
+                    networkMonitor = networkMonitor,
+                )
+            },
+            loginAction = { _, _, _, _, _ -> kotlinx.coroutines.awaitCancellation() },
+            listener = listener,
+            clock = { 1_700_000_000_000L },
+            networkMonitor = networkMonitor,
+            monotonicClock = { System.nanoTime() / 1_000_000L },
+            logoutAction = { },
+        )
+
+        val iterations = 100
+        val startGate = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+
+        val starter = Thread {
+            try {
+                assertTrue(startGate.await(5, TimeUnit.SECONDS))
+                repeat(iterations) {
+                    val result = manager.startCompanion(
+                        profile = profileAria,
+                        grid = Grid.AGNI,
+                        password = "secret",
+                        mfaHash = "",
+                        tosAccepted = true,
+                    )
+                    assertTrue(
+                        result is CompanionStartResult.Started || result is CompanionStartResult.AlreadyActive,
+                    )
+                }
+            } catch (t: Throwable) {
+                val _ = failure.compareAndSet(null, t)
+            }
+        }
+
+        val disconnector = Thread {
+            try {
+                assertTrue(startGate.await(5, TimeUnit.SECONDS))
+                repeat(iterations) {
+                    runBlocking {
+                        manager.disconnectCompanion(ariaScope)
+                    }
+                }
+            } catch (t: Throwable) {
+                val _ = failure.compareAndSet(null, t)
+            }
+        }
+
+        try {
+            starter.start()
+            disconnector.start()
+            startGate.countDown()
+
+            starter.join(10_000L)
+            disconnector.join(10_000L)
+            assertFalse("starter thread deadlocked during concurrent start/disconnect", starter.isAlive)
+            assertFalse("disconnector thread deadlocked during concurrent start/disconnect", disconnector.isAlive)
+            failure.get()?.let { throw it }
+
+            runBlocking {
+                manager.disconnectAll()
+            }
+            assertEquals(0, manager.activeSessionCount())
+        } finally {
+            managerScope.cancel()
+        }
     }
 
     @Suppress("UNCHECKED_CAST")

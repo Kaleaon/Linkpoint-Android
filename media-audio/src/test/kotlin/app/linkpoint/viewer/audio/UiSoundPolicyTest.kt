@@ -37,7 +37,7 @@ class UiSoundPolicyTest {
 
     @Test
     fun allUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
-        assertEquals(14, UiSoundEffect.entries.size)
+        assertEquals(17, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

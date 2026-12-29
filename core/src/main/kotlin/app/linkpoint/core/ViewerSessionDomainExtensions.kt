@@ -609,8 +609,6 @@ internal val ViewerSession.agentId: UUID get() = checkNotNull(agentIdBacking) { 
 
 internal val ViewerSession.childCircuitCount: Int get() = children.size
 
-internal val ViewerSession.pendingChildCount: Int get() = pendingChildren.size
-
 internal val ViewerSession.teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
 internal val ViewerSession.legacyBakeRetainedTextureCountForTest: Int
@@ -948,8 +946,7 @@ internal fun ViewerSession.createAttachmentStateReconciler(): AttachmentStateRec
             rlva.releaseObject(id)
         }
         if (rlva.enabled) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
+            publishRlvaRestrictionsState()
         }
     },
 )

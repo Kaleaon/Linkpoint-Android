@@ -3927,7 +3927,10 @@ class SharedHudCoordinatorTest {
             sceneObjectProvider = scene::get,
             linksetRootProvider = scene::linksetRoot,
             canShowHudProvider = { canShow },
-            canTouchHudProvider = { uuid -> uuid == null || uuid != blockedTouchUuid },
+            canTouchHudProvider = { childUuid, rootUuid ->
+                (childUuid == null || childUuid != blockedTouchUuid) &&
+                    (rootUuid == null || rootUuid != blockedTouchUuid)
+            },
             onHudStateMutated = { durableMutations++ },
         )
 
@@ -5189,5 +5192,202 @@ class SharedHudCoordinatorTest {
         assertEquals(0f, appliedMatrices[0][6], 1e-4f)
         assertEquals(0f, appliedMatrices[1][5], 1e-3f)
         assertEquals(0.2f, appliedMatrices[1][6], 1e-3f)
+    }
+
+    @Test
+    fun `HUD coordinators allow whitelisted child prim while root and sibling remain blocked under touchhud`() {
+        val scene = SceneStore()
+        val hudRootUuid = UUID.randomUUID()
+        val allowedChildUuid = UUID.randomUUID()
+        val blockedChildUuid = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+
+        val rootPrim = SimObject(
+            localId = 9100L,
+            fullId = hudRootUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+            sculpt = SculptInfo(meshId, 5),
+            clickAction = ClickAction.TOUCH,
+        )
+        val allowedChild = SimObject(
+            localId = 9101L,
+            fullId = allowedChildUuid,
+            parentId = 9100L,
+            pcode = PCode.PRIM,
+            position = Vec3(0.05f, -0.3f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+            sculpt = SculptInfo(meshId, 5),
+            clickAction = ClickAction.TOUCH,
+        )
+        val blockedChild = SimObject(
+            localId = 9102L,
+            fullId = blockedChildUuid,
+            parentId = 9100L,
+            pcode = PCode.PRIM,
+            position = Vec3(0.05f, 0.3f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+            sculpt = SculptInfo(meshId, 5),
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(rootPrim)
+        scene.putForTest(allowedChild)
+        scene.putForTest(blockedChild)
+
+        val decodedQuad = LlMesh.Decoded(lod = "high_lod", faces = listOf(quadMeshFace(0)), hasSkin = false, skin = null)
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val passTouches = mutableListOf<Long>()
+        val controlTouches = mutableListOf<String>()
+
+        val passCoordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = {
+                when (it) {
+                    hudRootUuid -> "Locked HUD"
+                    allowedChildUuid -> "Allowed Button"
+                    blockedChildUuid -> "Blocked Button"
+                    else -> null
+                }
+            },
+            touchObject = { localId, _, _, _, _, _, _ -> passTouches += localId },
+            requestMesh = {},
+            peekMesh = { id, _ -> if (id == meshId) decodedQuad else null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2f },
+            geometrySignature = { it.params.hashCode() },
+            canShowHudProvider = rlva::canShowHud,
+            canTouchHudProvider = rlva::canTouchHud,
+        )
+
+        val visibleIds = listOf(9100L)
+        val baselineNodes = passCoordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(setOf(9100L, 9101L, 9102L), baselineNodes.map { it.localId }.toSet())
+        val rootNode = baselineNodes.first { it.localId == 9100L }
+        val allowedNode = baselineNodes.first { it.localId == 9101L }
+        val blockedNode = baselineNodes.first { it.localId == 9102L }
+
+        val multiHudState = MultiHudState()
+        assertTrue(multiHudState.reconcileWornHuds(listOf(WornHudIdentity(localId = 9100L, fullId = hudRootUuid))))
+        var focusedNode: VirtualWorldNode? = null
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { focusedNode },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            pickHud = { rootId, x, y, w, h, targetId ->
+                passCoordinator.pickHud(rootId, multiHudState.transformFor(rootId), x, y, w, h, targetId)
+            },
+            onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            activateVirtualPrim = { localId, cx, cy, w, h ->
+                passCoordinator.activateVirtualPrim(multiHudState.visibleHudIds, multiHudState::transformFor, localId, cx, cy, w, h)
+            },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                controlTouches += "begin:$id"
+                true
+            },
+            updateTouchObject = { id, _, _, _, _, _, _ -> controlTouches += "update:$id" },
+            endTouchObject = { id, _, _, _, _, _, _ -> controlTouches += "end:$id" },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            canShowHudProvider = rlva::canShowHud,
+            canTouchHudProvider = rlva::canTouchHud,
+        )
+
+        // Lock HUDs globally, but whitelist only the child prim allowedChildUuid.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n,touchhud:$allowedChildUuid=add")
+
+        // 1. SharedHudPassCoordinator.virtualNodes projects ONLY the whitelisted child prim.
+        val restrictedNodes = passCoordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(listOf(9101L), restrictedNodes.map { it.localId })
+
+        // 2. SharedHudPassCoordinator.onTap allows the whitelisted child and consumes blocked root/sibling as NO_OP.
+        assertEquals(
+            HudTapOutcome.HANDLED,
+            passCoordinator.onTap(visibleIds, { HudLayoutTransform() }, allowedNode.centerXPx, allowedNode.centerYPx, 1000, 1000),
+        )
+        assertEquals(
+            HudTapOutcome.CONSUMED_NO_OP,
+            passCoordinator.onTap(visibleIds, { HudLayoutTransform() }, rootNode.centerXPx, rootNode.centerYPx, 1000, 1000),
+        )
+        assertEquals(
+            HudTapOutcome.CONSUMED_NO_OP,
+            passCoordinator.onTap(visibleIds, { HudLayoutTransform() }, blockedNode.centerXPx, blockedNode.centerYPx, 1000, 1000),
+        )
+        assertEquals(listOf(9101L), passTouches)
+
+        // 3. SharedHudPassCoordinator.activateVirtualPrim allows only the whitelisted child.
+        assertTrue(
+            passCoordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 9101L, allowedNode.centerXPx, allowedNode.centerYPx, 1000, 1000),
+        )
+        assertFalse(
+            passCoordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 9100L, rootNode.centerXPx, rootNode.centerYPx, 1000, 1000),
+        )
+        assertFalse(
+            passCoordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 9102L, blockedNode.centerXPx, blockedNode.centerYPx, 1000, 1000),
+        )
+        assertEquals(listOf(9101L, 9101L), passTouches)
+
+        // 4. SharedHudControlCoordinator: hitsVisibleHud, dispatchHudTap, commitHudLoupeTap, activateFocusedHudPrim.
+        assertTrue(controls.hitsVisibleHud(allowedNode.centerXPx, allowedNode.centerYPx, 1000, 1000))
+        assertFalse(controls.hitsVisibleHud(rootNode.centerXPx, rootNode.centerYPx, 1000, 1000))
+        assertFalse(controls.hitsVisibleHud(blockedNode.centerXPx, blockedNode.centerYPx, 1000, 1000))
+
+        assertEquals(true, controls.dispatchHudTap(null, allowedNode.centerXPx, allowedNode.centerYPx, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(false, controls.dispatchHudTap(null, rootNode.centerXPx, rootNode.centerYPx, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(false, controls.dispatchHudTap(null, blockedNode.centerXPx, blockedNode.centerYPx, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(listOf(9101L, 9101L, 9101L), passTouches)
+
+        assertNotNull(controls.commitHudLoupeTap(null, 1000, 1000, allowedNode.centerXPx, allowedNode.centerYPx))
+        assertNull(controls.commitHudLoupeTap(null, 1000, 1000, rootNode.centerXPx, rootNode.centerYPx))
+        assertNull(controls.commitHudLoupeTap(null, 1000, 1000, blockedNode.centerXPx, blockedNode.centerYPx))
+        assertEquals(listOf("begin:9101", "end:9101"), controlTouches)
+
+        focusedNode = allowedNode
+        assertTrue(controls.activateFocusedHudPrim())
+        focusedNode = blockedNode
+        assertFalse(controls.activateFocusedHudPrim())
+        focusedNode = null
+
+        // 5. SharedHudControlCoordinator: onHudGrabDown, onHudGrabMove, and syncRlvaHudRestrictions.
+        controlTouches.clear()
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, blockedNode.centerXPx, blockedNode.centerYPx))
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, allowedNode.centerXPx, allowedNode.centerYPx))
+        assertNotNull(controls.activeHudGrab)
+        controls.onHudGrabMove(1000, 1000, allowedNode.centerXPx + 2f, allowedNode.centerYPx)
+        assertNotNull(controls.activeHudGrab)
+        assertEquals(listOf("begin:9101", "update:9101"), controlTouches)
+        assertFalse(controls.syncRlvaHudRestrictions())
+        assertNotNull(controls.activeHudGrab)
+
+        // Revoking the child exception cancels the active grab on sync/move.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud:$allowedChildUuid=rem")
+        assertTrue(controls.syncRlvaHudRestrictions())
+        assertNull(controls.activeHudGrab)
+        assertEquals(listOf("begin:9101", "update:9101", "end:9101"), controlTouches)
+
+        // Re-granting the child exception allows grab again, but @touchthis on root blocks it.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud:$allowedChildUuid=add")
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, allowedNode.centerXPx, allowedNode.centerYPx))
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchthis:$hudRootUuid=n")
+        controls.onHudGrabMove(1000, 1000, allowedNode.centerXPx, allowedNode.centerYPx)
+        assertNull(controls.activeHudGrab)
     }
 }

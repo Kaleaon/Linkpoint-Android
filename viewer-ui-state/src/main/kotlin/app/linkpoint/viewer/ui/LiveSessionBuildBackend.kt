@@ -426,7 +426,7 @@ class LiveSessionBuildBackend(
             onError(SYNTHETIC_LOCAL_TEXTURE_ERROR_MESSAGE)
             return false
         }
-        if (session.capabilities.value[BuildStudioTextureLogic.RENDER_MATERIALS_CAP].isNullOrBlank()) {
+        if (session.capabilities.value[BuildStudioTextureContracts.RENDER_MATERIALS_CAP].isNullOrBlank()) {
             onError(MISSING_RENDER_MATERIALS_CAP_MESSAGE)
             return false
         }

@@ -106,7 +106,12 @@ data class PfsManifest(
     val assetIndex: Map<String, PfsAssetIndexEntry> = emptyMap(),
 )
 
-/** Persisted Build Studio workspace settings stored in schema v4+ `.pfs` `scene.json`. */
+/**
+ * Persisted Build Studio workspace settings stored in schema v4+ `.pfs` `scene.json`.
+ *
+ * Excludes transient viewport tool modes such as Edit Linked, Multi-Select, Box Select,
+ * or Copy Selection active toggles.
+ */
 data class PfsWorkspaceSettings(
     val gridSettings: BuildGridSettings = BuildGridSettings(),
     val targetParcelBudget: Int? = null,
@@ -205,8 +210,8 @@ object PrimforgeProjectCodec {
     /**
      * Built-in forward migration from schema v3 to v4.
      *
-     * Schema v4 adds optional top-level `workspaceSettings` on `scene.json` that defaults to null
-     * (studio defaults) on v3 scene documents.
+     * Schema v4 adds optional top-level `workspaceSettings` on `scene.json` that defaults to `null`
+     * (studio defaults) on v3 and earlier scene documents.
      */
     private object V3ToV4SchemaMigration : PfsSchemaMigration {
         override val fromVersion: Int = 3

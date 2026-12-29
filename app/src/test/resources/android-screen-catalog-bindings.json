@@ -53,8 +53,7 @@
     {
       "catalogId": "DESTINATIONS",
       "registryId": "destinations",
-      "routeType": "more_screen",
-      "moreScreenEnum": "DESTINATIONS",
+      "routeType": "standalone",
       "sourceFile": "DestinationScreens.kt",
       "composable": "PlacesDrawer"
     },

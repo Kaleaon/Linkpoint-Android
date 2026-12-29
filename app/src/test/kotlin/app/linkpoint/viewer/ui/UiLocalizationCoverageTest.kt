@@ -621,6 +621,8 @@ class UiLocalizationCoverageTest {
         val uploadFlowFiles = setOf(
             "AssetUploadPreviewCards.kt",
             "AssetUploadBulkQueue.kt",
+            "AssetUploadBulkIngestionAndQuotes.kt",
+            "AssetUploadBulkController.kt",
             "MeshUploadDialog.kt",
         )
         val uiDirPath = File(viewerDir, "ui").path
@@ -865,8 +867,10 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureStepEditorDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/EventInspectorSheetSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreenActionRunners.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
@@ -886,6 +890,8 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryRowsAndControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",

@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -352,6 +353,14 @@ internal fun FavoriteWearablesTab(
             hasStatusBanner = statusMessage != null,
             hasLoadingIndicator = loading,
         )
+        val listState = rememberLazyListState()
+        PreserveScrollTopOnFold(
+            folded = scrollChromeWithList,
+            isAtTop = {
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            },
+            requestScrollToTop = { listState.requestScrollToItem(0) },
+        )
 
         val subfolderStripContent = rememberMovableHeaderSlot(transitionKey = scrollChromeWithList) {
             // Subfolder filter chips group + separate "+ Folder" action
@@ -562,6 +571,7 @@ internal fun FavoriteWearablesTab(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -570,7 +580,7 @@ internal fun FavoriteWearablesTab(
                 contentPadding = PaddingValues(
                     top = if (scrollChromeWithList) densityTokens.microSpacing else 0.dp,
                     bottom = densityTokens.sectionSpacing,
-                ),
+                ).withShellOverlayBottom(),
             ) {
                 if (scrollChromeWithList) {
                     item(key = "favorites_subfolder_strip") {

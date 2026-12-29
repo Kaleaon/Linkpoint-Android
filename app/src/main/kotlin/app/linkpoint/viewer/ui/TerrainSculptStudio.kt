@@ -141,6 +141,7 @@ internal fun TerrainSculptTopStatusPill(
         modifier = modifier.testTag("terrain_sculpt_top_pill_container"),
     ) {
         val titleRow: @Composable (Modifier) -> Unit = { titleModifier ->
+            val innerCs = MaterialTheme.colorScheme
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
@@ -149,32 +150,33 @@ internal fun TerrainSculptTopStatusPill(
                 Icon(
                     imageVector = if (blockedText != null) LinkpointIcons.System.Locked else LinkpointIcons.World.BuildTools,
                     contentDescription = null,
-                    tint = if (blockedText != null) cs.error else cs.primary,
+                    tint = if (blockedText != null) innerCs.error else innerCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = stringResource(R.string.world_terrain_sculpt_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
+                    color = innerCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         val statusOrTelemetryPill: @Composable (Modifier) -> Unit = { pillModifier ->
+            val innerCs = MaterialTheme.colorScheme
             if (blockedText != null) {
-                val blockedBg = cs.hudOverlaySurface(look, cs.errorContainer)
-                val blockedBorder = cs.hudOverlayBorderColor(
+                val blockedBg = innerCs.hudOverlaySurface(look, innerCs.errorContainer)
+                val blockedBorder = innerCs.hudOverlayBorderColor(
                     look = look,
-                    baseColor = cs.error,
+                    baseColor = innerCs.error,
                     surfaceBackground = blockedBg,
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = blockedBg,
-                    contentColor = cs.onErrorContainer,
+                    contentColor = innerCs.onErrorContainer,
                     border = look.borderStroke(
                         color = blockedBorder,
                         width = look.hudOverlayBorderWidth,
@@ -194,17 +196,16 @@ internal fun TerrainSculptTopStatusPill(
                             text = blockedText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onErrorContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             } else {
-                val telemetryBg = cs.hudOverlaySurface(look, cs.surfaceContainerLowest)
-                val telemetryBorder = cs.hudOverlayBorderColor(
+                val telemetryBg = innerCs.hudOverlaySurface(look, innerCs.surfaceContainerLowest)
+                val telemetryBorder = innerCs.hudOverlayBorderColor(
                     look = look,
-                    baseColor = cs.outlineVariant,
+                    baseColor = innerCs.outlineVariant,
                     surfaceBackground = telemetryBg,
                 )
                 ThemedSurface(
@@ -229,7 +230,7 @@ internal fun TerrainSculptTopStatusPill(
                             text = elevationLabel,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (lockedHeightMeters != null) lp.warn else cs.primary,
+                            color = if (lockedHeightMeters != null) lp.warn else innerCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -237,7 +238,7 @@ internal fun TerrainSculptTopStatusPill(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(12.dp)
-                                .background(cs.outlineVariant),
+                                .background(innerCs.outlineVariant),
                         )
                         StylusPressureBars(
                             fraction = pressureFraction,
@@ -248,19 +249,20 @@ internal fun TerrainSculptTopStatusPill(
             }
         }
         val actionControls: @Composable () -> Unit = {
+            val innerCs = MaterialTheme.colorScheme
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
             ) {
                 val undoEnabled = canTerraform && isConnected
                 val undoBg = if (undoEnabled) {
-                    cs.hudOverlaySurface(look, cs.surfaceContainerHigh)
+                    innerCs.hudOverlaySurface(look, innerCs.surfaceContainerHigh)
                 } else {
-                    cs.hudDisabledOverlaySurface(look)
+                    innerCs.hudDisabledOverlaySurface(look)
                 }
-                val undoBorder = cs.hudOverlayBorderColor(
+                val undoBorder = innerCs.hudOverlayBorderColor(
                     look = look,
-                    baseColor = cs.outlineVariant,
+                    baseColor = innerCs.outlineVariant,
                     surfaceBackground = undoBg,
                 )
                 val undoInteractionSource = remember { MutableInteractionSource() }
@@ -301,14 +303,14 @@ internal fun TerrainSculptTopStatusPill(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Undo,
                                 contentDescription = null,
-                                tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant,
+                                tint = if (undoEnabled) innerCs.primary else innerCs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = stringResource(R.string.world_terrain_sculpt_undo),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant,
+                                color = if (undoEnabled) innerCs.onSurface else innerCs.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -341,7 +343,7 @@ internal fun TerrainSculptTopStatusPill(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = innerCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -418,7 +420,7 @@ internal fun TerrainSculptTopStatusPill(
                 Text(
                     text = undoFeedback,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(
                         horizontal = densitySpacing.itemSpacing,
                         vertical = densitySpacing.microSpacing,

@@ -89,6 +89,8 @@
   ],
   "desktop_chrome_adaptive_height_files": [
     "DesktopChrome.kt",
+    "LcarsSplitFrameSections.kt",
+    "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",
     "ShellChromePrimitives.kt",
     "ShellCyberpunkTelemetry.kt",
@@ -109,6 +111,7 @@
     "DesignPackShells.kt",
     "PeopleScreens.kt",
     "PipBoyConsoleShell.kt",
+    "components/ThemedHudChrome.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [

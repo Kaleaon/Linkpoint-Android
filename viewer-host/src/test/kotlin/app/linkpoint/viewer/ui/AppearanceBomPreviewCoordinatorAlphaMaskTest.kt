@@ -192,4 +192,258 @@ class AppearanceBomPreviewCoordinatorAlphaMaskTest {
             localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED)?.localTextureId,
         )
     }
+
+    private fun halfTransparentMask(size: Int = 16): J2kImage {
+        val maskRgba = ByteArray(size * size * 4)
+        val half = size / 2
+        for (y in 0 until size) {
+            val a = if (y < half) 255 else 0
+            for (x in 0 until size) {
+                val off = (y * size + x) * 4
+                maskRgba[off] = a.toByte()
+                maskRgba[off + 1] = a.toByte()
+                maskRgba[off + 2] = a.toByte()
+                maskRgba[off + 3] = a.toByte()
+            }
+        }
+        return J2kImage(width = size, height = size, components = 4, data = maskRgba)
+    }
+
+    @Test
+    fun clearForWearableTypePreservesActiveAlphaMaskWhenRecompositeRemainingDirtyIsTrue() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val _ = managedScopes.add(scope)
+
+        val localTextures = LocalTextureRegistry(maxDimension = 256)
+        val removedIds = ArrayList<UUID>()
+        val skinAssetId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val initialSkinTexId = UUID.randomUUID()
+        val updatedSkinTexId = UUID.randomUUID()
+        var activeSkinTexId = initialSkinTexId
+        var fetchCount = 0
+
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = scope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { bakedSlot, localId -> localTextures.bindBomChannel(bakedSlot, localId) },
+            clearLocalBomOverride = { bakedSlot -> localTextures.unbindBomChannel(bakedSlot) },
+            hotReloadLocalTexture = { id, width, height, rgba, hasAlpha ->
+                localTextures.updatePixels(id, width, height, rgba, hasAlpha, ByteArray(0))?.first
+            },
+            removeLocalTexture = { id ->
+                val _ = removedIds.add(id)
+                val _ = localTextures.removeTexture(id)
+            },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = {
+                mapOf(
+                    WearableType.SKIN to listOf(
+                        WornWearable(
+                            wearableType = WearableType.SKIN,
+                            itemId = skinItemId,
+                            assetId = skinAssetId,
+                            name = "Default Skin",
+                        ),
+                    ),
+                )
+            },
+            editorStateProvider = { BodyShapeEditorState() },
+            fetchWornWearable = { _, _ ->
+                fetchCount += 1
+                LLWearable(
+                    typeCode = WearableType.SKIN.code,
+                    textures = mapOf(AvatarTextureSlots.LOWER_BODYPAINT to activeSkinTexId),
+                )
+            },
+            awaitTexture = { id, _ ->
+                when (id) {
+                    initialSkinTexId -> solidRgbaBottomUp(16, 200, 160, 130, 255)
+                    updatedSkinTexId -> solidRgbaBottomUp(16, 40, 120, 220, 255)
+                    else -> null
+                }
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.setEphemeralAlphaMaskPreviews(mapOf(AvatarTextureSlots.LOWER_ALPHA to halfTransparentMask()))
+        advanceUntilIdle()
+
+        val initialBoundId = localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED)?.localTextureId
+        assertNotNull("Expected LOWER_BAKED preview binding", initialBoundId)
+        assertEquals(1, fetchCount)
+
+        // Simulate wearable update invalidating SKIN while AlphaBodyMapSheet remains open
+        activeSkinTexId = updatedSkinTexId
+        coordinator.clearForWearableType(WearableType.SKIN, recompositeRemainingDirty = true)
+        advanceUntilIdle()
+
+        val boundIdAfterClear = localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED)?.localTextureId
+        assertNotNull("LOWER_BAKED preview must remain bound while ephemeral alpha mask is active", boundIdAfterClear)
+        assertEquals("Expected worn wearable cache eviction and re-fetch", 2, fetchCount)
+        assertNull("UPPER_BAKED without alpha mask should remain unbound", localTextures.bomBindingForSlot(AvatarTextureSlots.UPPER_BAKED))
+
+        val entry = localTextures.get(boundIdAfterClear!!)
+        assertNotNull(entry)
+        assertTrue("Re-composited preview must preserve alpha mask transparency", entry!!.textureData.hasAlpha)
+        val pixels = entry.textureData.levels.first()
+        // Bottom-up layout: row 0 corresponds to top-down row 15 (masked out -> alpha 0),
+        // row 15 corresponds to top-down row 0 (visible -> updated skin RGB 40, 120, 220, alpha 255).
+        assertEquals(0, pixels[3].toInt() and 0xFF)
+        val visibleOffset = (15 * 16) * 4
+        assertEquals(40, pixels[visibleOffset].toInt() and 0xFF)
+        assertEquals(120, pixels[visibleOffset + 1].toInt() and 0xFF)
+        assertEquals(220, pixels[visibleOffset + 2].toInt() and 0xFF)
+        assertEquals(255, pixels[visibleOffset + 3].toInt() and 0xFF)
+
+        coordinator.clearEphemeralAlphaMaskPreviews()
+        advanceUntilIdle()
+
+        assertNull("LOWER_BAKED binding must be cleared on dismiss", localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED))
+        assertTrue("Temporary preview texture must be evicted", boundIdAfterClear in removedIds)
+    }
+
+    @Test
+    fun clearForWearableTypePreservesActiveAlphaMaskWhenRecompositeRemainingDirtyIsFalse() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val _ = managedScopes.add(scope)
+
+        val localTextures = LocalTextureRegistry(maxDimension = 256)
+        val removedIds = ArrayList<UUID>()
+        val skinAssetId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val skinTexId = UUID.randomUUID()
+
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = scope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { bakedSlot, localId -> localTextures.bindBomChannel(bakedSlot, localId) },
+            clearLocalBomOverride = { bakedSlot -> localTextures.unbindBomChannel(bakedSlot) },
+            hotReloadLocalTexture = { id, width, height, rgba, hasAlpha ->
+                localTextures.updatePixels(id, width, height, rgba, hasAlpha, ByteArray(0))?.first
+            },
+            removeLocalTexture = { id ->
+                val _ = removedIds.add(id)
+                val _ = localTextures.removeTexture(id)
+            },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = {
+                mapOf(
+                    WearableType.SKIN to listOf(
+                        WornWearable(
+                            wearableType = WearableType.SKIN,
+                            itemId = skinItemId,
+                            assetId = skinAssetId,
+                            name = "Default Skin",
+                        ),
+                    ),
+                )
+            },
+            editorStateProvider = { BodyShapeEditorState() },
+            fetchWornWearable = { _, _ ->
+                LLWearable(
+                    typeCode = WearableType.SKIN.code,
+                    textures = mapOf(AvatarTextureSlots.LOWER_BODYPAINT to skinTexId),
+                )
+            },
+            awaitTexture = { id, _ ->
+                if (id == skinTexId) solidRgbaBottomUp(16, 200, 160, 130, 255) else null
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.setEphemeralAlphaMaskPreviews(mapOf(AvatarTextureSlots.LOWER_ALPHA to halfTransparentMask()))
+        advanceUntilIdle()
+
+        coordinator.clearForWearableType(WearableType.SKIN, recompositeRemainingDirty = false)
+        advanceUntilIdle()
+
+        val boundId = localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED)?.localTextureId
+        assertNotNull("LOWER_BAKED preview must stay bound when recompositeRemainingDirty is false", boundId)
+        val entry = localTextures.get(boundId!!)
+        assertNotNull(entry)
+        assertTrue("Re-composited preview must retain transparency", entry!!.textureData.hasAlpha)
+
+        coordinator.clearEphemeralAlphaMaskPreviews()
+        advanceUntilIdle()
+
+        assertNull("LOWER_BAKED binding must be cleared on dismiss", localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED))
+        assertTrue("Temporary preview texture must be evicted", boundId in removedIds)
+    }
+
+    @Test
+    fun previewWearableChannelsOnCleanWearablePreservesActiveAlphaMask() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val _ = managedScopes.add(scope)
+
+        val localTextures = LocalTextureRegistry(maxDimension = 256)
+        val removedIds = ArrayList<UUID>()
+        val skinAssetId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val skinTexId = UUID.randomUUID()
+
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = scope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { bakedSlot, localId -> localTextures.bindBomChannel(bakedSlot, localId) },
+            clearLocalBomOverride = { bakedSlot -> localTextures.unbindBomChannel(bakedSlot) },
+            hotReloadLocalTexture = { id, width, height, rgba, hasAlpha ->
+                localTextures.updatePixels(id, width, height, rgba, hasAlpha, ByteArray(0))?.first
+            },
+            removeLocalTexture = { id ->
+                val _ = removedIds.add(id)
+                val _ = localTextures.removeTexture(id)
+            },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = {
+                mapOf(
+                    WearableType.SKIN to listOf(
+                        WornWearable(
+                            wearableType = WearableType.SKIN,
+                            itemId = skinItemId,
+                            assetId = skinAssetId,
+                            name = "Default Skin",
+                        ),
+                    ),
+                )
+            },
+            editorStateProvider = { BodyShapeEditorState() },
+            fetchWornWearable = { _, _ ->
+                LLWearable(
+                    typeCode = WearableType.SKIN.code,
+                    textures = mapOf(AvatarTextureSlots.LOWER_BODYPAINT to skinTexId),
+                )
+            },
+            awaitTexture = { id, _ ->
+                if (id == skinTexId) solidRgbaBottomUp(16, 200, 160, 130, 255) else null
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.setEphemeralAlphaMaskPreviews(mapOf(AvatarTextureSlots.LOWER_ALPHA to halfTransparentMask()))
+        advanceUntilIdle()
+
+        coordinator.previewWearableChannels(WearableType.SKIN)
+        advanceUntilIdle()
+
+        val boundId = localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED)?.localTextureId
+        assertNotNull("LOWER_BAKED preview must stay bound on clean previewWearableChannels", boundId)
+        assertNull("UPPER_BAKED without alpha mask should remain unbound", localTextures.bomBindingForSlot(AvatarTextureSlots.UPPER_BAKED))
+        assertNull("HEAD_BAKED without alpha mask should remain unbound", localTextures.bomBindingForSlot(AvatarTextureSlots.HEAD_BAKED))
+        val entry = localTextures.get(boundId!!)
+        assertNotNull(entry)
+        assertTrue("Re-composited preview must retain transparency", entry!!.textureData.hasAlpha)
+
+        coordinator.clearEphemeralAlphaMaskPreviews()
+        advanceUntilIdle()
+
+        assertNull("LOWER_BAKED binding must be cleared on dismiss", localTextures.bomBindingForSlot(AvatarTextureSlots.LOWER_BAKED))
+        assertTrue("Temporary preview texture must be evicted", boundId in removedIds)
+    }
 }

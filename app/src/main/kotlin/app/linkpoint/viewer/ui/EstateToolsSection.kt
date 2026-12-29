@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -197,7 +194,7 @@ fun EstateToolsSection(
                 enabled = isConnected && canSetSale,
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
             ) {
-                Icon(Icons.Filled.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.World.ForSale, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(
@@ -233,7 +230,7 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_pass_btn"),
             ) {
-                Icon(Icons.Filled.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.World.EstateTicket, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_buy_pass, passPriceText, passDurationText))
             }

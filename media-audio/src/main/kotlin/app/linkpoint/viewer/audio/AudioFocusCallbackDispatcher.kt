@@ -42,11 +42,12 @@ internal fun AppAudioFocusCoordinator.onAudioBecomingNoisy() {
             activeUiChimeLeaseCount = 0
             uiChimeFocusRequestToken = null
             uiChimeFocusGeneration++
-            uiChimeNoisyStopCallback = uiChimeStopCallback
         } else {
             uiChimeTokenToAbandon = null
-            uiChimeNoisyStopCallback = null
         }
+        // Short interaction cues intentionally do not acquire chime focus leases;
+        // still stop active or queued cues on headphone disconnect.
+        uiChimeNoisyStopCallback = uiChimeStopCallback
         shouldPauseMediaOrOverlay = anyMediaLaneWantedLocked()
     }
     if (shouldPauseMediaOrOverlay) {
@@ -97,7 +98,7 @@ internal fun AppAudioFocusCoordinator.requestMediaFocusIfIdle(): MediaFocusState
             abandonBecauseSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             val migratedHere = migratedUiChimeGeneration != null && uiChimeFocusGeneration == migratedUiChimeGeneration
             if (!mediaFocusHeld && !uiChimeExternalFocusHeld && activeUiChimeLeaseCount > 0 && (migratedHere || !anyMediaLaneRecoverableLocked())) {
-                preemptedUiChime = preemptUiChimeLocked()
+                preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = false)
             }
             _mediaFocusState.value
         } else if (hasHigherThanMediaFocusLocked()) {
@@ -107,7 +108,7 @@ internal fun AppAudioFocusCoordinator.requestMediaFocusIfIdle(): MediaFocusState
             externalMediaFocusState = MediaFocusState.GAINED
             setActiveMediaLanesStateLocked(higherThanMediaFocusStateLocked())
             if (activeUiChimeLeaseCount > 0 || uiChimeExternalFocusHeld) {
-                preemptedUiChime = preemptUiChimeLocked()
+                preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = false)
             }
             _mediaFocusState.value
         } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -127,7 +128,7 @@ internal fun AppAudioFocusCoordinator.requestMediaFocusIfIdle(): MediaFocusState
             externalMediaFocusState = MediaFocusState.GAINED
             setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
             if (activeUiChimeLeaseCount > 0 && !uiChimeExternalFocusHeld) {
-                preemptedUiChime = preemptUiChimeLocked()
+                preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = false)
             }
             _mediaFocusState.value
         }

@@ -19,16 +19,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -820,8 +817,7 @@ internal fun CameraTextureCaptureDialog(
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .testTag("camera_capture_preview_surface"),
                 ) {
@@ -928,8 +924,7 @@ internal fun CameraTextureCaptureDialog(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
@@ -1421,8 +1416,7 @@ internal fun CameraColorEyedropperDialog(
                     shape = MaterialTheme.shapes.medium,
                     borderColor = cs.outlineVariant,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 3f)
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .testTag("camera_eyedropper_viewfinder"),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1563,7 +1557,7 @@ internal fun CameraColorEyedropperDialog(
                                 .testTag("camera_eyedropper_torch_btn"),
                         ) {
                             Icon(
-                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else LinkpointIcons.Status.ScriptsDisabled,
+                                imageVector = if (torchEnabled) LinkpointIcons.Media.CameraFlash else LinkpointIcons.Status.ScriptsDisabled,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1696,7 +1690,7 @@ private fun CameraEyedropperFallbackContent(
                             .testTag("camera_eyedropper_fallback_viewport_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Colorize,
+                            imageVector = LinkpointIcons.Action.Eyedropper,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1811,7 +1805,8 @@ internal fun ViewportColorLoupeDialog(
         maxHeight = 760.dp,
         widthFraction = 0.96f,
         applyReadingMeasure = false,
-        scrollableBody = false,
+        scrollableBody = true,
+        compactBodyHeaderReserve = 120.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -1896,8 +1891,7 @@ internal fun ViewportColorLoupeDialog(
                 shape = MaterialTheme.shapes.medium,
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(bitmapAspect),
+                    .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = bitmapAspect, compactHeightFraction = 0.45f, minHeight = 120.dp),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(

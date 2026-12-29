@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -153,6 +150,7 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
     "shownames" -> stringResource(R.string.social_rlva_desc_shownames)
     "shownametags" -> stringResource(R.string.social_rlva_desc_shownametags)
+    "shownearby" -> stringResource(R.string.social_rlva_desc_shownearby)
     "showhovertext" -> stringResource(R.string.social_rlva_desc_showhovertext)
     "showhovertextall" -> stringResource(R.string.social_rlva_desc_showhovertextall)
     "showhovertextworld" -> stringResource(R.string.social_rlva_desc_showhovertextworld)
@@ -385,6 +383,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canOpenWorldMap()) add(stringResource(R.string.social_rlva_flag_world_map_locked))
                 if (!rlva.canShowMinimap()) add(stringResource(R.string.social_rlva_flag_minimap_hidden))
                 if (!rlva.canShowNames()) add(stringResource(R.string.social_rlva_flag_names_hidden))
+                if (!rlva.canShowNearby()) add(stringResource(R.string.social_rlva_flag_nearby_hidden))
                 if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
@@ -1032,7 +1031,7 @@ internal fun LovenseControlSheetContent(
             {
                 ThemedChip(
                     label = stringResource(R.string.settings_lovense_disable_action),
-                    icon = Icons.Filled.Vibration,
+                    icon = LinkpointIcons.System.Haptics,
                     onClick = onDisable,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1061,7 +1060,7 @@ internal fun LovenseControlSheetContent(
             } else {
                 stringResource(R.string.settings_lovense_panic_stop_action)
             },
-            icon = Icons.Filled.StopCircle,
+            icon = LinkpointIcons.Media.StopCircle,
             active = true,
             accent = cs.error,
             onClick = onPanicStop,

@@ -121,7 +121,15 @@ class SharedWorldPickingSupport(
             return built
         }
         if (o.pcode != PCode.PRIM) return null
-        val s = o.sculpt ?: return WorldPicker.primFaces(o.params)
+        val s = o.sculpt ?: return o.flexible?.let { flex ->
+            val worldRot = pickTransformForObject(o)?.second ?: o.rotation
+            PrimGeometryNormalizer.prepareUnprojectedUnitSpaceFaces(
+                faces = WorldPicker.primFaces(o.params),
+                scale = o.scale,
+                flexible = flex,
+                worldRot = worldRot,
+            )
+        } ?: WorldPicker.primFaces(o.params)
         if (s.kind != SculptKind.MESH) {
             val key = "${s.assetId}:${s.type}"
             synchronized(sculptFaceCache) { sculptFaceCache[key]?.let { return it } }
