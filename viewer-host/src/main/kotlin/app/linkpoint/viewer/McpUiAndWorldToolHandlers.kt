@@ -383,7 +383,8 @@ internal suspend fun McpSessionBridgeImpl.assertAppState(arguments: JsonObject):
     val actualConn = host.session.state.value.name
     val actualTab = host.activeAppTab.value
     val actualMore = host.activeMoreSubscreen.value ?: "NONE"
-    val actualRegion = host.session.region.value?.name ?: "—"
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
+    val actualRegion = RlvaPrivacyRedactor.redactRegionName(host.session.region.value?.name, privacy)
     val actualBackend = host.renderBackendStatus.value.activeBackend.shortLabel
 
     arguments.argNonBlank("expectedConnectionState")?.let { exp ->
@@ -487,22 +488,27 @@ internal fun McpSessionBridgeImpl.teleportHistoryAction(arguments: JsonObject): 
 
     return when (action) {
         "list" -> {
+            val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, session.rlva)
             val query = arguments.argString("query").orEmpty()
-            val filtered = TeleportHistoryFilter.filter(recent, query)
+            val entries = RlvaPrivacyRedactor.redactTeleportHistory(
+                entries = recent,
+                query = query,
+                policy = privacy,
+            )
             McpExecutionResult(
                 text = buildJsonObject {
-                    put("count", filtered.size)
+                    put("count", entries.size)
                     put(
                         "entries",
                         buildJsonArray {
-                            filtered.forEachIndexed { idx, entry ->
+                            entries.forEach { entry ->
                                 add(
                                     buildJsonObject {
-                                        put("index", idx)
+                                        put("index", entry.index)
                                         put("regionName", entry.regionName)
-                                        put("x", entry.x.toInt())
-                                        put("y", entry.y.toInt())
-                                        put("z", entry.z.toInt())
+                                        entry.x?.let { put("x", it) }
+                                        entry.y?.let { put("y", it) }
+                                        entry.z?.let { put("z", it) }
                                         put("timestampMs", entry.timestampMs)
                                     },
                                 )
