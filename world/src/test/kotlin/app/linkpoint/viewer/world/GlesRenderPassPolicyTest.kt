@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.gles.GlesParticleDepthSource
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.buildGlesGodRaysShader
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
+import app.linkpoint.viewer.world.gles.resolveGlesOffscreenPostProgram
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
 import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
@@ -14,6 +19,8 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -331,5 +338,87 @@ class GlesRenderPassPolicyTest {
             assertEquals(1, sw.maxShaderCompilesPerFrame)
             assertTrue(sw.isSoftwareRenderer)
         }
+    }
+
+    @Test
+    fun `resolveGlesOffscreenPostProgram enables vision sphere on hardware ES 3 when optional post is disallowed and returns null on software rasterizers or PiP`() {
+        fun createTrackingLibrary(preferEs3: Boolean): Pair<GlesShaderLibrary, MutableList<GlesShaderProgramId>> {
+            val compiled = mutableListOf<GlesShaderProgramId>()
+            var nextHandle = 100
+            val versionLabel = if (preferEs3) "glsl_300_es" else "glsl_100"
+            val maxBones = if (preferEs3) GlesShaderCatalog.MAX_GPU_BONES_ES3 else GlesShaderCatalog.MAX_GPU_BONES_ES2
+            val lib = GlesShaderLibrary(
+                preferEs3 = preferEs3,
+                deviceTier = DeviceTier.CONSTRAINED,
+                shadowDetail = 0,
+                compilerDelegate = { id ->
+                    compiled += id
+                    GlesProgram(id, nextHandle++, versionLabel, maxBones) to
+                        MaterialCompileRecord(id.programName, versionLabel, 256, 1L, error = null)
+                },
+            )
+            lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+            return lib to compiled
+        }
+
+        // Hardware ES 3.0 with allowOptionalPost = false still selects POST_BLOOM for 3D depth vision sphere.
+        val hwCaps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = false,
+            maxTextureSize = 4096,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(hwCaps.allowOffscreenPostProcessing)
+        val (hwLib, hwCompiled) = createTrackingLibrary(preferEs3 = true)
+        val hwProgram = resolveGlesOffscreenPostProgram(
+            lib = hwLib,
+            isEs3 = true,
+            fboBroken = false,
+            bloomEnabled = true,
+            gradeActive = true,
+            allowOptionalPost = false,
+            depthTexUnsupported = false,
+            visionSphereActive = true,
+            postProcessingSupported = hwCaps.allowOffscreenPostProcessing,
+        )
+        assertNotNull(hwProgram)
+        assertEquals(listOf(GlesShaderProgramId.POST_BLOOM), hwCompiled)
+
+        // Software rasterizer (allowOffscreenPostProcessing = false) returns null so 2D HUD overlay handles vision sphere.
+        val swCaps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 4096,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(swCaps.allowOffscreenPostProcessing)
+        val (swLib, swCompiled) = createTrackingLibrary(preferEs3 = true)
+        val swProgram = resolveGlesOffscreenPostProgram(
+            lib = swLib,
+            isEs3 = true,
+            fboBroken = false,
+            bloomEnabled = true,
+            gradeActive = true,
+            allowOptionalPost = false,
+            depthTexUnsupported = false,
+            visionSphereActive = true,
+            postProcessingSupported = swCaps.allowOffscreenPostProcessing,
+        )
+        assertNull(swProgram)
+        assertTrue(swCompiled.isEmpty())
+
+        // Picture-in-Picture (postProcessingSupported = false) returns null so 2D HUD overlay handles vision sphere.
+        val (pipLib, pipCompiled) = createTrackingLibrary(preferEs3 = true)
+        val pipProgram = resolveGlesOffscreenPostProgram(
+            lib = pipLib,
+            isEs3 = true,
+            fboBroken = false,
+            bloomEnabled = true,
+            gradeActive = true,
+            allowOptionalPost = false,
+            depthTexUnsupported = false,
+            visionSphereActive = true,
+            postProcessingSupported = false,
+        )
+        assertNull(pipProgram)
+        assertTrue(pipCompiled.isEmpty())
     }
 }
