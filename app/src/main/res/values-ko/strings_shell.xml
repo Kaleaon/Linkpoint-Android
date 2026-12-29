@@ -572,6 +572,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">이 의상의 3D 외형 스냅샷이 아직 캐시되지 않았습니다. 연결된 상태에서 착용하거나 저장하면 오프라인 3D 보기가 활성화됩니다.</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s 3D 미리보기 열기</string>
+    <string name="offline_dressing_room_orbit_down_cd">카메라 아래로 회전</string>
+    <string name="offline_dressing_room_orbit_left_cd">카메라 왼쪽으로 회전</string>
+    <string name="offline_dressing_room_orbit_right_cd">카메라 오른쪽으로 회전</string>
+    <string name="offline_dressing_room_orbit_up_cd">카메라 위로 회전</string>
     <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(%1$s, %2$s). 사용 가능한 부분만 표시합니다.</string>
     <string name="offline_dressing_room_portrait_failed">새 인물 썸네일을 캡처하지 못했습니다.</string>
     <string name="offline_dressing_room_portrait_saved">새 룩북 인물 썸네일을 저장했습니다.</string>
@@ -584,6 +588,8 @@
     <string name="offline_dressing_room_queue_next_login">다음 로그인 시 착용 예약</string>
     <string name="offline_dressing_room_reset_camera_cd">카메라 시점 초기화</string>
     <string name="offline_dressing_room_save_portrait">인물 사진 저장</string>
+    <string name="offline_dressing_room_zoom_in_cd">카메라 확대</string>
+    <string name="offline_dressing_room_zoom_out_cd">카메라 축소</string>
     <string name="offline_grid_iar_creator">제작자: %1$s</string>
     <string name="offline_grid_iar_empty">이 .iar 아카이브에서 폴더나 항목을 찾지 못했습니다.</string>
     <string name="offline_grid_iar_import_btn">선택 항목 가져오기</string>

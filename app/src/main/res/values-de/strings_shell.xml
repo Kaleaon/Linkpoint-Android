@@ -595,6 +595,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Für dieses Outfit ist noch kein 3D-Erscheinungs-Schnappschuss zwischengespeichert. Trage oder speichere es online, um die Offline-3D-Ansicht zu aktivieren.</string>
     <string name="offline_dressing_room_open_preview_cd">3D-Vorschau für %1$s öffnen</string>
+    <string name="offline_dressing_room_orbit_down_cd">Kamera nach unten schwenken</string>
+    <string name="offline_dressing_room_orbit_left_cd">Kamera nach links schwenken</string>
+    <string name="offline_dressing_room_orbit_right_cd">Kamera nach rechts schwenken</string>
+    <string name="offline_dressing_room_orbit_up_cd">Kamera nach oben schwenken</string>
     <string name="offline_dressing_room_partial_assets_banner">Einige zwischengespeicherte Assets fehlen (%1$s, %2$s). Verfügbare Teile werden angezeigt.</string>
     <string name="offline_dressing_room_portrait_failed">Neues Porträt-Vorschaubild konnte nicht aufgenommen werden.</string>
     <string name="offline_dressing_room_portrait_saved">Neues Lookbook-Porträt gespeichert.</string>
@@ -607,6 +611,8 @@
     <string name="offline_dressing_room_queue_next_login">Für nächsten Login vormerken</string>
     <string name="offline_dressing_room_reset_camera_cd">Kameraansicht zurücksetzen</string>
     <string name="offline_dressing_room_save_portrait">Porträt speichern</string>
+    <string name="offline_dressing_room_zoom_in_cd">Kamera heranzoomen</string>
+    <string name="offline_dressing_room_zoom_out_cd">Kamera herauszoomen</string>
     <string name="offline_grid_iar_creator">Ersteller: %1$s</string>
     <string name="offline_grid_iar_empty">Keine Ordner oder Objekte in diesem .iar-Archiv gefunden.</string>
     <string name="offline_grid_iar_import_btn">Auswahl importieren</string>
