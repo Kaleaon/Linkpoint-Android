@@ -2934,12 +2934,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 120. PresenceAndLogsUi.kt#PresenceSettingsDialog
+        // 120. PresenceSettingsDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "presence_settings_dialog",
             displayName = "Presence Settings Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
-            composableSymbol = "PresenceSettingsDialog",
+            relativeFilePath = "PresenceSettingsDialog.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -2949,12 +2948,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 121. PresenceAndLogsUi.kt#ChatLogHistorySheet
+        // 121. ChatLogHistorySheet.kt
         ConcreteOverlayEntry(
             surfaceId = "chat_log_history_sheet",
             displayName = "Chat Log History Sheet",
-            relativeFilePath = "PresenceAndLogsUi.kt",
-            composableSymbol = "ChatLogHistorySheet",
+            relativeFilePath = "ChatLogHistorySheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "chat_log_history_sheet",
             rendersAsDialog = true,
@@ -2965,12 +2963,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 122. PresenceAndLogsUi.kt#AltAccountSwitcherDialog
+        // 122. AltAccountSwitcherDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "alt_account_switcher_dialog",
             displayName = "Alt Account Switcher Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
-            composableSymbol = "AltAccountSwitcherDialog",
+            relativeFilePath = "AltAccountSwitcherDialog.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->

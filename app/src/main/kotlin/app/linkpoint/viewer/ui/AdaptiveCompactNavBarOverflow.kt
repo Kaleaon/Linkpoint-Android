@@ -194,7 +194,7 @@ internal fun Modifier.adaptiveNavBarEdgeFadeMaskModifier(
 /**
  * Computes the available horizontal text width budget (in [Dp]) for each equal-weight compact
  * navigation tab slot after deducting outer bar padding, any leading Start control width,
- * inter-item spacing, and per-tab horizontal padding.
+ * inter-item spacing, per-tab horizontal padding, and any inline per-tab icon or badge widths.
  */
 internal fun computeCompactNavBarSlotTextBudgetDp(
     availableWidthDp: Dp,
@@ -203,6 +203,8 @@ internal fun computeCompactNavBarSlotTextBudgetDp(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     leadingReservedWidthDp: Dp = 0.dp,
+    inlineIconReservedWidthDp: Dp = 0.dp,
+    inlineBadgeReservedWidthDp: Dp = 0.dp,
 ): Dp {
     if (itemCount <= 0 || availableWidthDp <= 0.dp) return 0.dp
     val reservedLeadingDp = leadingReservedWidthDp.coerceAtLeast(0.dp)
@@ -213,7 +215,9 @@ internal fun computeCompactNavBarSlotTextBudgetDp(
             reservedLeadingDp -
             interTabSpacing * interItemGapCount
         ) / itemCount
-    return (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp)
+    val reservedInlineDp = inlineIconReservedWidthDp.coerceAtLeast(0.dp) +
+        inlineBadgeReservedWidthDp.coerceAtLeast(0.dp)
+    return (slotWidthDp - tabHorizontalPadding * 2 - reservedInlineDp).coerceAtLeast(0.dp)
 }
 
 internal fun <T> extractCompactNavDestinations(items: List<T>): List<NavDestination> = if (items.isNotEmpty() && items.all { it is NavDestination }) {

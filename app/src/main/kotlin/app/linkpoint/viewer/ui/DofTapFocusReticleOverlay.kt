@@ -281,7 +281,7 @@ internal fun DofTapFocusReticleOverlay(
                                     if (isTracking) {
                                         R.string.world_phototools_dof_track_subject
                                     } else {
-                                        R.string.world_phototools_dof_track_subject
+                                        R.string.world_phototools_dof_track_subject_cd
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelSmall,

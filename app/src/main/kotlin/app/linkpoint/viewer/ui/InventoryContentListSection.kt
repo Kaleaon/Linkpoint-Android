@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -249,7 +250,7 @@ internal fun ColumnScope.InventoryContentListSection(
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             ResponsiveLazyTileGrid(
-                minColumnWidth = 136.dp,
+                minColumnWidth = adaptiveGridMinCellSize(136.dp),
                 maxColumns = 4,
                 state = gridState,
                 contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),

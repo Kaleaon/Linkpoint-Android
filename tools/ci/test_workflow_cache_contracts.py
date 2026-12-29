@@ -1009,6 +1009,82 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertNotIn("--no-build-cache", gradle_run)
         self.assertNotIn("--no-configuration-cache", gradle_run)
 
+    def test_app_compile_debug_warms_host_native_compile_tasks_and_benchmark_record_reuses_cache(
+        self,
+    ) -> None:
+        host_native_tasks = (
+            ":app:compileNativeOpenJpegHost",
+            ":app:compileNativeVorbisHost",
+            ":app:compileNativeOpenJpegHostBenchmark",
+            ":app:compileNativeVorbisHostBenchmark",
+        )
+        loaded = _load_workflows(
+            [
+                WORKFLOWS_DIR / "reusable-verify.yml",
+                WORKFLOWS_DIR / "benchmark-record.yml",
+            ]
+        )
+
+        compile_job = loaded["reusable-verify.yml"]["jobs"]["app-compile-debug"]
+        compile_steps = compile_job["steps"]
+        config_cache_step = next(
+            s
+            for s in compile_steps
+            if isinstance(s, dict)
+            and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        )
+        task_signature = str((config_cache_step.get("with") or {}).get("task-signature") or "")
+        compile_step = next(
+            s
+            for s in compile_steps
+            if isinstance(s, dict) and s.get("id") == "app-compile-debug"
+        )
+        compile_run = str(compile_step.get("run") or "")
+        for task in host_native_tasks:
+            self.assertIn(task, task_signature)
+            self.assertIn(task, compile_run)
+
+        benchmark_record_steps = loaded["benchmark-record.yml"]["jobs"]["record-benchmark"]["steps"]
+        build_cache_restores = [
+            s
+            for s in benchmark_record_steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_cache_restores), 1)
+        restore_with = build_cache_restores[0]["with"]
+        self.assertEqual(
+            restore_with["key"],
+            "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+        )
+        restore_keys = [
+            line.strip()
+            for line in str(restore_with.get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(
+            restore_keys,
+            [
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-core-",
+            ],
+        )
+        self.assertEqual(
+            [s for s in benchmark_record_steps if _is_cache_save_step(s)],
+            [],
+            "benchmark-record.yml is diagnostic read-only and must not save caches",
+        )
+        benchmark_step = next(
+            s
+            for s in benchmark_record_steps
+            if isinstance(s, dict) and s.get("id") == "benchmark"
+        )
+        benchmark_run = str(benchmark_step.get("run") or "")
+        self.assertIn("--build-cache", benchmark_run)
+        self.assertNotIn("--no-build-cache", benchmark_run)
+
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
             "jobs": {
@@ -1929,6 +2005,162 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     _requires_main_ref_guard(str(check_steps[0].get("if") or "")),
                     f"{wf_name} check-ccache step must require github.ref == 'refs/heads/main'",
                 )
+
+    def test_app_checks_consolidates_project_isolation_into_primary_config_cached_invocation(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        app_checks = wf["jobs"]["app-checks"]
+        steps = app_checks.get("steps") or []
+
+        sdk_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(len(sdk_steps), 1)
+        self.assertIs((sdk_steps[0].get("with") or {}).get("include-ndk"), False)
+        self.assertFalse(
+            any(
+                isinstance(step, dict)
+                and step.get("uses") == "./.github/actions/setup-filament-matc"
+                for step in steps
+            ),
+            "app-checks must not set up unused Filament matc",
+        )
+
+        config_cache_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_steps), 1)
+        task_sig = str((config_cache_steps[0].get("with") or {}).get("task-signature") or "")
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, task_sig)
+
+        primary_step = next(
+            step
+            for step in steps
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        )
+        primary_run = str(primary_step.get("run") or "")
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, primary_run)
+
+        isolated_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and "-Dorg.gradle.unsafe.isolated-projects=true" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(isolated_steps), 1)
+        self.assertEqual(isolated_steps[0].get("id"), "app-checks")
+        self.assertFalse(
+            any(
+                isinstance(step, dict)
+                and "--project-cache-dir" in str(step.get("run") or "")
+                for step in steps
+            ),
+            "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
+        )
+
+    def test_skip_filament_materials_flag_guardrails_across_all_workflows(self) -> None:
+        blocked_task_re = re.compile(
+            r"(?:^|[\s'\"(=:]):?(?:app:)?(?:assemble\w*|bundle(?!\w*ClassesTo(?:Compile|Runtime)Jar\b)\w*|"
+            r"package(?!(?:\w*Resources\b|\w*UnitTestForUnitTest\b))\w*|connected\w*|\w*Atd\w*AndroidTest)\b"
+        )
+
+        def find_violations(workflows: dict[str, dict]) -> list[str]:
+            violations: list[str] = []
+            for wf_name, wf in sorted(workflows.items()):
+                jobs = wf.get("jobs") or {}
+                if not isinstance(jobs, dict):
+                    continue
+                for job_id, job in sorted(jobs.items()):
+                    if not isinstance(job, dict):
+                        continue
+                    steps = job.get("steps") or []
+                    if not isinstance(steps, list):
+                        continue
+                    has_matc_setup = any(
+                        isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+                        for s in steps
+                    )
+                    uses_skip_flag = False
+                    for step in steps:
+                        if not isinstance(step, dict):
+                            continue
+                        run_script = str(step.get("run") or "")
+                        if "-Plinkpoint.skipFilamentMaterials=true" not in run_script:
+                            continue
+                        uses_skip_flag = True
+                        unfolded = re.sub(r"\\\r?\n\s*", " ", run_script)
+                        if blocked_task_re.search(unfolded):
+                            violations.append(
+                                f"{wf_name} (job {job_id}): -Plinkpoint.skipFilamentMaterials=true "
+                                "must not be combined with packaging, bundle, APK, or device-test tasks"
+                            )
+                    if uses_skip_flag and has_matc_setup:
+                        violations.append(
+                            f"{wf_name} (job {job_id}): job passing -Plinkpoint.skipFilamentMaterials=true "
+                            "must not invoke ./.github/actions/setup-filament-matc"
+                        )
+            return violations
+
+        all_workflows = _load_workflows(sorted(WORKFLOWS_DIR.glob("*.yml")))
+        self.assertEqual(find_violations(all_workflows), [])
+
+        synthetic = {
+            "synthetic-bad.yml": {
+                "jobs": {
+                    "bad-packaging": {
+                        "steps": [
+                            {
+                                "name": "Build APK",
+                                "run": "./gradlew :app:assembleRelease -Plinkpoint.skipFilamentMaterials=true\n",
+                            }
+                        ]
+                    },
+                    "redundant-matc": {
+                        "steps": [
+                            {"uses": "./.github/actions/setup-filament-matc"},
+                            {
+                                "name": "Run Roborazzi",
+                                "run": "./gradlew :app:verifyRoborazziDebug -Plinkpoint.skipFilamentMaterials=true\n",
+                            },
+                        ]
+                    },
+                    "valid-skip": {
+                        "steps": [
+                            {
+                                "name": "Run benchmarks",
+                                "run": "./gradlew :app:benchmarkTest -Plinkpoint.skipFilamentMaterials=true\n",
+                            }
+                        ]
+                    },
+                }
+            }
+        }
+        synthetic_violations = find_violations(synthetic)
+        self.assertEqual(len(synthetic_violations), 2, synthetic_violations)
+        self.assertTrue(any("bad-packaging" in v for v in synthetic_violations), synthetic_violations)
+        self.assertTrue(any("redundant-matc" in v for v in synthetic_violations), synthetic_violations)
+        self.assertFalse(any("valid-skip" in v for v in synthetic_violations), synthetic_violations)
 
 
 if __name__ == "__main__":

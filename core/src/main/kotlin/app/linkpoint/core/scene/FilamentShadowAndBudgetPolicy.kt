@@ -160,6 +160,45 @@ internal fun shouldUsePlanarMirrorShadowsFromDetailImpl(
     )
 }
 
+internal fun shouldUseWaterPlanarReflectionShadowsImpl(
+    sunShadowsActive: Boolean,
+    deviceTier: DeviceTier,
+    batterySaver: Boolean,
+    powerPolicy: FilamentPowerLoadPolicy,
+): Boolean = sunShadowsActive &&
+    !batterySaver &&
+    powerPolicy.allowWaterPlanarReflectionShadows &&
+    RenderTierPolicy.forTier(deviceTier).allowWaterPlanarReflection &&
+    deviceTier != DeviceTier.CONSTRAINED
+
+internal fun shouldUseWaterPlanarReflectionShadowsFromDetailImpl(
+    shadowDetail: Int,
+    deviceTier: DeviceTier,
+    batterySaver: Boolean,
+    gpuOverloaded: Boolean,
+    cascadeReduction: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+): Boolean {
+    val cascades = resolveSunCascadeCountImpl(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    )
+    val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+    val effectivePowerPolicy = powerPolicy.copy(
+        batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
+        gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
+    )
+    return shouldUseWaterPlanarReflectionShadowsImpl(
+        sunShadowsActive = sunShadowsActive,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        powerPolicy = effectivePowerPolicy,
+    )
+}
+
 internal fun selectCascadeSplitPositionsImpl(fullFourCascadeSplits: FloatArray, cascades: Int): FloatArray {
     val c = cascades.coerceIn(1, 4)
     val raw0 = fullFourCascadeSplits.getOrNull(0)?.takeIf { it.isFinite() } ?: 0.08f
