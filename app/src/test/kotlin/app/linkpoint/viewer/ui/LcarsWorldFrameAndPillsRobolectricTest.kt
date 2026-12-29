@@ -33,13 +33,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeTextLayoutKey
@@ -94,6 +98,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         onSelect: (NavDestination) -> Unit,
         isCompactHeight: Boolean = false,
         viewportWidthDp: Dp? = null,
+        railItems: List<NavDestination> = NavDestination.ALL_ITEMS,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
@@ -112,6 +117,11 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor("lcars"),
+        navLayout = NavigationLayoutProjection(
+            compactItems = NavDestination.COMPACT_ITEMS,
+            wideItems = railItems,
+            pivotItems = NavDestination.COMPACT_PIVOT_ITEMS,
+        ),
     )
 
     @Test
@@ -876,6 +886,157 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             "World-mode merged LCARS rail at 2.0x + Large Type must expose scroll action instead of clipping bottom items",
             railScrollNodes.isNotEmpty(),
         )
+    }
+
+    @Test
+    fun lcarsTerminatorMinLabelHeightAndStyle_capFontScaleAcrossNormalAndLargeType() {
+        // Normal labelSmall (16.sp lineHeight) + 3.dp top/bottom padding
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.0f, labelSmallLineHeightSp = 16f))
+        assertEquals(28.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.5f, labelSmallLineHeightSp = 16f))
+        assertEquals(28.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 2.0f, labelSmallLineHeightSp = 16f))
+
+        // Large Type labelSmall (22.sp lineHeight) + 3.dp top/bottom padding
+        assertEquals(28.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.0f, labelSmallLineHeightSp = 22f))
+        assertEquals(36.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.5f, labelSmallLineHeightSp = 22f))
+        assertEquals(36.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 2.0f, labelSmallLineHeightSp = 22f))
+
+        // Guard non-finite / sub-1f fontScale and non-positive lineHeightSp
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = Float.NaN, labelSmallLineHeightSp = 16f))
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = Float.POSITIVE_INFINITY, labelSmallLineHeightSp = 16f))
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 0.5f, labelSmallLineHeightSp = 16f))
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.0f, labelSmallLineHeightSp = 0f))
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.0f, labelSmallLineHeightSp = -4f))
+        assertEquals(22.dp, resolveLcarsTerminatorMinLabelHeight(effectiveFontScale = 1.0f, labelSmallLineHeightSp = Float.NaN))
+
+        // Style helper: normal (11.sp / 16.sp) and Large Type (14.sp / 22.sp)
+        val normalBase = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        val largeTypeBase = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
+
+        assertEquals(normalBase, resolveLcarsTerminatorLabelStyle(normalBase, fontScale = 1.0f))
+        assertEquals(largeTypeBase, resolveLcarsTerminatorLabelStyle(largeTypeBase, fontScale = 1.0f))
+        assertEquals(normalBase, resolveLcarsTerminatorLabelStyle(normalBase, fontScale = 0.75f))
+        assertEquals(normalBase, resolveLcarsTerminatorLabelStyle(normalBase, fontScale = Float.NaN))
+
+        val normal15 = resolveLcarsTerminatorLabelStyle(normalBase, fontScale = 1.5f)
+        assertEquals(11f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 1.5f), normal15.fontSize.value, 0.01f)
+        assertEquals(16f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 1.5f), normal15.lineHeight.value, 0.01f)
+
+        val normal20 = resolveLcarsTerminatorLabelStyle(normalBase, fontScale = 2.0f)
+        assertEquals(11f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f), normal20.fontSize.value, 0.01f)
+        assertEquals(16f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f), normal20.lineHeight.value, 0.01f)
+
+        val largeType15 = resolveLcarsTerminatorLabelStyle(largeTypeBase, fontScale = 1.5f)
+        assertEquals(14f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 1.5f), largeType15.fontSize.value, 0.01f)
+        assertEquals(22f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 1.5f), largeType15.lineHeight.value, 0.01f)
+
+        val largeType20 = resolveLcarsTerminatorLabelStyle(largeTypeBase, fontScale = 2.0f)
+        assertEquals(14f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f), largeType20.fontSize.value, 0.01f)
+        assertEquals(22f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f), largeType20.lineHeight.value, 0.01f)
+        assertTrue(
+            "Effective scaled line height at Large Type 2.0x must fit within 42.dp inner terminator box",
+            largeType20.lineHeight.value * 2.0f <= (LCARS_TERMINATOR_MAX_HEIGHT - LCARS_TERMINATOR_VERTICAL_PADDING * 2).value,
+        )
+
+        val unspecifiedStyle = TextStyle(fontSize = TextUnit.Unspecified, lineHeight = TextUnit.Unspecified)
+        val unspecifiedCapped = resolveLcarsTerminatorLabelStyle(unspecifiedStyle, fontScale = 2.0f)
+        assertEquals(TextUnit.Unspecified, unspecifiedCapped.fontSize)
+        assertEquals(TextUnit.Unspecified, unspecifiedCapped.lineHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsLowerSpineTerminator_capsFontScaleAtLargeType2xWithoutVerticalOverflow() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                railItems = listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.MAP),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val terminatorNode = composeRule.onNodeWithTag("shell_lcars_lower_spine_terminator").fetchSemanticsNode()
+        assertEquals("47-OK", terminatorNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+        val terminatorLayout = requireNotNull(terminatorNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+            "47-OK terminator must expose non-spoken LcarsDecorativeTextLayoutKey"
+        }
+        assertEquals("47-OK terminator must stay single-line", 1, terminatorLayout.lineCount)
+        assertFalse(
+            "47-OK terminator must not overflow vertically at Large Type 2.0x",
+            terminatorLayout.didOverflowHeight,
+        )
+        assertFalse(
+            "47-OK terminator must not ellipsize at Large Type 2.0x",
+            terminatorLayout.isLineEllipsized(0),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsLowerSpineTerminator_fallsBackToPlainCapWhenBelowDynamicHeightThreshold() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        // With 3 rail items (3 * 58dp + 2 * 3dp = 180dp) and non-world elbow header (~54dp),
+        // a 264dp viewport leaves ~25dp of uncompressed slack below the rail: above the legacy
+        // 18dp threshold, yet below the 36dp Large Type 2.0x minimum label height, so the
+        // terminator must fall back to the plain colored cap box instead of clipping 47-OK.
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 264.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                                railItems = listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.MAP),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_lcars_rail").assertExists()
+        composeRule.onNodeWithTag("shell_lcars_lower_spine_terminator").assertDoesNotExist()
     }
 
     @Test

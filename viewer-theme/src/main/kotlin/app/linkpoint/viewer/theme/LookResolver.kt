@@ -1233,6 +1233,30 @@ object LookResolver {
         val liquidGlassRimBorder = liquidGlassTokens.rimBorder
         val liquidGlassActivePillBorder = liquidGlassTokens.activePillBorder
 
+        val macAquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
+        val macAquaPinstripeStripe = if (macAquaPolicy.allowPinstripe) {
+            colorScheme.onSurface
+        } else {
+            colorScheme.surfaceContainerHigh
+        }
+        val macAquaPinstripeForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+        val macAquaPinstripeSecondaryForeground = ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = macAquaPinstripeStripe,
+            preferred = colorScheme.onSurfaceVariant,
+            minRatio = textFloor,
+        )
+
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
             look = look,
@@ -1475,6 +1499,8 @@ object LookResolver {
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
             frostedCardEnvelope = frostedCardEnvelope,
+            macAquaPinstripeForeground = macAquaPinstripeForeground,
+            macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )
     }
 
