@@ -890,6 +890,7 @@ internal fun OrbitalHudShell(
                     .align(Alignment.BottomCenter)
                     .padding(start = startInset, bottom = bottomInset),
                 windowInsets = snackbarWindowInsets,
+                applyWorldBottomClearance = true,
             )
         }
     } else {

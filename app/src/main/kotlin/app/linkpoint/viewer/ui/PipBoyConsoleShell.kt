@@ -383,28 +383,6 @@ internal fun PipBoyConsoleShell(
                     )
                     val compactDockOverflowLabelCasing = ShellTabLabelCasing.UPPERCASE
                     val compactDockTabHorizontalPadding = 2.dp
-                    val resolvedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
-                    val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
-                    val needsOverflowScroll = if (!thresholdScroll && state.navLayout.compactItems.isNotEmpty()) {
-                        rememberCompactNavBarNeedsOverflowScroll(
-                            items = state.navLayout.compactItems,
-                            labelStyle = compactDockOverflowLabelStyle,
-                            casing = compactDockOverflowLabelCasing,
-                            barHorizontalPadding = compactDockContentPadding.averageHorizontalPadding(layoutDirection),
-                            interTabSpacing = compactDockHorizontalArrangement.spacing,
-                            tabHorizontalPadding = compactDockTabHorizontalPadding,
-                            availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
-                        )
-                    } else {
-                        false
-                    }
-                    val isCompactDockScrollable = resolveAdaptiveCompactNavBarScrollable(
-                        forceScroll = false,
-                        forceNonScroll = false,
-                        preferNonScrollWhenLabelsFit = false,
-                        thresholdScroll = thresholdScroll,
-                        needsOverflowScroll = needsOverflowScroll,
-                    )
                     val compactDockMinHeight = if (isCompactWorldMode) {
                         PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
                     } else {
@@ -440,64 +418,98 @@ internal fun PipBoyConsoleShell(
                                     }
                                 }
                             }
-                            .testTag("shell_pipboy_bottom_dock")
-                            .then(
-                                if (isCompactDockScrollable) {
-                                    Modifier
-                                } else {
-                                    Modifier.pointerInput(swipeThresholdPx, isRtl) {
-                                        var accumulatedDragX = 0f
-                                        var handledSwipe = false
-                                        detectHorizontalDragGestures(
-                                            onDragStart = {
-                                                accumulatedDragX = 0f
-                                                handledSwipe = false
-                                            },
-                                            onDragCancel = {
-                                                accumulatedDragX = 0f
-                                                handledSwipe = false
-                                            },
-                                            onDragEnd = {
-                                                accumulatedDragX = 0f
-                                                handledSwipe = false
-                                            },
-                                            onHorizontalDrag = { _, dragAmount ->
-                                                if (handledSwipe) return@detectHorizontalDragGestures
-                                                accumulatedDragX += dragAmount
-                                                val step = when {
-                                                    accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
-                                                    accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
-                                                    else -> 0
-                                                }
-                                                if (step != 0) {
-                                                    handledSwipe = true
-                                                    val currentCompact = currentNavLayout.compactSelectionFor(currentDestination)
-                                                    val target = stepCompactDestination(currentCompact, step, currentNavLayout.compactItems)
-                                                    if (target != currentCompact) {
-                                                        currentOnSelect(target)
-                                                    }
-                                                }
-                                            },
-                                        )
-                                    }
-                                },
-                            ),
+                            .testTag("shell_pipboy_bottom_dock"),
                     ) {
+                        val resolvedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+                        val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+                        val pipBoyBadgeGap = LocalLinkpointDensity.current.microSpacing
+                        val pipBoyPerTabBadgeWidthDp = state.navLayout.compactItems.associateWith { dest ->
+                            rememberInlineTabBadgeReservedWidthDp(
+                                badgeCount = state.badgeCount(dest),
+                                gap = pipBoyBadgeGap,
+                            )
+                        }
+                        val pipBoyPerTabReserved: (NavDestination) -> Dp = { dest ->
+                            pipBoyPerTabBadgeWidthDp[dest] ?: 0.dp
+                        }
+                        val needsOverflowScroll = if (!thresholdScroll && state.navLayout.compactItems.isNotEmpty()) {
+                            rememberCompactNavBarNeedsOverflowScroll(
+                                items = state.navLayout.compactItems,
+                                labelStyle = compactDockOverflowLabelStyle,
+                                casing = compactDockOverflowLabelCasing,
+                                barHorizontalPadding = compactDockContentPadding.averageHorizontalPadding(layoutDirection),
+                                interTabSpacing = compactDockHorizontalArrangement.spacing,
+                                tabHorizontalPadding = compactDockTabHorizontalPadding,
+                                availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
+                                perTabInlineReservedWidthDp = pipBoyPerTabReserved,
+                            )
+                        } else {
+                            false
+                        }
+                        val isCompactDockScrollable = resolveAdaptiveCompactNavBarScrollable(
+                            forceScroll = false,
+                            forceNonScroll = false,
+                            preferNonScrollWhenLabelsFit = false,
+                            thresholdScroll = thresholdScroll,
+                            needsOverflowScroll = needsOverflowScroll,
+                        )
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             forceScroll = isCompactDockScrollable,
                             forceNonScroll = !isCompactDockScrollable,
                             overflowFadeColor = cs.surface,
-                            modifier = Modifier.drawBehind {
-                                val stroke = chromeRuleWidth.toPx()
-                                drawLine(
-                                    color = pipBoyContrastTokens.sectionDivider,
-                                    start = Offset(0f, stroke / 2f),
-                                    end = Offset(size.width, stroke / 2f),
-                                    strokeWidth = stroke,
+                            modifier = Modifier
+                                .then(
+                                    if (isCompactDockScrollable) {
+                                        Modifier
+                                    } else {
+                                        Modifier.pointerInput(swipeThresholdPx, isRtl) {
+                                            var accumulatedDragX = 0f
+                                            var handledSwipe = false
+                                            detectHorizontalDragGestures(
+                                                onDragStart = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onDragCancel = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onDragEnd = {
+                                                    accumulatedDragX = 0f
+                                                    handledSwipe = false
+                                                },
+                                                onHorizontalDrag = { _, dragAmount ->
+                                                    if (handledSwipe) return@detectHorizontalDragGestures
+                                                    accumulatedDragX += dragAmount
+                                                    val step = when {
+                                                        accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                        accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                        else -> 0
+                                                    }
+                                                    if (step != 0) {
+                                                        handledSwipe = true
+                                                        val currentCompact = currentNavLayout.compactSelectionFor(currentDestination)
+                                                        val target = stepCompactDestination(currentCompact, step, currentNavLayout.compactItems)
+                                                        if (target != currentCompact) {
+                                                            currentOnSelect(target)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    },
                                 )
-                            },
+                                .drawBehind {
+                                    val stroke = chromeRuleWidth.toPx()
+                                    drawLine(
+                                        color = pipBoyContrastTokens.sectionDivider,
+                                        start = Offset(0f, stroke / 2f),
+                                        end = Offset(size.width, stroke / 2f),
+                                        strokeWidth = stroke,
+                                    )
+                                },
                             contentPadding = compactDockContentPadding,
                             horizontalArrangement = compactDockHorizontalArrangement,
                             scrollHorizontalArrangement = compactDockHorizontalArrangement,
@@ -506,6 +518,7 @@ internal fun PipBoyConsoleShell(
                             overflowLabelStyle = compactDockOverflowLabelStyle,
                             overflowLabelCasing = compactDockOverflowLabelCasing,
                             overflowTabHorizontalPadding = compactDockTabHorizontalPadding,
+                            overflowPerTabInlineReservedWidthDp = pipBoyPerTabReserved,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Box(
