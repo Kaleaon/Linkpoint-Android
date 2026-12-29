@@ -35,11 +35,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1212,6 +1214,11 @@ private fun OfflineLandmarksTab(
         }
     }
 
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
     if (useUnifiedScroll) {
         Box(
             modifier = Modifier
@@ -1243,7 +1250,7 @@ private fun OfflineLandmarksTab(
                             .fillMaxWidth()
                             .padding(bottom = headerExtraBottomSpace),
                     ) {
-                        controlsContent()
+                        movableControlsContent()
                     }
                 }
                 if (loadedData == null) {
@@ -1290,7 +1297,7 @@ private fun OfflineLandmarksTab(
                 .testTag("offline_hub_landmarks_tab"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            controlsContent()
+            movableControlsContent()
 
             if (loadedData == null) {
                 Box(
@@ -1628,6 +1635,11 @@ private fun OfflineOutfitsTab(
         }
     }
 
+    val latestOutfitsControls by rememberUpdatedState(outfitsControls)
+    val movableOutfitsControls = remember {
+        movableContentOf { latestOutfitsControls() }
+    }
+
     if (useUnifiedScroll) {
         Box(
             modifier = Modifier
@@ -1656,7 +1668,7 @@ private fun OfflineOutfitsTab(
                     key = "offline_hub_outfits_controls",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    outfitsControls()
+                    movableOutfitsControls()
                 }
                 when {
                     outfits == null -> {
@@ -1706,7 +1718,7 @@ private fun OfflineOutfitsTab(
                 .testTag("offline_hub_outfits_tab"),
             verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
-            outfitsControls()
+            movableOutfitsControls()
 
             when {
                 outfits == null -> {

@@ -28,10 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -388,6 +390,11 @@ internal fun OfflineTravelJournalTab(
         }
     }
 
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
     if (useUnifiedScroll) {
         Box(
             modifier = Modifier
@@ -413,7 +420,7 @@ internal fun OfflineTravelJournalTab(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            controlsContent()
+                            movableControlsContent()
                         }
                     }
                     when {
@@ -468,7 +475,7 @@ internal fun OfflineTravelJournalTab(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            controlsContent()
+                            movableControlsContent()
                         }
                     }
                     when {
@@ -513,7 +520,7 @@ internal fun OfflineTravelJournalTab(
                 .testTag("offline_hub_journal_tab"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            controlsContent()
+            movableControlsContent()
 
             if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
                 when {

@@ -28,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -347,6 +349,11 @@ internal fun OfflineInventoryTab(
         }
     }
 
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
     if (useUnifiedScroll) {
         Box(
             modifier = Modifier
@@ -378,7 +385,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .padding(bottom = headerExtraBottomSpace),
                     ) {
-                        controlsContent()
+                        movableControlsContent()
                     }
                 }
                 when {
@@ -544,7 +551,7 @@ internal fun OfflineInventoryTab(
                 .testTag("offline_hub_inventory_tab"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            controlsContent()
+            movableControlsContent()
 
             when {
                 loadedIndex == null -> {
