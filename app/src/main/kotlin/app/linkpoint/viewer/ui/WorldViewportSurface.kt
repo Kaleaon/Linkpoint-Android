@@ -348,6 +348,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 containerColor = cs.background,
                 contentColor = cs.onBackground,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 allowSurfaceTreatment = false,

@@ -301,7 +301,6 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 containerColor = cs.surfaceContainerHigh,
-                                borderColor = cs.outlineVariant,
                             ) {
                                 Text(
                                     text = fav.name,

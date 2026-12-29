@@ -1768,9 +1768,7 @@ private fun LslScriptEditorDialogContent(
                             .background(
                                 when {
                                     hasErrorStatus -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
-
                                     showingLocalLint -> cs.surfaceContainerHigh
-
                                     else -> cs.surfaceContainerLow
                                 },
                             )
