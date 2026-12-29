@@ -133,6 +133,11 @@ internal fun BuildStudioLinksetOutliner(
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
+            accessibilityLabel = pluralStringResource(
+                R.plurals.world_build_studio_outliner_search_placeholder,
+                parts.size,
+                parts.size,
+            ),
             placeholder = {
                 Text(
                     text = pluralStringResource(
@@ -320,6 +325,7 @@ private fun BuildStudioLinksetOutlinerRow(
         ) {
             ThemedIconButton(
                 onClick = onFocus,
+                checked = isSelected,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("build_linkset_outliner_focus_${part.localId}"),
