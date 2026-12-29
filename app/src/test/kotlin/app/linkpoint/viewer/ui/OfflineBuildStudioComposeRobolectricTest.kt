@@ -2374,13 +2374,17 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertTrue(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_TEXTURE))
         assertFalse(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_MATERIAL))
 
-        val textureStore = StudioLocalAssetStore()
+        val textureStore = StudioLocalAssetStore(
+            projectDir = Files.createTempDirectory("offline-asset-picker-host").toFile(),
+        )
         val unsupportedMsg = app.getString(R.string.offline_build_asset_picker_textures_only)
         var currentRequest by mutableStateOf<OfflineAssetPickerRequest?>(
             OfflineAssetPickerRequest(
                 assetType = InventoryActionLogic.ASSET_MATERIAL,
                 title = "Material",
-                onPicked = { _, _ -> },
+                primLocalId = 1L,
+                faceIndex = 0,
+                slot = OfflineAssetPickerSlot.PBR_BASE_COLOR,
             ),
         )
         val errors = mutableListOf<String>()
@@ -2393,6 +2397,7 @@ class OfflineBuildStudioComposeRobolectricTest {
                     textureStore = textureStore,
                     unsupportedAssetTypeMessage = unsupportedMsg,
                     dependencies = LocalTexturePickerDependencies(),
+                    onApplyPickedAsset = { _, _ -> true },
                     onSceneVersionChanged = {},
                     onError = { errors += it },
                     onDismiss = {
@@ -2414,7 +2419,9 @@ class OfflineBuildStudioComposeRobolectricTest {
             currentRequest = OfflineAssetPickerRequest(
                 assetType = InventoryActionLogic.ASSET_TEXTURE,
                 title = "Texture",
-                onPicked = { _, _ -> },
+                primLocalId = 1L,
+                faceIndex = 0,
+                slot = OfflineAssetPickerSlot.LEGACY_DIFFUSE,
             )
         }
         composeRule.waitForIdle()

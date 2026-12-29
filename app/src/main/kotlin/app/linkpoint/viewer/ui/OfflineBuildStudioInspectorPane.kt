@@ -115,7 +115,7 @@ internal fun OfflineBuildStudioInspectorPane(
     onRequestOpenPfs: (Boolean) -> Unit,
     onRequestSavePfs: () -> Unit,
     onRequestRecoverPfs: (Boolean) -> Unit,
-    onOpenAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit,
+    onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1014,7 +1014,15 @@ internal fun OfflineBuildStudioInspectorPane(
                     canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                     assetDisplayNames = assetDisplayNames,
                     historyRevision = state.revision.toInt(),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.SCULPT_MAP,
+                        )
+                    },
                     onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
                     onStatus = setStatus,
                     onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
@@ -1046,7 +1054,24 @@ internal fun OfflineBuildStudioInspectorPane(
                     assetDisplayNames = assetDisplayNames,
                     canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                     readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.LEGACY_DIFFUSE,
+                        )
+                    },
+                    onOpenSlottedAssetPicker = { assetType, title, slot, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            slot,
+                        )
+                    },
                     onRecordTextureEdit = { _, _ -> },
                     onStartFaceDropper = { onStartFaceDropper() },
                     onStatus = setStatus,
@@ -1092,7 +1117,15 @@ internal fun OfflineBuildStudioInspectorPane(
                     inspectInfo = state.inspectInfoFor(selectedPrim.localId),
                     assetDisplayNames = assetDisplayNames,
                     capabilities = emptyMap(),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.LIGHT_PROJECTOR,
+                        )
+                    },
                     onStatus = setStatus,
                 )
             }

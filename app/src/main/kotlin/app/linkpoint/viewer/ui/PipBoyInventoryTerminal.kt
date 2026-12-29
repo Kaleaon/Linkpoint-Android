@@ -883,6 +883,7 @@ internal class InventoryUiState(
     private val setNotecardEditorMode: (NotecardEditMode?) -> Unit,
     private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
     private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
+    modalSaveableStates: InventoryModalSaveableStates = InventoryModalSaveableStates(),
     initialSortSystemFoldersToTop: Boolean = true,
     private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
     initialAlwaysSortFoldersByName: Boolean = true,
@@ -963,7 +964,7 @@ internal class InventoryUiState(
 
     // Organization & item action dialogs / sheets
     var activeSheetTarget by mutableStateOf<InventoryTarget?>(null)
-    var changeThumbnailTarget by mutableStateOf<InventoryTarget?>(null)
+    var changeThumbnailTarget by modalSaveableStates.changeThumbnailTargetState
     var sharingTarget by mutableStateOf<InventoryTarget?>(null)
     var propertiesItem by mutableStateOf<InventoryItem?>(null)
     var propertiesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
@@ -1013,8 +1014,8 @@ internal class InventoryUiState(
     var attachPickerInitialFilter by mutableStateOf(AttachmentPointFilter.ALL)
     var pendingAttachConflict by mutableStateOf<AttachConflictPreview?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
-    var showAssetUpload by mutableStateOf(false)
-    var launchBulkPickerOnOpen by mutableStateOf(false)
+    var showAssetUpload by modalSaveableStates.showAssetUploadState
+    var launchBulkPickerOnOpen by modalSaveableStates.launchBulkPickerOnOpenState
 
     fun showOutfitNotice(message: String) {
         outfitNotice = message
@@ -1025,7 +1026,7 @@ internal class InventoryUiState(
         error = message
         outfitNotice = null
     }
-    var uploadTargetFolderId by mutableStateOf<UUID?>(null)
+    var uploadTargetFolderId by modalSaveableStates.uploadTargetFolderIdState
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
     var showProtectedFoldersSheet by mutableStateOf(false)
