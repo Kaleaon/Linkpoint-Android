@@ -42,7 +42,9 @@ import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
@@ -396,6 +398,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
                 items(items, key = { "item_${it.id}" }) { i ->
                     ItemRow(
@@ -424,6 +427,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                     )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
