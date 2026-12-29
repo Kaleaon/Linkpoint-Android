@@ -232,9 +232,11 @@ class SoundUiSoundsTabRobolectricTest {
                 customUiSoundUuids = emptyMap(),
             )
         }
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, "content://settings/system/vip_tone")
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, "content://settings/system/group_tone")
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+        val originalTones = app.host.notificationToneUris.value
+        app.host.notificationToneUris.value = originalTones + mapOf(
+            BackgroundNotificationChannel.VIP_FRIEND_IM to "content://settings/system/vip_tone",
+            BackgroundNotificationChannel.GROUP_CHAT to "content://settings/system/group_tone",
+        ) - BackgroundNotificationChannel.PRIVATE_IM
 
         try {
             composeRule.setContent {
@@ -296,12 +298,9 @@ class SoundUiSoundsTabRobolectricTest {
             assertFalse(UiSoundEffect.VIP_FRIEND_IM in app.host.audioSettings.value.mutedUiSoundEffects)
             assertFalse(UiSoundEffect.CONFERENCE_CHAT_MESSAGE in app.host.audioSettings.value.mutedUiSoundEffects)
         } finally {
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, null)
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, null)
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+            app.host.notificationToneUris.value = originalTones
         }
     }
-
 
     @Test
     fun uiSoundInventoryPickerDialogUsesLinkpointStateBlockForEmptyState() {
@@ -443,7 +442,6 @@ class SoundUiSoundsTabRobolectricTest {
             app.host.setLindenSalesMinThreshold(originalThreshold)
         }
     }
-
 
     @Suppress("UNCHECKED_CAST")
     private fun setInventory(host: ViewerHost, state: InventoryState) {

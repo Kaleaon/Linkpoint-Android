@@ -221,6 +221,7 @@ class PipBoyVisualSnapshotTest {
         settleTimeMs: Long = 0L,
         fontScale: Float? = null,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = PipBoyVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -230,6 +231,7 @@ class PipBoyVisualSnapshotTest {
             configName = configName,
             fontScale = fontScale,
             postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
         )
     }
 
@@ -1664,6 +1666,7 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(
             frameCount = 6,
             postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookPosture.hingeBoundsPx,
         )
     }
 
@@ -1693,7 +1696,6 @@ class PipBoyVisualSnapshotTest {
         }
         captureRootSnapshot(
             frameCount = 6,
-            postureKind = DevicePostureKind.TABLETOP,
         )
     }
 
@@ -2106,6 +2108,7 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(
             frameCount = 6,
             postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopPosture.hingeBoundsPx,
         )
     }
 
@@ -2174,7 +2177,10 @@ class PipBoyVisualSnapshotTest {
         advanceDeterministicFrames(frameCount = 4)
         val _ = composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
         advanceDeterministicFrames(frameCount = 4)
-        val _ = composeRule.onNodeWithTag("inventory_folder_protected_icon_$OUTFITS_FOLDER_ID").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(
+            "inventory_grid_folder_protected_icon_$OUTFITS_FOLDER_ID",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         captureRootSnapshot(frameCount = 4)
     }
 

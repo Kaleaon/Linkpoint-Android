@@ -650,7 +650,7 @@ fun EstateToolsSection(
             },
         ) {
             Text(body)
-            if (buyPassRlvaBlocked && landPurchaseRlvaBlockReason != null) {
+            if (act == "BUY_PASS" && landPurchaseRlvaBlockReason != null) {
                 ThemedInlineStatusBanner(
                     message = landPurchaseRlvaBlockReason.formatLocalized(context),
                     tone = StatusBadgeTone.WARNING,
