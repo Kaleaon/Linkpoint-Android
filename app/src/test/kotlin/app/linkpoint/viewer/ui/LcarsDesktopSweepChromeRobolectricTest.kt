@@ -142,7 +142,7 @@ class LcarsDesktopSweepChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h700dp-land")
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun lcarsCompactDesktopTaskbarAtLargeFontScaleKeepsChatAndDockVisible() {
         renderDesktopShell(layout = LayoutPacks.LCARS, paletteKey = "lcars_tng", fontScale = 1.5f)
 
