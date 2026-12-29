@@ -914,9 +914,8 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                 val collarId = UUID.randomUUID()
                 val _ = session.rlva.processCommand(collarId, "Collar", "@detach:Outfits/Locked=n,unsharedwear=n")
 
-                // 1. Folder creation (async & sync) blocked on locked #RLV folder
+                // 1. Folder creation blocked on locked #RLV folder
                 assertGuardBlocked { val _ = session.createInventoryFolderAsync(lockedId, "BlockedSub") }
-                assertGuardBlocked { val _ = session.createInventoryFolder(lockedId, "BlockedSyncSub") }
 
                 // 2. Single item copy blocked on locked destination and cross-#RLV boundary
                 assertGuardBlocked { val _ = session.copyInventoryItemAsync(freeRlvItemId, lockedId) }

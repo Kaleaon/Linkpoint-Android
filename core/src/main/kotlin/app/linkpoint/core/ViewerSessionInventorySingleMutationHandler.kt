@@ -104,6 +104,7 @@ internal suspend fun ViewerSession.createInventoryFolderAsyncImpl(parentId: UUID
     requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
     requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
     requireRlvaCreateFolderAllowed(parentId)
+    requireValidInventoryDestination(destinationFolderId = parentId, allowTrash = false)
     val clean = name.trim().ifBlank { "New Folder" }.take(63)
     val fallbackId = UUID.randomUUID()
     val returnedIdStr = inventoryRepository()
@@ -120,38 +121,6 @@ internal suspend fun ViewerSession.createInventoryFolderAsyncImpl(parentId: UUID
         )
     }
     return newId
-}
-
-internal fun ViewerSession.createInventoryFolderImpl(parentId: UUID, name: String): UUID {
-    requireConnected()
-    requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
-    requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
-    requireRlvaCreateFolderAllowed(parentId)
-    val pendingId = UUID.randomUUID()
-    recordLocalInventoryIds(pendingId)
-    scope.launch {
-        try {
-            val clean = name.trim().ifBlank { "New Folder" }.take(63)
-            val returnedIdStr = inventoryRepository()
-                .createFolder(parentId.toString(), clean, folderType = -1, preferredFolderId = pendingId)
-            val newId = UUID.fromString(returnedIdStr)
-            require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
-            recordLocalInventoryIds(pendingId, newId)
-            updateInventoryState { st, _ ->
-                st.copy(
-                    folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
-                    items = st.items + (newId to st.items[newId].orEmpty()),
-                    loaded = st.loaded + newId,
-                    sessionPinnedFolderIds = st.sessionPinnedFolderIds + newId,
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not create folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.CREATE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
-        }
-    }
-    return pendingId
 }
 
 internal suspend fun ViewerSession.renameInventoryFolderAsyncImpl(folderId: UUID, newName: String) {
