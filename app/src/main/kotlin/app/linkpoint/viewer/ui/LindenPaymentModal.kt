@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -67,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -605,19 +608,22 @@ private fun PaymentTargetRecipientHeader(
             modifier = Modifier.testTag("payment_recipient_uuid"),
         )
         if (verifyingRecipientName) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     if (nameLookupTimedOut) {
                         R.string.commerce_linden_payment_modal_verifying_recipient_timeout
                     } else {
                         R.string.commerce_linden_payment_modal_verifying_recipient_hint
                     },
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (nameLookupTimedOut) cs.error else cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("payment_recipient_verification_status"),
+                tone = if (nameLookupTimedOut) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("payment_recipient_verification_status"),
             )
             ThemedButton(
                 enabled = isConnected,
