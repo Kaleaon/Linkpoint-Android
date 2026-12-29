@@ -83,7 +83,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: debug-x86_64
-          fallback_profiles: benchmark-x86_64
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests

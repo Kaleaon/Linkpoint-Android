@@ -72,7 +72,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: benchmark-x86_64
-          fallback_profiles: debug-x86_64
 
       - name: Run BaselineProfileGenerator on Pixel 6 API 34 ATD
         id: baseline-profile-generate

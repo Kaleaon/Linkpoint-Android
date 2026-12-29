@@ -765,6 +765,88 @@ def find_unguarded_scheduled_dispatch_cache_saves(
     return errors
 
 
+_CCACHE_BUILD_TYPE_GROUPS = {
+    "debug": "debug",
+    "release": "release",
+    "benchmark": "release",
+    "host": "host",
+}
+
+_CCACHE_ABI_SETS = {
+    "arm": {"arm64", "armeabi-v7a"},
+    "arm64": {"arm64"},
+    "armeabi-v7a": {"armeabi-v7a"},
+    "x86_64": {"x86_64"},
+    "x86": {"x86"},
+}
+
+
+def _parse_ccache_profile(profile: str) -> tuple[str, set[str]] | None:
+    cleaned = profile.strip()
+    if "-" not in cleaned:
+        return None
+    build_type, abi = cleaned.split("-", 1)
+    flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
+    abi_set = _CCACHE_ABI_SETS.get(abi)
+    if flag_group is None or abi_set is None:
+        return None
+    return flag_group, abi_set
+
+
+def find_incompatible_ccache_fallback_profiles(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            if str(step.get("uses") or "").strip() != "./.github/actions/setup-ccache":
+                continue
+            with_cfg = step.get("with") or {}
+            primary = str(with_cfg.get("profile") or "").strip()
+            raw_fallbacks = str(with_cfg.get("fallback_profiles") or "")
+            fallbacks = [
+                entry.strip()
+                for entry in raw_fallbacks.replace(",", "\n").splitlines()
+                if entry.strip()
+            ]
+            if not fallbacks:
+                continue
+            step_name = str(step.get("name") or step.get("id") or "<unnamed>")
+            primary_parsed = _parse_ccache_profile(primary)
+            for fb in fallbacks:
+                if fb == primary:
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"redundant self fallback_profile '{fb}' for profile '{primary}'"
+                    )
+                    continue
+                fb_parsed = _parse_ccache_profile(fb)
+                if primary_parsed is None or fb_parsed is None:
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"unrecognized ccache profile pairing '{primary}' -> '{fb}'"
+                    )
+                    continue
+                primary_group, primary_abis = primary_parsed
+                fb_group, fb_abis = fb_parsed
+                if primary_group != fb_group or not (primary_abis & fb_abis):
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"incompatible ccache fallback_profile '{fb}' for profile '{primary}' "
+                        f"(flag groups {primary_group!r} vs {fb_group!r}, "
+                        f"ABIs {sorted(primary_abis)} vs {sorted(fb_abis)})"
+                    )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -775,6 +857,7 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_config_cache_task_signature_mismatches(workflow_name, workflow)
         + find_unpaired_no_configuration_cache(workflow_name, workflow)
         + find_unguarded_scheduled_dispatch_cache_saves(workflow_name, workflow)
+        + find_incompatible_ccache_fallback_profiles(workflow_name, workflow)
     )
 
 
@@ -912,6 +995,11 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 self.assertEqual(len(restore_steps), 1)
                 self.assertEqual(len(save_steps), 1)
                 self.assertEqual(restore_steps[0]["with"]["profile"], expected_profile)
+                expected_fallback = "release-arm" if job_id == "build-benchmark-apks" else None
+                self.assertEqual(
+                    restore_steps[0]["with"].get("fallback_profiles"),
+                    expected_fallback,
+                )
                 self.assertEqual(
                     save_steps[0]["with"]["key"],
                     "${{ steps.restore-ccache.outputs.cache-key }}",
@@ -2161,6 +2249,78 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertTrue(any("bad-packaging" in v for v in synthetic_violations), synthetic_violations)
         self.assertTrue(any("redundant-matc" in v for v in synthetic_violations), synthetic_violations)
         self.assertFalse(any("valid-skip" in v for v in synthetic_violations), synthetic_violations)
+
+    def test_synthetic_incompatible_ccache_fallback_profiles_are_rejected(self) -> None:
+        bad_wf = {
+            "jobs": {
+                "cross-build-type": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "debug-x86_64",
+                                "fallback_profiles": "benchmark-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "cross-abi": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm",
+                                "fallback_profiles": "benchmark-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "host-to-ndk": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "host-x86_64",
+                                "fallback_profiles": "debug-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "valid-release-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "benchmark-arm64",
+                                "fallback_profiles": "release-arm",
+                            },
+                        }
+                    ]
+                },
+                "valid-no-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "debug-x86_64",
+                            },
+                        }
+                    ]
+                },
+            }
+        }
+        errors = find_incompatible_ccache_fallback_profiles("synthetic-ccache.yml", bad_wf)
+        self.assertEqual(len(errors), 3, errors)
+        self.assertTrue(any("cross-build-type" in e for e in errors), errors)
+        self.assertTrue(any("cross-abi" in e for e in errors), errors)
+        self.assertTrue(any("host-to-ndk" in e for e in errors), errors)
+        self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
+        self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

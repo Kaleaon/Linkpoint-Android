@@ -1400,7 +1400,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         steps: list,
         *,
         scope: str,
-        fallback_scope: str,
+        fallback_scope: str | None,
         required_test_step_id: str,
         require_stats: bool,
     ) -> None:
@@ -1443,7 +1443,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for line in str(restore_step["with"].get("fallback_profiles") or "").replace(",", "\n").splitlines()
             if line.strip()
         ]
-        self.assertEqual(actual_fallbacks, [fallback_scope])
+        expected_fallbacks = [] if fallback_scope is None else [fallback_scope]
+        self.assertEqual(actual_fallbacks, expected_fallbacks)
 
         save_if = str(save_step.get("if") or "")
         self.assertIn("always()", save_if)
@@ -3769,11 +3770,11 @@ fi
     def test_native_build_jobs_wire_ccache_restore_save_and_diagnostics(self) -> None:
         expected_jobs = {
             "app-build": ("release-arm", None, None, None),
-            "app-instrumentation": ("debug-x86_64", "benchmark-x86_64", "app-instrumentation-tests", None),
-            "app-macrobenchmark": ("benchmark-x86_64", "debug-x86_64", "app-macrobenchmark-tests", None),
+            "app-instrumentation": ("debug-x86_64", None, "app-instrumentation-tests", None),
+            "app-macrobenchmark": ("benchmark-x86_64", None, "app-macrobenchmark-tests", None),
             "import-build-compile": (
                 "debug-x86_64",
-                "benchmark-x86_64",
+                None,
                 None,
                 "${{ runner.temp }}/import-build-verify/import-build",
             ),
@@ -3809,6 +3810,11 @@ fi
                     self.assertEqual(
                         restore_step["with"].get("fallback_profiles"),
                         fallback_profile,
+                    )
+                else:
+                    self.assertIsNone(
+                        restore_step["with"].get("fallback_profiles"),
+                        f"{job_id}: expected no incompatible fallback_profiles",
                     )
                 if expected_base_dir is not None:
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
@@ -3928,6 +3934,92 @@ fi
                     self.assertGreater(stats_idx, gradle_idx)
                     self.assertGreater(save_idx, gradle_idx)
 
+    def test_host_native_jobs_wire_setup_ccache_and_guarded_saves(self) -> None:
+        expected_hash = "${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}"
+        benchmark_refresh_jobs = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)["jobs"]
+        host_jobs = (
+            ("reusable-verify.yml", "app-compile-debug", self._jobs["app-compile-debug"]["steps"], "app-compile-debug"),
+            ("reusable-verify.yml", "app-checks", self._jobs["app-checks"]["steps"], "app-checks"),
+            ("reusable-verify.yml", "benchmarks", self._jobs["benchmarks"]["steps"], "run-benchmarks"),
+            ("benchmark-baseline-refresh.yml", "refresh-baseline", benchmark_refresh_jobs["refresh-baseline"]["steps"], "benchmark-tests"),
+        )
+        for wf_name, job_id, steps, required_step_id in host_jobs:
+            with self.subTest(workflow=wf_name, job=job_id):
+                setup_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+                ]
+                self.assertEqual(len(setup_steps), 1)
+                restore_idx, restore_step = setup_steps[0]
+                self.assertEqual(restore_step.get("id"), "restore-ccache")
+                self.assertEqual(restore_step["with"].get("profile"), "host-x86_64")
+                self.assertEqual(restore_step["with"].get("native_hash"), expected_hash)
+                self.assertIsNone(restore_step["with"].get("fallback_profiles"))
+
+                stats_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(stats_steps), 1)
+                stats_idx, stats_step = stats_steps[0]
+                stats_if = str(stats_step.get("if") or "")
+                self.assertIn("always()", stats_if)
+                self.assertIn("!cancelled()", stats_if)
+                self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
+
+                check_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and s.get("id") == "check-ccache"
+                ]
+                self.assertEqual(len(check_steps), 1)
+                check_idx, check_step = check_steps[0]
+                check_if = str(check_step.get("if") or "")
+                self.assertIn("always()", check_if)
+                self.assertIn("!cancelled()", check_if)
+                self.assertIn("github.event_name != 'pull_request'", check_if)
+                self.assertIn("github.ref == 'refs/heads/main'", check_if)
+                self.assertIn("steps.restore-ccache.outcome == 'success'", check_if)
+                self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_if)
+                self.assertIn(f"steps.{required_step_id}.outcome != 'skipped'", check_if)
+
+                save_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("path") == "~/.cache/ccache"
+                ]
+                self.assertEqual(len(save_steps), 1)
+                save_idx, save_step = save_steps[0]
+                self.assertEqual(
+                    save_step["with"].get("key"),
+                    "${{ steps.restore-ccache.outputs.cache-key }}",
+                )
+                self.assertIs(save_step.get("continue-on-error"), True)
+                save_if = str(save_step.get("if") or "")
+                self.assertIn("always()", save_if)
+                self.assertIn("!cancelled()", save_if)
+                self.assertIn("github.event_name != 'pull_request'", save_if)
+                self.assertIn("github.ref == 'refs/heads/main'", save_if)
+                self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
+                self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
+                self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                self.assertLess(check_idx, save_idx)
+
+                gradle_indices = [
+                    idx
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertTrue(gradle_indices)
+                for gradle_idx in gradle_indices:
+                    self.assertLess(restore_idx, gradle_idx)
+                    self.assertGreater(stats_idx, gradle_idx)
+                    self.assertGreater(save_idx, gradle_idx)
+
     def test_all_other_native_ndk_workflows_adopt_setup_ccache(self) -> None:
         sync_wf = _load_workflow(REPO_ROOT / ".github" / "workflows" / "sync-branches.yml")
         sync_steps = sync_wf["jobs"]["verify-import-build"]["steps"]
@@ -3941,7 +4033,7 @@ fi
             "${{ runner.temp }}/sync-verify-staging/import-build",
         )
         self.assertEqual(sync_ccache[0]["with"].get("profile"), "release-arm")
-        self.assertEqual(sync_ccache[0]["with"].get("fallback_profiles"), "debug-x86_64")
+        self.assertIsNone(sync_ccache[0]["with"].get("fallback_profiles"))
         sync_gradle_steps = [
             (idx, s)
             for idx, s in enumerate(sync_steps)
@@ -4254,7 +4346,7 @@ fi
             "refresh-pss-soak-baseline",
             steps,
             scope="debug-x86_64",
-            fallback_scope="benchmark-x86_64",
+            fallback_scope=None,
             required_test_step_id="pss-soak-tests",
             require_stats=True,
         )
@@ -4370,7 +4462,7 @@ fi
             "refresh-thermal-stability-baseline",
             steps,
             scope="debug-x86_64",
-            fallback_scope="benchmark-x86_64",
+            fallback_scope=None,
             required_test_step_id="thermal-stability-tests",
             require_stats=True,
         )
@@ -4474,7 +4566,7 @@ fi
             "refresh-macrobenchmark-baseline",
             steps,
             scope="benchmark-x86_64",
-            fallback_scope="debug-x86_64",
+            fallback_scope=None,
             required_test_step_id="macrobenchmark-refresh-tests",
             require_stats=False,
         )
@@ -4564,7 +4656,7 @@ fi
             "generate-baseline-profile",
             steps,
             scope="benchmark-x86_64",
-            fallback_scope="debug-x86_64",
+            fallback_scope=None,
             required_test_step_id="baseline-profile-generate",
             require_stats=False,
         )

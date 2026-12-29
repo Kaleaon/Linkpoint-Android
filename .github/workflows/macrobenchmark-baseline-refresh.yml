@@ -98,7 +98,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: benchmark-x86_64
-          fallback_profiles: debug-x86_64
 
       - name: Run full-suite Gradle Managed Device macrobenchmarks
         id: macrobenchmark-refresh-tests
