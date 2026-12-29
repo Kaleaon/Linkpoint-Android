@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,17 +30,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,11 +52,9 @@ import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
@@ -79,7 +79,6 @@ fun SleepTimerChip(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
     val active = sleepTimerState.isActive
     val chipShape = look.badgeShape
     val containerColor = if (active) cs.tertiary.copy(alpha = 0.16f) else cs.surfaceContainerHigh
@@ -93,43 +92,26 @@ fun SleepTimerChip(
         stringResource(R.string.bedtime_wind_down_chip_inactive_cd)
     }
 
-    CompositionLocalProvider(LocalFocusRingShape provides chipShape) {
-        Box(
-            modifier = modifier
-                .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-                .minimumInteractiveComponentSize()
-                .linkpointFocusRingIndicator(interactionSource, shape = chipShape)
-                .clip(chipShape)
-                .background(containerColor, chipShape)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = true,
-                    shape = chipShape,
-                )
-                .then(
-                    if (resolvedBorder != null) {
-                        Modifier.themedBorder(border = resolvedBorder, shape = chipShape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .audioClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    enabled = true,
-                    role = Role.Button,
-                    sound = null,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                        onClick()
-                    },
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = cdText
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+    ThemedSurface(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            onClick()
+        },
+        modifier = modifier
+            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+            .semantics(mergeDescendants = true) {
+                contentDescription = cdText
+                role = Role.Button
+            },
+        shape = chipShape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = resolvedBorder,
+        useDefaultBorder = resolvedBorder != null,
+        interactionSource = interactionSource,
+        playInteractionSound = true,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier.padding(horizontal = if (active || !compactInactive) density.listSpacing else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -329,11 +311,9 @@ fun BedtimeWindDownSheetContent(
                         label = stringResource(R.string.bedtime_wind_down_preset_minutes, minutes),
                         selected = isSelected,
                         minTouchTarget = minTouchTarget,
-                        borderWidth = ruleWidth,
                         onClick = {
                             customExpanded = false
                             performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onStartPreset(minutes)
                         },
                         modifier = Modifier
@@ -346,10 +326,8 @@ fun BedtimeWindDownSheetContent(
                 label = stringResource(R.string.bedtime_wind_down_custom_label),
                 selected = customExpanded || (sleepTimerState.isActive && activePresetMinutes !in BEDTIME_TIMER_PRESET_MINUTES),
                 minTouchTarget = minTouchTarget,
-                borderWidth = ruleWidth,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
                     customExpanded = !customExpanded
                 },
                 modifier = Modifier
@@ -448,7 +426,11 @@ fun BedtimeWindDownSheetContent(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                ) {
                     BedtimeActionRadioRow(
                         label = stringResource(R.string.bedtime_wind_down_action_pause),
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_STREAM,
@@ -602,66 +584,28 @@ private fun BedtimePresetPill(
     label: String,
     selected: Boolean,
     minTouchTarget: Dp,
-    borderWidth: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val shape = look.badgeShape
-    val containerColor = if (selected) {
-        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.22f)
-    } else {
-        cs.surfaceContainerHigh
-    }
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
-    val textColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
-        Box(
-            modifier = modifier
-                .defaultMinSize(minHeight = minTouchTarget)
-                .minimumInteractiveComponentSize()
-                .linkpointFocusRingIndicator(interactionSource, shape = shape)
-                .clip(shape)
-                .background(containerColor, shape)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = true,
-                    shape = shape,
-                )
-                .then(
-                    if (resolvedBorder != null) {
-                        Modifier.themedBorder(border = resolvedBorder, shape = shape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .audioClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    enabled = true,
-                    role = Role.Button,
-                    sound = null,
-                    onClick = onClick,
-                )
-                .semantics(mergeDescendants = true) {
-                    this.selected = selected
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+    ThemedChip(
+        onClick = onClick,
+        selected = selected,
+        shape = look.badgeShape,
+        role = Role.Button,
+        modifier = modifier.defaultMinSize(minHeight = minTouchTarget),
+        label = {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = textColor,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -673,17 +617,15 @@ private fun BedtimeActionRadioRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val layout = LocalLinkpointLayout.current
-    val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     val rowBg = if (isSelected) {
         cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
     } else {
         Color.Transparent
     }
-    val radioShape = look.badgeShape
 
     Row(
         modifier = modifier
@@ -714,31 +656,11 @@ private fun BedtimeActionRadioRow(
             color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(radioShape)
-                .background(if (isSelected) cs.primaryContainer else Color.Transparent, radioShape)
-                .then(
-                    if (!isSelected) {
-                        Modifier.themedBorder(
-                            border = look.borderStroke(color = cs.outlineVariant, width = ruleWidth),
-                            shape = radioShape,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isSelected) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Confirm,
-                    contentDescription = null,
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
+        SkinRadioIndicator(
+            selected = isSelected,
+            enabled = true,
+            hovered = isHovered,
+            pressed = isPressed,
+        )
     }
 }
