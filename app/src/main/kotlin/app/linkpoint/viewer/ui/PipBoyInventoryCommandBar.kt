@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +51,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
@@ -64,7 +64,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1043,6 +1042,8 @@ private fun PipBoyCommandButton(
         width = look.panelBorder?.width ?: 1.dp,
     )
     ThemedSurface(
+        onClick = onClick,
+        enabled = enabled,
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
         containerColor = bg,
@@ -1051,12 +1052,7 @@ private fun PipBoyCommandButton(
         applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = PIP_BOY_MIN_TOUCH_TARGET, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-            .audioClickable(
-                enabled = enabled,
-                role = Role.Button,
-                hapticEffect = HapticEffect.CHIP_TAP,
-                onClick = onClick,
-            )
+            .semantics { role = Role.Button }
             .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .themedEnabledState(enabled),
     ) {

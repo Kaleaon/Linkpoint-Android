@@ -257,7 +257,7 @@ class RlvaServerDmUiFilterComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("im_search_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("im_search_input").performTextInput("Hidden secret")
+        composeRule.onNodeWithTag("im_search_input").performTextInput("Hidden secret")
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithText("1 / 1", substring = true).fetchSemanticsNodes().size)
 

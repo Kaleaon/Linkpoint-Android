@@ -60,10 +60,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
 import app.linkpoint.viewer.ui.components.matchesImInboxQuery
@@ -134,11 +134,8 @@ internal fun ChatImInboxSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.chat_im_inbox_heading),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.linkpointHeading(),
+            ThemedSectionTitle(
+                title = stringResource(R.string.chat_im_inbox_heading),
             )
             val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
             ThemedButton(

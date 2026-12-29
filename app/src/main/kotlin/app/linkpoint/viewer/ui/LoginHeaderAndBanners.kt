@@ -689,6 +689,15 @@ internal fun ColumnScope.LoginStatusBanners(
                 is PendingShortcutAction.OpenFriendProfile ->
                     stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
 
+                PendingShortcutAction.ToggleVoiceMute ->
+                    stringResource(R.string.shortcut_mute_voice_long)
+
+                PendingShortcutAction.OpenOnlineFriends ->
+                    stringResource(R.string.shortcut_online_friends_long)
+
+                is PendingShortcutAction.GetThing ->
+                    shortcut.query
+
                 null -> null
             }
 

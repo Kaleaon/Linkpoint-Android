@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,7 +16,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -129,7 +127,6 @@ internal fun MaxNonImpostorAvatarsSliderCard(
     badgeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
     val autoLabel = stringResource(R.string.settings_graphics_max_non_impostor_avatars_auto)
     val unlimitedLabel = stringResource(R.string.settings_graphics_max_non_impostor_avatars_unlimited)
     val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars)
@@ -165,9 +162,7 @@ internal fun MaxNonImpostorAvatarsSliderCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding, vertical = density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedLabeledSlider(
@@ -240,8 +235,8 @@ internal fun AvatarQualityBudgetControls(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    val lookDensity = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val lookDensity = look.densityTokens
 
     val matchWorldLodLabel = stringResource(R.string.settings_graphics_avatar_lod_match_world)
     val matchWorldDistLabel = stringResource(R.string.settings_graphics_avatar_draw_distance_match_world)
@@ -256,16 +251,14 @@ internal fun AvatarQualityBudgetControls(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(lookDensity.sectionSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
     ) {
         ThemedCard(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(
@@ -313,9 +306,7 @@ internal fun AvatarQualityBudgetControls(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
             ) {
                 Text(
@@ -357,9 +348,7 @@ internal fun AvatarQualityBudgetControls(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(
@@ -403,9 +392,7 @@ internal fun AvatarQualityBudgetControls(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(

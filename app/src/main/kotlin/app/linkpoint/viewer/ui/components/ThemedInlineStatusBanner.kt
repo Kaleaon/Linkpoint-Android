@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -260,6 +261,24 @@ internal fun resolveThemedInlineStatusBannerForegroundColors(
     )
 }
 
+internal fun resolveThemedInlineStatusBannerHorizontalPadding(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    surfaceStyle: ThemedInlineStatusBannerSurfaceStyle,
+): Dp {
+    val effectiveContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        role = surfaceStyle.role,
+        containerColor = surfaceStyle.containerColor,
+    )
+    return resolveThemedCardHorizontalPadding(
+        look = look,
+        defaultHorizontal = look.densityTokens.screenPadding,
+        containerColor = effectiveContainer,
+    )
+}
+
 internal fun resolveThemedInlineStatusBannerStyle(
     tone: StatusBadgeTone,
     look: ResolvedLook,
@@ -349,11 +368,16 @@ fun ThemedInlineStatusBanner(
             inFrostedHost = LocalFrostedBackdropHost.current,
             containerColor = surfaceStyle.containerColor,
         )
+        val horizontalPad = resolveThemedInlineStatusBannerHorizontalPadding(
+            look = innerLook,
+            colorScheme = innerCs,
+            surfaceStyle = surfaceStyle,
+        )
         CompositionLocalProvider(LocalContentColor provides foreground.contentColor) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = innerLook.densityTokens.screenPadding, vertical = verticalPad),
+                    .padding(horizontal = horizontalPad, vertical = verticalPad),
                 verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.listSpacing),
             ) {
                 Row(

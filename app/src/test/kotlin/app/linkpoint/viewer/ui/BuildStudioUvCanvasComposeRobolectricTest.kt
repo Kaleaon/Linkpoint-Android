@@ -1,0 +1,501 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class BuildStudioUvCanvasComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var app: TestLinkpointApp
+    private lateinit var host: ViewerHost
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        host = app.host
+    }
+
+    @Test
+    fun diffuseNormalAndSpecularCanvasesRenderFallbackChipsAndCollapsibleNumericControls() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+
+        // Diffuse Touch UV Canvas, fallback wireframe badge, readout strip, and chips meet 48dp touch floor
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_canvas").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_canvas_fallback_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_readout_strip").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_live_preview_chip").performScrollTo().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_lock_aspect_chip").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_rotation_chip").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_repeat_chip").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_reset_button").assertHeightIsAtLeast(48.dp)
+
+        // Collapsible Precise Numeric Controls toggles cleanly
+        val _ = composeRule.onNodeWithTag("build_diffuse_numeric_content").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_numeric_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithTag("build_diffuse_numeric_content").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("build_diffuse_numeric_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_diffuse_numeric_content").performScrollTo().assertIsDisplayed()
+
+        // Disabling Lock Aspect exposes independent U and V axis drag handles
+        assertEquals(0, composeRule.onAllNodesWithTag("build_diffuse_uv_axis_u_handle").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_lock_aspect_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_axis_u_handle").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_axis_v_handle").assertIsDisplayed()
+
+        // Bumpiness (Normal UV) and Shininess (Specular UV) also render interactive UV canvases
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_uv_canvas").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_uv_canvas_fallback_badge").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_uv_canvas").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_uv_canvas_fallback_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun gestureLivePreviewDebouncesCommitsAndCoalescesSingleUndoSnapshot() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+        val delegate = OfflineSceneBuildBackend(state)
+        var textureCommits = 0
+        var recordedUndoSnapshots = 0
+        val countingBackend = object : BuildMutationBackend by delegate {
+            override fun updateObjectTextureEntry(
+                localId: Long,
+                textureEntry: TextureEntry,
+                onError: (String) -> Unit,
+            ): Boolean {
+                textureCommits += 1
+                return delegate.updateObjectTextureEntry(localId, textureEntry, onError)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = countingBackend,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = true,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> recordedUndoSnapshots += 1 },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = BuildMaterialEnvironment.Offline(),
+                    )
+                }
+            }
+        }
+
+        // Perform a drag gesture on the Diffuse UV canvas
+        val canvas = composeRule.onNodeWithTag("build_diffuse_uv_canvas")
+        val _ = canvas.performScrollTo()
+        val _ = canvas.performTouchInput { swipeRight() }
+
+        // Advance past the 200 ms debounce window (< 250 ms target)
+        composeRule.mainClock.advanceTimeBy(250L)
+        composeRule.waitForIdle()
+
+        assertTrue("Expected live preview to commit updated TextureEntry", textureCommits >= 1)
+        assertEquals("Expected one coalesced undo snapshot per gesture sequence", 1, recordedUndoSnapshots)
+        val updatedOffsetU = state.scene.get(targetObj.localId)?.textures?.default?.offsetU ?: 0f
+        assertTrue("Expected offsetU to shift positive after right drag, was $updatedOffsetU", updatedOffsetU > 0.05f)
+
+        // Reset UV restores 1.00 x 1.00 repeat, 0.00 offset, 0 deg rotation
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_reset_button").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(250L)
+        composeRule.waitForIdle()
+
+        val resetFace = state.scene.get(targetObj.localId)?.textures?.default
+        assertNotNull(resetFace)
+        assertEquals(1f, resetFace!!.repeatU, 0.01f)
+        assertEquals(1f, resetFace.repeatV, 0.01f)
+        assertEquals(0f, resetFace.offsetU, 0.01f)
+        assertEquals(0f, resetFace.offsetV, 0.01f)
+        assertEquals(0f, resetFace.rotation, 0.01f)
+    }
+
+    @Test
+    fun pinchGestureUpdatesSynchronizedNumericRepeatFields() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+        val backend = OfflineSceneBuildBackend(state)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = backend,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = true,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = BuildMaterialEnvironment.Offline(),
+                    )
+                }
+            }
+        }
+
+        // Enable 0.25 repeat snap, then pinch inward to increase repeats
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_repeat_chip").performScrollTo().performClick()
+        val canvas = composeRule.onNodeWithTag("build_diffuse_uv_canvas")
+        val _ = canvas.performScrollTo()
+        val _ = canvas.performTouchInput {
+            pinch(
+                start0 = Offset(width * 0.15f, height * 0.5f),
+                end0 = Offset(width * 0.35f, height * 0.5f),
+                start1 = Offset(width * 0.85f, height * 0.5f),
+                end1 = Offset(width * 0.65f, height * 0.5f),
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Numeric Repeat U field is updated and differs from default 1.00
+        val repUNode = composeRule.onNodeWithTag("build_repeat_u")
+        val _ = repUNode.performScrollTo()
+        val repUText = repUNode.fetchSemanticsNode().config.toString()
+        assertFalse("Expected pinch to change Repeat U away from 1.00", repUText.contains("1.00"))
+    }
+
+    @Test
+    fun readOnlyModeDisablesChipsGesturesAndLivePreviewCommits() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+        val delegate = OfflineSceneBuildBackend(state)
+        var textureCommits = 0
+        val countingBackend = object : BuildMutationBackend by delegate {
+            override fun updateObjectTextureEntry(
+                localId: Long,
+                textureEntry: TextureEntry,
+                onError: (String) -> Unit,
+            ): Boolean {
+                textureCommits += 1
+                return delegate.updateObjectTextureEntry(localId, textureEntry, onError)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = countingBackend,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = false,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = BuildMaterialEnvironment.Offline(),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_texture_readonly_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_live_preview_chip").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_lock_aspect_chip").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_rotation_chip").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_repeat_chip").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_reset_button").assertIsNotEnabled()
+
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_canvas").performScrollTo().performTouchInput { swipeRight() }
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+
+        assertEquals(0, textureCommits)
+        val customActions = composeRule.onNodeWithTag("build_diffuse_uv_canvas")
+            .fetchSemanticsNode()
+            .config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+        assertTrue("Expected no mutable TalkBack actions in read-only mode", customActions.isEmpty())
+    }
+
+    @Test
+    fun talkBackCustomActionsAndKeyboardSteppingUpdateUvValues() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+        val backend = OfflineSceneBuildBackend(state)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = backend,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = true,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = BuildMaterialEnvironment.Offline(),
+                    )
+                }
+            }
+        }
+
+        val canvasNode = composeRule.onNodeWithTag("build_diffuse_uv_canvas").performScrollTo().fetchSemanticsNode()
+        val actions = canvasNode.config[SemanticsActions.CustomActions]
+        val actionLabels = actions.map { it.label }.toSet()
+        assertTrue(actionLabels.contains("Pan U right"))
+        assertTrue(actionLabels.contains("Pan V up"))
+        assertTrue(actionLabels.contains("Increase repeat"))
+        assertTrue(actionLabels.contains("Decrease repeat"))
+        assertTrue(actionLabels.contains("Rotate clockwise"))
+        assertTrue(actionLabels.contains("Rotate counterclockwise"))
+        assertTrue(actionLabels.contains("Reset UV"))
+
+        // Invoke TalkBack Increase repeat + Rotate clockwise actions
+        val _ = actions.first { it.label == "Increase repeat" }.action()
+        val _ = actions.first { it.label == "Rotate clockwise" }.action()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("1.25")
+        val _ = composeRule.onNodeWithTag("build_diffuse_uv_readout_rot").performScrollTo().assertTextContains("15°")
+
+        // Verify keyboard handler helper directly
+        var steppedU = 0f
+        var steppedRep = 0f
+        var steppedRot = 0f
+        var resetCalled = false
+        assertTrue(
+            BuildStudioUvCanvasAccessibility.handleUvCanvasKeyEvent(
+                key = Key.DirectionRight,
+                type = KeyEventType.KeyDown,
+                enabled = true,
+                isCaptured = true,
+                onStepOffset = { du, _ -> steppedU += du },
+                onStepRepeat = { steppedRep += it },
+                onStepRotation = { steppedRot += it },
+                onReset = { resetCalled = true },
+            ),
+        )
+        assertTrue(
+            BuildStudioUvCanvasAccessibility.handleUvCanvasKeyEvent(
+                key = Key.Plus,
+                type = KeyEventType.KeyDown,
+                enabled = true,
+                isCaptured = false,
+                onStepOffset = { du, _ -> steppedU += du },
+                onStepRepeat = { steppedRep += it },
+                onStepRotation = { steppedRot += it },
+                onReset = { resetCalled = true },
+            ),
+        )
+        assertTrue(
+            BuildStudioUvCanvasAccessibility.handleUvCanvasKeyEvent(
+                key = Key.E,
+                type = KeyEventType.KeyDown,
+                enabled = true,
+                isCaptured = false,
+                onStepOffset = { du, _ -> steppedU += du },
+                onStepRepeat = { steppedRep += it },
+                onStepRotation = { steppedRot += it },
+                onReset = { resetCalled = true },
+            ),
+        )
+        assertTrue(
+            BuildStudioUvCanvasAccessibility.handleUvCanvasKeyEvent(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                enabled = true,
+                isCaptured = false,
+                onStepOffset = { du, _ -> steppedU += du },
+                onStepRepeat = { steppedRep += it },
+                onStepRotation = { steppedRot += it },
+                onReset = { resetCalled = true },
+            ),
+        )
+        assertEquals(BuildStudioTextureLogic.UV_OFFSET_STEP, steppedU, 0.0001f)
+        assertEquals(BuildStudioTextureLogic.UV_REPEAT_STEP, steppedRep, 0.0001f)
+        assertEquals(BuildStudioTextureLogic.UV_ROTATION_STEP_DEG, steppedRot, 0.0001f)
+        assertTrue(resetCalled)
+    }
+
+    @Test
+    fun previewBitmapIsRecycledOnMemoryTrimAndDisposal() {
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+        val createdBitmaps = mutableListOf<Bitmap>()
+        val env = BuildMaterialEnvironment.Offline(
+            localTexturePickerDependencies = LocalTexturePickerDependencies(memoryTrimEvents = trimFlow),
+            previewBitmapLoader = { _, _ ->
+                createBitmap(32, 32).also { val _ = createdBitmaps.add(it) }
+            },
+        )
+        var showCanvas by mutableStateOf(true)
+        var texId by mutableStateOf<UUID?>(FaceAppearance.BLANK_ID)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                if (showCanvas) {
+                    BuildStudioUvCanvasCard(
+                        tagPrefix = "test_uv",
+                        textureId = texId,
+                        uvTransform = BuildStudioTextureLogic.DEFAULT_UV_TRANSFORM,
+                        enabled = true,
+                        materialEnv = env,
+                        onTransformChange = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, createdBitmaps.size)
+        assertFalse(createdBitmaps[0].isRecycled)
+
+        // Memory trim recycles the active preview bitmap
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L)
+        composeRule.waitForIdle()
+        assertTrue("Expected preview bitmap to be recycled on memory trim", createdBitmaps[0].isRecycled)
+
+        // Load a second bitmap and dispose the composable
+        texId = UUID.randomUUID()
+        composeRule.waitForIdle()
+        assertEquals(2, createdBitmaps.size)
+        assertFalse(createdBitmaps[1].isRecycled)
+
+        showCanvas = false
+        composeRule.waitForIdle()
+        assertTrue("Expected preview bitmap to be recycled on disposal", createdBitmaps[1].isRecycled)
+    }
+}

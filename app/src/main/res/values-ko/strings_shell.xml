@@ -1874,6 +1874,10 @@
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
     <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
     <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
+    <string name="shell_reader_dyslexia_label">고독성</string>
+    <string name="shell_reader_dyslexia_state_off">난독증 읽기 모드 꺼짐</string>
+    <string name="shell_reader_dyslexia_state_on">난독증 읽기 모드 켜짐</string>
+    <string name="shell_reader_dyslexia_toggle_cd">난독증 읽기 모드</string>
     <string name="shell_reader_typography_large">Aa 크게</string>
     <string name="shell_reader_typography_normal">Aa 보통</string>
     <string name="shell_reader_typography_state_large">큰 텍스트</string>

@@ -800,6 +800,7 @@ fun ThemedBottomSheet(
     onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
@@ -831,6 +832,7 @@ fun ThemedBottomSheet(
         onClose = onClose,
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
+        leadingHeaderContent = leadingHeaderContent,
         headerActions = headerActions,
         enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
@@ -896,6 +898,7 @@ fun ThemedBottomSheet(
         onClose = null,
         closeTestTag = null,
         closeContentDescription = null,
+        leadingHeaderContent = null,
         headerActions = null,
         enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
@@ -950,6 +953,7 @@ private fun ThemedBottomSheetImpl(
     onClose: (() -> Unit)?,
     closeTestTag: String?,
     closeContentDescription: String?,
+    leadingHeaderContent: (@Composable () -> Unit)?,
     headerActions: (@Composable () -> Unit)?,
     enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
@@ -1040,6 +1044,7 @@ private fun ThemedBottomSheetImpl(
     val currentAccentColor by rememberUpdatedState(accentColor)
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
+    val currentLeadingHeaderContent by rememberUpdatedState(leadingHeaderContent)
     val currentHeaderActions by rememberUpdatedState(headerActions)
     val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
@@ -1154,6 +1159,7 @@ private fun ThemedBottomSheetImpl(
                                 playCloseSound = currentPlayHeaderCloseSound,
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
+                                leadingHeaderContent = currentLeadingHeaderContent,
                                 headerActions = currentHeaderActions,
                                 enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,

@@ -27,7 +27,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +61,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -973,6 +974,23 @@ internal fun BuildStudioAddItemDialog(
                         val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType, context)
                         val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
                         ThemedSurface(
+                            onClick = {
+                                if (!canModifyObject) {
+                                    onStatus(readOnlyObjectMsg, true)
+                                    onDismiss()
+                                } else if (!invItem.canOwnerCopy) {
+                                    onRequestNoCopyMove(invItem)
+                                } else {
+                                    if (backend.copyInventoryToTask(selectedObject.localId, invItem) {
+                                            onStatus(it, true)
+                                        }
+                                    ) {
+                                        onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
+                                    }
+                                    onDismiss()
+                                }
+                            },
+                            enabled = canMutateContents,
                             role = ThemedSurfaceRole.TILE,
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
@@ -981,22 +999,7 @@ internal fun BuildStudioAddItemDialog(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(canMutateContents)
-                                .audioClickable(enabled = canMutateContents, role = Role.Button) {
-                                    if (!canModifyObject) {
-                                        onStatus(readOnlyObjectMsg, true)
-                                        onDismiss()
-                                    } else if (!invItem.canOwnerCopy) {
-                                        onRequestNoCopyMove(invItem)
-                                    } else {
-                                        if (backend.copyInventoryToTask(selectedObject.localId, invItem) {
-                                                onStatus(it, true)
-                                            }
-                                        ) {
-                                            onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
-                                        }
-                                        onDismiss()
-                                    }
-                                },
+                                .semantics { role = Role.Button },
                         ) {
                             Column(Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)) {
                                 Text(

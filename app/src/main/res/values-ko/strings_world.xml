@@ -844,6 +844,7 @@
     <string name="quick_routine_status_stopped_by_user">사용자가 중지함</string>
     <string name="quick_routine_trigger_source_nfc">NFC 태그</string>
     <string name="quick_routine_trigger_source_uri">URI 링크</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google 어시스턴트</string>
     <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
     <string name="quick_routines_dismiss_button">닫기</string>
     <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>

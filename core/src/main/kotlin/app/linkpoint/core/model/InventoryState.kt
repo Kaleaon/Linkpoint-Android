@@ -1222,6 +1222,45 @@ data class InventoryState(
     fun hasProtectedDescendant(folderId: UUID): Boolean = firstProtectedDescendant(folderId) != null
 
     /**
+     * Returns the nearest user-protected ancestor folder strictly above [folderId],
+     * or `null` when no ancestor is user-protected.
+     */
+    fun firstProtectedAncestor(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        val visited = HashSet<UUID>()
+        val _ = visited.add(folderId)
+        var cur: UUID? = folders[folderId]?.parentId
+        while (cur != null && visited.add(cur)) {
+            if (isUserProtectedFolder(cur)) {
+                folders[cur]?.let { return it }
+            }
+            cur = folders[cur]?.parentId
+        }
+        return null
+    }
+
+    /**
+     * Returns [folderId] itself when it is user-protected, otherwise the nearest user-protected
+     * ancestor folder strictly above [folderId], or `null` when neither is user-protected.
+     */
+    fun protectingUserFolder(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        if (isUserProtectedFolder(folderId)) {
+            folders[folderId]?.let { return it }
+        }
+        return firstProtectedAncestor(folderId)
+    }
+
+    /** True when [folderId] is user-protected or resides inside a user-protected ancestor folder. */
+    fun isInUserProtectedSubtree(folderId: UUID): Boolean {
+        if (userProtectedFolderIds.isEmpty()) return false
+        return isUserProtectedFolder(folderId) || firstProtectedAncestor(folderId) != null
+    }
+
+    /** True when [item] resides directly in or inside a subfolder of a user-protected folder. */
+    fun isItemInUserProtectedSubtree(item: InventoryItem): Boolean = isInUserProtectedSubtree(item.parentId)
+
+    /**
      * True when [folderId] is an eligible personal custom folder that can be protected by the resident.
      * System folders, Library folders, Trash, Lost and Found, folders in Trash, and Current Outfit are excluded.
      */
