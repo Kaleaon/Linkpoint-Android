@@ -39,6 +39,8 @@ import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfile
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
