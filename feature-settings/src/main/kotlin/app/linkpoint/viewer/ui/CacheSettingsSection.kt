@@ -677,6 +677,9 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
     AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS ->
         viewerStringResource("settings_cache_shared_inventory_item_tags_label", "Inventory Item Tags")
 
+    AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT ->
+        viewerStringResource("settings_cache_shared_hypergrid_passport_label", "Hypergrid Passport")
+
     else ->
         contributorId
             .split('_', '-')

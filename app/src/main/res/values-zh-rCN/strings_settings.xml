@@ -858,6 +858,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
     <string name="settings_cache_shared_group_notice_composer_label">群组通知草稿与定时发送</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 护照</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_inventory_item_tags_label">物品栏项目标签</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">物品栏智能合集</string>

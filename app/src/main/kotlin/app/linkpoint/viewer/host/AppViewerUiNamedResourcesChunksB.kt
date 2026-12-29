@@ -800,6 +800,7 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_cache_shared_group_notice_composer_label" -> R.string.settings_cache_shared_group_notice_composer_label
     "settings_cache_shared_group_notice_digest_label" -> R.string.settings_cache_shared_group_notice_digest_label
     "settings_cache_shared_hop_itineraries_label" -> R.string.settings_cache_shared_hop_itineraries_label
+    "settings_cache_shared_hypergrid_passport_label" -> R.string.settings_cache_shared_hypergrid_passport_label
     "settings_cache_shared_inbound_shares_label" -> R.string.settings_cache_shared_inbound_shares_label
     "settings_cache_shared_inventory_item_tags_label" -> R.string.settings_cache_shared_inventory_item_tags_label
     "settings_cache_shared_inventory_smart_collections_label" -> R.string.settings_cache_shared_inventory_smart_collections_label

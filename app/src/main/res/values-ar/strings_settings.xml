@@ -973,6 +973,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">لوحة الإيماءات</string>
     <string name="settings_cache_shared_group_notice_composer_label">مسودات وإشعارات المجموعات المجدولة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">جواز Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_inventory_item_tags_label">وسوم عناصر المخزون</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">مجموعات المخزون الذكية</string>
