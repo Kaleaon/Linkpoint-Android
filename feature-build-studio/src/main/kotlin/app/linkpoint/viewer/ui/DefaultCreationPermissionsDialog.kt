@@ -132,7 +132,6 @@ fun DefaultCreationPermissionsDialog(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

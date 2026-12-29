@@ -860,9 +860,8 @@ fun LocalTextureSketchpadDialog(
             )
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = Color.Transparent,
-                border = look.borderStroke(cs.outlineVariant, 1.dp),
                 applySurfaceTreatment = false,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -875,7 +874,7 @@ fun LocalTextureSketchpadDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .semantics {
                             contentDescription = canvasCd
                             stateDescription = canvasState

@@ -139,8 +139,6 @@ fun PbrColorCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
@@ -166,7 +164,6 @@ fun PbrColorCard(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = swatchColor,
                         shape = swatchShape,
-                        borderColor = cs.outlineVariant,
                         allowRuleBorderRouting = false,
                         modifier = Modifier.size(26.dp),
                     ) {}
@@ -285,7 +282,7 @@ private fun PbrColorEyedropperActionRow(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(LocalLinkpointLook.current.tileShape)
                             .linkpointBringIntoViewOnFocus()
                             .audioClickable(enabled = enabled, role = Role.Button) {
                                 onApplySrgb(swatch)

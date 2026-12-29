@@ -307,7 +307,7 @@ fun BuildStudioBulkScriptRecompileSheet(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
+                shape = LocalLinkpointLook.current.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxLogHeight)
@@ -506,7 +506,6 @@ fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.errorContainer,
-                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing),

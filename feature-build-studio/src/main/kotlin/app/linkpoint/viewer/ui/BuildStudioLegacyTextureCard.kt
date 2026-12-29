@@ -83,8 +83,8 @@ fun BuildStudioLegacyTextureCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = if (isLocalLegacyTexture) cs.tertiary else cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
+        borderColor = if (isLocalLegacyTexture) cs.tertiary else null,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
     ) {
         Column(

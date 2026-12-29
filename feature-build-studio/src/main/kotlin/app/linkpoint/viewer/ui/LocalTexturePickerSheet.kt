@@ -639,9 +639,8 @@ private fun LocalTextureEntryRow(
         }
     }
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
@@ -658,7 +657,7 @@ private fun LocalTextureEntryRow(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clip(LocalLinkpointLook.current.badgeShape)
                         .background(cs.surfaceContainerHighest)
                         .testTag("local_texture_thumb_${entry.id}"),
                     contentAlignment = Alignment.Center,

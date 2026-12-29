@@ -993,7 +993,6 @@ fun BuildStudioAddItemDialog(
                             enabled = canMutateContents,
                             role = ThemedSurfaceRole.TILE,
                             containerColor = cs.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.small,
                             modifier =
                             Modifier
                                 .fillMaxWidth()

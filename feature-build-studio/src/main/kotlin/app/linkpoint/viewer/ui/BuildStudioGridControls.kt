@@ -87,7 +87,6 @@ fun BuildStudioGridFrameBar(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier

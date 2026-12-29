@@ -184,8 +184,7 @@ fun ViewportColorLoupeDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant,
+                shape = LocalLinkpointLook.current.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("viewport_loupe_readout_bar"),
@@ -228,8 +227,7 @@ fun ViewportColorLoupeDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.scrim,
-                shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant,
+                shape = LocalLinkpointLook.current.cardShape,
                 allowRuleBorderRouting = false,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = bitmapAspect, compactHeightFraction = 0.45f, minHeight = 120.dp),

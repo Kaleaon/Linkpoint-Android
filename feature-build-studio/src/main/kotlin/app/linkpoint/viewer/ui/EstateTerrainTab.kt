@@ -1142,7 +1142,7 @@ private fun TerrainSurfaceSwatch(
     val look = LocalLinkpointLook.current
     ThemedCard(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
-        borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+        borderColor = if (isSelected) cs.primary else null,
         allowRuleBorderRouting = !isSelected,
         // guardrail-allow-zero-padding: full-bleed terrain preview swatch tile
         contentPadding = PaddingValues(0.dp),
@@ -1192,7 +1192,7 @@ private fun TerrainSurfaceSwatch(
                     onClick = onEditClick,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                    borderColor = if (isSelected) cs.primary else null,
                     contentPadding = PaddingValues(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)

@@ -784,15 +784,13 @@ fun CameraTextureCaptureDialog(
                 }
                 val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surface,
                     contentColor = cs.onSurface,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(MaterialTheme.shapes.medium)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .testTag("camera_capture_preview_surface"),
                 ) {
                     if (tilePreviewEnabled) {
@@ -899,7 +897,7 @@ fun CameraTextureCaptureDialog(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(MaterialTheme.shapes.medium)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
                 ) {

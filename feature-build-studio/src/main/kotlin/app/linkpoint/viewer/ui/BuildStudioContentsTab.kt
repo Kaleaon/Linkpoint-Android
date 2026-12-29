@@ -295,7 +295,6 @@ fun BuildStudioContentsTab(
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerLow,
-            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
             Column(
@@ -635,7 +634,7 @@ fun BuildStudioContentsTab(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
                 ) {
                     Column(
@@ -1265,7 +1264,6 @@ private fun BuildStudioPreflightSummaryStrip(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth().testTag("contents_preflight_strip"),
     ) {
         Column(
@@ -1494,7 +1492,7 @@ private fun PermissionBitBadge(
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(LocalLinkpointLook.current.badgeShape)
             .background(bg)
             .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
@@ -1520,7 +1518,7 @@ private fun PreflightInlineTag(
 ) {
     Box(
         modifier = Modifier
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(LocalLinkpointLook.current.badgeShape)
             .background(containerColor)
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag(testTag),

@@ -142,8 +142,6 @@ fun BuildStudioAlignTab(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
             ) {
                 Row(
@@ -168,8 +166,6 @@ fun BuildStudioAlignTab(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
             ) {
                 Row(
@@ -321,7 +317,6 @@ fun BuildStudioAlignTab(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
-            shape = MaterialTheme.shapes.medium,
             useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -379,7 +374,6 @@ private fun AlignEdgeActionButton(
         enabled = enabled,
         color = containerColor,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
         border = border,
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)

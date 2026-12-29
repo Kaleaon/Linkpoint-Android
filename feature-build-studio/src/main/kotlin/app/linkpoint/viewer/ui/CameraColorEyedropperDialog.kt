@@ -345,8 +345,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.scrim,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
@@ -390,8 +389,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("camera_eyedropper_readout"),
@@ -526,7 +524,7 @@ fun CameraColorEyedropperDialog(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(LocalLinkpointLook.current.tileShape)
                                         .audioClickable(role = Role.Button) {
                                             onColorSelected(swatch)
                                         }
@@ -575,8 +573,7 @@ private fun CameraEyedropperFallbackContent(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),

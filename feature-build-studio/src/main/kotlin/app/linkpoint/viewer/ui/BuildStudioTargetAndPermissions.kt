@@ -141,7 +141,7 @@ fun BuildStudioEditLinkedBar(
     )
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -184,7 +184,6 @@ fun BuildStudioEditLinkedBar(
                     ThemedSurface(
                         onClick = onToggleOutlinerExpanded,
                         containerColor = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
                         useDefaultBorder = true,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,

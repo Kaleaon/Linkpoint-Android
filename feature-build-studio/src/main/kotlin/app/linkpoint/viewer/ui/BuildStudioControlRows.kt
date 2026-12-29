@@ -350,9 +350,8 @@ private fun AxisNudgeRowChrome(
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
-            borderColor = cs.outlineVariant,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -378,9 +377,8 @@ private fun AxisNudgeRowChrome(
         fieldContent(Modifier.weight(1f))
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
-            borderColor = cs.outlineVariant,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -437,9 +435,8 @@ private fun AxisNudgeStackedChrome(
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.medium,
+                shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -466,9 +463,8 @@ private fun AxisNudgeStackedChrome(
             }
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.medium,
+                shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -606,7 +602,6 @@ fun BuildStudioStatusBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = containerColor,
-        shape = MaterialTheme.shapes.medium,
         borderColor = borderColor,
         modifier =
         modifier

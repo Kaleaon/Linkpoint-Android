@@ -615,7 +615,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

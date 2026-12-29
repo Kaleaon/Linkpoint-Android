@@ -71,8 +71,6 @@ fun LegacyMaterialChannelSelector(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
     ) {
         ThemedFlowActionRow(
@@ -192,8 +190,8 @@ fun BuildStudioLegacyMapCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = if (uuidError != null) cs.error else cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
+        borderColor = if (uuidError != null) cs.error else null,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         Column(
@@ -342,8 +340,7 @@ fun BuildStudioLegacyUvCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         Column(
@@ -486,8 +483,7 @@ fun BuildStudioLegacyReflectanceCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         Column(
