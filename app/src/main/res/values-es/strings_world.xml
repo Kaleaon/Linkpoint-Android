@@ -833,6 +833,7 @@
     <string name="quick_routine_status_stopped_by_user">Detenido por el usuario</string>
     <string name="quick_routine_trigger_source_nfc">Etiqueta NFC</string>
     <string name="quick_routine_trigger_source_uri">Enlace URI</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Asistente de Google</string>
     <string name="quick_routines_cancelled_banner">%1$s detenida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Descartar</string>
     <string name="quick_routines_failed_banner">%1$s falló en el paso %2$d (%3$s): %4$s</string>

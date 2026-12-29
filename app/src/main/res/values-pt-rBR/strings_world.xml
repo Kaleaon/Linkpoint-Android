@@ -833,6 +833,7 @@
     <string name="quick_routine_status_stopped_by_user">Interrompido pelo usuário</string>
     <string name="quick_routine_trigger_source_nfc">Etiqueta NFC</string>
     <string name="quick_routine_trigger_source_uri">Link de URI</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google Assistente</string>
     <string name="quick_routines_cancelled_banner">%1$s interrompida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dispensar</string>
     <string name="quick_routines_failed_banner">%1$s falhou na etapa %2$d (%3$s): %4$s</string>

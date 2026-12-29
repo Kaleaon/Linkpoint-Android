@@ -863,6 +863,7 @@
     <string name="quick_routine_status_stopped_by_user">أوقفه المستخدم</string>
     <string name="quick_routine_trigger_source_nfc">وسم NFC</string>
     <string name="quick_routine_trigger_source_uri">رابط URI</string>
+    <string name="quick_routine_trigger_source_voice_assistant">مساعد Google</string>
     <string name="quick_routines_cancelled_banner">تم إيقاف %1$s (%2$s)</string>
     <string name="quick_routines_dismiss_button">إغلاق</string>
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>

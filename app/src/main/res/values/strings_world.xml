@@ -853,6 +853,7 @@
     <string name="quick_routine_status_stopped_by_user">Stopped by user</string>
     <string name="quick_routine_trigger_source_nfc">NFC tag</string>
     <string name="quick_routine_trigger_source_uri">URI link</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google Assistant</string>
     <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dismiss</string>
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>

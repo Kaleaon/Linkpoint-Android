@@ -2890,6 +2890,10 @@
     <string name="settings_local_region_entity_login_url">URL de login</string>
     <string name="shell_more_back_cd">Voltar</string>
     <string name="shortcut_fallback_favorite_landmark">Marco favorito</string>
+    <string name="shortcut_mute_voice_long">Silenciar voz</string>
+    <string name="shortcut_mute_voice_short">Silenciar voz</string>
+    <string name="shortcut_online_friends_long">Amigos online</string>
+    <string name="shortcut_online_friends_short">Amigos online</string>
     <string name="shortcut_run_routine_long">Executar rotina: %1$s</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>

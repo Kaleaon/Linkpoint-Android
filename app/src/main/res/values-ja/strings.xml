@@ -2654,6 +2654,10 @@
     <string name="settings_local_region_entity_login_url">ログインURL</string>
     <string name="shell_more_back_cd">戻る</string>
     <string name="shortcut_fallback_favorite_landmark">お気に入りのランドマーク</string>
+    <string name="shortcut_mute_voice_long">ボイスをミュート</string>
+    <string name="shortcut_mute_voice_short">ボイスミュート</string>
+    <string name="shortcut_online_friends_long">オンラインのフレンド</string>
+    <string name="shortcut_online_friends_short">オンラインフレンド</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
