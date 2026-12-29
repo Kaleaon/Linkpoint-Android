@@ -101,6 +101,7 @@ internal fun ViewerHost.syncActiveGridStateInMemoryImpl(
     ) {
         activeSessionGridKey = ""
         activeSessionResidentName = ""
+        ViewerHostBridge.unregisterScheduledGroupNoticeHost(this)
     }
     val targetKey = GridCacheKey.fromGrid(effectiveGrid)
     prefs.activeGridCacheKey = targetKey
@@ -649,6 +650,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     parcelAudio.clearReconnectMediaContinuity()
     clearSessionTransientStateImpl(userInitiated = true)
     invalidateSessionPersistenceScope()
+    ViewerHostBridge.unregisterScheduledGroupNoticeHost(this)
     scheduleAppSearchClearAccount(signedOutScope)
     if (includeCompanions) {
         disconnectAllInProgress = true

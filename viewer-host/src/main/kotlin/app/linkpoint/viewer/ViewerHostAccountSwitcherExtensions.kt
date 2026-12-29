@@ -115,6 +115,8 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
     val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
     clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
+    cancelScheduledGroupNoticesForAccount(removedScope)
+    val _ = groupNoticeComposerStore.clearAccount(removedScope)
     scheduleAppSearchClearAccount(removedScope)
     prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)

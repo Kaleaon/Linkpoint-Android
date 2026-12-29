@@ -39,8 +39,10 @@ interface ScheduledNoticeSessionAdapter {
 /** Adapter backed by a live [ViewerHost] without storing credentials or initiating background logins. */
 class ViewerHostScheduledNoticeAdapter(
     private val host: ViewerHost,
-    override val accountScope: String,
 ) : ScheduledNoticeSessionAdapter {
+    override val accountScope: String
+        get() = host.activeAccountKey().trim()
+
     override val isConnected: Boolean
         get() = host.session.state.value == ConnectionState.CONNECTED
 
@@ -86,9 +88,16 @@ object ScheduledGroupNoticeCoordinator {
     internal const val EXTRA_SCHEDULED_NOTICE_ID = "scheduled_notice_id"
 
     private val storeLock = Any()
+    private val hostLock = Any()
 
     @Volatile
-    private var cachedStore: GroupNoticeComposerStore? = null
+    private var testStoreOverride: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var cachedFallbackStore: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var registeredHost: ViewerHost? = null
 
     @Volatile
     internal var activeSessionProvider: (() -> ScheduledNoticeSessionAdapter?)? = null
@@ -103,26 +112,48 @@ object ScheduledGroupNoticeCoordinator {
     internal var workCanceller: (Context, String) -> Unit = ::cancelWorkManagerJob
 
     fun store(context: Context): GroupNoticeComposerStore {
-        cachedStore?.let { return it }
+        testStoreOverride?.let { return it }
+        registeredHost?.groupNoticeComposerStore?.let { return it }
+        ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
+        cachedFallbackStore?.let { return it }
         return synchronized(storeLock) {
-            cachedStore ?: GroupNoticeComposerStore(
+            testStoreOverride?.let { return@synchronized it }
+            registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
+            ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
+            cachedFallbackStore ?: GroupNoticeComposerStore(
                 rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedStore = it }
+            ).also { cachedFallbackStore = it }
         }
     }
 
     internal fun resetForTesting(storeOverride: GroupNoticeComposerStore? = null) {
         synchronized(storeLock) {
-            cachedStore = storeOverride
+            testStoreOverride = storeOverride
+            cachedFallbackStore = null
         }
-        activeSessionProvider = null
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
         notificationPoster = ::postOfflineReminderNotification
         workEnqueuer = ::enqueueWorkManagerJob
         workCanceller = ::cancelWorkManagerJob
     }
 
-    fun registerActiveHost(host: ViewerHost, accountScope: String) {
-        activeSessionProvider = { ViewerHostScheduledNoticeAdapter(host, accountScope) }
+    fun registerActiveHost(host: ViewerHost) {
+        synchronized(hostLock) {
+            registeredHost = host
+            activeSessionProvider = { ViewerHostScheduledNoticeAdapter(host) }
+        }
+    }
+
+    fun unregisterActiveHost(host: ViewerHost) {
+        synchronized(hostLock) {
+            if (registeredHost === host) {
+                registeredHost = null
+                activeSessionProvider = null
+            }
+        }
     }
 
     fun resolveAccountScope(host: ViewerHost): String = host.activeAccountKey()
@@ -196,18 +227,24 @@ object ScheduledGroupNoticeCoordinator {
         }
         if (dueNotices.isEmpty()) return ScheduledNoticeDispatchReport()
 
-        val activeSession = sessionOverride ?: activeSessionProvider?.invoke()
+        val provider = activeSessionProvider
+        val activeSession = when {
+            sessionOverride != null -> sessionOverride
+            provider != null -> provider()
+            else -> ViewerHostBridge.hostOrNull(context)?.let(::ViewerHostScheduledNoticeAdapter)
+        }
         var sentCount = 0
         var queuedOfflineCount = 0
         var failedCount = 0
 
         for (notice in dueNotices) {
+            val activeScope = activeSession?.accountScope?.trim().orEmpty()
+            val activeScopeValid = activeScope.isNotEmpty() &&
+                activeScope != GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
             val sessionMatches = activeSession != null &&
                 activeSession.isConnected &&
-                (
-                    activeSession.accountScope == notice.accountScope ||
-                        notice.accountScope == GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
-                    )
+                activeScopeValid &&
+                activeScope == notice.accountScope.trim()
             if (sessionMatches) {
                 val result = dispatchWithSession(noticeStore, notice, activeSession, nowMs)
                 if (result.isSuccess) {

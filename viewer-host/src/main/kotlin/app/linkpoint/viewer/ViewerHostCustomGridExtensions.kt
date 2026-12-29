@@ -10,6 +10,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
@@ -391,6 +392,8 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey)
     val _ = groupNoticeDigestCacheStore.clearGrid(gridCacheKey)
     clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey)
+    cancelScheduledGroupNoticesForGrid(gridCacheKey)
+    val _ = groupNoticeComposerStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, gridCacheKey)) {
             cancelPendingInventorySnapshotWritesForAccount(accountScope)
@@ -400,6 +403,10 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
             val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
             clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
+        }
+        if (!GroupNoticeComposerStore.matchesGrid(accountScope, gridCacheKey)) {
+            cancelScheduledGroupNoticesForAccount(accountScope)
+            val _ = groupNoticeComposerStore.clearAccount(accountScope)
         }
     }
     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -522,6 +529,8 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                                 val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                 clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
+                                cancelScheduledGroupNoticesForAccount(accountScope)
+                                val _ = groupNoticeComposerStore.clearAccount(accountScope)
                             }
                             refreshOutfitLookbookState()
                         } else {
