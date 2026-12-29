@@ -3539,6 +3539,7 @@
     <string name="event_ready_kit_picker_done">Готово</string>
     <string name="event_reminder_action_edit_kit">Изменить набор</string>
     <string name="event_reminder_action_launch_ready_kit">Запустить набор</string>
+    <string name="event_reminder_action_send_im">Отправить ЛС</string>
     <string name="event_reminder_action_snooze_10_min">Отложить на 10 мин</string>
     <string name="event_reminder_action_teleport_now">Телепортироваться</string>
     <string name="event_reminder_cancel_action">Отменить напоминание</string>
@@ -3563,6 +3564,7 @@
     <string name="event_reminder_notification_body">Начало в %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Уведомления отключены в настройках Android. Напоминание сохранено, но оповещения не появятся, пока уведомления не будут разрешены.</string>
     <string name="event_reminder_picker_title">Запланировать напоминание о телепорте</string>
+    <string name="event_reminder_rez_day_body">Напоминание о дне реза · %1$s</string>
     <string name="event_reminder_save_action">Сохранить напоминание</string>
     <string name="event_reminder_scheduled_approximate_feedback">Напоминание о телепорте сохранено с примерным временем. Разрешите будильники и напоминания в настройках Android для точных оповещений.</string>
     <string name="event_reminder_scheduled_feedback">Напоминание о телепорте запланировано.</string>
@@ -11466,12 +11468,37 @@
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">Загружено возможностей: %1$d</string>
     <string name="shell_help_copy_system_info">Копировать сведения о системе</string>
+    <string name="shell_help_grid_health_degraded">С перебоями</string>
+    <string name="shell_help_grid_health_offline">Не в сети</string>
+    <string name="shell_help_grid_health_online">В сети</string>
+    <string name="shell_help_grid_health_unknown">Проверка</string>
     <string name="shell_help_grid_label">Грид: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">Адрес Hypergrid</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">Скопировано в буфер обмена: %1$s.</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">Копировать hop://</string>
+    <string name="shell_help_hypergrid_passport_empty_message">Выполните переход Hypergrid в другую сеть OpenSim, чтобы записать штамп здесь.</string>
+    <string name="shell_help_hypergrid_passport_empty_title">Штампов паспорта пока нет</string>
+    <string name="shell_help_hypergrid_passport_hop_back">Вернуться</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">Закрепить %1$s</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">Закреплено</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">Удалить %1$s</string>
+    <string name="shell_help_hypergrid_passport_reset">Сбросить паспорт</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">Сбросить</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">Удалить все сохранённые штампы паспорта Hypergrid для этой учётной записи?</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">Сбросить паспорт Hypergrid?</string>
+    <string name="shell_help_hypergrid_passport_subtitle">Межсетевые направления, посещённые этой учётной записью</string>
+    <string name="shell_help_hypergrid_passport_title">Паспорт Hypergrid</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">Открепить %1$s</string>
+    <string name="shell_help_hypergrid_passport_visits">Посещений: %1$d</string>
     <string name="shell_help_link_destinations">Гид по направлениям</string>
     <string name="shell_help_link_splash">Начальная страница</string>
     <string name="shell_help_link_status_page">Страница статуса грида</string>
     <string name="shell_help_link_terms">Условия использования</string>
     <string name="shell_help_live_grid_status_title">Статус грида в реальном времени</string>
+    <string name="shell_help_multi_grid_health_empty_message">Добавьте онлайн-сеть на экране входа, чтобы отслеживать её состояние здесь.</string>
+    <string name="shell_help_multi_grid_health_empty_title">Нет сохранённых сетей</string>
+    <string name="shell_help_multi_grid_health_refresh_all">Обновить все</string>
+    <string name="shell_help_multi_grid_health_title">Состояние сетей</string>
     <string name="shell_help_no_region">Нет региона</string>
     <string name="shell_help_no_support_links">Этот грид не публикует внешние ссылки поддержки.</string>
     <string name="shell_help_no_support_links_title">Нет ссылок поддержки</string>
@@ -11596,6 +11623,7 @@
     <string name="shell_login_qr_pay_signin_hint">Войдите, чтобы проверить отсканированный запрос оплаты на L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Сначала войдите в аккаунт, чтобы запускать метки сценариев.</string>
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
+    <string name="shell_login_refresh_grid_health_cd">Обновить состояние сетей</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
     <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
@@ -12855,6 +12883,13 @@
     <string name="social_people_detail_section_social">Общение</string>
     <string name="social_people_detail_section_utilities">Инструменты</string>
     <string name="social_people_follow">Следовать</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">День реза через %1$d день</item>
+        <item quantity="few">День реза через %1$d дня</item>
+        <item quantity="many">День реза через %1$d дней</item>
+        <item quantity="other">День реза через %1$d дня</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">День реза сегодня</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
@@ -13035,6 +13070,18 @@
     <string name="social_profile_edit_classified_listing">Редактировать объявление</string>
     <string name="social_profile_edit_display_name">Изменить отображаемое имя</string>
     <string name="social_profile_edit_pick">Редактировать место</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Встреча %1$d раз · %2$s · %3$s</item>
+        <item quantity="few">Встречи %1$d раза · %2$s · %3$s</item>
+        <item quantity="many">Встреч: %1$d · %2$s · %3$s</item>
+        <item quantity="other">Встреч: %1$d · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Встреча %1$d раз · %2$s</item>
+        <item quantity="few">Встречи %1$d раза · %2$s</item>
+        <item quantity="many">Встреч: %1$d · %2$s</item>
+        <item quantity="other">Встреч: %1$d · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Введите корректный UUID фото реальной жизни или оставьте пустым.</string>
     <string name="social_profile_err_sl_portrait_uuid">Введите корректный UUID портрета SL или оставьте пустым.</string>
     <string name="social_profile_error_delete_classified">Не удалось удалить объявление.</string>
@@ -13112,6 +13159,7 @@
         <item quantity="many">%1$d ролей</item>
         <item quantity="other">%1$d роли</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Общая</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Профиль группы недоступен для %1$s.</string>
     <string name="social_profile_groups_empty">Открытых групп нет.</string>
@@ -13154,8 +13202,29 @@
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
     <string name="social_profile_resident_uuid_clip_label">UUID жителя</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Следующий день реза через %1$d день</item>
+        <item quantity="few">Следующий день реза через %1$d дня</item>
+        <item quantity="many">Следующий день реза через %1$d дней</item>
+        <item quantity="other">Следующий день реза через %1$d дня</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Напомнить о дне реза</string>
+    <string name="social_profile_rez_day_remind_active">Напоминание включено</string>
+    <string name="social_profile_rez_day_remind_state_off">Напоминание о дне реза выключено</string>
+    <string name="social_profile_rez_day_remind_state_on">Напоминание о дне реза запланировано</string>
+    <string name="social_profile_rez_day_reminder_canceled">Напоминание о дне реза для %1$s отменено</string>
+    <string name="social_profile_rez_day_reminder_description">Поздравьте %1$s с днём реза.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Ежегодное напоминание о дне реза установлено для %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">День реза: %1$s</string>
+    <string name="social_profile_rez_day_today">Сегодня день реза!</string>
     <string name="social_profile_save_pick">Сохранить место</string>
     <string name="social_profile_share_profile">Поделиться профилем</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d общая группа</item>
+        <item quantity="few">%1$d общие группы</item>
+        <item quantity="many">%1$d общих групп</item>
+        <item quantity="other">%1$d общей группы</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
     <string name="social_profile_status_clipboard_unavailable">Не удалось получить доступ к буферу обмена.</string>
     <string name="social_profile_status_copied_uuid">UUID жителя скопирован в буфер обмена.</string>

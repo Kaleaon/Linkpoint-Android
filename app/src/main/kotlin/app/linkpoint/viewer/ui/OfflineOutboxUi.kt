@@ -53,7 +53,6 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.OfflineOutboxError
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
@@ -101,32 +100,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
-
-internal fun formatOfflineOutboxError(
-    context: Context,
-    code: OfflineOutboxError,
-    detail: String? = null,
-): String = when (code) {
-    OfflineOutboxError.ENCRYPTION_UNAVAILABLE ->
-        context.getString(R.string.offline_outbox_encryption_unavailable)
-
-    OfflineOutboxError.QUEUE_FULL ->
-        context.resources.getQuantityString(
-            R.plurals.offline_outbox_queue_full,
-            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
-            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
-        )
-
-    OfflineOutboxError.EMPTY_CONTENT ->
-        context.getString(R.string.offline_outbox_empty_content)
-
-    OfflineOutboxError.NOTECARD_TOO_LARGE ->
-        context.getString(R.string.offline_outbox_notecard_too_large, NotecardParser.MAX_NOTECARD_BODY_BYTES)
-
-    OfflineOutboxError.INVALID_TARGET,
-    OfflineOutboxError.ITEM_NOT_FOUND,
-    -> detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.offline_outbox_empty_content)
-}
 
 internal fun formatOfflineOutboxSyncFailure(
     context: Context,

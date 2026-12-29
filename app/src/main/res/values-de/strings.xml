@@ -3385,6 +3385,7 @@
     <string name="event_ready_kit_picker_done">Fertig</string>
     <string name="event_reminder_action_edit_kit">Paket bearbeiten</string>
     <string name="event_reminder_action_launch_ready_kit">Startpaket starten</string>
+    <string name="event_reminder_action_send_im">IM senden</string>
     <string name="event_reminder_action_snooze_10_min">10 Min. schlummern</string>
     <string name="event_reminder_action_teleport_now">Jetzt teleportieren</string>
     <string name="event_reminder_cancel_action">Erinnerung löschen</string>
@@ -3409,6 +3410,7 @@
     <string name="event_reminder_notification_body">Beginnt um %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Benachrichtigungen sind in den Android-Einstellungen deaktiviert. Erinnerung gespeichert, aber Hinweise erscheinen erst nach Freigabe.</string>
     <string name="event_reminder_picker_title">Teleport-Erinnerung planen</string>
+    <string name="event_reminder_rez_day_body">Rez-Tag-Erinnerung · %1$s</string>
     <string name="event_reminder_save_action">Erinnerung speichern</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport-Erinnerung mit ungefährem Zeitpunkt gespeichert. Erlaube Alarme &amp; Erinnerungen in den Android-Einstellungen für genaue Hinweise.</string>
     <string name="event_reminder_scheduled_feedback">Teleport-Erinnerung geplant.</string>
@@ -10804,12 +10806,37 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">Geladene Capabilities: %1$d</string>
     <string name="shell_help_copy_system_info">Systeminfos kopieren</string>
+    <string name="shell_help_grid_health_degraded">Eingeschränkt</string>
+    <string name="shell_help_grid_health_offline">Nicht erreichbar</string>
+    <string name="shell_help_grid_health_online">Erreichbar</string>
+    <string name="shell_help_grid_health_unknown">Prüfung läuft</string>
     <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">Hypergrid-URI</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">%1$s in die Zwischenablage kopiert.</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">hop:// kopieren</string>
+    <string name="shell_help_hypergrid_passport_empty_message">Schließe einen Hypergrid-Sprung zu einem anderen OpenSim-Grid ab, um hier einen Stempel zu erfassen.</string>
+    <string name="shell_help_hypergrid_passport_empty_title">Noch keine Reisepassstempel</string>
+    <string name="shell_help_hypergrid_passport_hop_back">Zurückspringen</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">%1$s anheften</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">Angeheftet</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">%1$s entfernen</string>
+    <string name="shell_help_hypergrid_passport_reset">Reisepass zurücksetzen</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">Zurücksetzen</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">Alle gespeicherten Hypergrid-Reisepassstempel für dieses Konto entfernen?</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">Hypergrid-Reisepass zurücksetzen?</string>
+    <string name="shell_help_hypergrid_passport_subtitle">Grid-übergreifende Ziele dieses Kontos</string>
+    <string name="shell_help_hypergrid_passport_title">Hypergrid-Reisepass</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">%1$s lösen</string>
+    <string name="shell_help_hypergrid_passport_visits">Besuche: %1$d</string>
     <string name="shell_help_link_destinations">Zielverzeichnis</string>
     <string name="shell_help_link_splash">Startseite</string>
     <string name="shell_help_link_status_page">Grid-Statusseite</string>
     <string name="shell_help_link_terms">Nutzungsbedingungen</string>
     <string name="shell_help_live_grid_status_title">Live-Grid-Status</string>
+    <string name="shell_help_multi_grid_health_empty_message">Füge auf dem Anmeldebildschirm ein Online-Grid hinzu, um seinen Status hier zu überwachen.</string>
+    <string name="shell_help_multi_grid_health_empty_title">Keine gespeicherten Grids</string>
+    <string name="shell_help_multi_grid_health_refresh_all">Alle aktualisieren</string>
+    <string name="shell_help_multi_grid_health_title">Multi-Grid-Status</string>
     <string name="shell_help_no_region">Keine Region</string>
     <string name="shell_help_no_support_links">Dieses Grid veröffentlicht keine externen Support-Links.</string>
     <string name="shell_help_no_support_links_title">Keine Support-Links</string>
@@ -10932,6 +10959,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_qr_pay_signin_hint">Melde dich an, um die gescannte Zahlungsanforderung über L$ %1$d zu prüfen.</string>
     <string name="shell_login_qr_routine_hint">Melde dich zuerst an, um Routinen-Auslöser-Tags auszuführen.</string>
     <string name="shell_login_read_the_terms_of_service">Lesen Sie die %1$s Nutzungsbedingungen</string>
+    <string name="shell_login_refresh_grid_health_cd">Grid-Status aktualisieren</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z oder SLurl</string>
     <string name="shell_login_remember_name">Meinen Namen auf diesem Gerät merken</string>
     <string name="shell_login_remove_account_cd">Gespeichertes Konto %1$s entfernen</string>
@@ -12101,6 +12129,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_people_detail_section_social">Sozial</string>
     <string name="social_people_detail_section_utilities">Werkzeuge</string>
     <string name="social_people_follow">Folgen</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez-Tag heute</string>
     <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
     <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
     <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
@@ -12277,6 +12310,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_edit_classified_listing">Kleinanzeige bearbeiten</string>
     <string name="social_profile_edit_display_name">Bearbeiten des Anzeigenamens</string>
     <string name="social_profile_edit_pick">Favorit bearbeiten</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s · %3$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Gib eine gültige Real-Life-Foto-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_err_sl_portrait_uuid">Gib eine gültige SL-Porträt-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_error_delete_classified">Kleinanzeige konnte nicht gelöscht werden.</string>
@@ -12350,6 +12391,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Rolle</item>
         <item quantity="other">%1$d Rollen</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Gemeinsam</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Gruppenprofil nicht verfügbar für %1$s.</string>
     <string name="social_profile_groups_empty">Keine öffentlichen Gruppen aufgeführt.</string>
@@ -12392,8 +12434,25 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_request_tp_sent">Teleport-Anfrage an %1$s gesendet.</string>
     <string name="social_profile_resident_profile">Bewohnerprofil</string>
     <string name="social_profile_resident_uuid_clip_label">Bewohner-UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Nächster Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Nächster Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">An Rez-Tag erinnern</string>
+    <string name="social_profile_rez_day_remind_active">Rez-Tag-Erinnerung aktiv</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez-Tag-Erinnerung aus</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez-Tag-Erinnerung geplant</string>
+    <string name="social_profile_rez_day_reminder_canceled">Rez-Tag-Erinnerung für %1$s entfernt</string>
+    <string name="social_profile_rez_day_reminder_description">Wünsche %1$s einen schönen Rez-Tag.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Jährliche Rez-Tag-Erinnerung für %1$s eingerichtet</string>
+    <string name="social_profile_rez_day_reminder_title">Rez-Tag von %1$s</string>
+    <string name="social_profile_rez_day_today">Heute ist Rez-Tag!</string>
     <string name="social_profile_save_pick">Favorit speichern</string>
     <string name="social_profile_share_profile">Profil teilen</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d gemeinsame Gruppe</item>
+        <item quantity="other">%1$d gemeinsame Gruppen</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
     <string name="social_profile_status_clipboard_unavailable">Zugriff auf die Zwischenablage nicht möglich.</string>
     <string name="social_profile_status_copied_uuid">Bewohner-UUID in die Zwischenablage kopiert.</string>

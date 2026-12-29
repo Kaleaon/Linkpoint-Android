@@ -3397,6 +3397,7 @@
     <string name="event_ready_kit_picker_done">Done</string>
     <string name="event_reminder_action_edit_kit">Edit Kit</string>
     <string name="event_reminder_action_launch_ready_kit">Launch Ready Kit</string>
+    <string name="event_reminder_action_send_im">Send IM</string>
     <string name="event_reminder_action_snooze_10_min">Snooze 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleport Now</string>
     <string name="event_reminder_cancel_action">Cancel Reminder</string>
@@ -3421,6 +3422,7 @@
     <string name="event_reminder_notification_body">Starts at %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Notifications are disabled in Android settings. Reminder saved, but alerts will not appear until notifications are allowed.</string>
     <string name="event_reminder_picker_title">Schedule Teleport Reminder</string>
+    <string name="event_reminder_rez_day_body">Rez day reminder · %1$s</string>
     <string name="event_reminder_save_action">Save Reminder</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>
@@ -10840,12 +10842,38 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">Capabilities loaded: %1$d</string>
     <string name="shell_help_copy_system_info">Copy System Info</string>
+    <string name="shell_help_grid_health_degraded">Degraded</string>
+    <string name="shell_help_grid_health_latency_ms" translatable="false">%1$d ms</string>
+    <string name="shell_help_grid_health_offline">Offline</string>
+    <string name="shell_help_grid_health_online">Online</string>
+    <string name="shell_help_grid_health_unknown">Checking</string>
     <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">Hypergrid URI</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">Copied %1$s to clipboard.</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">Copy hop://</string>
+    <string name="shell_help_hypergrid_passport_empty_message">Complete a Hypergrid hop to another OpenSim grid to record a stamp here.</string>
+    <string name="shell_help_hypergrid_passport_empty_title">No passport stamps yet</string>
+    <string name="shell_help_hypergrid_passport_hop_back">Hop Back</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">Pin %1$s</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">Pinned</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">Remove %1$s</string>
+    <string name="shell_help_hypergrid_passport_reset">Reset Passport</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">Reset</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">Remove all recorded Hypergrid passport stamps for this account?</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">Reset Hypergrid Passport?</string>
+    <string name="shell_help_hypergrid_passport_subtitle">Cross-grid destinations visited on this account</string>
+    <string name="shell_help_hypergrid_passport_title">Hypergrid Passport</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">Unpin %1$s</string>
+    <string name="shell_help_hypergrid_passport_visits">Visits: %1$d</string>
     <string name="shell_help_link_destinations">Destinations Guide</string>
     <string name="shell_help_link_splash">Splash Page</string>
     <string name="shell_help_link_status_page">Grid Status Page</string>
     <string name="shell_help_link_terms">Terms of Service</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
+    <string name="shell_help_multi_grid_health_empty_message">Add an online grid on the login screen to monitor its status here.</string>
+    <string name="shell_help_multi_grid_health_empty_title">No saved grids</string>
+    <string name="shell_help_multi_grid_health_refresh_all">Refresh All</string>
+    <string name="shell_help_multi_grid_health_title">Multi-Grid Health</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
     <string name="shell_help_no_support_links_title">No support links</string>
@@ -10969,6 +10997,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_qr_pay_signin_hint" tools:ignore="PluralsCandidate">Sign in to review the scanned L$ %1$d payment request.</string>
     <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
+    <string name="shell_login_refresh_grid_health_cd">Refresh grid health</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
     <string name="shell_login_remove_account_cd">Remove saved account %1$s</string>
@@ -12147,6 +12176,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
     <string name="social_people_follow">Follow</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez day in %1$d day</item>
+        <item quantity="other">Rez day in %1$d days</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez day today</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -12323,6 +12357,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_edit_classified_listing">Edit Classified Listing</string>
     <string name="social_profile_edit_display_name">Edit Display Name</string>
     <string name="social_profile_edit_pick">Edit Pick</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Seen %1$d time · %2$s · %3$s</item>
+        <item quantity="other">Seen %1$d times · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Seen %1$d time · %2$s</item>
+        <item quantity="other">Seen %1$d times · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
     <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
     <string name="social_profile_error_delete_classified">Could not delete classified.</string>
@@ -12396,6 +12438,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d role</item>
         <item quantity="other">%1$d roles</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Shared</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_groups_empty">No public groups listed.</string>
@@ -12438,8 +12481,25 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
     <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Next rez day in %1$d day</item>
+        <item quantity="other">Next rez day in %1$d days</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Remind on rez day</string>
+    <string name="social_profile_rez_day_remind_active">Rez day reminder set</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez day reminder off</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez day reminder scheduled</string>
+    <string name="social_profile_rez_day_reminder_canceled">Canceled rez day reminder for %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Wish %1$s a happy rez day.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Annual rez day reminder set for %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s’s Rez Day</string>
+    <string name="social_profile_rez_day_today">Rez day today!</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d shared group</item>
+        <item quantity="other">%1$d shared groups</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">Could not access clipboard.</string>
     <string name="social_profile_status_copied_uuid">Copied resident UUID to clipboard.</string>

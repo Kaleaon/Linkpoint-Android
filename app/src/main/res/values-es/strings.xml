@@ -3462,6 +3462,7 @@
     <string name="event_ready_kit_picker_done">Listo</string>
     <string name="event_reminder_action_edit_kit">Editar kit</string>
     <string name="event_reminder_action_launch_ready_kit">Iniciar kit listo</string>
+    <string name="event_reminder_action_send_im">Enviar MI</string>
     <string name="event_reminder_action_snooze_10_min">Posponer 10 min</string>
     <string name="event_reminder_action_teleport_now">Teletransportar ahora</string>
     <string name="event_reminder_cancel_action">Cancelar recordatorio</string>
@@ -3486,6 +3487,7 @@
     <string name="event_reminder_notification_body">Comienza a las %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Las notificaciones están desactivadas en Android. El recordatorio se guardó, pero las alertas no aparecerán hasta activarlas.</string>
     <string name="event_reminder_picker_title">Programar recordatorio de teletransporte</string>
+    <string name="event_reminder_rez_day_body">Recordatorio de aniversario · %1$s</string>
     <string name="event_reminder_save_action">Guardar recordatorio</string>
     <string name="event_reminder_scheduled_approximate_feedback">Recordatorio de teletransporte guardado con horario aproximado. Permite Alarmas y recordatorios en los ajustes de Android para avisos exactos.</string>
     <string name="event_reminder_scheduled_feedback">Recordatorio de teletransporte programado.</string>
@@ -11135,12 +11137,37 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">Capacidades cargadas: %1$d</string>
     <string name="shell_help_copy_system_info">Copiar información del sistema</string>
+    <string name="shell_help_grid_health_degraded">Degradada</string>
+    <string name="shell_help_grid_health_offline">Sin conexión</string>
+    <string name="shell_help_grid_health_online">En línea</string>
+    <string name="shell_help_grid_health_unknown">Comprobando</string>
     <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">URI de Hypergrid</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">Se copió %1$s al portapapeles.</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">Copiar hop://</string>
+    <string name="shell_help_hypergrid_passport_empty_message">Completa un salto Hypergrid a otra red OpenSim para registrar un sello aquí.</string>
+    <string name="shell_help_hypergrid_passport_empty_title">Sin sellos de pasaporte</string>
+    <string name="shell_help_hypergrid_passport_hop_back">Saltar de vuelta</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">Fijar %1$s</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">Fijado</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">Eliminar %1$s</string>
+    <string name="shell_help_hypergrid_passport_reset">Restablecer pasaporte</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">Restablecer</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">¿Eliminar todos los sellos de pasaporte Hypergrid registrados para esta cuenta?</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">¿Restablecer pasaporte Hypergrid?</string>
+    <string name="shell_help_hypergrid_passport_subtitle">Destinos entre redes visitados con esta cuenta</string>
+    <string name="shell_help_hypergrid_passport_title">Pasaporte Hypergrid</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">Desfijar %1$s</string>
+    <string name="shell_help_hypergrid_passport_visits">Visitas: %1$d</string>
     <string name="shell_help_link_destinations">Guía de destinos</string>
     <string name="shell_help_link_splash">Página de inicio</string>
     <string name="shell_help_link_status_page">Página de estado del grid</string>
     <string name="shell_help_link_terms">Términos de servicio</string>
     <string name="shell_help_live_grid_status_title">Estado del grid en vivo</string>
+    <string name="shell_help_multi_grid_health_empty_message">Añade una red en línea en la pantalla de inicio de sesión para supervisar su estado aquí.</string>
+    <string name="shell_help_multi_grid_health_empty_title">Sin redes guardadas</string>
+    <string name="shell_help_multi_grid_health_refresh_all">Actualizar todo</string>
+    <string name="shell_help_multi_grid_health_title">Estado de varias redes</string>
     <string name="shell_help_no_region">Sin región</string>
     <string name="shell_help_no_support_links">Este grid no publica enlaces de soporte externos.</string>
     <string name="shell_help_no_support_links_title">Sin enlaces de soporte</string>
@@ -11264,6 +11291,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_qr_pay_signin_hint">Inicia sesión para revisar la solicitud de pago escaneada de L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Inicia sesión primero para ejecutar etiquetas de activación de rutinas.</string>
     <string name="shell_login_read_the_terms_of_service">Lea los Términos de servicio de %1$s</string>
+    <string name="shell_login_refresh_grid_health_cd">Actualizar estado de las redes</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
     <string name="shell_login_remember_name">Recordar mi nombre en este dispositivo</string>
     <string name="shell_login_remove_account_cd">Eliminar cuenta guardada %1$s</string>
@@ -12478,6 +12506,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilidades</string>
     <string name="social_people_follow">Seguir</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Aniversario en %1$d día</item>
+        <item quantity="many">Aniversario en %1$d días</item>
+        <item quantity="other">Aniversario en %1$d días</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Aniversario hoy</string>
     <string name="social_people_friends_list_empty">La red no envió ninguna lista de amigos.</string>
     <string name="social_people_friends_offline_empty">No hay amigos desconectados.</string>
     <string name="social_people_friends_online_empty">No hay amigos en línea en este momento.</string>
@@ -12656,6 +12690,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_edit_classified_listing">Editar anuncio clasificado</string>
     <string name="social_profile_edit_display_name">Editar nombre de pantalla</string>
     <string name="social_profile_edit_pick">Editar destacado</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Visto %1$d vez · %2$s · %3$s</item>
+        <item quantity="many">Visto %1$d veces · %2$s · %3$s</item>
+        <item quantity="other">Visto %1$d veces · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Visto %1$d vez · %2$s</item>
+        <item quantity="many">Visto %1$d veces · %2$s</item>
+        <item quantity="other">Visto %1$d veces · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Introduce un UUID válido para la foto de vida real o déjalo en blanco.</string>
     <string name="social_profile_err_sl_portrait_uuid">Introduce un UUID válido para el retrato de SL o déjalo en blanco.</string>
     <string name="social_profile_error_delete_classified">No se pudo eliminar el anuncio clasificado.</string>
@@ -12731,6 +12775,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Funciones %1$d</item>
         <item quantity="other">Funciones %1$d</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">En común</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Perfil de grupo no disponible para %1$s.</string>
     <string name="social_profile_groups_empty">No hay grupos públicos.</string>
@@ -12773,8 +12818,27 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_request_tp_sent">Solicitud de teletransporte enviada a %1$s.</string>
     <string name="social_profile_resident_profile">Perfil de residentes</string>
     <string name="social_profile_resident_uuid_clip_label">UUID de residente</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Próximo aniversario en %1$d día</item>
+        <item quantity="many">Próximo aniversario en %1$d días</item>
+        <item quantity="other">Próximo aniversario en %1$d días</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Recordar aniversario</string>
+    <string name="social_profile_rez_day_remind_active">Recordatorio activado</string>
+    <string name="social_profile_rez_day_remind_state_off">Recordatorio de aniversario desactivado</string>
+    <string name="social_profile_rez_day_remind_state_on">Recordatorio de aniversario programado</string>
+    <string name="social_profile_rez_day_reminder_canceled">Recordatorio de aniversario cancelado para %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Deséale a %1$s un feliz aniversario de rez.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Recordatorio anual de aniversario activado para %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">Aniversario de rez de %1$s</string>
+    <string name="social_profile_rez_day_today">¡Hoy es su aniversario de rez!</string>
     <string name="social_profile_save_pick">Guardar destacado</string>
     <string name="social_profile_share_profile">Compartir perfil</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d grupo en común</item>
+        <item quantity="many">%1$d grupos en común</item>
+        <item quantity="other">%1$d grupos en común</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s bloqueado.</string>
     <string name="social_profile_status_clipboard_unavailable">No se pudo acceder al portapapeles.</string>
     <string name="social_profile_status_copied_uuid">UUID del residente copiado al portapapeles.</string>

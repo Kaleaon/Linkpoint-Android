@@ -3308,6 +3308,7 @@
     <string name="event_ready_kit_picker_done">完了</string>
     <string name="event_reminder_action_edit_kit">キットを編集</string>
     <string name="event_reminder_action_launch_ready_kit">準備キットを起動</string>
+    <string name="event_reminder_action_send_im">IMを送信</string>
     <string name="event_reminder_action_snooze_10_min">10分スヌーズ</string>
     <string name="event_reminder_action_teleport_now">今すぐテレポート</string>
     <string name="event_reminder_cancel_action">リマインダーを解除</string>
@@ -3332,6 +3333,7 @@
     <string name="event_reminder_notification_body">%1$s 開始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_picker_title">テレポートリマインダーを設定</string>
+    <string name="event_reminder_rez_day_body">レズ記念日のリマインダー · %1$s</string>
     <string name="event_reminder_save_action">リマインダーを保存</string>
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
@@ -10473,12 +10475,37 @@
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
     <string name="shell_help_capabilities_count">読み込み済みケイパビリティ: %1$d</string>
     <string name="shell_help_copy_system_info">システム情報をコピー</string>
+    <string name="shell_help_grid_health_degraded">一部障害</string>
+    <string name="shell_help_grid_health_offline">オフライン</string>
+    <string name="shell_help_grid_health_online">オンライン</string>
+    <string name="shell_help_grid_health_unknown">確認中</string>
     <string name="shell_help_grid_label">グリッド: %1$s</string>
+    <string name="shell_help_hypergrid_passport_clip_label">Hypergrid アドレス</string>
+    <string name="shell_help_hypergrid_passport_copied_notice">%1$s をクリップボードにコピーしました。</string>
+    <string name="shell_help_hypergrid_passport_copy_hop">hop:// をコピー</string>
+    <string name="shell_help_hypergrid_passport_empty_message">別の OpenSim グリッドへ Hypergrid ホップを完了すると、ここにスタンプが記録されます。</string>
+    <string name="shell_help_hypergrid_passport_empty_title">パスポートスタンプはまだありません</string>
+    <string name="shell_help_hypergrid_passport_hop_back">戻るホップ</string>
+    <string name="shell_help_hypergrid_passport_pin_cd">%1$s をピン留め</string>
+    <string name="shell_help_hypergrid_passport_pinned_badge">ピン留め済み</string>
+    <string name="shell_help_hypergrid_passport_remove_cd">%1$s を削除</string>
+    <string name="shell_help_hypergrid_passport_reset">パスポートをリセット</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_action">リセット</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_message">このアカウントに記録されたすべての Hypergrid パスポートスタンプを削除しますか？</string>
+    <string name="shell_help_hypergrid_passport_reset_confirm_title">Hypergrid パスポートをリセットしますか？</string>
+    <string name="shell_help_hypergrid_passport_subtitle">このアカウントで訪問したグリッド間の移動先</string>
+    <string name="shell_help_hypergrid_passport_title">Hypergrid パスポート</string>
+    <string name="shell_help_hypergrid_passport_unpin_cd">%1$s のピン留めを解除</string>
+    <string name="shell_help_hypergrid_passport_visits">訪問回数: %1$d</string>
     <string name="shell_help_link_destinations">行き先ガイド</string>
     <string name="shell_help_link_splash">スプラッシュページ</string>
     <string name="shell_help_link_status_page">グリッド状況ページ</string>
     <string name="shell_help_link_terms">利用規約</string>
     <string name="shell_help_live_grid_status_title">ライブグリッド状況</string>
+    <string name="shell_help_multi_grid_health_empty_message">ログイン画面でオンライングリッドを追加すると、ここで状態を監視できます。</string>
+    <string name="shell_help_multi_grid_health_empty_title">保存されたグリッドはありません</string>
+    <string name="shell_help_multi_grid_health_refresh_all">すべて更新</string>
+    <string name="shell_help_multi_grid_health_title">マルチグリッド状態</string>
     <string name="shell_help_no_region">リージョンなし</string>
     <string name="shell_help_no_support_links">このグリッドには外部サポートリンクが公開されていません。</string>
     <string name="shell_help_no_support_links_title">サポートリンクがありません</string>
@@ -10600,6 +10627,7 @@
     <string name="shell_login_qr_pay_signin_hint">サインインしてスキャンした L$ %1$d の支払いリクエストを確認してください。</string>
     <string name="shell_login_qr_routine_hint">ルーチントリガータグを実行するには先にサインインしてください。</string>
     <string name="shell_login_read_the_terms_of_service">%1$s サービスの利用規約を読む</string>
+    <string name="shell_login_refresh_grid_health_cd">グリッド状態を更新</string>
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
     <string name="shell_login_remember_name">このデバイスに名前を記憶する</string>
     <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
@@ -11724,6 +11752,10 @@
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
     <string name="social_people_follow">フォロー</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="other">レズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">今日がレズ記念日</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -11898,6 +11930,12 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_error_delete_classified">クラシファイドを削除できませんでした。</string>
@@ -11969,6 +12007,7 @@
     <plurals name="social_profile_group_roles">
         <item quantity="other">%1$d の役割</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">共通</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
@@ -12011,8 +12050,23 @@
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
     <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="other">次のレズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">レズ記念日を通知</string>
+    <string name="social_profile_rez_day_remind_active">レズ記念日の通知設定済み</string>
+    <string name="social_profile_rez_day_remind_state_off">レズ記念日の通知はオフです</string>
+    <string name="social_profile_rez_day_remind_state_on">レズ記念日の通知を設定しました</string>
+    <string name="social_profile_rez_day_reminder_canceled">%1$s のレズ記念日リマインダーを解除しました</string>
+    <string name="social_profile_rez_day_reminder_description">%1$s にレズ記念日のお祝いを送りましょう。</string>
+    <string name="social_profile_rez_day_reminder_scheduled">%1$s の毎年のレズ記念日リマインダーを設定しました</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s のレズ記念日</string>
+    <string name="social_profile_rez_day_today">今日がレズ記念日です！</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="other">共通グループ %1$d 件</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
     <string name="social_profile_status_clipboard_unavailable">クリップボードにアクセスできませんでした。</string>
     <string name="social_profile_status_copied_uuid">住人UUIDをクリップボードにコピーしました。</string>
