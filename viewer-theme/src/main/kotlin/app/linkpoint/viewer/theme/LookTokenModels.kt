@@ -806,7 +806,8 @@ data class ResolvedFloaterChrome(
 /**
  * Pure, JVM-testable resolved desktop menu bar tokens consuming all 6 fields of
  * [DesktopMenuBarTokens] (`height`, `fontSize`, `letterSpacingEm`, `textTransform`,
- * `dropdownRadius`, `dropdownShadow`).
+ * `dropdownRadius`, `dropdownShadow`) and [DesktopSweepTokens] (`elbowWidth`,
+ * `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopMenuBarChrome(
@@ -819,11 +820,17 @@ data class ResolvedDesktopMenuBarChrome(
     val dropdownShape: Shape,
     val dropdownShadow: DesktopShadowSpec,
     val dropdownShadowElevation: Dp,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**
  * Pure, JVM-testable resolved desktop taskbar tokens consuming all 4 fields of
- * [DesktopTaskbarTokens] (`height`, `buttonRadius`, `dockAlignment`, `quickChatBorderRadius`).
+ * [DesktopTaskbarTokens] (`height`, `buttonRadius`, `dockAlignment`, `quickChatBorderRadius`)
+ * and [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopTaskbarChrome(
@@ -833,11 +840,17 @@ data class ResolvedDesktopTaskbarChrome(
     val dockAlignment: DesktopDockAlignment,
     val quickChatBorderRadius: Dp,
     val quickChatShape: Shape,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**
  * Pure, JVM-testable resolved desktop camera HUD tokens consuming all 3 fields of
- * [DesktopAdaptationCameraHudTokens] (`panelRadius`, `buttonRadius`, `shadow`).
+ * [DesktopAdaptationCameraHudTokens] (`panelRadius`, `buttonRadius`, `shadow`) and
+ * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopCameraHudChrome(
@@ -847,6 +860,11 @@ data class ResolvedDesktopCameraHudChrome(
     val buttonShape: Shape,
     val shadow: DesktopShadowSpec,
     val shadowElevation: Dp,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**

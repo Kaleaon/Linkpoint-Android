@@ -1,0 +1,231 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Behavioral Compose Robolectric tests verifying LCARS [app.linkpoint.viewer.theme.DesktopSweepTokens]
+ * framing (`LcarsPillCap` and `LcarsSweepBar`) across [DesktopMenuBar], [DesktopTaskbar],
+ * and [DesktopCameraHud] inside [DesktopWorkspaceShell].
+ */
+@RunWith(RobolectricTestRunner::class)
+class LcarsDesktopSweepChromeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun renderDesktopShell(
+        layout: LayoutPack,
+        paletteKey: String,
+        fontScale: Float = 1f,
+    ) {
+        val host = ViewerHost.create(ApplicationProvider.getApplicationContext())
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = layout,
+                ) {
+                    val snack = remember { SnackbarHostState() }
+                    val state = ShellChromeState(
+                        title = "Ahern",
+                        subtitle = "Resident",
+                        balance = "L$ 2,500",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = snack,
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(layout.key),
+                        telemetry = ShellTelemetrySummary(
+                            fps = 60,
+                            simStatus = "SIM OK",
+                            regionName = "Ahern",
+                            regionMaturity = "G",
+                            connectionState = ConnectionState.CONNECTED,
+                        ),
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            clockText = "14:25",
+                        ),
+                    )
+                    DesktopWorkspaceShell(state = state) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsDesktopBarsRenderPillCapsAndSweepBarsWithClearedTalkBackSemantics() {
+        renderDesktopShell(layout = LayoutPacks.LCARS, paletteKey = "lcars_tng")
+
+        val decorativeTags = listOf(
+            "desktop_menu_bar_lcars_pill_cap",
+            "desktop_menu_bar_lcars_sweep_bar",
+            "desktop_taskbar_lcars_sweep_bar",
+            "desktop_taskbar_lcars_pill_cap",
+        )
+        for (tag in decorativeTags) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            val _ = node.assertIsDisplayed()
+            val semanticsConfig = node.fetchSemanticsNode().config
+            assertNull("$tag must not expose spoken contentDescription", semanticsConfig.getOrNull(SemanticsProperties.ContentDescription))
+            assertNull("$tag must not expose spoken text", semanticsConfig.getOrNull(SemanticsProperties.Text))
+        }
+
+        // Verify interactive touch targets remain >= 48.dp
+        val _ = composeRule.onNodeWithTag("desktop_menu_file").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonLcarsDesktopBarsOmitLcarsCapsAndSweepBars() {
+        renderDesktopShell(layout = LayoutPacks.POLISHED, paletteKey = "lcars_tng")
+
+        composeRule.onNodeWithTag("desktop_menu_bar_lcars_pill_cap", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_bar_lcars_sweep_bar", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_lcars_sweep_bar", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_lcars_pill_cap", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h700dp-land")
+    fun lcarsCompactDesktopTaskbarAtLargeFontScaleKeepsChatAndDockVisible() {
+        renderDesktopShell(layout = LayoutPacks.LCARS, paletteKey = "lcars_tng", fontScale = 1.5f)
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_lcars_pill_cap", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_lcars_sweep_bar", useUnmergedTree = true).assertIsDisplayed()
+
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val capBounds = composeRule.onNodeWithTag("desktop_taskbar_lcars_pill_cap", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val chatBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+
+        assertTrue("LCARS cap width must be positive", capBounds.width > 0.dp)
+        assertTrue("Chat form must remain visible after LCARS cap", chatBounds.left >= capBounds.right)
+        assertTrue("Chat form must retain usable width", chatBounds.width >= 120.dp)
+        assertTrue("Dock strip must retain usable width", dockBounds.width >= 120.dp)
+        assertTrue("Dock strip must not overflow taskbar right edge", dockBounds.right <= taskbarBounds.right + 1.dp)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsDesktopCameraHudRendersCapAndSweepPreservingGridAndEscapeDismissal() {
+        var closed = false
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = { closed = true },
+                )
+            }
+        }
+
+        val capNode = composeRule.onNodeWithTag("desktop_camera_hud_lcars_pill_cap", useUnmergedTree = true)
+        val sweepNode = composeRule.onNodeWithTag("desktop_camera_hud_lcars_sweep_bar", useUnmergedTree = true)
+        val _ = capNode.assertIsDisplayed()
+        val _ = sweepNode.assertIsDisplayed()
+        assertNull(capNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(sweepNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription))
+
+        val gridTags = listOf(
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+            "desktop_camera_hud_close",
+        )
+        for (tag in gridTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        assertTrue("Escape key must dismiss LCARS DesktopCameraHud", closed)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonLcarsDesktopCameraHudOmitsLcarsCapAndSweep() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("desktop_camera_hud_lcars_pill_cap", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_camera_hud_lcars_sweep_bar", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_header_divider").assertIsDisplayed()
+    }
+}
