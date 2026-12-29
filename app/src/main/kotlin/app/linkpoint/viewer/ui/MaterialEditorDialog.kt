@@ -965,6 +965,7 @@ internal fun MaterialEditorContent(
                     containerColor = cs.background,
                     contentColor = cs.onBackground,
                     useDefaultBorder = bounds.isBoundedTabletModal,
+                    allowBorderlessInBrutalist = !bounds.isBoundedTabletModal,
                     applySurfaceTreatment = false,
                     modifier = surfaceModifier.testTag("material_editor_dialog"),
                 ) {
