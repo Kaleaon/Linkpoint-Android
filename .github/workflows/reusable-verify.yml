@@ -152,11 +152,15 @@ jobs:
           ./tools/ci/check_repo_guardrails.sh
 
   ci-helper-tests:
-    name: CI & OpenSim Helper Unit Tests
+    name: CI & OpenSim Helper Unit Tests (Shard ${{ matrix.shard_index }}/4)
     needs: [detect-changes]
     if: needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1, 2, 3]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,7 +168,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Run CI and OpenSim helper unit tests
+      - name: Run CI and OpenSim helper unit tests (Shard ${{ matrix.shard_index }}/4)
+        env:
+          SHARD_INDEX: ${{ matrix.shard_index }}
+          SHARD_COUNT: "4"
         run: |
           set -euo pipefail
           stop_token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
@@ -177,9 +184,14 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          # Guardrail fixtures can take slightly over ten minutes on four-core runners.
-          # Keep both the subprocess and enclosing job bounded, with time to report failures.
-          python3 tools/ci/run_helper_tests.py --verbose --timeout 900 >"${log_file}" 2>&1 || status=$?
+          # Partition helper suites and large guardrail/audit modules across parallel matrix shards
+          # while keeping both the subprocess and enclosing job bounded.
+          python3 tools/ci/run_helper_tests.py \
+            --verbose \
+            --timeout 900 \
+            --shard-index "${SHARD_INDEX}" \
+            --shard-count "${SHARD_COUNT}" \
+            >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
@@ -1185,11 +1197,36 @@ jobs:
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
           SHARD_INDEX: ${{ matrix.shard_index }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
         run: |
+          SHARD_TIMINGS_ARGS=()
+          if [ "${RUN_REF}" = "refs/heads/main" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            SHARD_TIMINGS_ARGS=(
+              --write-shard-timings "build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
+              --commit-sha "${RUN_SHA}"
+              --provenance-workflow "${RUN_WORKFLOW}"
+              --provenance-run-id "${RUN_ID}"
+              --shard-index "${SHARD_INDEX}"
+              --shard-count 4
+            )
+          fi
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
-            --step-outcome "$STEP_OUTCOME"
+            --step-outcome "$STEP_OUTCOME" \
+            "${SHARD_TIMINGS_ARGS[@]}"
+
+      - name: Upload main per-shard app test timings
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-unit-tests-shard-timings-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}
+          path: build/reports/app-test-shard-timings-shard-${{ matrix.shard_index }}.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload app JUnit XML reports
         if: failure() || cancelled()

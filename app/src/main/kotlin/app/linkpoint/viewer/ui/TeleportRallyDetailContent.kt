@@ -45,6 +45,7 @@ internal fun TeleportRallyDetailContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
     val spacing = look.densityTokens.listSpacing
     val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
@@ -66,7 +67,7 @@ internal fun TeleportRallyDetailContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+            .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding)
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -168,7 +169,7 @@ internal fun TeleportRallyDetailContent(
                         fontWeight = FontWeight.SemiBold,
                         color = rallyStatusTint(status),
                         modifier = Modifier
-                            .padding(top = 4.dp)
+                            .padding(top = density.microSpacing)
                             .testTag("teleport_rally_group_${status.name.lowercase()}"),
                     )
                 }
@@ -176,7 +177,7 @@ internal fun TeleportRallyDetailContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = density.microSpacing)
                             .testTagForPersonId("teleport_rally_member", member.agentId),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing),

@@ -41,6 +41,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalUiSoundsTest {
@@ -991,7 +992,7 @@ class LocalUiSoundsTest {
         )
         assertTrue(
             "ViewerHost must wire notificationToneProvider into LocalUiSounds",
-            viewerHostSrc.contains("notificationToneProvider = { channel -> notificationToneUris.value[channel] }"),
+            viewerHostSrc.contains("notificationToneProvider = { channel -> with(host) { notificationToneUris.value[channel] } }"),
         )
         assertTrue(
             "ViewerHost must forward AlertBackgroundChannel to playUiSound for custom/silent per-channel tones",
@@ -1135,7 +1136,7 @@ class LocalUiSoundsTest {
     }
 
     @Test
-    fun `LINDEN_SALES custom tone and Silent muting apply to MONEY_INCREASE while preserving SL UUID priority and isolating MONEY_DECREASE`() = withTempDir { dir ->
+    fun `LINDEN_SALES custom tone applies to MONEY_INCREASE, explicit SL UUID overrides Silent, and MONEY_DECREASE is isolated`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
         val slSoundUuid = UUID.fromString("33333333-4444-4555-8666-777777777777")
@@ -1204,12 +1205,14 @@ class LocalUiSoundsTest {
         assertEquals(listOf(slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
-        // 3. Silent tone on LINDEN_SALES suppresses MONEY_INCREASE even when a custom SL UUID is set.
+        // 3. Explicit SL sound UUID overrides a Silent LINDEN_SALES tone
+        // (UiSoundRowEffectiveState precedence): the SL asset plays again
+        // and no Android tone player is created.
         clock.advance(500L)
         tones[BackgroundNotificationChannel.LINDEN_SALES] = Prefs.NOTIFICATION_TONE_SILENT
-        assertFalse(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         testScope.runCurrent()
-        assertEquals(1, slPlayedUuids.size)
+        assertEquals(listOf(slSoundUuid, slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
         // 4. MONEY_DECREASE remains unaffected by LINDEN_SALES Silent and INVENTORY_OFFERS custom tone.
@@ -1720,29 +1723,37 @@ class LocalUiSoundsTest {
         )
         val scope = liveIoTestScope()
         val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        // Advancing clock: every read moves 1s past the previous one, beyond the
+        // longest per-effect cooldown (300ms), so no concurrent worker can be
+        // cooldown-rejected by a bucket-mate that synthesized and played first.
+        val advancingClockMs = AtomicLong(1_000L)
         val sounds = LocalUiSounds(
             scope = scope,
             settings = settings,
             cacheDir = dir,
             poolFactory = { pool },
-            clockMs = { 1_000L },
+            clockMs = { advancingClockMs.addAndGet(1_000L) },
             ioDispatcher = liveIoTestDispatcher(),
             synthesizer = LocalUiSounds::synthesize,
         )
 
-        // Each effect gets its own cooldown bucket. Several effects share a default
-        // bucket, and with the fixed clock a worker delayed until a bucket-mate has
-        // synthesized, loaded, and played is cooldown-rejected by play() before it
-        // ever stages its own synthesis, so its sample never loads. That coupling is
-        // not what this test measures (cache pruning versus temp-file writes), and
-        // cooldown behaviour is covered by its own tests.
+        // Spread effects across every cooldown bucket. There are more effects
+        // than buckets, so a few bucket-mates are unavoidable; the advancing
+        // clock above keeps a delayed worker from being cooldown-rejected by a
+        // bucket-mate that synthesized, loaded, and played first, which would
+        // stop it staging its own synthesis so its sample never loads. That
+        // coupling is not what this test measures (cache pruning versus temp
+        // file writes), and cooldown behaviour is covered by its own tests.
         val isolatedBuckets = mapOf(
             UiSoundEffect.IM_RECEIVED to UiSoundCooldownBucket.PRIVATE_IM,
+            UiSoundEffect.VIP_FRIEND_IM to UiSoundCooldownBucket.VIP_FRIEND_IM,
+            UiSoundEffect.GROUP_CHAT_MESSAGE to UiSoundCooldownBucket.IM_AND_GROUPS,
+            UiSoundEffect.CONFERENCE_CHAT_MESSAGE to UiSoundCooldownBucket.PRIVATE_IM,
             UiSoundEffect.CHAT_MESSAGE to UiSoundCooldownBucket.LOCAL_CHAT,
             UiSoundEffect.GROUP_NOTICE to UiSoundCooldownBucket.IM_AND_GROUPS,
             UiSoundEffect.OFFER_RECEIVED to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
             UiSoundEffect.MONEY_INCREASE to UiSoundCooldownBucket.DEBIT_ALERT,
-            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.VIP_FRIEND_IM,
+            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
             UiSoundEffect.INVENTORY_UNPACKED to UiSoundCooldownBucket.EVENT_REMINDER,
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
@@ -1750,9 +1761,10 @@ class LocalUiSoundsTest {
             UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
+            UiSoundEffect.HEALTH_REDUCTION to UiSoundCooldownBucket.COMBAT_DAMAGE,
         )
         assertEquals(UiSoundEffect.entries.toSet(), isolatedBuckets.keys)
-        assertEquals(effectCount, isolatedBuckets.values.toSet().size)
+        assertEquals(UiSoundCooldownBucket.entries.toSet(), isolatedBuckets.values.toSet())
 
         try {
             val startGate = CountDownLatch(1)

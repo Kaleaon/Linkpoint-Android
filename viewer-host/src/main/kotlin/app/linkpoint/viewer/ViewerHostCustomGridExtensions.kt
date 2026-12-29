@@ -14,6 +14,7 @@ import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
+import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
@@ -387,6 +388,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             shoppingWishlistController.clearAccountAndAwait(accountScope)
         }
     }
+    inventoryOrganizationController.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!InventorySmartCollectionStore.matchesGrid(accountScope, gridCacheKey)) {
+            inventoryOrganizationController.clearAccountAndAwait(accountScope)
+        }
+    }
     cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
     offlineInventorySnapshotStore.clearGrid(gridCacheKey)
     cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey)
@@ -484,6 +491,11 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         }
         cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
         customGrids.value = updated
+        if (!removedCacheKeyInUse) {
+            if (prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(removedCacheKey))) {
+                unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
+            }
+        }
         savedAccounts.value = remainingSavedAccounts
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
@@ -523,6 +535,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
+                                inventoryOrganizationController.clearAccountAndAwait(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
                                 cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                 offlineInventorySnapshotStore.clearAccount(accountScope)

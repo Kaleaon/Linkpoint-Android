@@ -126,7 +126,11 @@ class ViewerHostAuroraWeatherController(
                 ),
             ).also { nextState = it }
         }
-        host.prefs.savePhototoolsSkyState(nextState)
+        // Only persist shared built-in sky presets and sun angles to global preferences;
+        // inventory EEP asset UUIDs and their display names are session-transient.
+        if (nextState.activeAssetId == null) {
+            host.prefs.savePhototoolsSkyState(nextState)
+        }
     }
 
     override suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
@@ -192,7 +196,12 @@ class ViewerHostAuroraWeatherController(
         val cleanName = UnifiedVisualPreset.sanitizeName(name)
         if (cleanName.isEmpty()) return null
         val sky = if (UnifiedPresetDomain.SKY in includeDomains) {
-            UnifiedSkySnapshot.from(host.phototoolsSkyState.value, host.weatherSettings.value.preset)
+            val skyState = host.phototoolsSkyState.value
+            UnifiedSkySnapshot.from(
+                skyState = skyState,
+                weatherPreset = host.weatherSettings.value.preset,
+                activeAssetGridKey = skyState.activeAssetId?.let { host.activeGridCacheKey.value },
+            )
         } else {
             null
         }
@@ -233,7 +242,12 @@ class ViewerHostAuroraWeatherController(
     ): UnifiedVisualPreset? {
         val existingPreset = host.unifiedVisualPresets.value.firstOrNull { it.id == id } ?: return null
         val sky = if (UnifiedPresetDomain.SKY in includeDomains) {
-            UnifiedSkySnapshot.from(host.phototoolsSkyState.value, host.weatherSettings.value.preset)
+            val skyState = host.phototoolsSkyState.value
+            UnifiedSkySnapshot.from(
+                skyState = skyState,
+                weatherPreset = host.weatherSettings.value.preset,
+                activeAssetGridKey = skyState.activeAssetId?.let { host.activeGridCacheKey.value },
+            )
         } else {
             null
         }
@@ -309,26 +323,32 @@ class ViewerHostAuroraWeatherController(
             } else {
                 val assetId = skySnapshot.activeAssetId
                 if (assetId != null) {
-                    val parsed = try {
-                        host.session.applySettingsAssetLocally(assetId)
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (parsed == null) {
+                    val expectedGridKey = skySnapshot.activeAssetGridKey?.trim().orEmpty()
+                    val currentGridKey = host.activeGridCacheKey.value.trim()
+                    if (expectedGridKey.isEmpty() || expectedGridKey != currentGridKey) {
                         skipped[UnifiedPresetDomain.SKY] = UnifiedPresetSkipReason.INVENTORY_ASSET_UNAVAILABLE
                     } else {
-                        val activeSample = host.session.environment.value.sample(System.currentTimeMillis() / 1000.0)
-                        val (azDeg, elDeg) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(activeSample.sky.sunRotation)
-                        setPhototoolsSkyPreset(
-                            preset = skySnapshot.activePreset.ifBlank { parsed.name },
-                            azimuthDeg = azDeg,
-                            elevationDeg = elDeg,
-                            activeAssetId = assetId,
-                        )
-                        setWeatherPreset(skySnapshot.weatherPreset)
-                        applied += UnifiedPresetDomain.SKY
+                        val parsed = try {
+                            host.session.applySettingsAssetLocally(assetId)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (parsed == null) {
+                            skipped[UnifiedPresetDomain.SKY] = UnifiedPresetSkipReason.INVENTORY_ASSET_UNAVAILABLE
+                        } else {
+                            val activeSample = host.session.environment.value.sample(System.currentTimeMillis() / 1000.0)
+                            val (azDeg, elDeg) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(activeSample.sky.sunRotation)
+                            setPhototoolsSkyPreset(
+                                preset = skySnapshot.activePreset.ifBlank { parsed.name },
+                                azimuthDeg = azDeg,
+                                elevationDeg = elDeg,
+                                activeAssetId = assetId,
+                            )
+                            setWeatherPreset(skySnapshot.weatherPreset)
+                            applied += UnifiedPresetDomain.SKY
+                        }
                     }
                 } else {
                     val resolvedSky = PhototoolsSkyPresets.resolveSkyForState(
@@ -451,4 +471,14 @@ class ViewerHostAuroraWeatherController(
         freeOffset = if (cameraRig.mode == CameraMode.FREE_PAN) cameraRig.freeOffset else Vec3.ZERO,
         rollDegrees = cameraRig.rollDegrees,
     )
+}
+
+internal fun ViewerHost.clearSessionTransientSkyState() {
+    phototoolsSkyState.update { current ->
+        if (current.activeAssetId != null) {
+            prefs.loadPhototoolsSkyState()
+        } else {
+            current
+        }
+    }
 }

@@ -109,6 +109,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     hopItineraryController.evictAccountInMemory(removedScope)
     hypergridPassportController.evictAccountInMemory(removedScope)
     shoppingWishlistController.evictAccountInMemory(removedScope)
+    inventoryOrganizationController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
     offlineInventorySnapshotStore.clearAccount(removedScope)
@@ -128,6 +129,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
         hopItineraryController.clearAccountAndAwait(removedScope)
         hypergridPassportController.clearAccountAndAwait(removedScope)
         shoppingWishlistController.clearAccountAndAwait(removedScope)
+        inventoryOrganizationController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }

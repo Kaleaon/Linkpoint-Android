@@ -484,8 +484,22 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
                 purgePriority = 26,
+                bytesUsedProvider = { runtime.inventorySmartCollectionStore.sharedLegacyBytesOnDisk() },
+                perGridBytesProvider = { runtime.inventorySmartCollectionStore.perGridBytesOnDisk() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
+                purgePriority = 27,
+                bytesUsedProvider = { runtime.inventoryItemTagStore.sharedLegacyBytesOnDisk() },
+                perGridBytesProvider = { runtime.inventoryItemTagStore.perGridBytesOnDisk() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+                purgePriority = 28,
                 bytesUsedProvider = { runtime.groupNoticeComposerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { runtime.groupNoticeComposerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,

@@ -11,6 +11,7 @@ import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DiscoveredTestClassKeysValueSource
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -637,6 +638,15 @@ android {
         } else {
             null
         }
+    val appKnownTestClassKeys =
+        if (configuredAppTestShard != null && hasAppTestSources) {
+            providers
+                .of(DiscoveredTestClassKeysValueSource::class) {
+                    parameters.testSourceDir.set(layout.projectDirectory.dir("src/test/kotlin"))
+                }.get()
+        } else {
+            emptyList()
+        }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
@@ -656,6 +666,7 @@ android {
                 shard = configuredAppTestShard,
                 timingManifestFile = appTestShardTimingManifestFile,
                 timingManifestContent = appTestShardTimingManifestContent,
+                knownTestClassKeys = appKnownTestClassKeys,
                 roborazziOnly = appRoborazziOnly,
                 excludeRoborazzi = appExcludeRoborazzi,
             )
