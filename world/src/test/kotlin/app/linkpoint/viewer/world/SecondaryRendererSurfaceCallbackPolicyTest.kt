@@ -394,4 +394,211 @@ class SecondaryRendererSurfaceCallbackPolicyTest {
         dispatcher.onStopped()
         assertTrue(posted.isEmpty())
     }
+
+    private class FakeSurfaceTexture(val name: String)
+
+    private class FakeTextureSurface(val texture: FakeSurfaceTexture) {
+        var valid: Boolean = true
+        var released: Boolean = false
+
+        fun release() {
+            released = true
+            valid = false
+        }
+    }
+
+    private class FakeTextureView(
+        var surfaceTexture: FakeSurfaceTexture?,
+        var isAvailable: Boolean,
+        val width: Int = 1080,
+        val height: Int = 1920,
+    ) {
+        var listener: Any? = null
+        var setListenerCalls: Int = 0
+        var clearListenerCalls: Int = 0
+    }
+
+    @Test
+    fun `offline studio TextureView attach manages Surface and SwapChain across replace resize detach and destroy`() {
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val createdSurfaces = mutableListOf<FakeTextureSurface>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { destroyedSwapChains += it },
+        )
+
+        val listenerToken = Any()
+        var attachedTextureView: FakeTextureView? = null
+        var attachedSurfaceTexture: FakeSurfaceTexture? = null
+        var attachedSurface: FakeTextureSurface? = null
+        var destroyed = false
+        var width = 1
+        var height = 1
+        var swapChainSeq = 0
+        var displayPowerStopCalls = 0
+        var gpuCacheFlushScheduleCalls = 0
+        val pendingGpuCacheFlush = true
+
+        fun releaseAttachedSurface() {
+            attachedSurface?.release()
+            attachedSurface = null
+            attachedSurfaceTexture = null
+        }
+
+        fun releaseAttachedSurfaceAndSwapChain() {
+            val _ = coordinator.onSurfaceDestroyed()
+            releaseAttachedSurface()
+        }
+
+        fun recreateSwapChain(surfaceTexture: FakeSurfaceTexture) {
+            if (destroyed) return
+            if (attachedSurfaceTexture === surfaceTexture && attachedSurface?.valid == true && coordinator.windowSwapChain != null) {
+                return
+            }
+            releaseAttachedSurfaceAndSwapChain()
+            val surface = FakeTextureSurface(surfaceTexture).also { createdSurfaces += it }
+            attachedSurfaceTexture = surfaceTexture
+            attachedSurface = surface
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("${surfaceTexture.name}-${++swapChainSeq}") }
+        }
+
+        fun attach(textureView: FakeTextureView) {
+            if (destroyed) return
+            if (attachedTextureView === textureView) return
+            SurfaceCallbackPolicy.attach(
+                previousSurface = attachedTextureView,
+                newSurface = textureView,
+                holderOf = { it },
+                removeCallback = { view ->
+                    if (view.listener === listenerToken) {
+                        view.listener = null
+                        view.clearListenerCalls++
+                    }
+                },
+                addCallback = { view ->
+                    view.listener = listenerToken
+                    view.setListenerCalls++
+                },
+                onReplaceSurface = {
+                    releaseAttachedSurfaceAndSwapChain()
+                },
+                onAttachSurface = { next ->
+                    attachedTextureView = next
+                },
+            )
+            val existingTexture = textureView.surfaceTexture
+            if (textureView.isAvailable && existingTexture != null) {
+                width = textureView.width.coerceAtLeast(1)
+                height = textureView.height.coerceAtLeast(1)
+                recreateSwapChain(existingTexture)
+            }
+        }
+
+        fun onSurfaceTextureAvailable(surfaceTexture: FakeSurfaceTexture, nextWidth: Int, nextHeight: Int) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, attachedTextureView?.surfaceTexture)) {
+                return
+            }
+            width = nextWidth.coerceAtLeast(1)
+            height = nextHeight.coerceAtLeast(1)
+            recreateSwapChain(surfaceTexture)
+        }
+
+        fun onSurfaceTextureSizeChanged(surfaceTexture: FakeSurfaceTexture, nextWidth: Int, nextHeight: Int) {
+            val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return
+            width = nextWidth.coerceAtLeast(1)
+            height = nextHeight.coerceAtLeast(1)
+        }
+
+        fun onSurfaceTextureDestroyed(surfaceTexture: FakeSurfaceTexture): Boolean {
+            val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return true
+            displayPowerStopCalls++
+            releaseAttachedSurfaceAndSwapChain()
+            if (pendingGpuCacheFlush) {
+                gpuCacheFlushScheduleCalls++
+            }
+            return true
+        }
+
+        val textureA = FakeSurfaceTexture("A")
+        val viewA = FakeTextureView(surfaceTexture = textureA, isAvailable = true, width = 720, height = 900)
+        val textureB = FakeSurfaceTexture("B")
+        val viewB = FakeTextureView(surfaceTexture = null, isAvailable = false, width = 1080, height = 1350)
+
+        // 1. Initial attach with an already-available TextureView creates Surface + SwapChain immediately.
+        attach(viewA)
+        val swapChainA = coordinator.windowSwapChain
+        val surfaceA = attachedSurface
+        assertNotNull(swapChainA)
+        assertNotNull(surfaceA)
+        assertSame(listenerToken, viewA.listener)
+        assertEquals(1, viewA.setListenerCalls)
+        assertEquals(720, width)
+        assertEquals(900, height)
+
+        // 2. Recomposition passing the same TextureView is idempotent.
+        attach(viewA)
+        assertSame(swapChainA, coordinator.windowSwapChain)
+        assertSame(surfaceA, attachedSurface)
+        assertEquals(1, createdSurfaces.size)
+        assertTrue(destroyedSwapChains.isEmpty())
+
+        // 3. Re-entrant onSurfaceTextureAvailable for the same SurfaceTexture does not recreate Surface/SwapChain.
+        onSurfaceTextureAvailable(textureA, 720, 900)
+        assertSame(swapChainA, coordinator.windowSwapChain)
+        assertSame(surfaceA, attachedSurface)
+        assertEquals(1, createdSurfaces.size)
+
+        // 4. Replacing with an unavailable TextureView B detaches A, retires swapChainA, and releases surfaceA.
+        attach(viewB)
+        assertNull(viewA.listener)
+        assertEquals(1, viewA.clearListenerCalls)
+        assertSame(listenerToken, viewB.listener)
+        assertNull(coordinator.windowSwapChain)
+        assertNull(attachedSurface)
+        assertTrue("Replaced TextureView Surface must be released immediately", surfaceA!!.released)
+        assertEquals(listOf(swapChainA), destroyedSwapChains)
+
+        // 5. TextureView B becomes available and resizes.
+        viewB.surfaceTexture = textureB
+        viewB.isAvailable = true
+        onSurfaceTextureAvailable(textureB, 1080, 1350)
+        val swapChainB = coordinator.windowSwapChain
+        val surfaceB = attachedSurface
+        assertNotNull(swapChainB)
+        assertNotNull(surfaceB)
+        assertFalse(surfaceB!!.released)
+
+        onSurfaceTextureSizeChanged(textureB, 900, 1125)
+        assertEquals(900, width)
+        assertEquals(1125, height)
+
+        // 6. Stale callbacks from textureA do not disturb textureB, and stale destroy still returns true.
+        onSurfaceTextureAvailable(textureA, 640, 480)
+        onSurfaceTextureSizeChanged(textureA, 640, 480)
+        assertTrue(onSurfaceTextureDestroyed(textureA))
+        assertSame(swapChainB, coordinator.windowSwapChain)
+        assertSame(surfaceB, attachedSurface)
+        assertFalse(surfaceB.released)
+        assertEquals(900, width)
+        assertEquals(1125, height)
+        assertEquals(0, displayPowerStopCalls)
+        assertEquals(0, gpuCacheFlushScheduleCalls)
+
+        // 7. Active onSurfaceTextureDestroyed retires SwapChain and releases Surface before returning true.
+        assertTrue(onSurfaceTextureDestroyed(textureB))
+        assertNull(coordinator.windowSwapChain)
+        assertNull(attachedSurface)
+        assertTrue("Detached TextureView Surface must be released before returning true", surfaceB.released)
+        assertEquals(listOf(swapChainA, swapChainB), destroyedSwapChains)
+        assertEquals(1, displayPowerStopCalls)
+        assertEquals(1, gpuCacheFlushScheduleCalls)
+
+        // 8. Post-destroy callback performs zero mutations and returns true.
+        destroyed = true
+        assertTrue(onSurfaceTextureDestroyed(textureB))
+        assertEquals(1, displayPowerStopCalls)
+        assertEquals(1, gpuCacheFlushScheduleCalls)
+    }
 }

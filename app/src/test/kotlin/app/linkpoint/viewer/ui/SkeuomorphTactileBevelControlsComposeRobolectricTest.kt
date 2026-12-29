@@ -1896,7 +1896,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
 
         composeRule.setContent {
             val palette = if (useLight) lightPalette() else darkPalette()
-            LinkpointTheme(palette = palette, layout = activePack, highContrast = highContrast) {
+            LinkpointTheme(palette = palette, layout = activePack, highContrastOverride = highContrast) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

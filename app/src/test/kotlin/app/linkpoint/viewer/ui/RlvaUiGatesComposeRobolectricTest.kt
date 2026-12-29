@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -170,6 +171,72 @@ class RlvaUiGatesComposeRobolectricTest {
 
         assertFalse(host.rlvaEnabled.value)
         composeRule.onNodeWithTag("rlva_locked_disable").assertDoesNotExist()
+    }
+
+    @Test
+    fun mapScreenShowMinimapLockBlocksMiniSubViewWhileKeepingWorldMapUsable() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("rlva_map_showminimap_lock_prefs")
+        setSessionFlow<RegionInfo?>(
+            host.session,
+            "_region",
+            RegionInfo(name = "Sandbox Region", access = 13, handle = 1099511628032000L),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@showminimap=n")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MapScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // World Map sub-view remains accessible under @showminimap=n.
+        val _ = composeRule.onNodeWithTag("map_world_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertDoesNotExist()
+        composeRule.onNodeWithTag("map_mini_view").assertDoesNotExist()
+
+        // Selecting the Mini-Map sub-view hides MiniMapView and shows the RLVa locked placeholder.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
+        composeRule.waitForIdle()
+
+        val lockedTitle = app.getString(R.string.world_rlva_minimap_locked_title)
+        val lockedMessage = app.getString(R.string.world_rlva_minimap_locked_message)
+        composeRule.onNodeWithTag("map_mini_view").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(lockedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(lockedMessage).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_locked_disable").assertIsDisplayed()
+
+        // Switching back to the World Map sub-view keeps it usable while @showminimap=n is active.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_world_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertDoesNotExist()
+
+        // Emergency clear on the Mini-Map sub-view restores MiniMapView while keeping RLVa enabled.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.rlvaEnabled.value)
+        assertTrue(host.session.rlva.canShowMinimap())
+        composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
+
+        // Live re-lock hides MiniMapView again, and Disable RLVa unlocks it and turns off RLVa.
+        applyRlvaCommand(host, "@showminimap=n")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("map_mini_view").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rlva_locked_disable").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(host.rlvaEnabled.value)
+        composeRule.onNodeWithTag("rlva_locked_disable").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
     }
 
     @Test

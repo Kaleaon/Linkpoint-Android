@@ -135,6 +135,7 @@ class StudioPlanRezCoordinator(
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
+            promotedTextureIds = verifiedManifest?.promotedTextureUuids()?.keys.orEmpty(),
         )
     }
 
@@ -203,17 +204,20 @@ class StudioPlanRezCoordinator(
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
                 val matchesLiveCurrent = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV3 = !matchesLiveCurrent &&
+                val matchesLiveV4 = !matchesLiveCurrent &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV4(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV3 = !matchesLiveCurrent && !matchesLiveV4 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV3(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV3 &&
+                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 &&
+                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
                 val remoteChanged = record.lastLivePropertyHash != null &&
-                    !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
+                    !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
@@ -345,6 +349,7 @@ class StudioPlanRezCoordinator(
                 hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
                 hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
                 hasObjectMediaCapability = session.hasObjectMediaCapability,
+                promotedTextureIds = initialPromotedTextures.keys,
             ),
         )
 
@@ -362,6 +367,7 @@ class StudioPlanRezCoordinator(
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
+            promotedTextureIds = initialPromotedTextures.keys,
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
@@ -389,6 +395,7 @@ class StudioPlanRezCoordinator(
         )
         val uploadPlan = preparedUploads.uploadPlan
         val bundledTextureIds = preparedUploads.bundledTextureIds
+        val bundledSculptIds = preparedUploads.bundledSculptIds
         val bundledMaterialIds = preparedUploads.bundledMaterialIds
         val textureUploadQueue = preparedUploads.textureUploadQueue
         val materialUploadQueue = preparedUploads.materialUploadQueue
@@ -680,6 +687,7 @@ class StudioPlanRezCoordinator(
                         projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = true,
                         pendingMaterials = pendingMaterials,
+                        bundledSculptIds = bundledSculptIds,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {
@@ -834,6 +842,7 @@ class StudioPlanRezCoordinator(
                         projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = false,
                         pendingMaterials = pendingMaterials,
+                        bundledSculptIds = bundledSculptIds,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
                     if (flags.usePhysics || flags.isTemporary) {

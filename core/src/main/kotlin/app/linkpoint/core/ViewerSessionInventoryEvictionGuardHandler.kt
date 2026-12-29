@@ -447,6 +447,7 @@ internal fun ViewerSession.inventoryRepository(): InventoryRepository {
             aisClient = ais,
             udpDataSource = udpInventoryDataSource,
             onUdpFolderMutated = ::incrementInventoryFolderVersion,
+            mutationGate = createInventoryMutationGate(),
         )
         cachedInventoryRepo = repo
         cachedInventoryAisUrl = aisUrl
