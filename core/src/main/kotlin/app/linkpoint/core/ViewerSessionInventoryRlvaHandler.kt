@@ -807,8 +807,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
         }
     }
     if (rlvaReleased && rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
     val initialSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
     var committedStackableOrder = if (wearablesChanged) {
@@ -1271,8 +1270,7 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
         rlva.releaseObject(id)
     }
     if (rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
 
     val staleLinks = findStaleCofLinkIds(cofId, expandedDetachedIds)
