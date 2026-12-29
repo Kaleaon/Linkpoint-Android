@@ -1933,6 +1933,9 @@
     <string name="settings_keyword_alerts_input_hint">キーワードはカンマまたは改行で区切ってください</string>
     <string name="settings_keyword_alerts_input_label">キーワード</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, 音楽, イベント, テレポート</string>
+    <string name="settings_keyword_alerts_negative_hint">一致した場合にグループ通知音、音声読み上げ、プッシュ通知を抑制します</string>
+    <string name="settings_keyword_alerts_negative_label">ミュート中のスパムキーワード（共通）</string>
+    <string name="settings_keyword_alerts_negative_placeholder">プレゼント, 抽選, 登録</string>
     <string name="settings_keyword_alerts_preview_body">やあ Kalea、広場でライブ音楽イベントが5分後に始まるよ！</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
