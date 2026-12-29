@@ -180,7 +180,6 @@
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",
     "WorldViewportLabelsAndReticle.kt",
-    "components/FrutigerAeroNativeControls.kt",
     "components/LiquidGlassShaders.kt",
     "components/RetroBevelAndSurfaceModifiers.kt",
     "components/SkinRadioControl.kt",
