@@ -470,6 +470,7 @@ class BomLayerManagerLogicTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceVisualParamSlider.kt",
         )
         for (relPath in files) {
             val file = resolveAppFile(relPath)
