@@ -4346,6 +4346,8 @@ class InventoryMutationsSessionTest {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val baseHttp = buildTestHttp(includeAis = true, calls = calls)
                 var aisCreateLinkBatchCalls = 0
+                var cofServerVersion = 1
+                val cofServerItems = CopyOnWriteArrayList<Map<String, Any>>()
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
@@ -4366,7 +4368,7 @@ class InventoryMutationsSessionTest {
                             if (folderId == currentOutfitId || folderId == outfitFolderId) {
                                 calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
                                 val items = if (folderId == currentOutfitId) {
-                                    emptyList()
+                                    cofServerItems.toList()
                                 } else {
                                     outfitItemIds.mapIndexed { idx, id ->
                                         mapOf(
@@ -4385,7 +4387,7 @@ class InventoryMutationsSessionTest {
                                         mapOf(
                                             "folder_id" to folderId,
                                             "owner_id" to UUID(0, 1),
-                                            "version" to 1,
+                                            "version" to if (folderId == currentOutfitId) cofServerVersion else 1,
                                             "descendents" to items.size,
                                             "categories" to emptyList<Any>(),
                                             "items" to items,
@@ -4411,11 +4413,23 @@ class InventoryMutationsSessionTest {
                                         "item_id" to linkId,
                                         "linked_id" to targetId,
                                     )
+                                    if (targetId is UUID) {
+                                        cofServerItems += mapOf(
+                                            "item_id" to linkId,
+                                            "parent_id" to currentOutfitId,
+                                            "name" to (entryMap["name"] as? String ?: ""),
+                                            "type" to (entryMap["type"] as? Int ?: 24),
+                                            "inv_type" to (entryMap["inv_type"] as? Int ?: 6),
+                                            "flags" to 0,
+                                            "asset_id" to targetId,
+                                        )
+                                    }
                                 }
+                                cofServerVersion = 51
                                 val respXml = Llsd.toXml(
                                     mapOf(
                                         "category_id" to currentOutfitId,
-                                        "_updated_category_versions" to mapOf(currentOutfitId.toString() to 51),
+                                        "_updated_category_versions" to mapOf(currentOutfitId.toString() to cofServerVersion),
                                         "_embedded" to mapOf("links" to embeddedLinks),
                                     ),
                                 )
@@ -4439,7 +4453,16 @@ class InventoryMutationsSessionTest {
                 sim.awaitCondition(what = "3 LinkInventoryItem packets") {
                     sim.received.count { it == Msg.LinkInventoryItem } >= 3
                 }
-                assertEquals(2, aisCreateLinkBatchCalls)
+                assertEquals(
+                    "Chunk 1 (1 call) + chunk 2 initial attempt and ${AisClient.DEFAULT_MAX_RETRY_ATTEMPTS} same-tid 503 retries",
+                    1 + 1 + AisClient.DEFAULT_MAX_RETRY_ATTEMPTS,
+                    aisCreateLinkBatchCalls,
+                )
+                val chunk2Urls = calls
+                    .filter { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId") }
+                    .drop(1)
+                    .map { it.url }
+                assertEquals("All chunk-2 503 retries must reuse the exact same ?tid= URL", 1, chunk2Urls.toSet().size)
                 assertEquals(3, sim.received.count { it == Msg.LinkInventoryItem })
                 assertEquals(
                     "Post-UDP folder version (51 + 3 = 54) must not be rolled back by pre-UDP AIS categoryVersions (51)",
