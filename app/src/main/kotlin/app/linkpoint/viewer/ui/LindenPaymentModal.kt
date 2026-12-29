@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -67,11 +69,11 @@ import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
@@ -605,19 +607,22 @@ private fun PaymentTargetRecipientHeader(
             modifier = Modifier.testTag("payment_recipient_uuid"),
         )
         if (verifyingRecipientName) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     if (nameLookupTimedOut) {
                         R.string.commerce_linden_payment_modal_verifying_recipient_timeout
                     } else {
                         R.string.commerce_linden_payment_modal_verifying_recipient_hint
                     },
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (nameLookupTimedOut) cs.error else cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("payment_recipient_verification_status"),
+                tone = if (nameLookupTimedOut) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("payment_recipient_verification_status"),
             )
             ThemedButton(
                 enabled = isConnected,
@@ -738,8 +743,8 @@ internal fun PaymentTargetSummaryCard(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Text(
-                text = if (dailyCapLinden > 0) {
+            ThemedInlineStatusBanner(
+                message = if (dailyCapLinden > 0) {
                     stringResource(
                         R.string.commerce_spend_today_with_cap,
                         todayOutflowLinden,
@@ -751,8 +756,13 @@ internal fun PaymentTargetSummaryCard(
                         todayOutflowLinden,
                     )
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                tone = if (exceedsDailyCap) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("payment_daily_spend_summary"),
             )
         }
@@ -1298,11 +1308,11 @@ private fun BalanceGuardrailSummaryCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (isOverBudget) {
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.error,
-                        modifier = Modifier.linkpointAssertiveAlert(),
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.transactions_daily_budget_over, overBy),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
                     )
                 }
             } else {
