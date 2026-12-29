@@ -824,5 +824,6 @@ class ViewerHost private constructor(
         wireAudioAndVoiceCollectors()
         wireWearAndShortcutCollectors()
         scheduleStartupPendingGridStoragePurgeDrain()
+        safUriGrantReleaser.scheduleStartupReconciliation()
     }
 }

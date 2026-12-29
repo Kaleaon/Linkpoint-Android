@@ -16,8 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +67,6 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -83,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
@@ -443,6 +441,14 @@ fun GridSplashPanel(
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
+            onBackOverride = {
+                if (webController.canGoBack) {
+                    webController.goBack()
+                    true
+                } else {
+                    false
+                }
+            },
             overlayTestTag = "grid_splash_web_dialog_overlay",
             scrimTestTag = "grid_splash_web_dialog_scrim",
         ) { headerFocusRequester, dismissOverlay ->
@@ -863,7 +869,7 @@ internal fun SlurlWebViewErrorFallback(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                .compactChromeAdaptiveVerticalScroll()
                 .padding(LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,

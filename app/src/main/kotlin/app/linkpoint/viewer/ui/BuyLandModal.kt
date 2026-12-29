@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,7 +57,6 @@ import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -75,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -357,7 +355,7 @@ fun EstateCovenantViewer(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                            .compactChromeAdaptiveVerticalScroll()
                             .padding(LocalLinkpointDensity.current.cardPadding),
                     )
                 }

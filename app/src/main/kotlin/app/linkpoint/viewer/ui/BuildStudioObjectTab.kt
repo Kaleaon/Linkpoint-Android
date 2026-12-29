@@ -49,7 +49,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
-import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -99,6 +99,7 @@ internal fun BuildStudioObjectTab(
     onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
     transformClipboard: BuildTransformClipboard? = null,
     onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
+    resetRevision: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -114,11 +115,11 @@ internal fun BuildStudioObjectTab(
     var committedDesc by remember(selectedObject.localId, inspectDescription) {
         mutableStateOf(baselineDesc)
     }
-    var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(baselineName)
+    var name by remember(selectedObject.localId, inspectName, defaultObjectName, resetRevision) {
+        mutableStateOf(committedName)
     }
-    var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(baselineDesc)
+    var desc by remember(selectedObject.localId, inspectDescription, resetRevision) {
+        mutableStateOf(committedDesc)
     }
     val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
     androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
@@ -965,7 +966,7 @@ internal fun BuildStudioAddItemDialog(
                 )
             } else {
                 Column(
-                    modifier = Modifier.fillMaxWidth().then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                    modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     for (invItem in candidates) {

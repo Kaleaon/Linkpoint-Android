@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +45,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -58,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -199,7 +197,7 @@ private fun DetailHydratingSkeleton(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .compactChromeAdaptiveVerticalScroll(),
     ) {
         SkeletonDetail(modifier = Modifier.fillMaxWidth())
     }
@@ -216,7 +214,7 @@ internal fun DetailEmptySummaryCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
+            .compactChromeAdaptiveVerticalScroll()
             .testTag("detail_inspector_empty"),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
@@ -274,7 +272,7 @@ internal fun ChatDetailInspector(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
+            .compactChromeAdaptiveVerticalScroll()
             .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())
             .testTag("detail_inspector_chat"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
@@ -973,7 +971,7 @@ internal fun InventoryDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1364,7 +1362,7 @@ internal fun OutfitsDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1698,10 +1696,9 @@ internal fun ObjectsDetailInspector(
         val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
-        val props = liveProps
-        val isForSale = !selected.isAvatar && (props?.isForSale ?: selected.isForSale)
-        val salePrice = if (props?.isForSale == true) props.salePrice else selected.salePrice
-        val saleType = if (props?.isForSale == true) props.saleType else selected.saleType
+        val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
+        val salePrice = if (liveProps?.isForSale == true) liveProps.salePrice else selected.salePrice
+        val saleType = if (liveProps?.isForSale == true) liveProps.saleType else selected.saleType
         val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
@@ -1709,7 +1706,7 @@ internal fun ObjectsDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1858,7 +1855,7 @@ internal fun ParcelDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
+                .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {

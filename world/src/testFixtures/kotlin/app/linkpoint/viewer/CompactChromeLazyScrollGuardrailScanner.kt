@@ -3,10 +3,11 @@ package app.linkpoint.viewer
 import java.io.File
 
 /**
- * Fast JVM static CI guardrail scanner enforcing that adaptive chrome shells ([ThemedToolPanel]
- * and [ThemedBottomSheet] with `compactHeightScrollAdaptive = true`, the default) never wrap
- * an unguarded `LazyColumn` or `LazyVerticalGrid` that would crash with `IllegalStateException`
- * when `LocalCompactChromeUnifiedScroll` switches the enclosing shell to `Modifier.verticalScroll`.
+ * Fast JVM static CI guardrail scanner enforcing that adaptive chrome shells ([ThemedToolPanel],
+ * [ThemedBottomSheet], and [ThemedDialog] with `compactHeightScrollAdaptive = true`, the default)
+ * never wrap an unguarded `LazyColumn`, `LazyVerticalGrid`, `ResponsiveLazyColumn`, or
+ * `verticalScroll` that would crash with `IllegalStateException` when
+ * `LocalCompactChromeUnifiedScroll` switches the enclosing shell to `Modifier.verticalScroll`.
  *
  * Placed in `world/src/testFixtures` alongside [ResponsiveTwoPaneMovableScanner] so guardrail
  * tests remain fast, self-contained, and compliant with `tools/ci/check_source_scraping_tests.py`.
@@ -43,8 +44,12 @@ object CompactChromeLazyScrollGuardrailScanner {
     )
     private val ELSE_KEYWORD_RE = Regex("""\belse\b""")
     private val IF_KEYWORD_RE = Regex("""\bif\s*\(""")
+    private val HAS_BOUNDED_HEIGHT_RE = Regex("""\bconstraints\.hasBoundedHeight\b""")
     private val DERIVED_NEGATED_SCROLL_FLAG_RE = Regex(
         """\bval\s+([A-Za-z_]\w*)\s*=\s*(?:![A-Za-z_]\w*(?:UnifiedScroll|unifiedScroll)|shouldUseOwn\w*Scroll\s*\()""",
+    )
+    private val DERIVED_BOUNDED_HEIGHT_FLAG_RE = Regex(
+        """\bval\s+([A-Za-z_]\w*)\s*=\s*[^;\n]*constraints\.hasBoundedHeight""",
     )
     private val COMPOSABLE_FUN_RE = Regex(
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
@@ -260,6 +265,7 @@ object CompactChromeLazyScrollGuardrailScanner {
                 shellName = shellName,
                 shellLine = shellLine,
                 targetFileName = fileName,
+                isAdaptive = isAdaptive,
                 isScrollingDialog = isScrollingDialog,
                 body = inlineBody,
                 bodyStartOffset = bodyStart,
@@ -293,6 +299,7 @@ object CompactChromeLazyScrollGuardrailScanner {
                             shellName = shellName,
                             shellLine = shellLine,
                             targetFileName = helper.fileName,
+                            isAdaptive = isAdaptive,
                             isScrollingDialog = isScrollingDialog,
                             body = inlineHelperBody,
                             bodyStartOffset = helper.bodyStart,
@@ -323,6 +330,7 @@ object CompactChromeLazyScrollGuardrailScanner {
         shellName: String,
         shellLine: Int,
         targetFileName: String,
+        isAdaptive: Boolean,
         isScrollingDialog: Boolean,
         body: String,
         bodyStartOffset: Int,
@@ -332,26 +340,41 @@ object CompactChromeLazyScrollGuardrailScanner {
     ) {
         val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
 
-        for (lazyMatch in LAZY_CALL_RE.findAll(body)) {
-            val lazyName = lazyMatch.groupValues[1]
-            val (lazyArgs, _, _) = extractCallArgsAndTrailingLambda(body, lazyMatch.range.last)
-            if (GUARDED_LAZY_ARGS_RE.containsMatchIn(lazyArgs)) continue
-            if (isGuardedByUnifiedScrollBranch(body, lazyMatch.range.first)) continue
+        if (isAdaptive) {
+            for (lazyMatch in LAZY_CALL_RE.findAll(body)) {
+                val lazyName = lazyMatch.groupValues[1]
+                val (lazyArgs, _, _) = extractCallArgsAndTrailingLambda(body, lazyMatch.range.last)
+                if (GUARDED_LAZY_ARGS_RE.containsMatchIn(lazyArgs)) continue
+                if (isGuardedByUnifiedScrollBranch(body, lazyMatch.range.first)) continue
 
-            val lazyLine = lineNumberAt(fullMaskedSource, bodyStartOffset + lazyMatch.range.first)
-            val locationPrefix = if (targetFileName == shellFileName) {
-                "$shellFileName:$lazyLine"
-            } else {
-                "$shellFileName:$shellLine -> $targetFileName:$lazyLine"
+                val lazyLine = lineNumberAt(fullMaskedSource, bodyStartOffset + lazyMatch.range.first)
+                val locationPrefix = if (targetFileName == shellFileName) {
+                    "$shellFileName:$lazyLine"
+                } else {
+                    "$shellFileName:$shellLine -> $targetFileName:$lazyLine"
+                }
+                violations += "$locationPrefix nests unguarded $lazyName inside $shellName " +
+                    "(line $shellLine)$helperSuffix without CompactChromeAdaptiveList, " +
+                    "CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
             }
-            violations += "$locationPrefix nests unguarded $lazyName inside $shellName " +
-                "(line $shellLine)$helperSuffix without CompactChromeAdaptiveList, " +
-                "CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
         }
 
         for (scrollMatch in VERTICAL_SCROLL_RE.findAll(body)) {
-            if (!isScrollingDialog && isGuardedByUnifiedScrollBranch(body, scrollMatch.range.first)) continue
-            if (!isScrollingDialog && isBoundedModifierChain(body, scrollMatch.range.first)) continue
+            if (isScrollingDialog) {
+                val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
+                val locationPrefix = if (targetFileName == shellFileName) {
+                    "$shellFileName:$scrollLine"
+                } else {
+                    "$shellFileName:$shellLine -> $targetFileName:$scrollLine"
+                }
+                violations += "$locationPrefix nests verticalScroll inside scrolling $shellName " +
+                    "(line $shellLine)$helperSuffix; remove the inner verticalScroll or set scrollableBody = false."
+                continue
+            }
+
+            if (!isAdaptive) continue
+            if (isGuardedByUnifiedScrollBranch(body, scrollMatch.range.first)) continue
+            if (isBoundedModifierChain(body, scrollMatch.range.first)) continue
 
             val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
             val locationPrefix = if (targetFileName == shellFileName) {
@@ -359,20 +382,17 @@ object CompactChromeLazyScrollGuardrailScanner {
             } else {
                 "$shellFileName:$shellLine -> $targetFileName:$scrollLine"
             }
-            violations += if (isScrollingDialog) {
-                "$locationPrefix nests verticalScroll inside scrolling $shellName " +
-                    "(line $shellLine)$helperSuffix; remove the inner verticalScroll or set scrollableBody = false."
-            } else {
-                "$locationPrefix nests unguarded verticalScroll inside adaptive $shellName " +
-                    "(line $shellLine)$helperSuffix without LocalCompactChromeUnifiedScroll guard or explicit heightIn/height bounds."
-            }
+            violations += "$locationPrefix nests unguarded verticalScroll inside adaptive $shellName " +
+                "(line $shellLine)$helperSuffix; use Modifier.compactChromeAdaptiveVerticalScroll, " +
+                "guard with LocalCompactChromeUnifiedScroll, or bound height with heightIn/height."
         }
     }
 
     /**
      * Returns `true` when the modifier chain immediately preceding `.verticalScroll(` at
      * [scrollOffset] already bounds the container's height (e.g., `heightIn(...)`,
-     * `viewportBoundedHeightIn(...)`, or `.height(...)`).
+     * `viewportBoundedHeightIn(...)`, or `.height(...)`), preventing infinite max-height crashes
+     * inside an ancestor unified vertical scroll.
      */
     private fun isBoundedModifierChain(body: String, scrollOffset: Int): Boolean {
         var i = scrollOffset - 1
@@ -393,20 +413,31 @@ object CompactChromeLazyScrollGuardrailScanner {
     }
 
     /**
-     * Returns `true` when [body] reads `LocalCompactChromeUnifiedScroll` before [lazyOffset] and
+     * Returns `true` when [body] reads `LocalCompactChromeUnifiedScroll` (or checks
+     * `constraints.hasBoundedHeight` in a `BoxWithConstraints`) before [lazyOffset] and
      * [lazyOffset] is lexically inside an active `else` branch (e.g. `if (unifiedScroll) { ... } else { ... }`)
-     * or negated `if` branch (e.g. `if (!unifiedScroll) { ... }`), using brace-depth scope tracking
+     * or negated/bounded `if` branch (e.g. `if (!unifiedScroll) { ... }` or a local boolean derived
+     * from `!hostUnifiedScroll` / `constraints.hasBoundedHeight`), using brace-depth scope tracking
      * so closed `if`/`else` blocks never suppress later unguarded scroll containers.
      */
     private fun isGuardedByUnifiedScrollBranch(body: String, lazyOffset: Int): Boolean {
         val prefix = body.substring(0, lazyOffset)
-        if (!UNIFIED_SCROLL_ELSE_BRANCH_RE.containsMatchIn(prefix)) return false
+        val hasUnifiedRef = UNIFIED_SCROLL_ELSE_BRANCH_RE.containsMatchIn(prefix)
+        val hasBoundedHeightRef = HAS_BOUNDED_HEIGHT_RE.containsMatchIn(prefix)
+        if (!hasUnifiedRef && !hasBoundedHeightRef) return false
 
-        val derivedNegatedFlags = collectDerivedNegatedUnifiedScrollFlags(prefix)
+        val derivedNegatedFlags = if (hasUnifiedRef) collectDerivedNegatedUnifiedScrollFlags(prefix) else emptySet()
+        val derivedBoundedHeightFlags = if (hasBoundedHeightRef) {
+            DERIVED_BOUNDED_HEIGHT_FLAG_RE.findAll(prefix).map { it.groupValues[1] }.toSet()
+        } else {
+            emptySet()
+        }
 
-        for (elseMatch in ELSE_KEYWORD_RE.findAll(prefix)) {
-            if (isOffsetInsideBranchScope(body, elseMatch.range.last + 1, lazyOffset, stopAtElse = false)) {
-                return true
+        if (hasUnifiedRef) {
+            for (elseMatch in ELSE_KEYWORD_RE.findAll(prefix)) {
+                if (isOffsetInsideBranchScope(body, elseMatch.range.last + 1, lazyOffset, stopAtElse = false)) {
+                    return true
+                }
             }
         }
 
@@ -415,12 +446,22 @@ object CompactChromeLazyScrollGuardrailScanner {
             val closeParenIdx = findMatchingDelimiter(body, openParenIdx, '(', ')')
             if (closeParenIdx < 0 || closeParenIdx >= lazyOffset) continue
             val condition = body.substring(openParenIdx + 1, closeParenIdx)
-            val isNegated = condition.contains("!") ||
-                condition.contains("== false") ||
-                derivedNegatedFlags.any { flag ->
-                    Regex("""\b${Regex.escape(flag)}\b""").containsMatchIn(condition)
-                }
-            if (isNegated && isOffsetInsideBranchScope(body, closeParenIdx + 1, lazyOffset, stopAtElse = true)) {
+            val isGuardedByUnified = hasUnifiedRef && (
+                condition.contains("!") ||
+                    condition.contains("== false") ||
+                    derivedNegatedFlags.any { flag ->
+                        Regex("""\b${Regex.escape(flag)}\b""").containsMatchIn(condition)
+                    }
+                )
+            val isGuardedByBoundedHeight = hasBoundedHeightRef && (
+                HAS_BOUNDED_HEIGHT_RE.containsMatchIn(condition) ||
+                    derivedBoundedHeightFlags.any { flag ->
+                        Regex("""\b${Regex.escape(flag)}\b""").containsMatchIn(condition)
+                    }
+                )
+            if ((isGuardedByUnified || isGuardedByBoundedHeight) &&
+                isOffsetInsideBranchScope(body, closeParenIdx + 1, lazyOffset, stopAtElse = true)
+            ) {
                 return true
             }
         }

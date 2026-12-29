@@ -287,6 +287,8 @@ class GlesWorldRenderer(
     internal val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
     internal val riggedMeshCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, IntArray>()
     internal var jellyDollSilhouetteBufs: List<GlesMeshBuffer>? = null
+    internal val pendingRetiredJellyDollSilhouetteBufs: MutableSet<GlesMeshBuffer> =
+        DeferredSharedBufferRetirement.newPendingSet()
     internal val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
@@ -646,6 +648,7 @@ class GlesWorldRenderer(
     @Volatile internal var frustumCuller: FrustumCuller? = null
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
+    internal var lastJellyDollStateVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
@@ -1291,6 +1294,7 @@ class GlesWorldRenderer(
             frameIndex: Long = 0L,
             flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
             maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+            maxFlexiUpdatesPerFrame: Int = SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
             flexiScratch: FlexiScratchBuffers? = null,
             updateStaticVerticesRaw: FlexiVertexUploader? = null,
             ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
@@ -1319,6 +1323,7 @@ class GlesWorldRenderer(
             frameIndex = frameIndex,
             flexiStepDivisor = flexiStepDivisor,
             maxFlexiDistance = maxFlexiDistance,
+            maxFlexiUpdatesPerFrame = maxFlexiUpdatesPerFrame,
             flexiScratch = flexiScratch,
             updateStaticVerticesRaw = updateStaticVerticesRaw,
             ownerTransformCache = ownerTransformCache,

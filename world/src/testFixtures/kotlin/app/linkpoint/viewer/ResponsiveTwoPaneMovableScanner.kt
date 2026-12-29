@@ -34,7 +34,7 @@ object ResponsiveTwoPaneMovableScanner {
         """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
 
     private const val WIDTH_BRANCH_CONDITION_EXPR =
-        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
+        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
 
     private val TWO_COLUMN_PROP_RE = Regex("""\b[A-Za-z_]\w*\.twoColumn\b""")
 
@@ -46,17 +46,17 @@ object ResponsiveTwoPaneMovableScanner {
 
     private val IF_OPEN_PAREN_RE = Regex("""\bif\s*\(""")
 
-    private val THEMED_TEXT_FIELD_CALL_RE = Regex("""\bThemedTextField\s*\(""")
+    private val THEMED_TEXT_FIELD_CALL_RE = Regex("""\b(?:ThemedTextField|TextField|OutlinedTextField)\s*\(""")
 
     private val REMEMBER_SCROLL_STATE_CALL_RE = Regex("""\brememberScrollState\s*\(""")
 
     private val LOCAL_COMPOSABLE_LAMBDA_DECL_RE = Regex(
-        """\bval\s+([A-Za-z_]\w*)\s*:\s*@Composable\b[^=]*=\s*\{""",
+        """\bval\s+([A-Za-z_]\w*)\s*(?::\s*@Composable\b[^=]*=\s*\{|=\s*@Composable\s*\{)""",
     )
 
     /**
      * Responsive split flag assignment or direct condition using `canUseInternalTwoPaneSplit*`,
-     * `adaptiveSpec.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
+     * `<spec>.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
      * posture-driven (`DevicePostureKind.BOOK` / `TABLETOP`) split expressions.
      */
     private val SPLIT_FLAG_DECL_RE = Regex(
@@ -297,8 +297,9 @@ object ResponsiveTwoPaneMovableScanner {
     }
 
     /**
-     * Scans a single Kotlin UI source file for unguarded responsive two-pane branch splits and
-     * missing explicit `layoutKey` arguments on movable two-pane containers.
+     * Scans a single Kotlin UI source file for unguarded responsive two-pane branch splits,
+     * unguarded width-branched text fields, duplicated `rememberScrollState()` calls inside
+     * responsive branches, and missing explicit `layoutKey` arguments on movable two-pane containers.
      */
     fun scanUiSource(fileName: String, source: String): List<String> {
         if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
@@ -306,7 +307,7 @@ object ResponsiveTwoPaneMovableScanner {
         val violations = mutableListOf<String>()
         val layoutTrailingRanges = findMovableTwoPaneLayoutTrailingLambdaRanges(code)
 
-        // 1. Check direct `if (windowLayoutClass.canUseInternalTwoPaneSplit...() / isCompactHeight / posture...) { ... } else { ... }`
+        // 1. Check direct `if (windowLayoutClass.canUseInternalTwoPaneSplit...() / *.twoColumn / isCompactHeight / posture...) { ... } else { ... }`
         for (match in DIRECT_IF_SPLIT_RE.findAll(code)) {
             val prefix = code.substring((match.range.first - 6).coerceAtLeast(0), match.range.first)
             if (prefix.trimEnd().endsWith("=")) continue

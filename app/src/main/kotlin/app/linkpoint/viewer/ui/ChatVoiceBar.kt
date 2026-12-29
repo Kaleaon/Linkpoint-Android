@@ -537,7 +537,7 @@ fun ChatVoiceBar(
                     contentDescription = channelCd
                     stateDescription = channelStateDesc
                 }
-                .padding(horizontal = compactSpacing, vertical = compactSpacing)
+                .padding(compactSpacing)
                 .testTag("chat_voice_channel_button"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(compactSpacing, alignment),

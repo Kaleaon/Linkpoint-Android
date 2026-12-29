@@ -27,7 +27,7 @@ class GlesUnderwaterUpwardFogTest {
         fs: String,
         label: String,
     ): String {
-        val aboveWaterMarker = "else if (uCameraPos.z > uWaterHeight) {"
+        val aboveWaterMarker = "else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {"
         val aboveStart = fs.indexOf(aboveWaterMarker)
         assertTrue("$label must contain above-water branch", aboveStart >= 0)
 
@@ -49,15 +49,30 @@ class GlesUnderwaterUpwardFogTest {
                 val label = "${program.name} ${if (useEs3) "ES3" else "ES2"}"
                 val fs = GlesShaderCatalog.shaderPair(program, useEs3 = useEs3).fragmentSource
 
-                // Preserve existing submerged and above-water camera branches.
+                // Preserve existing submerged and above-water camera branches, guarded by uSuppressUnderwaterCamFog.
                 assertTrue(
-                    "$label must keep submerged fragment branch",
-                    "if (vWorldPos.z <= uWaterHeight)" in fs,
+                    "$label must guard submerged fragment branch with uSuppressUnderwaterCamFog",
+                    "if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5)" in fs,
                 )
                 assertTrue(
-                    "$label must keep above-water camera branch",
-                    "else if (uCameraPos.z > uWaterHeight)" in fs,
+                    "$label must guard above-water camera branch with uSuppressUnderwaterCamFog",
+                    "else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5)" in fs,
                 )
+                assertTrue(
+                    "$label must clamp height-attenuation camera Z when underwater camera fog is suppressed",
+                    "$q float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;" in fs,
+                )
+                if (useEs3) {
+                    assertTrue(
+                        "$label must alias uSuppressUnderwaterCamFog to uLightColorPad.w in FrameUniforms",
+                        "#define uSuppressUnderwaterCamFog uLightColorPad.w" in fs,
+                    )
+                } else {
+                    assertTrue(
+                        "$label must declare uniform float uSuppressUnderwaterCamFog in ES2",
+                        "uniform float uSuppressUnderwaterCamFog;" in fs,
+                    )
+                }
 
                 // No unattenuated fallback remains.
                 assertFalse("$label must not leave unattenuated outCol = lit fallback", "outCol = lit;" in fs)

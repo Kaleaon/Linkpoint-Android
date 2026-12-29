@@ -406,7 +406,7 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig?,
     ): UnifiedVisualPreset? = with(host) {
-        auroraWeatherController.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
+        auroraWeather.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
     }
 
     override fun overwriteUnifiedVisualPreset(
@@ -414,15 +414,15 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig?,
     ): UnifiedVisualPreset? = with(host) {
-        auroraWeatherController.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
+        auroraWeather.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
     }
 
     override fun renameUnifiedVisualPreset(id: String, newName: String): Boolean = with(host) {
-        auroraWeatherController.renameUnifiedVisualPreset(id, newName)
+        auroraWeather.renameUnifiedVisualPreset(id, newName)
     }
 
     override fun deleteUnifiedVisualPreset(id: String) = with(host) {
-        auroraWeatherController.deleteUnifiedVisualPreset(id)
+        auroraWeather.deleteUnifiedVisualPreset(id)
     }
 
     override suspend fun applyUnifiedVisualPreset(
@@ -431,11 +431,11 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         cameraRig: app.linkpoint.core.scene.CameraRig?,
         onCameraChanged: () -> Unit,
     ): UnifiedPresetApplyResult = with(host) {
-        auroraWeatherController.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
+        auroraWeather.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
     }
 
     override fun clearUnifiedPresetNotice() = with(host) {
-        auroraWeatherController.clearUnifiedPresetNotice()
+        auroraWeather.clearUnifiedPresetNotice()
     }
 
     override val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))

@@ -64,8 +64,7 @@ import java.util.UUID
 internal const val MAX_PRIMARY_ACTIONS = 6
 
 /**
- * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
- * clickable tiles from [look].
+ * Resolves the border for [WorldActionSharedMediaBanner] clickable tiles from [look].
  * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
  * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
  * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
