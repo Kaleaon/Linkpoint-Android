@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -112,6 +113,7 @@ import kotlinx.coroutines.delay
 fun LinkpointApp(
     host: ViewerHost,
     onInitialContentReady: () -> Unit = {},
+    onWorldViewportBoundsChanged: (PictureInPicturePolicy.PipViewportBounds?) -> Unit = {},
 ) {
     val hostActivity = LocalActivity.current
     LaunchedEffect(host, hostActivity) {
@@ -181,6 +183,7 @@ fun LinkpointApp(
         LocalKeypadMode provides keypadMode,
         LocalSoftKeyRegistry provides host.softKeyHost,
         LocalWorldInputController provides host.worldInput,
+        LocalPipViewportBoundsReporter provides onWorldViewportBoundsChanged,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
