@@ -1,0 +1,288 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PressQuietChipsBannersRowsTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val pressPack by lazy { LayoutPacks.byKey("press") }
+    private val boxPack by lazy { LayoutPacks.ALL.first { it.look.card == CardStyle.BOX } }
+
+    @Test
+    fun pressInlineBannersAndCardRowsRouteToQuietEditorialRulesWhileBoxedPackStaysBoxed() {
+        for (palette in Palettes.ALL) {
+            val pressCs = buildLinkpointColorScheme(palette, pressPack)
+            val pressExtra = buildLinkpointExtraColors(palette, pressPack)
+            val pressLook = LookResolver.resolve(pressPack, pressCs, pressExtra)
+
+            assertFalse("${palette.key}: Press must disable boxed chips", pressLook.chipsEnabled)
+            assertEquals(CardStyle.QUIET, pressLook.look.card)
+
+            for (tone in StatusBadgeTone.entries) {
+                val bannerStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+                    tone = tone,
+                    look = pressLook,
+                    colorScheme = pressCs,
+                    linkpointColors = pressExtra,
+                )
+                assertEquals("${palette.key}/$tone: Press banner must route to CARD role", ThemedSurfaceRole.CARD, bannerStyle.role)
+
+                val resolvedSurface = resolveThemedSurfaceStyle(
+                    look = pressLook,
+                    colorScheme = pressCs,
+                    role = bannerStyle.role,
+                    shape = bannerStyle.shape,
+                    containerColor = bannerStyle.containerColor,
+                    contentColor = pressCs.onSurface,
+                    border = null,
+                    borderColor = bannerStyle.borderColor,
+                    useDefaultBorder = true,
+                )
+                assertNull("${palette.key}/$tone: Press CARD banner must omit 4-sided border", resolvedSurface.border)
+
+                val ruleStyle = resolveThemedCardRuleStyle(
+                    look = pressLook,
+                    accentBarColor = null,
+                    colorScheme = pressCs,
+                    border = null,
+                    borderColor = bannerStyle.borderColor,
+                )
+                assertEquals("${palette.key}/$tone: Press CARD banner must draw 1dp bottom rule", 1.dp, ruleStyle.bottomRuleWidth)
+            }
+
+            val boxCs = buildLinkpointColorScheme(palette, boxPack)
+            val boxExtra = buildLinkpointExtraColors(palette, boxPack)
+            val boxLook = LookResolver.resolve(boxPack, boxCs, boxExtra)
+            assertTrue("${palette.key}: Boxed pack must keep chips enabled", boxLook.chipsEnabled)
+
+            val boxBannerStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+                tone = StatusBadgeTone.ERROR,
+                look = boxLook,
+                colorScheme = boxCs,
+                linkpointColors = boxExtra,
+            )
+            assertEquals("${palette.key}: Boxed banner must stay TILE role", ThemedSurfaceRole.TILE, boxBannerStyle.role)
+
+            val boxRowSurface = resolveThemedSurfaceStyle(
+                look = boxLook,
+                colorScheme = boxCs,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = boxCs.surfaceContainerLow,
+                contentColor = boxCs.onSurface,
+                border = null,
+                borderColor = null,
+                useDefaultBorder = true,
+            )
+            assertNotEquals(
+                "${palette.key}: Boxed CARD row must retain non-transparent fill",
+                Color.Transparent,
+                boxRowSurface.containerColor,
+            )
+
+            val pressRowSurface = resolveThemedSurfaceStyle(
+                look = pressLook,
+                colorScheme = pressCs,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = null,
+                contentColor = pressCs.onSurface,
+                border = null,
+                borderColor = null,
+                useDefaultBorder = true,
+            )
+            assertEquals("${palette.key}: Press CARD row must use transparent fill", Color.Transparent, pressRowSurface.containerColor)
+            assertNull("${palette.key}: Press CARD row must omit 4-sided border", pressRowSurface.border)
+            assertTrue(
+                "${palette.key}: Press quiet rule must meet WCAG AA chrome contrast",
+                ColorContrast.contrastRatio(pressLook.headerDividerColor, pressCs.surface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun pressMigratedCustomChipsPreserveTouchTargetsSemanticsAndCallbacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var severityClicks = 0
+        var safetyClicks = 0
+        var presenceClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Column {
+                    GridConsoleSeverityToggleChip(
+                        label = "Errors",
+                        selected = true,
+                        activeContainerColor = Color.Red,
+                        activeContentColor = Color.White,
+                        inactiveContainerColor = Color.DarkGray,
+                        inactiveContentColor = Color.LightGray,
+                        testTag = "test_severity_chip",
+                        onClick = { severityClicks++ },
+                    )
+                    WorldToolSafetyPill(
+                        label = "Stop Animations",
+                        icon = LinkpointIcons.Status.Warning,
+                        isDestructive = true,
+                        onClick = { safetyClicks++ },
+                        modifier = Modifier.testTag("test_safety_pill"),
+                    )
+                    PresenceStatusChip(
+                        host = app.host,
+                        onClick = { presenceClicks++ },
+                    )
+                    GroupRoleAbilityChips(
+                        powers = GroupPowers.MEMBER_INVITE or GroupPowers.MEMBER_EJECT or GroupPowers.GP_LAND_DEED or GroupPowers.GP_LAND_FIND_PLACES,
+                        maxChips = 2,
+                    )
+                    PersonaMetadataChip(
+                        text = "Active Persona",
+                        highlighted = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("test_severity_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("test_safety_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("presence_status_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("group_role_abilities_overflow_chip")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Active Persona")
+            .assertIsDisplayed()
+
+        assertEquals(1, severityClicks)
+        assertEquals(1, safetyClicks)
+        assertEquals(1, presenceClicks)
+    }
+
+    @Test
+    fun pressInlineStatusBannerLeadingContentAndMigratedBannersPreserveTagsAndLiveRegions() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Column {
+                    ThemedInlineStatusBanner(
+                        message = "Syncing assets…",
+                        tone = StatusBadgeTone.PRIMARY,
+                        icon = null,
+                        leadingContent = {
+                            CrystalLoader(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .testTag("test_banner_leading_loader"),
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.testTag("test_leading_content_banner"),
+                    )
+                    MediaErrorBanner(
+                        message = "Media stream failed",
+                        testTag = "test_media_error_banner",
+                    )
+                    AppearanceEditorSyncStatusBanner(
+                        syncState = AppearanceSyncState.Failed(
+                            failureReason = AppearanceSyncFailureReason.ShapeSyncFailed(detail = "Timeout"),
+                            retryable = true,
+                        ),
+                        errorMessage = "Shape sync timed out",
+                        isConnected = true,
+                        selectedSlot = WearableType.SHAPE,
+                        onSaveAsNewShape = {},
+                        onRetry = { retryClicks++ },
+                    )
+                    AppearanceEditorSyncStatusBanner(
+                        syncState = AppearanceSyncState.Succeeded(),
+                        errorMessage = null,
+                        isConnected = true,
+                        selectedSlot = WearableType.SHAPE,
+                        onSaveAsNewShape = {},
+                        onRetry = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("test_leading_content_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("test_banner_leading_loader", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_media_error_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("shape_sync_error_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("shape_sync_retry_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("shape_sync_success_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        assertEquals(1, retryClicks)
+    }
+}

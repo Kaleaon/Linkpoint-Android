@@ -42,8 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -71,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -435,30 +435,15 @@ private fun MarketplaceErrorBanner(
     enabled: Boolean,
     onRetry: () -> Unit,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
-        borderColor = MaterialTheme.colorScheme.error,
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
-            .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("marketplace_error_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        trailingAction = {
             ThemedButton(
                 onClick = onRetry,
                 enabled = enabled,
@@ -469,8 +454,8 @@ private fun MarketplaceErrorBanner(
             ) {
                 Text(stringResource(R.string.action_retry))
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

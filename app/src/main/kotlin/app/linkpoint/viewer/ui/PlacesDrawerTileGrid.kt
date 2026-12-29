@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 internal fun resolvePlacesTileView(
@@ -318,6 +319,7 @@ internal fun PlacesHistoryRow(
     ThemedClickableSurface(
         onClick = onTeleport,
         enabled = canTeleport,
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),

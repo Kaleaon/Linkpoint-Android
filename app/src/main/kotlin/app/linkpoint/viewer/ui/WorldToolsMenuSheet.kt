@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,7 +47,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 private data class WorldToolChipSpec(
     val label: String,
@@ -139,7 +138,7 @@ private fun WorldToolGridChip(
 }
 
 @Composable
-private fun WorldToolSafetyPill(
+internal fun WorldToolSafetyPill(
     label: String,
     icon: ImageVector,
     isDestructive: Boolean,
@@ -147,27 +146,19 @@ private fun WorldToolSafetyPill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (isDestructive) cs.errorContainer else cs.secondaryContainer
-    val contentColor = if (isDestructive) cs.onErrorContainer else cs.onSecondaryContainer
-    val borderColor = if (isDestructive) cs.error else cs.secondary
-    ThemedClickableSurface(
+    ThemedChip(
         onClick = onClick,
+        active = true,
+        accent = if (isDestructive) cs.error else cs.secondary,
         shape = MaterialTheme.shapes.large,
-        color = containerColor,
-        contentColor = contentColor,
-        borderColor = borderColor,
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
+        leadingIcon = {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
+        },
+        label = {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -175,8 +166,9 @@ private fun WorldToolSafetyPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
+        },
+        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+    )
 }
 
 @Composable

@@ -48,7 +48,6 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -172,38 +171,15 @@ internal fun ScriptDialogInteractionContent(
         }
 
         if (!stalenessNotice.isNullOrBlank()) {
-            ThemedSurface(
-                shape = look.cardShape,
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerHigh,
-                contentColor = cs.onSurfaceVariant,
-                border = look.borderStroke(color = cs.outlineVariant),
+            ThemedInlineStatusBanner(
+                message = stalenessNotice,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Nav.History,
+                liveRegionMode = null,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}
                     .testTag("script_dialog_staleness_notice"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = look.densityTokens.listSpacing,
-                        vertical = look.densityTokens.itemSpacing,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.History,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stalenessNotice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
+            )
         }
 
         ScriptDialogMacroReplayBanner(
@@ -654,34 +630,14 @@ internal fun ScriptDialogMacroReplayBanner(
             )
         }
     }
-    ThemedSurface(
-        shape = look.cardShape,
-        role = ThemedSurfaceRole.CARD,
-        containerColor = if (isError) cs.errorContainer else cs.surfaceContainerHigh,
-        contentColor = if (isError) cs.onErrorContainer else cs.onSurface,
-        border = look.borderStroke(color = if (isError) cs.error else cs.primary),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("script_dialog_macro_replay_status"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = look.densityTokens.listSpacing,
-                    vertical = look.densityTokens.compactSpacing,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
-        ) {
-            ThemedInlineStatusText(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) cs.onErrorContainer else cs.onSurface,
-                liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
-                modifier = Modifier.weight(1f),
-            )
-            if (replayState is ScriptDialogMacroReplayState.Running && onCancel != null) {
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+        icon = null,
+        liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+        modifier = modifier.testTag("script_dialog_macro_replay_status"),
+        trailingAction = if (replayState is ScriptDialogMacroReplayState.Running && onCancel != null) {
+            {
                 ThemedButton(
                     onClick = onCancel,
                     variant = ThemedButtonVariant.TEXT,
@@ -691,7 +647,9 @@ internal fun ScriptDialogMacroReplayBanner(
                 ) {
                     Text(stringResource(R.string.script_dialog_macro_stop))
                 }
-            } else if (replayState !is ScriptDialogMacroReplayState.Running && onDismissStatus != null) {
+            }
+        } else if (replayState !is ScriptDialogMacroReplayState.Running && onDismissStatus != null) {
+            {
                 ThemedButton(
                     onClick = onDismissStatus,
                     variant = ThemedButtonVariant.TEXT,
@@ -702,6 +660,8 @@ internal fun ScriptDialogMacroReplayBanner(
                     Text(stringResource(R.string.shell_notification_center_dismiss))
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }

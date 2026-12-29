@@ -70,6 +70,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -84,7 +86,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -828,23 +829,12 @@ internal fun MaterialEditorContent(
                         }
 
                         if (saveError != null) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.TILE,
-                                containerColor = cs.errorContainer,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("material_editor_error_banner"),
-                            ) {
-                                Text(
-                                    text = saveError,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                    modifier = Modifier
-                                        .padding(density.cardPadding)
-                                        .linkpointPoliteStatus(),
-                                )
-                            }
+                            ThemedInlineStatusBanner(
+                                message = saveError,
+                                tone = StatusBadgeTone.ERROR,
+                                icon = null,
+                                modifier = Modifier.testTag("material_editor_error_banner"),
+                            )
                         }
 
                         // 3D Studio Preview Card
@@ -1033,24 +1023,12 @@ private fun MaterialReadOnlyBanner(reason: MaterialReadOnlyReason) {
         MaterialReadOnlyReason.IN_TRASH -> R.string.material_editor_readonly_in_trash
         MaterialReadOnlyReason.NO_MODIFY -> R.string.material_editor_readonly_no_modify
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.secondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("material_editor_readonly_banner"),
-    ) {
-        Text(
-            text = stringResource(messageRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSecondaryContainer,
-            modifier = Modifier
-                .padding(LocalLinkpointDensity.current.listSpacing)
-                .linkpointPoliteStatus(),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = stringResource(messageRes),
+        tone = StatusBadgeTone.NEUTRAL,
+        icon = null,
+        modifier = Modifier.testTag("material_editor_readonly_banner"),
+    )
 }
 
 @Composable

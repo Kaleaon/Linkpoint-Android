@@ -204,7 +204,7 @@ private fun InventoryQuickRecentTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
+            role = ThemedSurfaceRole.CARD,
             modifier = Modifier.size(62.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {

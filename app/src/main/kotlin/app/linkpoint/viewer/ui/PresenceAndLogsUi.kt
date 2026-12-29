@@ -101,6 +101,7 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -175,6 +176,7 @@ fun PresenceStatusChip(
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
@@ -203,11 +205,62 @@ fun PresenceStatusChip(
     } else {
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
+    val interactiveModifier = modifier
+        .defaultMinSize(minHeight = 48.dp)
+        .clip(shape)
+        .semantics {
+            if (onlineAutoResponseActive) {
+                stateDescription = autoResponseActiveState
+            }
+        }
+        .audioClickable(
+            role = Role.Button,
+            onClickLabel = clickLabel,
+            onClick = onClick,
+        )
+        .testTag("presence_status_chip")
+    if (!look.chipsEnabled) {
+        val editorialFg = ColorContrast.ensureMinContrast(border, cs.surface, look.textFloor)
+        Row(
+            modifier = interactiveModifier.padding(
+                horizontal = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            Icon(
+                imageVector = presence.status.icon(),
+                contentDescription = null,
+                tint = editorialFg,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = editorialFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onlineAutoResponseActive) {
+                Icon(
+                    imageVector = LinkpointIcons.Comms.Reply,
+                    contentDescription = null,
+                    tint = editorialFg,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .testTag("presence_status_auto_response_badge"),
+                )
+            }
+        }
+        return
+    }
     ThemedSurface(
         onClick = onClick,
         shape = shape,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border),
+        border = look.borderStroke(color = border),
         useDefaultBorder = false,
         modifier =
         modifier

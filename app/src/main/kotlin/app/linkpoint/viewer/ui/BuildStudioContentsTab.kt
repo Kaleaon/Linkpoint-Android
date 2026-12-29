@@ -57,14 +57,15 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -552,51 +553,26 @@ internal fun BuildStudioContentsTab(
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.errorContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier =
-                Modifier.fillMaxWidth().linkpointAssertiveAlert().testTag(
-                    "contents_error_banner",
-                ),
-            ) {
-                Row(
-                    modifier =
-                    Modifier.fillMaxWidth().padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
-                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                    )
-                    Text(
-                        text = loadState.reason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
+            ThemedInlineStatusBanner(
+                message = loadState.reason,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                modifier = Modifier.testTag("contents_error_banner"),
+                trailingAction = {
                     ThemedButton(
                         enabled = isConnected && backend.isLiveSession,
                         onClick = {
                             val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
                         },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(
-                                minHeight = 48.dp,
-                            ).testTag("contents_retry"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("contents_retry"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.action_retry))
                     }
-                }
-            }
+                },
+            )
         }
 
         items == null -> {
@@ -655,7 +631,7 @@ internal fun BuildStudioContentsTab(
                 }.ifEmpty { listOf(permNoneLabel) }.joinToString(", ")
                 val nextOwnerCd = stringResource(R.string.world_build_studio_preflight_next_owner_cd, nextOwnerSummary)
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.CARD,
                     containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
@@ -1385,39 +1361,16 @@ private fun BuildStudioPreflightSummaryStrip(
                     }
                 }
                 if (report.hasCriticalLeak) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.errorContainer,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointAssertiveAlert()
-                            .testTag("contents_preflight_leak_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = density.listSpacing, vertical = density.menuItemVerticalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Warning,
-                                contentDescription = null,
-                                tint = cs.onErrorContainer,
-                            )
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.world_build_studio_preflight_leak_alert,
-                                    report.leakCount,
-                                    report.leakCount,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                    ThemedInlineStatusBanner(
+                        message = pluralStringResource(
+                            R.plurals.world_build_studio_preflight_leak_alert,
+                            report.leakCount,
+                            report.leakCount,
+                        ),
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.Warning,
+                        modifier = Modifier.testTag("contents_preflight_leak_banner"),
+                    )
                 }
                 if (report.packagingWarnings.isNotEmpty()) {
                     Column(
