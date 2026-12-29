@@ -158,8 +158,8 @@ fun LinkpointApp(
         posture = windowPosture,
         largeTypeEnabled = largeTypeEnabled,
     )
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
-    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverride = keypadModeOverride)
     val windowDensity = LocalDensity.current
     val windowContainerSize = LocalWindowInfo.current.containerSize
     val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {

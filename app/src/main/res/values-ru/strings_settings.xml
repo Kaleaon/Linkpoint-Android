@@ -1374,6 +1374,7 @@
     <string name="settings_developer_badge_3d_hud_on">3D HUD: ВКЛ</string>
     <string name="settings_developer_badge_file_log_export_off">Экспорт лога в файл: ВЫКЛ</string>
     <string name="settings_developer_badge_file_log_export_on">Экспорт лога в файл: ВКЛ</string>
+    <string name="settings_developer_badge_keypad_forced_off">Режим клавиатуры: ПРИНУДИТЕЛЬНО ВЫКЛ</string>
     <string name="settings_developer_badge_keypad_hardware_on">Аппаратная клавиатура: ВКЛ</string>
     <string name="settings_developer_badge_keypad_preview_off">Предпросмотр клавиатуры: ВЫКЛ</string>
     <string name="settings_developer_badge_keypad_preview_on">Предпросмотр клавиатуры: ВКЛ</string>
