@@ -21,12 +21,14 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
@@ -49,6 +51,7 @@ internal fun FolderRow(
     isHighlighted: Boolean = false,
     isFocused: Boolean = false,
     busy: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -151,8 +154,15 @@ internal fun FolderRow(
                 }
             }
         },
-        supportingContent = if (parentPath != null) {
-            { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        supportingContent = if (parentPath != null || (tagEntry != null && !tagEntry.isEmpty)) {
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                    if (parentPath != null) {
+                        Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    InventoryItemTagBadgesRow(entry = tagEntry)
+                }
+            }
         } else {
             null
         },
@@ -243,6 +253,7 @@ internal fun ItemRow(
     isFocused: Boolean = false,
     busy: Boolean = false,
     enableCrossPaneDrag: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -386,12 +397,24 @@ internal fun ItemRow(
     SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {
-            Text(
-                text = subtitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (tagEntry != null && !tagEntry.isEmpty) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    InventoryItemTagBadgesRow(entry = tagEntry)
+                }
+            } else {
+                Text(
+                    text = subtitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         leadingContent = if (isMultiSelectMode) {
             {
@@ -433,7 +456,7 @@ internal fun ItemRow(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
                             containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
-                            borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            borderColor = MaterialTheme.colorScheme.themedBorderTint(MaterialTheme.colorScheme.primaryContainer, alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(

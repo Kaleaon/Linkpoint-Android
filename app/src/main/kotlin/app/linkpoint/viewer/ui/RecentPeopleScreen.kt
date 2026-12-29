@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,12 +59,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -193,7 +197,7 @@ internal object RecentPeopleFilterSortLogic {
 }
 
 @Composable
-private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
+internal fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
     if (lastSeenAtMs <= 0L) return "—"
     val deltaSec = ((nowMs - lastSeenAtMs).coerceAtLeast(0L)) / 1_000L
     return when {
@@ -304,31 +308,53 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             splitSelection = splitSelection,
             inSplitCockpitPane = inSplitCockpitPane,
         )
-        val cs = MaterialTheme.colorScheme
         val recentListState = rememberLazyListState()
+        val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+        val foldHeaderIntoList = windowLayoutClass.isCompactHeight ||
+            imeBottomPx > 0 ||
+            shouldFoldSearchFilterHeaderIntoList(
+                availableHeight = maxHeight,
+                effectiveFontScale = currentEffectiveFontScale(),
+            )
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
-            Column(listMod) {
-                RecentPeopleControlsHeader(
-                    host = host,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    filter = filter,
-                    onFilterChange = { filter = it },
-                    sortOrder = sortOrder,
-                    sortMenuExpanded = sortMenuExpanded,
-                    onSortMenuExpandedChange = { sortMenuExpanded = it },
-                    onSortOrderChange = {
-                        sortOrder = it
-                        sortMenuExpanded = false
-                    },
-                    canClear = recentPeople.isNotEmpty(),
-                    onRequestClear = { confirmClearRecent = true },
-                )
-                ThemedHorizontalDivider()
+            MovableFoldableHeaderList(
+                foldHeaderIntoList = foldHeaderIntoList,
+                modifier = listMod,
+                headerKey = "recent_people_controls_header",
+                listState = recentListState,
+                listModifier = {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("recent_people_list")
+                },
+                contentPadding = PaddingValues().withShellOverlayBottom(),
+                headerContent = {
+                    Column(Modifier.fillMaxWidth()) {
+                        RecentPeopleControlsHeader(
+                            host = host,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            filter = filter,
+                            onFilterChange = { filter = it },
+                            sortOrder = sortOrder,
+                            sortMenuExpanded = sortMenuExpanded,
+                            onSortMenuExpandedChange = { sortMenuExpanded = it },
+                            onSortOrderChange = {
+                                sortOrder = it
+                                sortMenuExpanded = false
+                            },
+                            canClear = recentPeople.isNotEmpty(),
+                            onRequestClear = { confirmClearRecent = true },
+                        )
+                        ThemedHorizontalDivider()
+                    }
+                },
+            ) {
                 if (visibleRecent.isEmpty()) {
-                    val isFilteredEmpty = recentPeople.isNotEmpty()
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    item(key = "recent_people_empty_state") {
+                        val isFilteredEmpty = recentPeople.isNotEmpty()
                         LinkpointStateBlock(
                             message = stringResource(
                                 if (isFilteredEmpty) {
@@ -350,50 +376,47 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             } else {
                                 null
                             },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("recent_people_empty_state"),
+                            modifier = if (foldHeaderIntoList) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recent_people_empty_state")
+                            } else {
+                                Modifier
+                                    .fillParentMaxSize()
+                                    .testTag("recent_people_empty_state")
+                            },
                         )
                     }
                 } else {
-                    LazyColumn(
-                        state = recentListState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("recent_people_list"),
-                        contentPadding = PaddingValues().withShellOverlayBottom(),
-                    ) {
-                        items(visibleRecent, key = { it.id }) { person ->
-                            val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
-                            val isFriend = person.id in friendIds
-                            val isBlocked = person.id in mutedIds
-                            val resolvedSet = ContactSets.resolve(
-                                state = contactSetState,
-                                residentId = person.id,
-                                isBlocked = isBlocked,
-                            )
-                            val displayName = resolvedSet.displayName(rawName)
-                            val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
-                            val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
-                            val encounterSubtitle = formatEncounterContextSubtitle(person)
-                            RecentPersonRow(
-                                person = person,
-                                displayName = displayName,
-                                subtitle = "$sourceText · $relativeText",
-                                encounterSubtitle = encounterSubtitle,
-                                resolvedSet = resolvedSet,
-                                contactSetState = contactSetState,
-                                knownNames = knownNames,
-                                isFriend = isFriend,
-                                isBlocked = isBlocked,
-                                isSelected = selectedPersonId == person.id,
-                                onSelect = { selectedPersonId = person.id },
-                                onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
-                                onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
-                            )
-                            ThemedHorizontalDivider()
-                        }
+                    items(visibleRecent, key = { it.id }) { person ->
+                        val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+                        val isFriend = person.id in friendIds
+                        val isBlocked = person.id in mutedIds
+                        val resolvedSet = ContactSets.resolve(
+                            state = contactSetState,
+                            residentId = person.id,
+                            isBlocked = isBlocked,
+                        )
+                        val displayName = resolvedSet.displayName(rawName)
+                        val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
+                        val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
+                        val encounterSubtitle = formatEncounterContextSubtitle(person)
+                        RecentPersonRow(
+                            person = person,
+                            displayName = displayName,
+                            subtitle = "$sourceText · $relativeText",
+                            encounterSubtitle = encounterSubtitle,
+                            resolvedSet = resolvedSet,
+                            contactSetState = contactSetState,
+                            knownNames = knownNames,
+                            isFriend = isFriend,
+                            isBlocked = isBlocked,
+                            isSelected = selectedPersonId == person.id,
+                            onSelect = { selectedPersonId = person.id },
+                            onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
+                            onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
+                        )
+                        ThemedHorizontalDivider()
                     }
                 }
             }

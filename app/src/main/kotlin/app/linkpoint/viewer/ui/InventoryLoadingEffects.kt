@@ -115,6 +115,7 @@ internal fun InventoryLoadingEffects(
             sortSystemFoldersToTop,
             alwaysSortFoldersByName,
             knownNames,
+            itemTags,
             activeLocaleTags,
             defaultLocale,
         ) {
@@ -151,6 +152,7 @@ internal fun InventoryLoadingEffects(
                 loginEpochSec = loginEpochSec,
                 systemFoldersToTop = sortSystemFoldersToTop,
                 alwaysSortFoldersByName = alwaysSortFoldersByName,
+                itemTags = itemTags,
             )
         }
 

@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,9 +72,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -98,6 +99,7 @@ import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
@@ -317,8 +319,8 @@ internal fun ContactSetBatchActionBar(
         )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.55f)),
-            containerColor = swatch.copy(alpha = 0.08f),
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
+            containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -730,7 +732,8 @@ internal fun ContactSetsManagerSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 240.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
@@ -975,7 +978,7 @@ internal fun ContactSetsManagerContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -1372,7 +1375,7 @@ internal fun AvatarMarkColorPickerStrip(
             .fillMaxWidth()
             .testTag("${testTagPrefix}_picker_strip"),
         role = ThemedSurfaceRole.TILE,
-        containerColor = stripSurface.copy(alpha = 0.90f),
+        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
         ThemedFlowActionRow(
@@ -1706,10 +1709,12 @@ internal fun TeleportRallyDetailSheet(
         sheetState = sheetState,
         onClose = onCloseSheet,
         closeTestTag = "teleport_rally_sheet_close_btn",
+        compactBodyHeaderReserve = 120.dp,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         TeleportRallyDetailContent(
             rally = rally,
             isConnected = isConnected,
@@ -1721,191 +1726,13 @@ internal fun TeleportRallyDetailSheet(
             },
             onCloseSheet = onCloseSheet,
             showTitleHeader = false,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false),
         )
     }
 }
 
 @Composable
-internal fun TeleportRallyDetailContent(
-    rally: TeleportRallyState,
-    isConnected: Boolean,
-    onResendPending: () -> Unit,
-    onStartConference: () -> Unit,
-    onDismissRally: () -> Unit,
-    onCloseSheet: () -> Unit,
-    modifier: Modifier = Modifier,
-    showTitleHeader: Boolean = true,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-    val spacing = look.densityTokens.listSpacing
-    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
-    val pendingIds = rally.pendingOrDeclinedOnlineIds
-    val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
-
-    val groupedSections: List<Pair<TeleportRallyMemberStatus, List<TeleportRallyMember>>> = listOf(
-        TeleportRallyMemberStatus.ARRIVED,
-        TeleportRallyMemberStatus.ACCEPTED,
-        TeleportRallyMemberStatus.INVITED,
-        TeleportRallyMemberStatus.QUEUED,
-        TeleportRallyMemberStatus.DECLINED,
-        TeleportRallyMemberStatus.OFFLINE_SLURL_SENT,
-    ).mapNotNull { status ->
-        val matching = rally.members.filter { it.status == status }
-        if (matching.isEmpty()) null else status to matching
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-            .testTag("teleport_rally_detail_sheet"),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        if (showTitleHeader) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                Text(
-                    text = heading,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onCloseSheet()
-                    },
-                    modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
-                    )
-                }
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .adaptiveSheetListHeight(
-                    columnScope = this,
-                    phoneMaxHeight = 360.dp,
-                    phoneMinHeight = 72.dp,
-                    useWeightOnBottomSheet = true,
-                )
-                .testTag("teleport_rally_member_list"),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            if (rally.hostRegionName.isNotBlank()) {
-                item(key = "rally_region_label") {
-                    Text(
-                        text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
-            if (rally.inviteMessage.isNotBlank()) {
-                item(key = "rally_invite_message") {
-                    Text(
-                        text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            item(key = "rally_action_bar") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    ThemedChip(
-                        label = stringResource(R.string.social_rally_action_resend),
-                        icon = LinkpointIcons.Action.Refresh,
-                        enabled = isConnected && pendingIds.isNotEmpty(),
-                        onClick = onResendPending,
-                        modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
-                    )
-                    ThemedChip(
-                        label = stringResource(R.string.social_rally_action_conference),
-                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                        enabled = canConference,
-                        onClick = onStartConference,
-                        modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
-                    )
-                    ThemedChip(
-                        label = stringResource(R.string.social_rally_action_dismiss),
-                        icon = LinkpointIcons.Action.Close,
-                        onClick = onDismissRally,
-                        modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
-                    )
-                }
-            }
-            item(key = "rally_header_divider") {
-                ThemedHorizontalDivider()
-            }
-            groupedSections.forEach { (status, members) ->
-                item(key = "header_${status.name}") {
-                    Text(
-                        text = "${rallyStatusLabel(status)} (${members.size})",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = rallyStatusTint(status),
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .testTag("teleport_rally_group_${status.name.lowercase()}"),
-                    )
-                }
-                items(members, key = { it.agentId }) { member ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .testTagForPersonId("teleport_rally_member", member.agentId),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = member.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            member.replyMessage?.takeIf { it.isNotBlank() }?.let { note ->
-                                Text(
-                                    text = note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Text(
-                            text = rallyStatusLabel(member.status),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = rallyStatusTint(member.status),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun rallyStatusLabel(status: TeleportRallyMemberStatus): String = when (status) {
+internal fun rallyStatusLabel(status: TeleportRallyMemberStatus): String = when (status) {
     TeleportRallyMemberStatus.QUEUED -> stringResource(R.string.social_rally_status_queued)
     TeleportRallyMemberStatus.INVITED -> stringResource(R.string.social_rally_status_invited)
     TeleportRallyMemberStatus.ACCEPTED -> stringResource(R.string.social_rally_status_accepted)
@@ -1915,7 +1742,7 @@ private fun rallyStatusLabel(status: TeleportRallyMemberStatus): String = when (
 }
 
 @Composable
-private fun rallyStatusTint(status: TeleportRallyMemberStatus): Color {
+internal fun rallyStatusTint(status: TeleportRallyMemberStatus): Color {
     val cs = MaterialTheme.colorScheme
     return when (status) {
         TeleportRallyMemberStatus.ARRIVED -> cs.primary

@@ -45,6 +45,47 @@ internal data class TranscriptMessage(
     val channel: TranscriptChatChannel = TranscriptChatChannel.LOCAL,
 )
 
+private const val TRANSCRIPT_CHAT_TYPE_OWNER_SAY: Int = 8
+
+internal fun classifyChatColorSource(
+    outgoing: Boolean,
+    isSystem: Boolean,
+    isObject: Boolean,
+    chatType: Int,
+    channel: TranscriptChatChannel,
+    senderId: UUID?,
+    friendIds: Set<UUID>,
+): app.linkpoint.viewer.data.ChatColorSource = when {
+    isSystem -> app.linkpoint.viewer.data.ChatColorSource.SYSTEM
+    chatType == TRANSCRIPT_CHAT_TYPE_OWNER_SAY -> app.linkpoint.viewer.data.ChatColorSource.OWNER_SAY
+    isObject -> app.linkpoint.viewer.data.ChatColorSource.OBJECTS
+    outgoing -> app.linkpoint.viewer.data.ChatColorSource.OWN
+    channel == TranscriptChatChannel.GROUP -> app.linkpoint.viewer.data.ChatColorSource.GROUP
+    channel == TranscriptChatChannel.IM -> app.linkpoint.viewer.data.ChatColorSource.IM
+    senderId != null && senderId in friendIds -> app.linkpoint.viewer.data.ChatColorSource.FRIENDS
+    else -> app.linkpoint.viewer.data.ChatColorSource.OTHERS
+}
+
+internal fun TranscriptMessage.chatColorSource(friendIds: Set<UUID>): app.linkpoint.viewer.data.ChatColorSource = classifyChatColorSource(
+    outgoing = outgoing,
+    isSystem = isSystem,
+    isObject = isObject,
+    chatType = chatType,
+    channel = channel,
+    senderId = senderId,
+    friendIds = friendIds,
+)
+
+internal fun ChatEntry.chatColorSource(friendIds: Set<UUID>): app.linkpoint.viewer.data.ChatColorSource = classifyChatColorSource(
+    outgoing = outgoing,
+    isSystem = kind == ChatKind.SYSTEM,
+    isObject = kind == ChatKind.OBJECT_IM,
+    chatType = chatType,
+    channel = if (kind == ChatKind.IM) TranscriptChatChannel.IM else TranscriptChatChannel.LOCAL,
+    senderId = fromId,
+    friendIds = friendIds,
+)
+
 internal fun ChatEntry.toTranscriptMessage(
     hideNames: Boolean = false,
     localizedFallback: String = "Resident",
@@ -246,31 +287,6 @@ internal fun openDirectImThread(
 ) {
     host.imTarget.value = id to name.ifBlank { residentFallback }
     host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
-}
-
-internal object ChatDraftRecompositionHooks {
-    @Volatile
-    var onTranscriptListComposed: (() -> Unit)? = null
-
-    @Volatile
-    var onTranscriptSearchMatchesEvaluated: (() -> Unit)? = null
-
-    @Volatile
-    var onConferencePaneComposed: (() -> Unit)? = null
-
-    @Volatile
-    var onOutgoingTranslationEffectLaunched: (() -> Unit)? = null
-
-    @Volatile
-    var onQuickReplyToastHostComposed: (() -> Unit)? = null
-
-    fun reset() {
-        onTranscriptListComposed = null
-        onTranscriptSearchMatchesEvaluated = null
-        onConferencePaneComposed = null
-        onOutgoingTranslationEffectLaunched = null
-        onQuickReplyToastHostComposed = null
-    }
 }
 
 @Composable

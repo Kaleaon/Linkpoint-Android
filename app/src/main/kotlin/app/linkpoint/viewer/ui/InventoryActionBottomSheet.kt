@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -38,6 +36,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
@@ -110,6 +109,7 @@ internal fun InventoryActionBottomSheet(
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
+    onManageTags: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
     mutationBusy: Boolean = false,
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -281,8 +281,9 @@ internal fun InventoryActionBottomSheet(
         closeTestTag = "inventory_action_sheet_close",
         closeContentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
         sheetState = sheetState,
+        compactBodyHeaderReserve = 120.dp,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -306,7 +307,7 @@ internal fun InventoryActionBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(),
             ) {
                 // Folder shopping & authoring actions
                 if (target is InventoryTarget.Folder) {
@@ -1332,6 +1333,20 @@ internal fun InventoryActionBottomSheet(
                             .testTag("inventory_sheet_properties"),
                         role = Role.Button,
                         onClick = { onProperties(target.item) },
+                    )
+                }
+
+                if (onManageTags != null) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_tags_and_label)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_tags_and_label_subtitle)) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.Tag, contentDescription = null) },
+                        enabled = !inventoryLocked && !mutationBusy,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_sheet_manage_tags"),
+                        role = Role.Button,
+                        onClick = { onManageTags(target) },
                     )
                 }
 

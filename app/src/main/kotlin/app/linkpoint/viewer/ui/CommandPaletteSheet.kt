@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +96,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -196,6 +199,12 @@ internal fun WorldCommandPaletteSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val commandPaletteTitle = stringResource(R.string.world_command_palette_title)
+    val commandPaletteApprovals = remember(pendingApprovals) {
+        pendingApprovals.filter { it.clientName == CommandPaletteRegistry.CLIENT_NAME }
+    }
+    val hasConditionalBanner = killSwitchEngaged ||
+        commandPaletteApprovals.isNotEmpty() ||
+        quickRoutineStatus is QuickRoutineStatus.Running
     ThemedBottomSheet(
         onDismissRequest = {
             dictationController.cancel()
@@ -205,7 +214,8 @@ internal fun WorldCommandPaletteSheet(
         paneTitleText = commandPaletteTitle,
         sheetState = sheetState,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = if (hasConditionalBanner) 240.dp else 160.dp,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -216,9 +226,7 @@ internal fun WorldCommandPaletteSheet(
                 routines = allRoutines,
                 toolPermissions = permissions,
                 killSwitchEngaged = killSwitchEngaged,
-                pendingApprovals = pendingApprovals.filter {
-                    it.clientName == CommandPaletteRegistry.CLIENT_NAME
-                },
+                pendingApprovals = commandPaletteApprovals,
                 recentIds = recentIds,
                 canUndo = canUndo,
                 dictationController = dictationController,
@@ -547,357 +555,418 @@ internal fun CommandPaletteSheetContent(
         )
     }
 
-    ViewportBoundedSheetBody(
-        modifier = modifier.testTag("command_palette_content"),
-        maxHeight = 620.dp,
-        horizontalPadding = density.sectionSpacing,
-        header = {
-            // Polite TalkBack live region announcing match count and top match
-            Box(
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val headerContent: @Composable ColumnScope.() -> Unit = {
+        // Polite TalkBack live region announcing match count and top match
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .linkpointPoliteStatus(announcementText)
+                .testTag("command_palette_polite_status"),
+        )
+
+        // Search & Voice Input Bar
+        CommandPaletteSearchBar(
+            query = query,
+            onQueryChange = { next ->
+                query = next
+                selectedEntryId = null
+            },
+            onClear = {
+                query = ""
+                selectedEntryId = null
+            },
+            onSubmit = {
+                bestMatch?.let(::executeMatch)
+            },
+            isListening = isListening,
+            speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
+            onVoiceClick = ::startVoiceInput,
+        )
+
+        // Active listening subtitle
+        val listeningState = dictationState as? DictationState.Listening
+        if (listeningState != null) {
+            Spacer(Modifier.height(density.compactSpacing))
+            Text(
+                text = if (listeningState.voiceMicTemporarilyMuted) {
+                    stringResource(R.string.world_command_palette_listening_muted_voice)
+                } else {
+                    stringResource(R.string.world_command_palette_listening)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
                 modifier = Modifier
-                    .size(1.dp)
-                    .alpha(0f)
-                    .linkpointPoliteStatus(announcementText)
-                    .testTag("command_palette_polite_status"),
+                    .padding(horizontal = density.microSpacing)
+                    .linkpointPoliteStatus(
+                        if (listeningState.voiceMicTemporarilyMuted) {
+                            stringResource(R.string.world_command_palette_listening_muted_voice)
+                        } else {
+                            stringResource(R.string.world_command_palette_listening)
+                        },
+                    )
+                    .testTag("command_palette_listening_status"),
             )
+        }
 
-            // Search & Voice Input Bar
-            CommandPaletteSearchBar(
-                query = query,
-                onQueryChange = { next ->
-                    query = next
-                    selectedEntryId = null
-                },
-                onClear = {
-                    query = ""
-                    selectedEntryId = null
-                },
-                onSubmit = {
-                    bestMatch?.let(::executeMatch)
-                },
-                isListening = isListening,
-                speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
-                onVoiceClick = ::startVoiceInput,
-            )
+        Spacer(Modifier.height(density.listSpacing))
 
-            // Active listening subtitle
-            val listeningState = dictationState as? DictationState.Listening
-            if (listeningState != null) {
-                Spacer(Modifier.height(density.compactSpacing))
-                Text(
-                    text = if (listeningState.voiceMicTemporarilyMuted) {
-                        stringResource(R.string.world_command_palette_listening_muted_voice)
-                    } else {
-                        stringResource(R.string.world_command_palette_listening)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .padding(horizontal = density.microSpacing)
-                        .linkpointPoliteStatus(
-                            if (listeningState.voiceMicTemporarilyMuted) {
-                                stringResource(R.string.world_command_palette_listening_muted_voice)
-                            } else {
-                                stringResource(R.string.world_command_palette_listening)
-                            },
-                        )
-                        .testTag("command_palette_listening_status"),
-                )
-            }
+        // Horizontal Scrollable Category Filter Chips
+        CommandPaletteCategoryRow(
+            selected = selectedCategory,
+            onSelect = { cat ->
+                selectedCategory = cat
+                selectedEntryId = null
+            },
+        )
 
+        // Emergency Kill Switch status banner
+        if (killSwitchEngaged) {
+            val killSwitchText = stringResource(R.string.world_command_palette_kill_switch_banner)
             Spacer(Modifier.height(density.listSpacing))
-
-            // Horizontal Scrollable Category Filter Chips
-            CommandPaletteCategoryRow(
-                selected = selectedCategory,
-                onSelect = { cat ->
-                    selectedCategory = cat
-                    selectedEntryId = null
-                },
+            ThemedInlineStatusBanner(
+                message = killSwitchText,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+                liveRegionAnnouncement = killSwitchText,
+                modifier = Modifier.testTag("command_palette_kill_switch_banner"),
             )
+        }
 
-            // Emergency Kill Switch status banner
-            if (killSwitchEngaged) {
-                val killSwitchText = stringResource(R.string.world_command_palette_kill_switch_banner)
-                Spacer(Modifier.height(density.listSpacing))
-                ThemedInlineStatusBanner(
-                    message = killSwitchText,
-                    tone = StatusBadgeTone.ERROR,
-                    icon = LinkpointIcons.Status.Warning,
-                    liveRegionAnnouncement = killSwitchText,
-                    modifier = Modifier.testTag("command_palette_kill_switch_banner"),
-                )
-            }
+        // Active Quick Routine status banner
+        if (runningRoutine != null) {
+            val activeRoutineBannerText = stringResource(
+                R.string.quick_routines_running_banner,
+                LocalizedQuickRoutines.localizedName(
+                    context = context,
+                    routineId = runningRoutine.routineId,
+                    fallbackName = runningRoutine.routineName,
+                ),
+                runningRoutine.stepIndex,
+                runningRoutine.totalSteps,
+                LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                    context = context,
+                    routineId = runningRoutine.routineId,
+                    oneBasedStepIndex = runningRoutine.stepIndex,
+                    fallbackLabel = runningRoutine.stepLabel,
+                ),
+            )
+            Spacer(Modifier.height(density.listSpacing))
+            ThemedInlineStatusBanner(
+                message = activeRoutineBannerText,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Media.Play,
+                liveRegionAnnouncement = activeRoutineBannerText,
+                modifier = Modifier.testTag("command_palette_active_routine_banner"),
+            )
+        }
 
-            // Active Quick Routine status banner
-            if (runningRoutine != null) {
-                val activeRoutineBannerText = stringResource(
-                    R.string.quick_routines_running_banner,
-                    LocalizedQuickRoutines.localizedName(
-                        context = context,
-                        routineId = runningRoutine.routineId,
-                        fallbackName = runningRoutine.routineName,
-                    ),
-                    runningRoutine.stepIndex,
-                    runningRoutine.totalSteps,
-                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
-                        context = context,
-                        routineId = runningRoutine.routineId,
-                        oneBasedStepIndex = runningRoutine.stepIndex,
-                        fallbackLabel = runningRoutine.stepLabel,
-                    ),
-                )
-                Spacer(Modifier.height(density.listSpacing))
-                ThemedInlineStatusBanner(
-                    message = activeRoutineBannerText,
-                    tone = StatusBadgeTone.PRIMARY,
-                    icon = LinkpointIcons.Media.Play,
-                    liveRegionAnnouncement = activeRoutineBannerText,
-                    modifier = Modifier.testTag("command_palette_active_routine_banner"),
-                )
-            }
+        // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
+        val activeApproval = pendingApprovals.firstOrNull()
+        if (activeApproval != null) {
+            Spacer(Modifier.height(density.listSpacing))
+            CommandPaletteApprovalCard(
+                approval = activeApproval,
+                onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
+                onDeny = { onResolveApproval(activeApproval.id, McpApprovalChoice.DENY) },
+            )
+        }
 
-            // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
-            val activeApproval = pendingApprovals.firstOrNull()
-            if (activeApproval != null) {
-                Spacer(Modifier.height(density.listSpacing))
-                CommandPaletteApprovalCard(
-                    approval = activeApproval,
-                    onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
-                    onDeny = { onResolveApproval(activeApproval.id, McpApprovalChoice.DENY) },
-                )
-            }
-
-            // Inline execution feedback banner with optional Undo
-            feedback?.let { fb ->
-                Spacer(Modifier.height(density.listSpacing))
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
-                    contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
-                    shape = look.cardShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("command_palette_feedback_banner"),
-                ) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(1.dp)
-                                .alpha(0f)
-                                .then(
-                                    if (fb.isError) {
-                                        Modifier.linkpointAssertiveAlert(fb.message)
-                                    } else {
-                                        Modifier.linkpointPoliteStatus(fb.message)
-                                    },
-                                )
-                                .testTag("command_palette_feedback_live_region"),
+        // Inline execution feedback banner with optional Undo
+        feedback?.let { fb ->
+            Spacer(Modifier.height(density.listSpacing))
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
+                contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
+                shape = look.cardShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("command_palette_feedback_banner"),
+            ) {
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(1.dp)
+                            .alpha(0f)
+                            .then(
+                                if (fb.isError) {
+                                    Modifier.linkpointAssertiveAlert(fb.message)
+                                } else {
+                                    Modifier.linkpointPoliteStatus(fb.message)
+                                },
+                            )
+                            .testTag("command_palette_feedback_live_region"),
+                    )
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = density.screenPadding,
+                            vertical = density.menuItemVerticalPadding,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = density.screenPadding,
-                                vertical = density.menuItemVerticalPadding,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = fb.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (canUndo && (fb.canUndo || !fb.isError)) {
-                                ThemedButton(
-                                    onClick = {
-                                        performHaptic(HapticEffect.CONFIRM)
-                                        onUndo()
-                                        feedback = CommandPaletteFeedback(
-                                            message = context.getString(R.string.world_command_palette_undone),
-                                            isError = false,
-                                            canUndo = false,
-                                        )
-                                    },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.microSpacing),
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("command_palette_undo_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Undo,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
+                        Text(
+                            text = fb.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (canUndo && (fb.canUndo || !fb.isError)) {
+                            ThemedButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    onUndo()
+                                    feedback = CommandPaletteFeedback(
+                                        message = context.getString(R.string.world_command_palette_undone),
+                                        isError = false,
+                                        canUndo = false,
                                     )
-                                    Spacer(Modifier.width(density.microSpacing))
-                                    Text(
-                                        text = stringResource(R.string.world_command_palette_undo),
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.microSpacing),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("command_palette_undo_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Undo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(density.microSpacing))
+                                Text(
+                                    text = stringResource(R.string.world_command_palette_undo),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
                             }
                         }
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(density.listSpacing))
-        },
-        body = { listModifier ->
-            // Scrollable Command Results
-            if (matches.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = density.sectionSpacing * 2)
-                        .testTag("command_palette_empty_state"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_command_palette_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+        Spacer(Modifier.height(density.listSpacing))
+    }
+
+    val emptyResultsContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = density.sectionSpacing * 2)
+                .testTag("command_palette_empty_state"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.world_command_palette_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+    val bestMatchSectionContent: @Composable (CommandPaletteMatch) -> Unit = { topMatch ->
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+            SectionHeading(
+                text = stringResource(R.string.world_command_palette_section_best_match),
+                color = cs.primary,
+            )
+            BestMatchCard(
+                match = topMatch,
+                slotValues = resolvedSlotsFor(topMatch),
+                permission = effectivePermission(topMatch.entry),
+                disabled = isEntryDisabled(topMatch.entry),
+                isExecuting = isToolExecutionBlocked(topMatch.entry),
+                onSlotValueChange = { key, value ->
+                    val existing = slotOverrides[topMatch.entry.id].orEmpty()
+                    slotOverrides[topMatch.entry.id] = existing + (key to value)
+                },
+                onRun = { executeMatch(topMatch) },
+            )
+        }
+    }
+    val recentSectionContent: @Composable () -> Unit = {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            modifier = Modifier.testTag("command_palette_recent_section"),
+        ) {
+            SectionHeading(
+                text = stringResource(R.string.world_command_palette_section_recent),
+                color = cs.onSurfaceVariant,
+            )
+            GroupedCommandContainer {
+                recentMatches.forEachIndexed { idx, match ->
+                    if (idx > 0) {
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    }
+                    CommandActionRow(
+                        match = match,
+                        permission = effectivePermission(match.entry),
+                        disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
+                        leadingIconOverride = LinkpointIcons.Nav.History,
+                        onSelectOrRun = {
+                            if (match.entry.slots.isNotEmpty()) {
+                                selectedEntryId = match.entry.id
+                            } else {
+                                executeMatch(match)
+                            }
+                        },
                     )
                 }
-            } else {
-                val listState = rememberLazyListState()
-                LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
-                    listState.scrollToItem(0)
+            }
+        }
+    }
+    val routinesGroupContent: @Composable () -> Unit = {
+        GroupedCommandContainer(
+            modifier = Modifier.testTag("command_palette_routines_section"),
+        ) {
+            routineMatches.forEachIndexed { idx, match ->
+                if (idx > 0) {
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = listModifier.testTag("command_palette_results_list"),
-                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                CommandRoutineRow(
+                    match = match,
+                    disabled = isEntryDisabled(match.entry),
+                    onRun = { executeMatch(match) },
+                )
+            }
+        }
+    }
+    val actionCardContent: @Composable (CommandPaletteMatch) -> Unit = { match ->
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainer,
+            shape = look.cardShape,
+            border = look.borderStroke(cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            CommandActionRow(
+                match = match,
+                permission = effectivePermission(match.entry),
+                disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
+                onSelectOrRun = {
+                    if (match.entry.slots.isNotEmpty()) {
+                        selectedEntryId = match.entry.id
+                    } else {
+                        executeMatch(match)
+                    }
+                },
+            )
+        }
+    }
+
+    if (unifiedScroll) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.sectionSpacing)
+                .testTag("command_palette_content"),
+        ) {
+            headerContent()
+            if (matches.isEmpty()) {
+                emptyResultsContent()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = density.sectionSpacing)
+                        .testTag("command_palette_results_list"),
                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                 ) {
-                    // Best Match section
                     if (bestMatch != null) {
-                        item(key = "best_match_${bestMatch.entry.id}") {
-                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_best_match),
-                                    color = cs.primary,
-                                )
-                                BestMatchCard(
-                                    match = bestMatch,
-                                    slotValues = resolvedSlotsFor(bestMatch),
-                                    permission = effectivePermission(bestMatch.entry),
-                                    disabled = isEntryDisabled(bestMatch.entry),
-                                    isExecuting = isToolExecutionBlocked(bestMatch.entry),
-                                    onSlotValueChange = { key, value ->
-                                        val existing = slotOverrides[bestMatch.entry.id].orEmpty()
-                                        slotOverrides[bestMatch.entry.id] = existing + (key to value)
-                                    },
-                                    onRun = { executeMatch(bestMatch) },
-                                )
-                            }
+                        key("best_match_${bestMatch.entry.id}") {
+                            bestMatchSectionContent(bestMatch)
                         }
                     }
-
-                    // Recent section (up to 5 recent commands)
                     if (recentMatches.isNotEmpty()) {
-                        item(key = "recent_section") {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                modifier = Modifier.testTag("command_palette_recent_section"),
-                            ) {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_recent),
-                                    color = cs.onSurfaceVariant,
-                                )
-                                GroupedCommandContainer {
-                                    recentMatches.forEachIndexed { idx, match ->
-                                        if (idx > 0) {
-                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                        }
-                                        CommandActionRow(
-                                            match = match,
-                                            permission = effectivePermission(match.entry),
-                                            disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
-                                            leadingIconOverride = LinkpointIcons.Nav.History,
-                                            onSelectOrRun = {
-                                                if (match.entry.slots.isNotEmpty()) {
-                                                    selectedEntryId = match.entry.id
-                                                } else {
-                                                    executeMatch(match)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        recentSectionContent()
                     }
-
-                    // Quick Routines section
                     if (routineMatches.isNotEmpty()) {
-                        item(key = "routines_heading") {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        item(key = "routines_group") {
-                            GroupedCommandContainer(
-                                modifier = Modifier.testTag("command_palette_routines_section"),
-                            ) {
-                                routineMatches.forEachIndexed { idx, match ->
-                                    if (idx > 0) {
-                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                    }
-                                    CommandRoutineRow(
-                                        match = match,
-                                        disabled = isEntryDisabled(match.entry),
-                                        onRun = { executeMatch(match) },
-                                    )
-                                }
-                            }
-                        }
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_quick_routines),
+                            color = cs.onSurfaceVariant,
+                        )
+                        routinesGroupContent()
                     }
-
-                    // More Actions section
                     if (actionMatches.isNotEmpty()) {
-                        item(key = "actions_heading") {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_more_actions),
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        items(
-                            items = actionMatches,
-                            key = { "action_${it.entry.id}" },
-                        ) { match ->
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.CARD,
-                                containerColor = cs.surfaceContainer,
-                                shape = look.cardShape,
-                                border = look.borderStroke(cs.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                CommandActionRow(
-                                    match = match,
-                                    permission = effectivePermission(match.entry),
-                                    disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
-                                    onSelectOrRun = {
-                                        if (match.entry.slots.isNotEmpty()) {
-                                            selectedEntryId = match.entry.id
-                                        } else {
-                                            executeMatch(match)
-                                        }
-                                    },
-                                )
+                        SectionHeading(
+                            text = stringResource(R.string.world_command_palette_section_more_actions),
+                            color = cs.onSurfaceVariant,
+                        )
+                        for (match in actionMatches) {
+                            key("action_${match.entry.id}") {
+                                actionCardContent(match)
                             }
                         }
                     }
                 }
             }
-        },
-    )
+        }
+    } else {
+        ViewportBoundedSheetBody(
+            modifier = modifier.testTag("command_palette_content"),
+            maxHeight = 620.dp,
+            horizontalPadding = density.sectionSpacing,
+            header = headerContent,
+            body = { listModifier ->
+                // Scrollable Command Results
+                if (matches.isEmpty()) {
+                    emptyResultsContent()
+                } else {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
+                        listState.scrollToItem(0)
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = listModifier.testTag("command_palette_results_list"),
+                        contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    ) {
+                        if (bestMatch != null) {
+                            item(key = "best_match_${bestMatch.entry.id}") {
+                                bestMatchSectionContent(bestMatch)
+                            }
+                        }
+                        if (recentMatches.isNotEmpty()) {
+                            item(key = "recent_section") {
+                                recentSectionContent()
+                            }
+                        }
+                        if (routineMatches.isNotEmpty()) {
+                            item(key = "routines_heading") {
+                                SectionHeading(
+                                    text = stringResource(R.string.world_command_palette_section_quick_routines),
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            item(key = "routines_group") {
+                                routinesGroupContent()
+                            }
+                        }
+                        if (actionMatches.isNotEmpty()) {
+                            item(key = "actions_heading") {
+                                SectionHeading(
+                                    text = stringResource(R.string.world_command_palette_section_more_actions),
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            items(
+                                items = actionMatches,
+                                key = { "action_${it.entry.id}" },
+                            ) { match ->
+                                actionCardContent(match)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
 }
 
 internal fun resolveCommandPaletteSearchBarBorder(
@@ -1678,58 +1747,4 @@ private fun iconForEntry(entry: CommandPaletteEntry): ImageVector = when (entry.
     }
 }
 
-/**
- * Dispatches a shortcut entry selected from [CommandPaletteSheet] onto [ViewerHost].
- */
-internal fun dispatchCommandPaletteShortcut(
-    actionId: String,
-    host: ViewerHost,
-    onOpenMoreDestination: (String) -> Unit,
-    onOpenWorldMap: () -> Unit,
-    onOpenWorldTool: (ActiveWorldTool) -> Unit,
-) {
-    when (actionId) {
-        "take_snapshot" -> onOpenWorldTool(ActiveWorldTool.PHOTOTOOLS)
 
-        "open_preferences" -> onOpenMoreDestination("SETTINGS")
-
-        "open_appearance" -> onOpenMoreDestination("THEME_STUDIO")
-
-        "teleport_home" -> {
-            val disconnectedMsg = host.cacheOperationMessage(R.string.shell_reconnecting_action_unavailable)
-            val _ = runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { message ->
-                    host.session.postErrorNotice(message)
-                },
-            ) {
-                host.session.teleportHome()
-            }
-        }
-
-        "toggle_world_map" -> onOpenWorldMap()
-
-        "toggle_mini_map" -> host.setMiniMapVisible(!host.miniMapState.value.visible)
-
-        "open_places" -> onOpenWorldTool(ActiveWorldTool.PLACES)
-
-        "open_inventory" -> onOpenMoreDestination("INVENTORY")
-
-        "open_outfits" -> onOpenWorldTool(ActiveWorldTool.OUTFITS)
-
-        "open_friends" -> {
-            val _ = host.requestAppNavigation(tab = "PEOPLE")
-        }
-
-        "open_groups" -> onOpenMoreDestination("GROUPS")
-
-        "open_radar" -> {
-            val _ = host.requestAppNavigation(tab = "RADAR")
-        }
-
-        "open_gestures" -> onOpenWorldTool(ActiveWorldTool.GESTURES)
-
-        "toggle_build_tools" -> onOpenWorldTool(ActiveWorldTool.BUILD_STUDIO)
-    }
-}

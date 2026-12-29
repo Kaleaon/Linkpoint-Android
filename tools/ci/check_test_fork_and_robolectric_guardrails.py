@@ -86,11 +86,11 @@ WEAR_CANONICAL_QUALIFIERS: frozenset[str] = frozenset(
 )
 
 ANDROID_PLUGIN_RE = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library)|linkpoint\.android-library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library)|linkpoint\.android-(?:compose-)?library)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library)\s*\))"
 )
 ANDROID_LIBRARY_CONVENTION_RE = re.compile(
-    r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)"
+    r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)"
 )
 CONFIGURE_ISOLATION_CALL_RE = re.compile(r"\bconfigureTestWorkerIsolation\s*\(")
 RESOLVE_FORK_EVERY_CALL_RE = re.compile(r"\bresolveConfiguredTestForkEvery\s*\(")

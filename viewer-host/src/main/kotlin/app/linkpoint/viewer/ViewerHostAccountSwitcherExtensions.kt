@@ -107,6 +107,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
     hopItineraryController.evictAccountInMemory(removedScope)
+    hypergridPassportController.evictAccountInMemory(removedScope)
     shoppingWishlistController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
@@ -123,6 +124,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
         lindenLedger.clearAccountAndAwait(removedScope)
         landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)
         hopItineraryController.clearAccountAndAwait(removedScope)
+        hypergridPassportController.clearAccountAndAwait(removedScope)
         shoppingWishlistController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
         val _ = runCatching { publishCacheOverview(caches.overview()) }

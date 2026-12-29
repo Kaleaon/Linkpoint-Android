@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import androidx.annotation.StringRes
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
@@ -11,6 +12,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.ViewerHost.CrossGridReminderTeleportPrompt
@@ -1099,6 +1101,14 @@ internal fun ViewerHost.confirmPendingTeleportImpl() {
     if (session.state.value != ConnectionState.CONNECTED) return
     if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
     pendingTeleportPrompt.value = null
+    val currentGrid = activeGrid.value
+    val isCrossGrid = !GridInfoClient.isSecondLifeGrid(currentGrid) &&
+        SlurlParser.isCrossGridDestination(
+            destination = dest,
+            activeLoginUrl = currentGrid.loginUrl,
+            activeGridInfoUrl = currentGrid.gridInfoUrl,
+        )
+    pendingCrossGridTeleportTarget.value = if (isCrossGrid) dest else null
     preTeleportReadinessCoordinator.requestTeleport(
         PreTeleportRequest(
             displayTitle = dest.region,

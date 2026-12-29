@@ -41,7 +41,7 @@ ANDROID_LIBRARY_PLUGIN_REL = (
 )
 
 ANDROID_LIBRARY_CONVENTION_RE = re.compile(
-    r'\bid\s*\(\s*"linkpoint\.android-library"\s*\)'
+    r'\bid\s*\(\s*"linkpoint\.android-(?:compose-)?library"\s*\)'
 )
 CONFIGURE_WATCHDOG_CALL_RE = re.compile(r"\bconfigureUnitTestMethodTimeoutWatchdog\s*\(")
 
