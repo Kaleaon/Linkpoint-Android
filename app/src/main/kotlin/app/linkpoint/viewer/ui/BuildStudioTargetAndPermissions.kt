@@ -218,7 +218,6 @@ internal fun BuildStudioEditLinkedBar(
                                 text = "·",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 1,
                             )
                             Text(
                                 text = partBadgeText,

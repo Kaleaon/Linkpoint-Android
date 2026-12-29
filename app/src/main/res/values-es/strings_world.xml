@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
-        <item quantity="many">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
-        <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="one">%1$d prim usa un recurso mesh, local o sculpt sin subir que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims usan recursos mesh, locales o sculpt sin subir que no pueden sincronizarse por protocolo y se omitirán.</item>
+        <item quantity="other">%1$d prims usan recursos mesh, locales o sculpt sin subir que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim tiene contenidos preparados (scripts o tarjetas de notas) que no se pueden subir directamente durante la sincronización y se omitirán.</item>
@@ -2075,6 +2075,17 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Subir texturas locales referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promueve las texturas locales a recursos del grid antes de crear; de lo contrario, se eliminan los UUID locales sintéticos.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Error al actualizar los materiales en %1$d prim.</item>
+        <item quantity="many">Error al actualizar los materiales en %1$d prims.</item>
+        <item quantity="other">Error al actualizar los materiales en %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Error al actualizar los medios en %1$d prim.</item>
+        <item quantity="many">Error al actualizar los medios en %1$d prims.</item>
+        <item quantity="other">Error al actualizar los medios en %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Ejecuta la conciliación de nuevo para reintentar las actualizaciones pendientes.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">Se omitió %1$d conjunto enlazado porque un prim sigue enlazado a otra raíz.</item>
         <item quantity="many">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
@@ -3067,6 +3078,11 @@
     <string name="world_command_palette_voice_state_idle">Inactivo</string>
     <string name="world_command_palette_voice_state_listening">Escuchando</string>
     <string name="world_command_palette_voice_stop_cd">Dejar de escuchar</string>
+    <string name="world_compass_guidance_chip_cd_locked">Brújula fijada en el objetivo. Toca para pausar la háptica espacial</string>
+    <string name="world_compass_guidance_chip_cd_off">Guía de brújula desactivada. Toca para activar la háptica espacial</string>
+    <string name="world_compass_guidance_chip_cd_on">Guía de brújula activada. Toca para pausar la háptica espacial</string>
+    <string name="world_compass_guidance_chip_label">Brújula</string>
+    <string name="world_compass_guidance_chip_locked">Brújula · Fijada</string>
     <string name="world_confirm_delete_action">Eliminar</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" está bloqueado para evitar cambios accidentales. ¿Seguro que quieres eliminarlo de la región?</string>
     <string name="world_confirm_delete_locked_object_title">¿Eliminar objeto bloqueado?</string>

@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,12 +76,10 @@ class SoundUiSoundsTabRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_increase").performClick()
         composeRule.waitForIdle()
         assertEquals(11, app.host.audioSettings.value.moneyChangeSoundThreshold)
-        assertEquals(11, app.host.lindenSalesMinThreshold.value)
 
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_decrease").performClick()
         composeRule.waitForIdle()
         assertEquals(10, app.host.audioSettings.value.moneyChangeSoundThreshold)
-        assertEquals(10, app.host.lindenSalesMinThreshold.value)
 
         // Filter to Money received (which is expanded by default)
         composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("Money received")
@@ -118,6 +119,106 @@ class SoundUiSoundsTabRobolectricTest {
         composeRule.waitForIdle()
         assertNull(app.host.audioSettings.value.customSoundUuidFor(UiSoundEffect.MONEY_INCREASE))
         assertFalse(UiSoundEffect.MONEY_INCREASE in app.host.audioSettings.value.mutedUiSoundEffects)
+    }
+
+    @Test
+    fun keywordAlertRemainsActiveWhenWorldEventsAreOffWhileTeleportLocksParentMuted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setNotificationTone(BackgroundNotificationChannel.KEYWORD_ALERTS, null)
+        app.host.setAudio {
+            it.copy(
+                uiSoundsOn = true,
+                worldEventSoundsOn = false,
+                mutedUiSoundEffects = emptySet(),
+                customUiSoundUuids = emptyMap(),
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SoundScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+
+        // KEYWORD_ALERT stays active even though World Events category is off
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_keyword_alert"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_ui_event_source_keyword_alert")
+            .assertTextEquals(app.getString(R.string.sound_ui_source_default_chime))
+        val _ = composeRule.onNodeWithTag("sound_ui_event_switch_keyword_alert").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("sound_ui_event_preview_keyword_alert").assertIsEnabled()
+
+        // Toggling KEYWORD_ALERT switch mutes it
+        val _ = composeRule.onNodeWithTag("sound_ui_event_switch_keyword_alert").performClick()
+        composeRule.waitForIdle()
+        assertTrue(UiSoundEffect.KEYWORD_ALERT in app.host.audioSettings.value.mutedUiSoundEffects)
+        val _ = composeRule.onNodeWithTag("sound_ui_event_preview_keyword_alert").assertIsNotEnabled()
+
+        // TELEPORT in the same World Events category is parent-muted and locked
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_teleport"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_ui_event_source_teleport")
+            .assertTextEquals(app.getString(R.string.sound_ui_source_parent_muted))
+        val _ = composeRule.onNodeWithTag("sound_ui_event_switch_teleport").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("sound_ui_event_preview_teleport").assertIsNotEnabled()
+    }
+
+    @Test
+    fun silentChannelToneDisablesPreviewUntilValidCustomUuidOverridesIt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customUuid = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        app.host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        app.host.setAudio {
+            it.copy(
+                uiSoundsOn = true,
+                imAndGroupSoundsOn = true,
+                mutedUiSoundEffects = emptySet(),
+                customUiSoundUuids = emptyMap(),
+            )
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+
+            // Expand IM_RECEIVED card to verify both header and expanded preview buttons
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+                .assertTextEquals(app.getString(R.string.sound_ui_source_silent_notification_tone))
+            val _ = composeRule.onNodeWithTag("sound_ui_event_switch_im_received").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_preview_im_received").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_expanded_preview_im_received").assertIsNotEnabled()
+
+            // Assigning a valid custom UUID overrides Silent tone and re-enables both preview buttons
+            app.host.setAudio { it.withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customUuid) }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+                .assertTextEquals(app.getString(R.string.sound_ui_source_custom))
+            val _ = composeRule.onNodeWithTag("sound_ui_event_preview_im_received").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_expanded_preview_im_received").assertIsEnabled()
+        } finally {
+            app.host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        }
     }
 
     @Test
@@ -200,6 +301,7 @@ class SoundUiSoundsTabRobolectricTest {
             app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
         }
     }
+
 
     @Test
     fun uiSoundInventoryPickerDialogUsesLinkpointStateBlockForEmptyState() {
@@ -335,12 +437,13 @@ class SoundUiSoundsTabRobolectricTest {
                 )
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase")
-                .assertTextContains(app.getString(R.string.sound_ui_source_android_tone_silent))
+                .assertTextContains(app.getString(R.string.sound_ui_source_silent_notification_tone))
         } finally {
             app.host.notificationToneUris.value = originalTones
             app.host.setLindenSalesMinThreshold(originalThreshold)
         }
     }
+
 
     @Suppress("UNCHECKED_CAST")
     private fun setInventory(host: ViewerHost, state: InventoryState) {

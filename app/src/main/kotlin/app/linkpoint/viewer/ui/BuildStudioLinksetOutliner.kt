@@ -416,6 +416,7 @@ private fun BuildStudioLinksetOutlinerRow(
                             style = MaterialTheme.typography.labelMedium,
                             color = indexColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = part.name,

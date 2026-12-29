@@ -5256,7 +5256,8 @@ class WorldRenderOptimizationTest {
             )
         }
 
-        // Steady-state prim_lit_refract stays on fast path; thermal/power downgrade forces rebind.
+        // Steady-state prim_lit_refract (solid, thickness > 0) and prim_lit_refract_thin (thin, thickness <= 0)
+        // stay on fast path; switching thickness across 0 or disallowing refraction forces rebind.
         assertFalse(
             "Steady-state prim_lit_refract face should not rebind while allowed",
             shouldRebindForRefractTierChange(
@@ -5267,6 +5268,46 @@ class WorldRenderOptimizationTest {
                 transmissionFactor = 0.75f,
                 appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 allowLitRefraction = true,
+                thicknessFactor = 0.5f,
+            ),
+        )
+        assertFalse(
+            "Steady-state prim_lit_refract_thin face should not rebind while allowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = true,
+                thicknessFactor = 0f,
+            ),
+        )
+        assertTrue(
+            "Solid prim_lit_refract face must rebind to thin when thicknessFactor drops to 0",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+                thicknessFactor = 0f,
+            ),
+        )
+        assertTrue(
+            "Thin prim_lit_refract_thin face must rebind to solid when thicknessFactor becomes positive",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = true,
+                thicknessFactor = 0.5f,
             ),
         )
         assertTrue(
@@ -5279,6 +5320,20 @@ class WorldRenderOptimizationTest {
                 transmissionFactor = 0.75f,
                 appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 allowLitRefraction = false,
+                thicknessFactor = 0.5f,
+            ),
+        )
+        assertTrue(
+            "prim_lit_refract_thin face must downgrade when refraction becomes disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                allowLitRefraction = false,
+                thicknessFactor = 0f,
             ),
         )
         assertFalse(

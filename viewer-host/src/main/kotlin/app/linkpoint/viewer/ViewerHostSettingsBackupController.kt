@@ -161,6 +161,8 @@ import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.vsyncModeKey
+import app.linkpoint.viewer.data.wayfindingHapticsEnabled
+import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsEnabled
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsQuietMode
@@ -398,6 +400,8 @@ class ViewerHostSettingsBackupController(
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
         host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
         host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
+        host.wayfindingHapticsEnabled.value = prefs.wayfindingHapticsEnabled
+        host.wayfindingHapticsIntensity.value = prefs.wayfindingHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }

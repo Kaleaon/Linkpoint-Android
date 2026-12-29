@@ -1982,10 +1982,10 @@
         <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">У %1$d прима используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
-        <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
-        <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
-        <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима используется меш, локальный или незагруженный скульпт-ресурс, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="few">У %1$d примов используются меш, локальные или незагруженные скульпт-ресурсы, которые нельзя синхронизировать по протоколу; они будут пропущены.</item>
+        <item quantity="many">У %1$d примов используются меш, локальные или незагруженные скульпт-ресурсы, которые нельзя синхронизировать по протоколу; они будут пропущены.</item>
+        <item quantity="other">У %1$d примов используются меш, локальные или незагруженные скульпт-ресурсы, которые нельзя синхронизировать по протоколу; они будут пропущены.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">У %1$d прима есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
@@ -2170,6 +2170,19 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Не удалось обновить материалы на %1$d приме.</item>
+        <item quantity="few">Не удалось обновить материалы на %1$d примах.</item>
+        <item quantity="many">Не удалось обновить материалы на %1$d примах.</item>
+        <item quantity="other">Не удалось обновить материалы на %1$d примах.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Не удалось обновить медиа на %1$d приме.</item>
+        <item quantity="few">Не удалось обновить медиа на %1$d примах.</item>
+        <item quantity="many">Не удалось обновить медиа на %1$d примах.</item>
+        <item quantity="other">Не удалось обновить медиа на %1$d примах.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Повторно запустите сверку, чтобы повторить незавершённые обновления.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">Пропущен %1$d набор связей, так как прим всё ещё связан с другим корнем.</item>
         <item quantity="few">Пропущены %1$d набора связей, так как прим всё ещё связан с другим корнем.</item>
@@ -3189,6 +3202,11 @@
     <string name="world_command_palette_voice_state_idle">Ожидание</string>
     <string name="world_command_palette_voice_state_listening">Прослушивание</string>
     <string name="world_command_palette_voice_stop_cd">Остановить прослушивание</string>
+    <string name="world_compass_guidance_chip_cd_locked">Компас наведён на цель. Нажмите, чтобы приостановить пространственную вибрацию</string>
+    <string name="world_compass_guidance_chip_cd_off">Наведение по компасу выключено. Нажмите, чтобы включить пространственную вибрацию</string>
+    <string name="world_compass_guidance_chip_cd_on">Наведение по компасу включено. Нажмите, чтобы приостановить пространственную вибрацию</string>
+    <string name="world_compass_guidance_chip_label">Компас</string>
+    <string name="world_compass_guidance_chip_locked">Компас · Захват</string>
     <string name="world_confirm_delete_action">Удалить</string>
     <string name="world_confirm_delete_locked_object_message">Объект «%1$s» заблокирован для защиты от случайных изменений. Вы уверены, что хотите удалить его из региона?</string>
     <string name="world_confirm_delete_locked_object_title">Удалить заблокированный объект?</string>

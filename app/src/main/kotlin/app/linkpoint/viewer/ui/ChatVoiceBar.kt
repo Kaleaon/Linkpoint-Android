@@ -285,11 +285,6 @@ fun ChatVoiceBar(
         }
     }
 
-    val micPermRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.VOICE,
-    )
-
     fun launchMicRejoin() {
         val _ = host.voiceActionCoordinator.tryLaunch(
             scope = scope,
@@ -301,31 +296,35 @@ fun ChatVoiceBar(
         }
     }
 
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+        onGranted = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                launchMicRejoin()
+            } else {
+                host.setVoicePttEnabled(false)
+                voice.setMicrophoneMuted(false)
+                joinSpatialIfIdle(listenOnlyJoin = false)
+            }
+        },
+        onDenied = {
+            val currentState = voice.state.value
+            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                voice.setMicrophoneMuted(true)
+            } else {
+                joinSpatialIfIdle(listenOnlyJoin = true)
+            }
+        },
+    )
+
     fun requestMicAndEnableSpeaking() {
         val isActiveChannel = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING
         when {
             listenOnly -> {
                 if (!host.session.isConnected()) return
-                micPermRequester.request(
-                    onGranted = {
-                        val currentState = voice.state.value
-                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            launchMicRejoin()
-                        } else {
-                            host.setVoicePttEnabled(false)
-                            voice.setMicrophoneMuted(false)
-                            joinSpatialIfIdle(listenOnlyJoin = false)
-                        }
-                    },
-                    onDenied = {
-                        val currentState = voice.state.value
-                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            voice.setMicrophoneMuted(true)
-                        } else {
-                            joinSpatialIfIdle(listenOnlyJoin = true)
-                        }
-                    },
-                )
+                micPermRequester.request()
             }
 
             isActiveChannel -> {
@@ -335,26 +334,7 @@ fun ChatVoiceBar(
 
             else -> {
                 if (!host.session.isConnected()) return
-                micPermRequester.request(
-                    onGranted = {
-                        val currentState = voice.state.value
-                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            launchMicRejoin()
-                        } else {
-                            host.setVoicePttEnabled(false)
-                            voice.setMicrophoneMuted(false)
-                            joinSpatialIfIdle(listenOnlyJoin = false)
-                        }
-                    },
-                    onDenied = {
-                        val currentState = voice.state.value
-                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            voice.setMicrophoneMuted(true)
-                        } else {
-                            joinSpatialIfIdle(listenOnlyJoin = true)
-                        }
-                    },
-                )
+                micPermRequester.request()
             }
         }
     }

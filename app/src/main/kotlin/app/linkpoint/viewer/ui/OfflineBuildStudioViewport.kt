@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.view.MotionEvent
 import android.view.TextureView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,6 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -31,6 +35,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,8 +50,10 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -65,6 +72,7 @@ import app.linkpoint.viewer.world.StudioRenderSettings
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.ProjectedSubObjectOverlay
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,13 +165,21 @@ internal fun OfflineBuildStudioViewport(
     projectBaseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
     projectMeshBytesProvider: ((UUID) -> ByteArray?)? = null,
     projectSculptBytesProvider: ((UUID) -> ByteArray?)? = null,
+    editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
     assetResolver: BuildStudioAsyncAssetResolver? = null,
     lightingPreset: DressingRoomLightingPreset = DressingRoomLightingPreset.SOFT_STUDIO,
     sceneGeometryVersion: Int = 0,
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
+    editedMeshRevision: Long = 0L,
+    lastEditedMeshLocalId: Long? = null,
+    subObjectEditLocalId: Long? = null,
+    subObjectEditMode: SubObjectEditMode = SubObjectEditMode.VERTEX,
+    selectedSubObjectIds: Set<Int> = emptySet(),
+    onSubObjectPick: (Int?) -> Unit = {},
     paused: Boolean = false,
     forceFallback: Boolean = false,
+    onFallbackActivated: () -> Unit = {},
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     renderSettings: StudioRenderSettings = StudioRenderSettings(),
@@ -176,6 +192,7 @@ internal fun OfflineBuildStudioViewport(
     fallbackContent: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val uiDensity = LocalDensity.current.density
     val lifecycleOwner = LocalLifecycleOwner.current
     val preFlight = remember(context, requestedBackend, filamentApiPreference, preFlightEvaluator) {
         if (preFlightEvaluator != null) {
@@ -199,6 +216,7 @@ internal fun OfflineBuildStudioViewport(
         projectBaseMaterialProvider,
         projectMeshBytesProvider,
         projectSculptBytesProvider,
+        editableMeshProvider,
         assetResolver,
         preFlight,
         filamentApiPreference,
@@ -228,6 +246,7 @@ internal fun OfflineBuildStudioViewport(
                         projectBaseMaterialProvider = projectBaseMaterialProvider ?: { null },
                         projectMeshBytesProvider = projectMeshBytesProvider ?: { null },
                         projectSculptBytesProvider = projectSculptBytesProvider ?: { null },
+                        editableMeshProvider = editableMeshProvider ?: { null },
                         assetResolver = assetResolver,
                     )
                 }
@@ -238,6 +257,14 @@ internal fun OfflineBuildStudioViewport(
         }
     }
     val activeRenderer = rendererHolder.first
+    val rendererInitFailed = rendererHolder.second
+    val currentOnFallbackActivated by rememberUpdatedState(onFallbackActivated)
+
+    LaunchedEffect(rendererInitFailed, forceFallback) {
+        if (rendererInitFailed && !forceFallback) {
+            currentOnFallbackActivated()
+        }
+    }
 
     DisposableEffect(activeRenderer) {
         onDispose {
@@ -273,6 +300,7 @@ internal fun OfflineBuildStudioViewport(
                 onAggressiveTrim = {
                     currentRenderer?.destroy()
                     trimmedToFallback = true
+                    currentOnFallbackActivated()
                 },
             )
         }
@@ -329,6 +357,23 @@ internal fun OfflineBuildStudioViewport(
             activeRenderer?.markSceneTransformsDirty()
         }
     }
+    LaunchedEffect(activeRenderer, editedMeshRevision, lastEditedMeshLocalId) {
+        if (editedMeshRevision > 0L) {
+            val dirtyId = lastEditedMeshLocalId
+            if (dirtyId != null) {
+                activeRenderer?.markPrimGeometryDirty(dirtyId)
+            } else {
+                activeRenderer?.markSceneGeometryDirty()
+            }
+        }
+    }
+    LaunchedEffect(activeRenderer, subObjectEditLocalId, subObjectEditMode, selectedSubObjectIds, editedMeshRevision) {
+        activeRenderer?.configureSubObjectOverlay(
+            localId = subObjectEditLocalId,
+            mode = subObjectEditMode,
+            selectedIds = selectedSubObjectIds,
+        )
+    }
 
     val currentCamera by rememberUpdatedState(cameraState)
     val currentOnCameraChange by rememberUpdatedState(onCameraChange)
@@ -337,6 +382,9 @@ internal fun OfflineBuildStudioViewport(
     val currentOnMarqueeSelect by rememberUpdatedState(onMarqueeSelect)
     val currentOnGroundTap by rememberUpdatedState(onGroundTap)
     val currentMarqueeFilter by rememberUpdatedState(marqueeCandidateFilter)
+    val currentSubObjectEditLocalId by rememberUpdatedState(subObjectEditLocalId)
+    val currentOnSubObjectPick by rememberUpdatedState(onSubObjectPick)
+    val currentUiDensity by rememberUpdatedState(uiDensity)
     var marqueeRect by remember { mutableStateOf<app.linkpoint.viewer.world.shared.MarqueeSelectionRect?>(null) }
     LaunchedEffect(boxSelectEnabled) {
         if (!boxSelectEnabled) {
@@ -500,20 +548,29 @@ internal fun OfflineBuildStudioViewport(
                                 )
                                 currentOnMarqueeSelect(ids)
                             } else if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
-                                val hit = activeRenderer.pickAtPixels(startPos.x, startPos.y)
-                                if (hit != null) {
-                                    currentOnPickHit(hit)
+                                if (currentSubObjectEditLocalId != null) {
+                                    val pickedElement = activeRenderer.pickSubObjectAtPixels(
+                                        xPx = startPos.x,
+                                        yPx = startPos.y,
+                                        density = currentUiDensity,
+                                    )
+                                    currentOnSubObjectPick(pickedElement)
                                 } else {
-                                    val groundHandler = currentOnGroundTap
-                                    val groundPt = if (groundHandler != null) {
-                                        activeRenderer.pickGroundPlaneAtPixels(startPos.x, startPos.y)
+                                    val hit = activeRenderer.pickAtPixels(startPos.x, startPos.y)
+                                    if (hit != null) {
+                                        currentOnPickHit(hit)
                                     } else {
-                                        null
-                                    }
-                                    if (groundPt != null && groundHandler != null) {
-                                        groundHandler(groundPt)
-                                    } else {
-                                        currentOnPickHit(null)
+                                        val groundHandler = currentOnGroundTap
+                                        val groundPt = if (groundHandler != null) {
+                                            activeRenderer.pickGroundPlaneAtPixels(startPos.x, startPos.y)
+                                        } else {
+                                            null
+                                        }
+                                        if (groundPt != null && groundHandler != null) {
+                                            groundHandler(groundPt)
+                                        } else {
+                                            currentOnPickHit(null)
+                                        }
                                     }
                                 }
                             }
@@ -531,6 +588,11 @@ internal fun OfflineBuildStudioViewport(
                     )
                 }
             }
+
+            SubObjectMeshOverlay(
+                stateFlow = activeRenderer.subObjectOverlayState,
+                modifier = Modifier.fillMaxSize(),
+            )
 
             BuildMarqueeOverlay(
                 marqueeRect = marqueeRect,
@@ -559,3 +621,77 @@ internal fun OfflineBuildStudioViewport(
 }
 
 private const val TAP_SLOP_PX = 14f
+
+@Composable
+private fun SubObjectMeshOverlay(
+    stateFlow: StateFlow<ProjectedSubObjectOverlay>,
+    modifier: Modifier = Modifier,
+) {
+    val overlay by stateFlow.collectAsStateWithLifecycle()
+    if (!overlay.isActive) return
+    val colorScheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val wireColor = colorScheme.primary.copy(alpha = 0.67f)
+    val selectedEdgeColor = colorScheme.tertiary
+    val selectedTriColor = colorScheme.tertiary.copy(alpha = 0.33f)
+    val vertexColor = colorScheme.surface
+    val vertexStrokeColor = colorScheme.primary
+    val selectedVertexColor = colorScheme.tertiary
+
+    Canvas(
+        modifier = modifier.testTag("offline_build_sub_object_overlay"),
+    ) {
+        val density = this.density
+        if (overlay.mode == SubObjectEditMode.TRIANGLE) {
+            for (tri in overlay.triangles) {
+                if (!tri.selected) continue
+                val path = Path().apply {
+                    moveTo(tri.ax, tri.ay)
+                    lineTo(tri.bx, tri.by)
+                    lineTo(tri.cx, tri.cy)
+                    close()
+                }
+                drawPath(path = path, color = selectedTriColor, style = Fill)
+            }
+        }
+        val baseStroke = 1.25f * density
+        val selectedStroke = 3f * density
+        for (edge in overlay.edges) {
+            drawLine(
+                color = if (edge.selected) selectedEdgeColor else wireColor,
+                start = Offset(edge.x1, edge.y1),
+                end = Offset(edge.x2, edge.y2),
+                strokeWidth = if (edge.selected) selectedStroke else baseStroke,
+            )
+        }
+        val showAllVertices = overlay.mode == SubObjectEditMode.VERTEX
+        val baseRadius = 3.5f * density
+        val selectedRadius = 6.5f * density
+        for (v in overlay.vertices) {
+            if (!showAllVertices && !v.selected) continue
+            val center = Offset(v.screenX, v.screenY)
+            if (v.selected) {
+                drawCircle(
+                    color = vertexStrokeColor,
+                    radius = selectedRadius + 1.5f * density,
+                    center = center,
+                )
+                drawCircle(
+                    color = selectedVertexColor,
+                    radius = selectedRadius,
+                    center = center,
+                )
+            } else {
+                drawCircle(
+                    color = vertexStrokeColor,
+                    radius = baseRadius + 1f * density,
+                    center = center,
+                )
+                drawCircle(
+                    color = vertexColor,
+                    radius = baseRadius,
+                    center = center,
+                )
+            }
+        }
+    }
+}

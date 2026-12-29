@@ -105,7 +105,11 @@ internal fun InventoryHeaderAndBreadcrumbs(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, top = 2.dp),
+                    .padding(
+                        start = LocalLinkpointDensity.current.microSpacing,
+                        end = LocalLinkpointDensity.current.microSpacing,
+                        top = 2.dp,
+                    ),
             ) {
                 // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
                 // button and the title/count column; wrap below 680dp or at large font scales so
@@ -131,7 +135,10 @@ internal fun InventoryHeaderAndBreadcrumbs(
                         }
                         Column(
                             modifier = Modifier
-                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp)
+                                .padding(
+                                    start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                )
                                 .weight(1f),
                         ) {
                             InventoryFolderTitleText(
@@ -409,7 +416,7 @@ private fun InventoryBreadcrumbStrip(
                                 onPathChange(inv.navigationPathTo(folder.id))
                             }
                         }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_breadcrumb_${folder.id}"),
                 ) {
                     Text(
@@ -1030,7 +1037,11 @@ private fun InventoryMultiSelectToolbar(
         }
         AdaptiveHeaderActionBar(
             modifier = Modifier.testTag("inventory_multi_select_toolbar"),
-            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 2.dp),
+            contentPadding = PaddingValues(
+                start = LocalLinkpointDensity.current.microSpacing,
+                end = LocalLinkpointDensity.current.microSpacing,
+                top = 2.dp,
+            ),
             leadingAction = {
                 ThemedIconButton(
                     onClick = { selectionState = selectionState.exitMultiSelect() },
@@ -1056,7 +1067,7 @@ private fun InventoryMultiSelectToolbar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_multi_select_count"),
                 )
             },
@@ -1076,7 +1087,7 @@ private fun InventoryMultiSelectToolbar(
                             .testTag("inventory_multi_select_select_all"),
                     ) {
                         Icon(LinkpointIcons.Action.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = selectAllLabel,
                             maxLines = 1,
@@ -1127,7 +1138,10 @@ internal fun InventoryInlineTabStrip(
         modifier = modifier
             .fillMaxWidth()
             .testTag("inventory_inline_tabs"),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+            vertical = LocalLinkpointDensity.current.microSpacing,
+        ),
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1225,7 +1239,7 @@ internal fun ClassicInventoryStickyToolbar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val showBackOrClear = hasActiveSearch ||
@@ -1247,7 +1261,7 @@ internal fun ClassicInventoryStickyToolbar(
                     ThemedSurface(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                             .defaultMinSize(minHeight = 48.dp)
                             .linkpointFocusRing(
                                 interactionSource = searchInteractionSource,
@@ -1389,7 +1403,7 @@ internal fun ClassicInventoryStickyToolbar(
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         CompactStickyToolbarActions(
@@ -1414,7 +1428,7 @@ internal fun ClassicInventoryStickyToolbar(
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         InventoryHeaderToolbarActions(

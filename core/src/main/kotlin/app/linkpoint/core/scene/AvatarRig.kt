@@ -240,6 +240,12 @@ object AvatarRig {
         s.x != 1f || s.y != 1f || s.z != 1f
     }
 
+    /** Returns true when [jointIndex] is a fitted-mesh collision volume bone (`PELVIS`, `CHEST`, etc.). */
+    fun isCollisionVolume(jointIndex: Int): Boolean = jointIndex in IS_COLLISION_VOLUME.indices && IS_COLLISION_VOLUME[jointIndex]
+
+    /** Returns the parent joint index for [jointIndex], or `-1` for the root joint (`mPelvis`). */
+    fun parentIndex(jointIndex: Int): Int = if (jointIndex in PARENT_INDEX.indices) PARENT_INDEX[jointIndex] else -1
+
     val IDX_PELVIS = JOINT_INDEX.getValue("mPelvis")
     private val IDX_SPINE1 = JOINT_INDEX.getValue("mSpine1")
     private val IDX_SPINE2 = JOINT_INDEX.getValue("mSpine2")

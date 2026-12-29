@@ -54,15 +54,9 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             defaultMode = defaultLayoutMode,
         )
     }
-    val initialRecentsStripCollapsed = remember(host) {
-        host.prefs.inventoryRecentsStripCollapsed
-    }
-    val initialSortSystemFoldersToTop = remember(host) {
-        host.prefs.inventorySortSystemFoldersToTop
-    }
-    val initialAlwaysSortFoldersByName = remember(host) {
-        host.prefs.inventoryAlwaysSortFoldersByName
-    }
+    val initialRecentsStripCollapsed = remember(host) { host.prefs.inventoryRecentsStripCollapsed }
+    val initialSortSystemFoldersToTop = remember(host) { host.prefs.inventorySortSystemFoldersToTop }
+    val initialAlwaysSortFoldersByName = remember(host) { host.prefs.inventoryAlwaysSortFoldersByName }
     val initialEmptyFolderVisibility = remember(host) { EmptyFolderVisibility.fromPrefValue(host.prefs.inventoryEmptyFolderVisibility) }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
@@ -74,6 +68,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
         mutableStateOf<LinkManagerLaunchRequest?>(null)
     }
+    val modalSaveableStates = rememberInventoryModalSaveableStates(host)
     val state = remember(host) {
         InventoryUiState(
             initialLayoutMode = initialLayoutMode,
@@ -86,6 +81,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setNotecardEditorMode = { notecardEditorMode = it },
             getLinkManagerRequest = { linkManagerRequest },
             setLinkManagerRequest = { linkManagerRequest = it },
+            modalSaveableStates = modalSaveableStates,
             initialSortSystemFoldersToTop = initialSortSystemFoldersToTop,
             onPersistSortSystemFoldersToTop = { host.prefs.inventorySortSystemFoldersToTop = it },
             initialAlwaysSortFoldersByName = initialAlwaysSortFoldersByName,
@@ -526,7 +522,7 @@ fun InventoryScreen(
         }
         if (showAssetUpload) {
             val allTabFolderId = path.lastOrNull() ?: root
-            val uploadFolderId = uploadTargetFolderId
+            val uploadFolderId = uploadTargetFolderId?.takeIf { inv.folders.isEmpty() || it in inv.folders }
                 ?: InventoryActionLogic.resolveTabFolderContext(
                     state = inv,
                     tab = filterState.tab,

@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -938,6 +939,8 @@ internal fun ObjectInspectorHeroCard(
     onOwnerProfile: () -> Unit,
     onBuy: () -> Unit,
     modifier: Modifier = Modifier,
+    payDisabledState: String? = null,
+    buyDisabledState: String? = null,
     onUuidCopied: ((String) -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
@@ -1077,6 +1080,9 @@ internal fun ObjectInspectorHeroCard(
                                 payLabel,
                                 displayName,
                             )
+                            if (!payEnabled && payDisabledState != null) {
+                                stateDescription = payDisabledState
+                            }
                         }
                         .testTag("area_search_inspect_pay"),
                 ) {
@@ -1253,6 +1259,9 @@ internal fun ObjectInspectorHeroCard(
                                     buyLabel,
                                     displayName,
                                 )
+                                if (!buyEnabled && buyDisabledState != null) {
+                                    stateDescription = buyDisabledState
+                                }
                             }
                             .testTag("area_search_inspect_buy"),
                     ) {

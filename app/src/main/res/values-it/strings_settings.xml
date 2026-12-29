@@ -3207,6 +3207,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp classico, smussi metallo spazzolato con display LED verde neon e picchi EQ</string>
     <string name="settings_theme_palette_xmb_wave_name">Onda XMB Mezzanotte</string>
     <string name="settings_theme_palette_xmb_wave_note">Onda XMB, serene onde di seta PlayStation indaco ossidiana con ciano ghiaccio e viola</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensità orientamento</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Regola la forza degli scatti di direzione, impulsi di prossimità e segnali di arrivo</string>
+    <string name="settings_wayfinding_haptics_summary_off">Disattivata — segnalatori, amici seguiti e tappe del tour non attivano l’aptica della bussola</string>
+    <string name="settings_wayfinding_haptics_summary_on">Scatto di allineamento, impulsi di prossimità e segnale di arrivo per segnalatori, amici e tappe</string>
+    <string name="settings_wayfinding_haptics_title">Bussola spaziale aptica</string>
     <string name="settings_world_haptics_intensity_label">Intensità aptica del mondo</string>
     <string name="settings_world_haptics_intensity_summary">Regola la forza delle forme d\'onda del telefono e della vibrazione del gamepad Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Disattiva — le vibrazioni del mondo seguono lo slider di intensità e Non disturbare</string>
@@ -3330,6 +3335,7 @@
     <string name="sound_ui_source_default_chime">Suono predefinito</string>
     <string name="sound_ui_source_muted">Silenziato</string>
     <string name="sound_ui_source_parent_muted">Silenziato dalla categoria</string>
+    <string name="sound_ui_source_silent_notification_tone">Tono di notifica silenzioso</string>
     <string name="sound_ui_uuid_error_malformed">Inserisci un UUID valido di 36 caratteri</string>
     <string name="sound_ui_uuid_error_sentinel">Gli UUID nulli o segnaposto non possono essere usati come suoni UI</string>
     <string name="sound_ui_uuid_field_label">UUID risorsa audio</string>
