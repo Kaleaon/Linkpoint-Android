@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.WeatherEngine
+import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,14 +14,14 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Regression tests for `app/src/main/assets/materials/weather_precip.mat` (GitHub issue #47).
- *
- * Ensures `weather_precip.mat` stays compatible with Filament 1.81.0 `filamat-android` GLSL ES 3.00
- * compilation and `WeatherRenderer` uniform/vertex contracts:
+ * Regression tests for `materials/weather_precip.mat` (GitHub issue #47) and [WeatherRenderer]
+ * underwater clipping / water-height propagation contracts:
  * - No GLSL ES 3.00 reserved keywords used as variable identifiers (e.g. `active`).
  * - Vertex stage reads `material.uv0` / `material.uv1` rather than fragment-only `getUV0()` / `getUV1()`.
  * - `flipUV : false` so signed quad corners in `UV0` (`[-0.5, +0.5]^2`) and seeds in `UV1` are preserved.
- * - All 11 `WeatherRenderer` uniforms are declared with matching types.
+ * - All 12 `WeatherRenderer` uniforms (including `uWaterHeight`) are declared with matching types.
+ * - Per-view `getWorldCameraPosition()` billboarding/fade and `uWaterHeight` underwater clipping.
+ * - `WeatherRenderer` underwater detachment and non-finite `waterHeight` sentinel handling.
  */
 class WeatherPrecipMaterialTest {
 
@@ -60,6 +65,7 @@ class WeatherPrecipMaterialTest {
             "uSwayAmp" to "float",
             "uTint" to "float3",
             "uLightningBoost" to "float",
+            "uWaterHeight" to "float",
         )
         val actualParams = parsed.parameters.associate { it.name to it.type }
         assertEquals(expectedParams, actualParams)
@@ -107,5 +113,130 @@ class WeatherPrecipMaterialTest {
             "fragment shader must premultiply exposed RGB by finalAlpha",
             parsed.fragmentCode.contains("material.baseColor = vec4(litTint * getExposure() * finalAlpha, finalAlpha);"),
         )
+    }
+
+    @Test
+    fun `weather_precip billboards per view camera and clips underwater drops`() {
+        val parsed = MatFileParser.parse(readWeatherPrecipMat())
+        val vertexCode = requireNotNull(parsed.vertexCode)
+        val fragmentCode = parsed.fragmentCode
+
+        // Volume wrapping stays anchored to materialParams.uCameraPos so drops remain coherent across passes.
+        assertTrue(
+            "vertex shader must wrap drop volume around materialParams.uCameraPos",
+            vertexCode.contains("baseWorld - materialParams.uCameraPos"),
+        )
+        // Per-view billboarding and near-lens collapse use Filament's active view camera position.
+        assertTrue(
+            "vertex shader must billboard against getWorldCameraPosition()",
+            vertexCode.contains("getWorldCameraPosition()"),
+        )
+        assertFalse(
+            "vertex shader must not compute billboard toCam from main materialParams.uCameraPos",
+            vertexCode.contains("toCam = materialParams.uCameraPos"),
+        )
+        assertTrue(
+            "vertex shader must collapse drops below materialParams.uWaterHeight",
+            vertexCode.contains("materialParams.uWaterHeight"),
+        )
+
+        // Fragment shader clips straddling streaks at uWaterHeight and fades relative to active view camera.
+        assertTrue(
+            "fragment shader must discard fragments below materialParams.uWaterHeight",
+            fragmentCode.contains("worldPosition.z < materialParams.uWaterHeight") &&
+                fragmentCode.contains("discard;"),
+        )
+        assertTrue(
+            "fragment shader must compute fade distance from getWorldCameraPosition()",
+            fragmentCode.contains("getWorldCameraPosition()"),
+        )
+        assertFalse(
+            "fragment shader must not compute fade distance from main materialParams.uCameraPos",
+            fragmentCode.contains("getWorldPosition() - materialParams.uCameraPos"),
+        )
+    }
+
+    @Test
+    fun `WeatherRenderer detaches underwater and propagates finite or sentinel waterHeight`() {
+        val activeRainFrame = WeatherEngine.evaluate(
+            settings = WeatherPreset.THUNDERSTORM.toSettings(),
+            cameraEye = Vec3(128f, 128f, 30f),
+            waterHeight = 20f,
+            timeSeconds = 2.0f,
+            overheadRoofDetected = false,
+        )
+        assertTrue(activeRainFrame.isPrecipitationVisible)
+        assertFalse(activeRainFrame.underwater)
+
+        // Above water: draws precipitation and passes finite region waterHeight.
+        assertTrue(
+            WeatherRenderer.shouldDrawPrecipitation(
+                frame = activeRainFrame,
+                cameraZ = 30f,
+                enabledByFilter = true,
+                effectiveDropCount = 256,
+                waterHeight = 20f,
+            ),
+        )
+        assertEquals(20f, WeatherRenderer.resolveShaderWaterHeight(20f), 0f)
+
+        // Camera below waterHeight detaches even if WeatherFrame.underwater is still false
+        // (e.g. between waterHeight - 0.15f and waterHeight, or independent camera move).
+        assertFalse(
+            WeatherRenderer.shouldDrawPrecipitation(
+                frame = activeRainFrame,
+                cameraZ = 19.95f,
+                enabledByFilter = true,
+                effectiveDropCount = 256,
+                waterHeight = 20f,
+            ),
+        )
+
+        // WeatherFrame.underwater == true detaches even when waterHeight is omitted (NEGATIVE_INFINITY default).
+        val underwaterFrame = WeatherFrame(
+            precipitationKind = PrecipitationKind.RAIN,
+            isPrecipitationVisible = true,
+            activeDensity = 0.8f,
+            fallSpeedMetersPerSec = 14f,
+            windDriftX = 1f,
+            windDriftY = 0f,
+            dropWidthMeters = 0.02f,
+            streakHeightMeters = 0.8f,
+            swayAmplitudeMeters = 0.03f,
+            tintR = 0.8f,
+            tintG = 0.85f,
+            tintB = 0.95f,
+            lightningFlashIntensity = 0f,
+            sheltered = false,
+            underwater = true,
+        )
+        assertFalse(
+            WeatherRenderer.shouldDrawPrecipitation(
+                frame = underwaterFrame,
+                cameraZ = 30f,
+                enabledByFilter = true,
+                effectiveDropCount = 256,
+            ),
+        )
+
+        // Non-finite water heights (default NEGATIVE_INFINITY, NaN, POSITIVE_INFINITY) never suppress
+        // precipitation and map to the large negative sentinel for the shader uniform.
+        for (nonFinite in listOf(Float.NEGATIVE_INFINITY, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertFalse(WeatherRenderer.isCameraUnderwater(cameraZ = 10f, waterHeight = nonFinite))
+            assertTrue(
+                WeatherRenderer.shouldDrawPrecipitation(
+                    frame = activeRainFrame,
+                    cameraZ = 10f,
+                    enabledByFilter = true,
+                    effectiveDropCount = 256,
+                    waterHeight = nonFinite,
+                ),
+            )
+            assertEquals(
+                WeatherRenderer.NO_WATER_HEIGHT_SENTINEL,
+                WeatherRenderer.resolveShaderWaterHeight(nonFinite),
+                0f,
+            )
+        }
     }
 }

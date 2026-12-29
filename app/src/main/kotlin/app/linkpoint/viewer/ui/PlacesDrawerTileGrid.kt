@@ -168,7 +168,6 @@ internal fun PlacesLandmarkTileCard(
     ThemedSurface(
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),
@@ -322,7 +321,6 @@ internal fun PlacesHistoryRow(
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)

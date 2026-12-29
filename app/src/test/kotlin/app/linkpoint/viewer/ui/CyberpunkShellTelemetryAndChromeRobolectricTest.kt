@@ -49,6 +49,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -789,7 +790,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
             ) {
                 val keypadActive = LocalKeypadMode.current.isKeypadActive
                 val compactPolicy = resolveShellCompactHeightPolicy(

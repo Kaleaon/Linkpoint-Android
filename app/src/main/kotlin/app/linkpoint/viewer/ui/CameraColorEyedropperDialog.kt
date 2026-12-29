@@ -347,6 +347,7 @@ internal fun CameraColorEyedropperDialog(
                     containerColor = cs.scrim,
                     shape = MaterialTheme.shapes.medium,
                     borderColor = cs.outlineVariant,
+                    allowRuleBorderRouting = false,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .testTag("camera_eyedropper_viewfinder"),
@@ -407,6 +408,7 @@ internal fun CameraColorEyedropperDialog(
                             containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
                             shape = LocalLinkpointLook.current.badgeShape,
                             borderColor = cs.outline,
+                            allowRuleBorderRouting = false,
                             modifier = Modifier
                                 .size(36.dp)
                                 .testTag("camera_eyedropper_live_swatch"),
@@ -537,6 +539,7 @@ internal fun CameraColorEyedropperDialog(
                                         containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
                                         shape = LocalLinkpointLook.current.badgeShape,
                                         borderColor = cs.outline,
+                                        allowRuleBorderRouting = false,
                                         modifier = Modifier.size(36.dp),
                                     ) {}
                                 }

@@ -459,6 +459,7 @@ internal fun BuildStudioUvCanvasCard(
                     containerColor = cs.surfaceContainerLowest,
                     shape = MaterialTheme.shapes.medium,
                     borderColor = cs.outlineVariant,
+                    allowRuleBorderRouting = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f),
@@ -729,6 +730,7 @@ internal fun BuildStudioUvCanvasCard(
                                 containerColor = cs.hudOverlaySurface(look),
                                 shape = MaterialTheme.shapes.small,
                                 borderColor = cs.outlineVariant,
+                                allowRuleBorderRouting = false,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(density.listSpacing)
@@ -784,6 +786,7 @@ internal fun BuildStudioUvCanvasCard(
                                     containerColor = cs.hudOverlaySurface(look),
                                     shape = look.badgeShape,
                                     borderColor = cs.primary,
+                                    allowRuleBorderRouting = false,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
                             }
@@ -825,6 +828,7 @@ internal fun BuildStudioUvCanvasCard(
                                     containerColor = cs.hudOverlaySurface(look),
                                     shape = look.badgeShape,
                                     borderColor = cs.primary,
+                                    allowRuleBorderRouting = false,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
                             }

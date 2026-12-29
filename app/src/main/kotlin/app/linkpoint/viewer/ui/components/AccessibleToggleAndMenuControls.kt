@@ -749,6 +749,8 @@ fun ThemedDropdownSelector(
             shape = resolvedShape,
             color = containerColor,
             border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
+            allowRuleBorderRouting = false,
+            allowNeutralCardFillNormalization = false,
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
