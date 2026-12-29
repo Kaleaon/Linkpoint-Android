@@ -3235,6 +3235,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         val hingeHalfWidthDp = 8f
         val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
         val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedChromeMode: RenderedNavChromeMode? = null
         app.host.setPocketModeEnabled(true)
 
         try {
@@ -3277,6 +3278,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
                                 look = look,
                             ),
                         ) {
+                            capturedChromeMode = LocalRenderedNavChromeMode.current
                             Box(Modifier.fillMaxSize())
                         }
                     }
@@ -3284,6 +3286,11 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            assertEquals(
+                "Compact-height narrow book LiquidGlassShell must publish START_RAIL via LocalRenderedNavChromeMode",
+                RenderedNavChromeMode.START_RAIL,
+                capturedChromeMode,
+            )
             val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
@@ -3415,5 +3422,73 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun nonCompactHeightNarrowBook720x800_liquidGlassShell_providesCompactBarChromeMode() {
+        val viewportWidthInt = 720
+        val viewportHeightInt = 800
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedChromeMode: RenderedNavChromeMode? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.dp.roundToPx() },
+                    bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                ),
+            )
+            // Seed START_RAIL externally to prove LiquidGlassShell publishes COMPACT_BAR when
+            // non-compact-height narrow book keeps the leading-pane bottom dock.
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalRenderedNavChromeMode provides RenderedNavChromeMode.START_RAIL,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    val look = LocalLinkpointLook.current
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "Ahern Welcome Hub",
+                            subtitle = "128, 128, 25",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            isCompactHeight = false,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            look = look,
+                        ),
+                    ) {
+                        capturedChromeMode = LocalRenderedNavChromeMode.current
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(RenderedNavChromeMode.COMPACT_BAR, capturedChromeMode)
+        val _ = composeRule.onNodeWithTag("shell_liquid_glass_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_liquid_glass_rail").assertDoesNotExist()
     }
 }

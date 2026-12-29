@@ -572,6 +572,7 @@ class GlesPostBloomPass(
         visionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE,
         visionSphereEnabled: Boolean = false,
         visionSphereOriginView: FloatArray = ZERO_VEC3,
+        allowOptionalPost: Boolean = true,
     ) {
         clearLastCompositeTelemetry()
         if (!activeOffscreen) return
@@ -606,6 +607,7 @@ class GlesPostBloomPass(
                 splitWipeRatio = splitWipeRatio,
                 visionSphereEnabled = visionSphereEnabled && visionSphere.active,
                 visionSphereDepthAvailable = isSceneDepthTexAllocated,
+                allowOptionalPost = allowOptionalPost,
             )
         val halfW = (fboWidth / 2).coerceAtLeast(1)
         val halfH = (fboHeight / 2).coerceAtLeast(1)
@@ -1327,6 +1329,7 @@ class GlesPostBloomPass(
             splitWipeRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
             visionSphereEnabled: Boolean = false,
             visionSphereDepthAvailable: Boolean = depthTexAvailable,
+            allowOptionalPost: Boolean = true,
         ): GlesPostProcessUniforms = GlesPostBloomPlanner.resolveUniforms(
             frame = frame,
             grade = grade,
@@ -1349,6 +1352,7 @@ class GlesPostBloomPass(
             splitWipeRatio = splitWipeRatio,
             visionSphereEnabled = visionSphereEnabled,
             visionSphereDepthAvailable = visionSphereDepthAvailable,
+            allowOptionalPost = allowOptionalPost,
         )
     }
 }

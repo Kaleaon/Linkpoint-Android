@@ -314,14 +314,10 @@ fun NavigationLayoutSettings.toProjection(
             .filter { it in NavDestination.ALL_ITEMS },
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
     )
-    val pivot = if (effective.isDefault) {
-        NavDestination.COMPACT_PIVOT_ITEMS
-    } else {
-        buildPivotItems(
-            visible = visible,
-            maxSlots = effective.compactPrimarySlots,
-        )
-    }
+    val pivot = buildPivotItems(
+        visible = visible,
+        maxSlots = effective.compactPrimarySlots,
+    )
     return NavigationLayoutProjection(
         compactItems = compact,
         wideItems = wide,
@@ -415,6 +411,16 @@ private fun enforceRequiredDestinations(
     return deduped
 }
 
+private val DEFAULT_CANONICAL_VISIBLE_ITEMS: List<NavDestination> =
+    NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER
+        .mapNotNull(NavDestination::fromRouteName)
+        .filter { it in NavDestination.ALL_ITEMS }
+
+private val DEFAULT_PIVOT_ITEMS: List<NavDestination> = buildPivotItems(
+    visible = DEFAULT_CANONICAL_VISIBLE_ITEMS,
+    maxSlots = NavigationLayoutSettings.DEFAULT_COMPACT_PRIMARY_SLOTS,
+)
+
 /**
  * Immutable navigation destination projection consumed by all 21 Linkpoint layout-pack shells,
  * Zen exit previews, Metro overflow menus, and shared wide-rail fit solvers.
@@ -423,8 +429,8 @@ private fun enforceRequiredDestinations(
 data class NavigationLayoutProjection(
     val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     val wideItems: List<NavDestination> = NavDestination.PRIMARY_ITEMS,
-    val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
-    val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
+    val pivotItems: List<NavDestination> = DEFAULT_PIVOT_ITEMS,
+    val overflowItems: List<NavDestination> = DEFAULT_CANONICAL_VISIBLE_ITEMS.filterNot { it in pivotItems },
 ) {
     /**
      * Resolves which destination should be highlighted in compact bottom bars for [destination]:
@@ -435,7 +441,7 @@ data class NavigationLayoutProjection(
     fun compactSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(compactItems)
 
     companion object {
-        val DEFAULT: NavigationLayoutProjection = NavigationLayoutProjection()
+        val DEFAULT: NavigationLayoutProjection = NavigationLayoutSettings.DEFAULT.toProjection()
     }
 }
 

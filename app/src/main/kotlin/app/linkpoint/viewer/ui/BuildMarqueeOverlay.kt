@@ -211,12 +211,11 @@ internal fun BuildMarqueeOverlay(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(color = cs.primary, shape = look.hudStatusIndicatorShape),
+                                .background(color = MaterialTheme.colorScheme.primary, shape = look.hudStatusIndicatorShape),
                         )
                         Text(
                             text = pillText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

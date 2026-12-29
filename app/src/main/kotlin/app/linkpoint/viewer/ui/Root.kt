@@ -1679,9 +1679,21 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
+                    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                        viewportWidthDp = maxWidth,
+                        posture = shellWindowClass.posture,
+                    )
+                    val useStartRail = compactPolicy.useStartRail ||
+                        shouldUseLiquidGlassBookCompactRail(
+                            effectiveNavChrome = effectiveNavChrome,
+                            keypadActive = keypadActive,
+                            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+                            isCompactHeight = isCompactHeight,
+                            compactPolicy = compactPolicy,
+                        )
                     val renderedNavChromeMode = resolveRenderedNavChromeMode(
                         effectiveNavChrome = effectiveNavChrome,
-                        useStartRail = compactPolicy.useStartRail,
+                        useStartRail = useStartRail,
                         isUltraCompact = isUltraCompactWidth || isCompactHeight,
                         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
                     )

@@ -1696,9 +1696,10 @@ internal fun ObjectsDetailInspector(
         val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
-        val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
-        val salePrice = liveProps?.takeIf { it.isForSale }?.salePrice ?: selected.salePrice
-        val saleType = liveProps?.takeIf { it.isForSale }?.saleType ?: selected.saleType
+        val props = liveProps
+        val isForSale = !selected.isAvatar && (props?.isForSale ?: selected.isForSale)
+        val salePrice = if (props?.isForSale == true) props.salePrice else selected.salePrice
+        val saleType = if (props?.isForSale == true) props.saleType else selected.saleType
         val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
