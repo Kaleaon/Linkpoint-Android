@@ -56,12 +56,13 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
@@ -284,18 +285,18 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
             ) {
                 SimulatorReconnectingBanner(testTag = "notif_reconnecting_banner_${item.id}")
             } else if (!experienceActionError.isNullOrBlank() && item.kind == NotificationKind.EXPERIENCE_PERMISSION) {
-                ThemedInlineStatusText(
-                    text = experienceActionError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = experienceActionError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("notif_experience_error_${item.id}"),
                 )
             } else if (!reconnectingNotice.isNullOrBlank() && item.kind != NotificationKind.SCRIPT_DIALOG) {
-                ThemedInlineStatusText(
-                    text = reconnectingNotice.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = reconnectingNotice.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("notif_reconnecting_notice_${item.id}"),
                 )

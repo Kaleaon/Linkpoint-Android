@@ -552,8 +552,8 @@ class ChatScreenRecompositionTest {
 
         val messagesBody = readUiDeclaration("Messages") + "\n" + readUiDeclaration("ChatImInboxSection")
         assertTrue(
-            "Messages must pre-group IMs by sessionId with remember(ims)",
-            messagesBody.contains("val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }"),
+            "Messages must pre-group visible IMs by sessionId with remember(visibleIms)",
+            messagesBody.contains("val imsBySession = remember(visibleIms) { visibleIms.groupBy { it.sessionId } }"),
         )
         assertFalse(
             "Messages must not rescan ims with ims.filter { it.sessionId ==",

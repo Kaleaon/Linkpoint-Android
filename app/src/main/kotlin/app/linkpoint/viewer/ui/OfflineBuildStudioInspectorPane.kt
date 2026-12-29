@@ -1165,6 +1165,7 @@ internal fun OfflineBuildStudioInspectorPane(
                                     } else {
                                         ThemedButtonVariant.TONAL
                                     },
+                                    selected = isEditingThisPrim,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)

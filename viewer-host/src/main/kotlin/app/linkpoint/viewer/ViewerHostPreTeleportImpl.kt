@@ -8,8 +8,9 @@ import java.util.UUID
  * Pre-teleport landmark/history routing bodies, extracted verbatim from
  * ViewerHost.kt so that file stays within its shrinking file-size
  * ratchet budget. The member delegates keep the public signatures.
+ *
+ * Route a landmark teleport through the shared pre-teleport crowd readiness coordinator.
  */
-/** Route a landmark teleport through the shared pre-teleport crowd readiness coordinator. */
 internal fun ViewerHost.requestPreTeleportLandmarkImpl(
     assetId: UUID,
     landmarkName: String,
