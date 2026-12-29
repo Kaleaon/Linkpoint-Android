@@ -2693,7 +2693,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
         mid_bad = (
             "val c1 = cs.primaryContainer.copy(alpha = 0.45f)\n"
-            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified\n"
+            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified HUD overlay\n"
             "val borderColor = cs.primaryContainer.copy(alpha = 0.5f)\n"
         )
         self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=False)), 2)
@@ -2787,14 +2787,14 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             find_literal_spaced_by_violations(
-                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical\n", "S.kt"
+                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical alignment\n", "S.kt"
             ),
             [],
         )
         self.assertEqual(len(find_zero_content_padding_violations("contentPadding = PaddingValues(0.dp)\n", "S.kt")), 1)
         self.assertEqual(
             find_zero_content_padding_violations(
-                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush\n", "S.kt"
+                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush edge layout\n", "S.kt"
             ),
             [],
         )
@@ -3506,7 +3506,23 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
-            self.assertTrue((repo_root / UI_KOTLIN_REL_PATH / rel_ui).is_file(), f"Missing UI file: {rel_ui}")
+            self.assertTrue(
+                any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                f"Missing UI file: {rel_ui}",
+            )
+        self.assertIn("raw_bevel3d", manifest.inline_exemption_markers)
+        self.assertIn("disabled_alpha", manifest.inline_exemption_markers)
+        for marker, files in manifest.non_spacing_inline_exemption_allowlists.items():
+            for rel_ui in files:
+                self.assertTrue(
+                    any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                    f"Missing non_spacing_inline_exemption_allowlists[{marker!r}] UI file: {rel_ui}",
+                )
+        for rel_ui in manifest.win95_chrome_bevel_guarded_files:
+            self.assertTrue(
+                any((repo_root / root / rel_ui).is_file() for root in manifest.ui_kotlin_source_roots),
+                f"Missing win95_chrome_bevel_guarded_files UI file: {rel_ui}",
+            )
 
     def test_trailing_inline_action_row_in_non_scrollable_modal_guardrail(self) -> None:
         from ui_semantic_token_invariants import (
@@ -3729,7 +3745,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
-        container_size_safe_src = "\n".join(
+        container_size_helper_src = "\n".join(
             [
                 "val containerSize = LocalWindowInfo.current.containerSize",
                 "val windowWidthDp = with(density) { containerSize.width.toDp() }",
@@ -3738,10 +3754,21 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ]
         )
         self.assertEqual(
+            len(
+                find_raw_window_container_size_breakpoint_violations(
+                    container_size_helper_src,
+                    "DialogHost.kt",
+                    rel_ui="DialogHost.kt",
+                    exempt_files=exempt_cs_files,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
             find_raw_window_container_size_breakpoint_violations(
-                container_size_safe_src,
-                "DialogHost.kt",
-                rel_ui="DialogHost.kt",
+                container_size_helper_src,
+                "components/ThemedDialog.kt",
+                rel_ui="components/ThemedDialog.kt",
                 exempt_files=exempt_cs_files,
             ),
             [],
@@ -4823,6 +4850,227 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 any("BadTest.kt:3:" in v and "ExperimentalMaterial3Api::class" in v for v in violations),
                 msg=f"Expected BadTest.kt violation in check_repo, got: {violations}",
             )
+
+    def test_non_spacing_inline_waiver_allowlists_rationale_and_stale_entries(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            find_non_spacing_inline_exemption_marker_violations,
+        )
+
+        allowlists = {
+            "guardrail-allow-hardcoded-color": frozenset({"AllowedScreen.kt"}),
+            "guardrail-allow-raw-bevel3d": frozenset({"AllowedScreen.kt"}),
+            "guardrail-allow-disabled-alpha": frozenset(),
+        }
+
+        unlisted_src = (
+            "val c = Color.Black // guardrail-allow-hardcoded-color: camera viewfinder backdrop\n"
+            "val a = ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: x\n"
+        )
+        unlisted_violations, seen = find_non_spacing_inline_exemption_marker_violations(
+            unlisted_src,
+            "UnlistedScreen.kt",
+            rel_ui="UnlistedScreen.kt",
+            allowlists_by_marker=allowlists,
+        )
+        self.assertEqual(seen, {"guardrail-allow-hardcoded-color", "guardrail-allow-disabled-alpha"})
+        self.assertEqual(len(unlisted_violations), 3, msg=f"Got: {unlisted_violations}")
+
+        # Listed files have no numeric count ceiling, but still reject trivial/single-word rationales.
+        listed_src = (
+            "val c1 = Color.Black // guardrail-allow-hardcoded-color: camera viewfinder backdrop\n"
+            "val c2 = Color.White // guardrail-allow-hardcoded-color: framing grid overlay\n"
+            "val c3 = Color.Gray // guardrail-allow-hardcoded-color: x\n"
+            "val c4 = Color.Gray // guardrail-allow-hardcoded-color: ok\n"
+            "val c5 = Color.Gray // guardrail-allow-hardcoded-color: a b\n"
+            "val c6 = Color.Gray // guardrail-allow-hardcoded-color:\n"
+        )
+        listed_violations, _ = find_non_spacing_inline_exemption_marker_violations(
+            listed_src,
+            "AllowedScreen.kt",
+            rel_ui="AllowedScreen.kt",
+            allowlists_by_marker=allowlists,
+        )
+        self.assertEqual(len(listed_violations), 4, msg=f"Got: {listed_violations}")
+
+        # Stale entry detection when strict_manifest_checks=True and an allowlisted file has 0 remaining hits.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = UiTokenExemptionManifest(
+                schema_version=1,
+                inline_exemption_markers={},
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                non_spacing_inline_exemption_allowlists={
+                    "guardrail-allow-hardcoded-color": frozenset({"CleanedScreen.kt"}),
+                },
+            )
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {"CleanedScreen.kt": "package app.linkpoint.viewer.ui\nfun Clean() {}\n"},
+                manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=default_ui_ratcheted_token_allowlists(),
+            )
+            self.assertTrue(
+                any("stale non_spacing_inline_exemption_allowlists['guardrail-allow-hardcoded-color']" in v for v in violations),
+                msg=f"Expected stale allowlist entry violation, got: {violations}",
+            )
+
+    def test_direct_disabled_alpha_and_raw_bevel3d_python_preflight_parity(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_direct_disabled_alpha_violations,
+            find_unexempted_raw_bevel3d_frame_violations,
+        )
+
+        disabled_alpha_src = "\n".join(
+            [
+                "fun sample(enabled: Boolean, highContrast: Boolean) {",
+                "    val bad = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA",
+                "    val badTrivial = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: x",
+                "    val allowed = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: intentional fallback",
+                "    val spacer1 = 1",
+                "    val spacer2 = 2",
+                "    val spacer3 = 3",
+                "    val spacer4 = 4",
+                "    val spacer5 = 5",
+                "    val good = if (highContrast) ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA else ThemedControlStateTokens.DISABLED_ALPHA",
+                "}",
+            ]
+        )
+        da_violations = find_direct_disabled_alpha_violations(
+            disabled_alpha_src,
+            "SampleControl.kt",
+            rel_ui="SampleControl.kt",
+        )
+        self.assertEqual(len(da_violations), 2, msg=f"Got: {da_violations}")
+        self.assertTrue(da_violations[0].startswith("SampleControl.kt:2:"))
+        self.assertTrue(da_violations[1].startswith("SampleControl.kt:3:"))
+        self.assertEqual(
+            find_direct_disabled_alpha_violations(
+                disabled_alpha_src,
+                "components/ThemedControlStateTokens.kt",
+                rel_ui="components/ThemedControlStateTokens.kt",
+            ),
+            [],
+        )
+
+        bevel_src = "\n".join(
+            [
+                "import app.linkpoint.viewer.ui.components.bevel3DFrame",
+                "// Modifier.bevel3DFrame(sunken = false)",
+                "Modifier.retroBevelChrome(look = state.look)",
+                "Modifier.bevel3DFrame(sunken = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel",
+                "Modifier.bevel3DFrame(sunken = false) // guardrail-allow-raw-bevel3d: x",
+                "Modifier.bevel3DFrame(sunken = true)",
+            ]
+        )
+        guarded = frozenset({"DesktopChrome.kt", "ClassicWinampShell.kt"})
+        bevel_violations = find_unexempted_raw_bevel3d_frame_violations(
+            bevel_src,
+            "DesktopChrome.kt",
+            rel_ui="DesktopChrome.kt",
+            guarded_files=guarded,
+        )
+        self.assertEqual(len(bevel_violations), 2, msg=f"Got: {bevel_violations}")
+        self.assertTrue(bevel_violations[0].startswith("DesktopChrome.kt:5:"))
+        self.assertTrue(bevel_violations[1].startswith("DesktopChrome.kt:6:"))
+        self.assertEqual(
+            find_unexempted_raw_bevel3d_frame_violations(
+                bevel_src,
+                "OtherScreen.kt",
+                rel_ui="OtherScreen.kt",
+                guarded_files=guarded,
+            ),
+            [],
+        )
+
+    def test_helper_indirected_window_container_size_detection_and_benign_callers(self) -> None:
+        from ui_semantic_token_invariants import find_raw_window_container_size_breakpoint_violations
+
+        exempt = frozenset({"components/ThemedDialog.kt"})
+
+        # Helper-indirected via containerSize -> dp vars -> computeWorldActionSheetMaxHeight
+        sheet_src = "\n".join(
+            [
+                "val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }",
+                "val maxSheetHeight = computeWorldActionSheetMaxHeight(windowHeightDp)",
+            ]
+        )
+        sheet_violations = find_raw_window_container_size_breakpoint_violations(
+            sheet_src,
+            "WorldActionSheet.kt",
+            rel_ui="WorldActionSheet.kt",
+            exempt_files=exempt,
+        )
+        self.assertEqual(len(sheet_violations), 1, msg=f"Got: {sheet_violations}")
+        self.assertIn("computeWorldActionSheetMaxHeight", sheet_violations[0])
+
+        # Helper-indirected via scalar px var -> dp var -> resolveStableLoginWindowHeightDp
+        login_src = "\n".join(
+            [
+                "val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height",
+                "val windowHeightDp = if (windowContainerHeightPx > 0) {",
+                "    with(density) { windowContainerHeightPx.toDp().value }",
+                "} else {",
+                "    windowLayoutClass.heightDp",
+                "}",
+                "val stableHeight = resolveStableLoginWindowHeightDp(liveWindowHeightDp = windowHeightDp, preImeWindowHeightDp = 700f, imeVisible = false)",
+            ]
+        )
+        login_violations = find_raw_window_container_size_breakpoint_violations(
+            login_src,
+            "LoginAuthAndLayoutHelpers.kt",
+            rel_ui="LoginAuthAndLayoutHelpers.kt",
+            exempt_files=exempt,
+        )
+        self.assertEqual(len(login_violations), 1, msg=f"Got: {login_violations}")
+        self.assertIn("resolveStableLoginWindowHeightDp", login_violations[0])
+
+        # Benign callers: WindowLayoutClass.DEFAULT fallback and Root.kt classifyWindowLayout / resolveSplitCockpitMode
+        benign_src = "\n".join(
+            [
+                "val windowContainerSize = LocalWindowInfo.current.containerSize",
+                "val structuralHeightDp = if (windowLayoutClass != WindowLayoutClass.DEFAULT) {",
+                "    windowLayoutClass.heightDp",
+                "} else if (windowContainerSize.height > 0) {",
+                "    with(composeDensity) { windowContainerSize.height.toDp().value }",
+                "} else {",
+                "    windowLayoutClass.heightDp",
+                "}",
+                "val layoutClass = classifyWindowLayout(widthDp = windowContainerSize.width.toDp().value, heightDp = windowContainerSize.height.toDp().value)",
+                "val splitMode = resolveSplitCockpitMode(availWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value })",
+            ]
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                benign_src,
+                "Root.kt",
+                rel_ui="Root.kt",
+                exempt_files=exempt,
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":
