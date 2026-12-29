@@ -14240,9 +14240,13 @@
     <string name="world_build_array_align_tangent">沿切线对齐</string>
     <string name="world_build_array_auto_link_title">自动链接生成的图元</string>
     <string name="world_build_array_blocker_invalid_count">阵列必须至少包含 1 个图元。</string>
-    <string name="world_build_array_blocker_parcel_capacity">请求的 %1$d 个图元超过地块剩余的 %2$d 个图元。</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="other">请求的 %1$d 个图元超过地块剩余的 %2$d 个图元。</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">此地块不允许创建物体。</string>
-    <string name="world_build_array_blocker_too_many_prims">请求的 %1$d 个图元超过 %2$d 个上限。</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="other">请求的 %1$d 个图元超过 %2$d 个上限。</item>
+    </plurals>
     <string name="world_build_array_cancel_action">取消</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="other">删除 %1$d 个部分图元</item>
@@ -14274,13 +14278,17 @@
     <string name="world_build_array_param_steps">台阶数</string>
     <string name="world_build_array_param_total_sweep">总旋转角</string>
     <string name="world_build_array_param_voussoirs">分段数</string>
-    <string name="world_build_array_parcel_capacity">地块剩余容量：%1$d 图元</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="other">地块剩余容量：%1$d 图元</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="other">生成在创建 %1$d 个图元后停止。</item>
     </plurals>
     <string name="world_build_array_preflight_blocked">已阻止</string>
     <string name="world_build_array_preflight_ready">就绪</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d 图元 · 最大跨度 %3$s 米 · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="other">%1$d / %2$d 图元 · 最大跨度 %3$s 米 · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">未链接</string>
     <string name="world_build_array_progress_creating">正在生成 %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">正在链接生成的图元…</string>

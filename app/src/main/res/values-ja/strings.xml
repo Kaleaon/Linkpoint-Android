@@ -14240,9 +14240,13 @@
     <string name="world_build_array_align_tangent">接線に整列</string>
     <string name="world_build_array_auto_link_title">生成したプリムを自動リンク</string>
     <string name="world_build_array_blocker_invalid_count">配列には1個以上のプリムが必要です。</string>
-    <string name="world_build_array_blocker_parcel_capacity">要求数 %1$d は区画の残り %2$d プリムを超えています。</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="other">要求数 %1$d は区画の残り %2$d プリムを超えています。</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">この区画ではオブジェクトの作成が許可されていません。</string>
-    <string name="world_build_array_blocker_too_many_prims">要求数 %1$d は上限 %2$d プリムを超えています。</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="other">要求数 %1$d は上限 %2$d プリムを超えています。</item>
+    </plurals>
     <string name="world_build_array_cancel_action">キャンセル</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="other">途中生成の%1$d個を削除</item>
@@ -14274,13 +14278,17 @@
     <string name="world_build_array_param_steps">段数</string>
     <string name="world_build_array_param_total_sweep">合計角度</string>
     <string name="world_build_array_param_voussoirs">分割数</string>
-    <string name="world_build_array_parcel_capacity">区画の残り容量: %1$d プリム</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="other">区画の残り容量: %1$d プリム</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="other">%1$d個のプリムを作成した後に生成が停止しました。</item>
     </plurals>
     <string name="world_build_array_preflight_blocked">制限中</string>
     <string name="world_build_array_preflight_ready">準備完了</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d プリム · 最大幅 %3$s m · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="other">%1$d / %2$d プリム · 最大幅 %3$s m · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">未リンク</string>
     <string name="world_build_array_progress_creating">生成中 %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">生成したプリムをリンク中…</string>

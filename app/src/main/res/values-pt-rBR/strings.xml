@@ -15184,9 +15184,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_align_tangent">Alinhar à tangente</string>
     <string name="world_build_array_auto_link_title">Vincular prims automaticamente</string>
     <string name="world_build_array_blocker_invalid_count">A matriz deve conter pelo menos 1 prim.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Os %1$d prims solicitados excedem os %2$d prims disponíveis no terreno.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">O %1$d prim solicitado excede os %2$d prims disponíveis no terreno.</item>
+        <item quantity="many">Os %1$d prims solicitados excedem os %2$d prims disponíveis no terreno.</item>
+        <item quantity="other">Os %1$d prims solicitados excedem os %2$d prims disponíveis no terreno.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Este terreno não permite criar objetos.</string>
-    <string name="world_build_array_blocker_too_many_prims">Os %1$d prims solicitados excedem o limite de %2$d prims.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">O %1$d prim solicitado excede o limite de %2$d prims.</item>
+        <item quantity="many">Os %1$d prims solicitados excedem o limite de %2$d prims.</item>
+        <item quantity="other">Os %1$d prims solicitados excedem o limite de %2$d prims.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Cancelar</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">Excluir %1$d prim parcial</item>
@@ -15222,7 +15230,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_param_steps">Degraus</string>
     <string name="world_build_array_param_total_sweep">Varredura total</string>
     <string name="world_build_array_param_voussoirs">Segmentos</string>
-    <string name="world_build_array_parcel_capacity">Capacidade restante do terreno: %1$d prims</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Capacidade restante do terreno: %1$d prim</item>
+        <item quantity="many">Capacidade restante do terreno: %1$d prims</item>
+        <item quantity="other">Capacidade restante do terreno: %1$d prims</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">Geração interrompida após criar %1$d prim.</item>
         <item quantity="many">Geração interrompida após criar %1$d prims.</item>
@@ -15230,7 +15242,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_array_preflight_blocked">Bloqueado</string>
     <string name="world_build_array_preflight_ready">Pronto</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · vão máx. %3$s m · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d prim · vão máx. %3$s m · %4$s</item>
+        <item quantity="many">%1$d / %2$d prims · vão máx. %3$s m · %4$s</item>
+        <item quantity="other">%1$d / %2$d prims · vão máx. %3$s m · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Desvinculado</string>
     <string name="world_build_array_progress_creating">Gerando %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Vinculando prims gerados…</string>

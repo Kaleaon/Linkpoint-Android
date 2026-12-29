@@ -15184,9 +15184,17 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_array_align_tangent">Aligner sur la tangente</string>
     <string name="world_build_array_auto_link_title">Lier automatiquement les prims</string>
     <string name="world_build_array_blocker_invalid_count">La matrice doit contenir au moins 1 prim.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Les %1$d prims demandées dépassent les %2$d prims disponibles sur la parcelle.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">La %1$d prim demandée dépasse les %2$d prims disponibles sur la parcelle.</item>
+        <item quantity="many">Les %1$d prims demandées dépassent les %2$d prims disponibles sur la parcelle.</item>
+        <item quantity="other">Les %1$d prims demandées dépassent les %2$d prims disponibles sur la parcelle.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Cette parcelle n\'autorise pas la création d\'objets.</string>
-    <string name="world_build_array_blocker_too_many_prims">Les %1$d prims demandées dépassent la limite de %2$d prims.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">La %1$d prim demandée dépasse la limite de %2$d prims.</item>
+        <item quantity="many">Les %1$d prims demandées dépassent la limite de %2$d prims.</item>
+        <item quantity="other">Les %1$d prims demandées dépassent la limite de %2$d prims.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Annuler</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">Supprimer %1$d prim partielle</item>
@@ -15222,7 +15230,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_array_param_steps">Marches</string>
     <string name="world_build_array_param_total_sweep">Balayage total</string>
     <string name="world_build_array_param_voussoirs">Voussoirs</string>
-    <string name="world_build_array_parcel_capacity">Capacité restante de la parcelle : %1$d prims</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Capacité restante de la parcelle : %1$d prim</item>
+        <item quantity="many">Capacité restante de la parcelle : %1$d prims</item>
+        <item quantity="other">Capacité restante de la parcelle : %1$d prims</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">Génération interrompue après %1$d prim créée.</item>
         <item quantity="many">Génération interrompue après %1$d prims créées.</item>
@@ -15230,7 +15242,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="world_build_array_preflight_blocked">Bloqué</string>
     <string name="world_build_array_preflight_ready">Prêt</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · portée max. %3$s m · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d prim · portée max. %3$s m · %4$s</item>
+        <item quantity="many">%1$d / %2$d prims · portée max. %3$s m · %4$s</item>
+        <item quantity="other">%1$d / %2$d prims · portée max. %3$s m · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Non lié</string>
     <string name="world_build_array_progress_creating">Génération %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Liaison des prims générées…</string>
