@@ -51,7 +51,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -76,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -85,12 +83,10 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
-import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
-import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
