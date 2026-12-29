@@ -85,7 +85,7 @@ class GraphicsPromotedControlsComposeRobolectricTest {
             requested = RenderEngineBackend.FILAMENT,
             glesMajor = 3,
             glesMinor = 2,
-            filamentApiPreference = FilamentGraphicsApi.OPENGL,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
         )
         composeRule.waitForIdle()
 

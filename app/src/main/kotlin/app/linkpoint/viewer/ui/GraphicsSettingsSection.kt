@@ -150,6 +150,8 @@ internal fun GraphicsSettingsPanel(
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
+    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
