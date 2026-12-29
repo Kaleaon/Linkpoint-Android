@@ -449,7 +449,8 @@ class LiveRegionsAndPanelFocusTest {
                 "poser_capture_landmark_status",
                 "LinkpointLoadingState(",
                 "poser_capture_processing_indicator",
-                "ThemedInlineStatusText(",
+                "ThemedInlineStatusBanner(",
+                "LiveRegionMode.Assertive",
                 "poser_capture_status_message",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoserPublishDialog.kt" to listOf(
@@ -494,7 +495,8 @@ class LiveRegionsAndPanelFocusTest {
                 "my_environments_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to listOf(
-                "ThemedInlineStatusText(",
+                "ThemedInlineStatusBanner(",
+                "LiveRegionMode.Assertive",
                 "map_search_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCardSections.kt" to listOf(
