@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -363,6 +364,111 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
 
         // Horizontal swipe scrolls the dock without triggering tab scrubbing.
         val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_at411dpFontScale13xOverflowScroll_disablesDragScrubbingOnDockAndOverflowGutter() {
+        RuntimeEnvironment.setQualifiers("w411dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.3f)
+        assertFalse(
+            "411dp at 1.3x font scale must be outside static scroll breakpoints",
+            shouldScrollCompactNavBar(windowWidthDp = 411.dp, fontScale = 1.3f),
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Measured label overflow activates horizontal scrolling even though static breakpoints are false.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Swiping on the dock or its non-scrolling overflow gutter must not trigger tab scrubbing.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_sixCompactTabsOutsideStaticBreakpoints_disablesDragScrubbing() {
+        RuntimeEnvironment.setQualifiers("w411dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        assertFalse(
+            "411dp at 1.0x font scale must be outside static scroll breakpoints",
+            shouldScrollCompactNavBar(windowWidthDp = 411.dp, fontScale = 1.0f),
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sixTabLayout = NavigationLayoutProjection(
+            compactItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
+                NavDestination.MAP,
+                NavDestination.GROUPS,
+            ),
+        )
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+                navLayout = sixTabLayout,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Six compact tabs overflow the equal-weight slot budget and activate horizontal scrolling.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Swiping on the dock or its overflow gutter must not switch tabs while scrolling is active.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
     }

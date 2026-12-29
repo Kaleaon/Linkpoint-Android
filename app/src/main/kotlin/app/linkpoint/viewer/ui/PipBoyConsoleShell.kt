@@ -363,12 +363,42 @@ internal fun PipBoyConsoleShell(
                 bottomBar = {
                     val borderColor = cs.primary
                     val tabBg = cs.background
-                    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val layoutDirection = LocalLayoutDirection.current
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
                     val currentDestination by rememberUpdatedState(state.selectedDestination)
                     val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
                     val currentNavLayout by rememberUpdatedState(state.navLayout)
                     val swipeThresholdPx = with(density) { 48.dp.toPx() }
-                    val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
+                    val compactDockContentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing)
+                    val compactDockHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp))
+                    val compactDockOverflowLabelStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
+                    )
+                    val compactDockOverflowLabelCasing = ShellTabLabelCasing.UPPERCASE
+                    val compactDockTabHorizontalPadding = 2.dp
+                    val resolvedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+                    val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+                    val needsOverflowScroll = if (!thresholdScroll && state.navLayout.compactItems.isNotEmpty()) {
+                        rememberCompactNavBarNeedsOverflowScroll(
+                            items = state.navLayout.compactItems,
+                            labelStyle = compactDockOverflowLabelStyle,
+                            casing = compactDockOverflowLabelCasing,
+                            barHorizontalPadding = compactDockContentPadding.averageHorizontalPadding(layoutDirection),
+                            interTabSpacing = compactDockHorizontalArrangement.spacing,
+                            tabHorizontalPadding = compactDockTabHorizontalPadding,
+                            availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
+                        )
+                    } else {
+                        false
+                    }
+                    val isCompactDockScrollable = resolveAdaptiveCompactNavBarScrollable(
+                        forceScroll = false,
+                        forceNonScroll = false,
+                        preferNonScrollWhenLabelsFit = false,
+                        thresholdScroll = thresholdScroll,
+                        needsOverflowScroll = needsOverflowScroll,
+                    )
                     val compactDockMinHeight = if (isCompactWorldMode) {
                         PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
                     } else {
@@ -450,6 +480,8 @@ internal fun PipBoyConsoleShell(
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                            forceScroll = isCompactDockScrollable,
+                            forceNonScroll = !isCompactDockScrollable,
                             overflowFadeColor = cs.surface,
                             modifier = Modifier.drawBehind {
                                 val stroke = chromeRuleWidth.toPx()
@@ -460,16 +492,14 @@ internal fun PipBoyConsoleShell(
                                     strokeWidth = stroke,
                                 )
                             },
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing),
-                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            contentPadding = compactDockContentPadding,
+                            horizontalArrangement = compactDockHorizontalArrangement,
+                            scrollHorizontalArrangement = compactDockHorizontalArrangement,
                             verticalAlignment = Alignment.Top,
                             minScrollItemWidth = 56.dp,
-                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
-                            ),
-                            overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                            overflowLabelStyle = compactDockOverflowLabelStyle,
+                            overflowLabelCasing = compactDockOverflowLabelCasing,
+                            overflowTabHorizontalPadding = compactDockTabHorizontalPadding,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Box(
@@ -497,7 +527,7 @@ internal fun PipBoyConsoleShell(
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .padding(
-                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else compactDockTabHorizontalPadding,
                                         vertical = if (isCompactWorldMode) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                     )
                                     .testTag("nav_tab_${dest.testTagKey}"),
