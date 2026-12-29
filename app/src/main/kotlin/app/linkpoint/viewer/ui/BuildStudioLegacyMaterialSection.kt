@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,15 +15,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
@@ -36,6 +43,8 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -324,9 +333,23 @@ internal fun BuildStudioLegacyUvCard(
     onOffVChange: (Float) -> Unit,
     onRotDegChange: (Float) -> Unit,
     onSyncWithDiffuse: () -> Unit,
+    textureId: UUID? = null,
+    materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    var numericExpanded by remember(tagPrefix) { mutableStateOf(true) }
+    val parsedRepU = remember(repU) { LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT }
+    val parsedRepV = remember(repV) { LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT }
+    val uvState = remember(parsedRepU, parsedRepV, offU, offV, rotDeg) {
+        UvTransformState(
+            repeatU = BuildStudioTextureLogic.clampUvRepeat(parsedRepU),
+            repeatV = BuildStudioTextureLogic.clampUvRepeat(parsedRepV),
+            offsetU = BuildStudioTextureLogic.clampUvOffset(offU),
+            offsetV = BuildStudioTextureLogic.clampUvOffset(offV),
+            rotationDeg = BuildStudioTextureLogic.normalizeUvRotationDeg(rotDeg),
+        )
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
@@ -363,68 +386,89 @@ internal fun BuildStudioLegacyUvCard(
                 },
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+            BuildStudioUvCanvasCard(
+                tagPrefix = tagPrefix,
+                textureId = textureId,
+                uvTransform = uvState,
+                enabled = enabled,
+                materialEnv = materialEnv,
+                onTransformChange = { next ->
+                    onRepUChange(LocaleFormatters.formatDecimal(next.repeatU, decimals = 2))
+                    onRepVChange(LocaleFormatters.formatDecimal(next.repeatV, decimals = 2))
+                    onOffUChange(next.offsetU)
+                    onOffVChange(next.offsetV)
+                    onRotDegChange(next.rotationDeg)
+                },
+            )
+
+            BuildStudioPreciseNumericControlsSection(
+                tagPrefix = tagPrefix,
+                expanded = numericExpanded || repUError != null || repVError != null,
+                onToggleExpanded = { numericExpanded = !numericExpanded },
             ) {
-                ThemedTextField(
-                    value = repU,
-                    onValueChange = onRepUChange,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ThemedTextField(
+                        value = repU,
+                        onValueChange = onRepUChange,
+                        enabled = enabled,
+                        label = { Text(stringResource(R.string.world_build_studio_repeat_u)) },
+                        isError = repUError != null,
+                        errorMessage = repUError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                            .testTag("${tagPrefix}_repeat_u"),
+                    )
+                    Spacer(Modifier.width(density.listSpacing))
+                    ThemedTextField(
+                        value = repV,
+                        onValueChange = onRepVChange,
+                        enabled = enabled,
+                        label = { Text(stringResource(R.string.world_build_studio_repeat_v)) },
+                        isError = repVError != null,
+                        errorMessage = repVError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                            .testTag("${tagPrefix}_repeat_v"),
+                    )
+                }
+
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_build_studio_offset_u),
+                    value = offU.coerceIn(-1f, 1f),
+                    onValueChange = onOffUChange,
+                    valueRange = -1f..1f,
                     enabled = enabled,
-                    label = { Text(stringResource(R.string.world_build_studio_repeat_u)) },
-                    isError = repUError != null,
-                    errorMessage = repUError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                        .testTag("${tagPrefix}_repeat_u"),
+                    valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+                    modifier = Modifier.testTag("${tagPrefix}_offset_u"),
                 )
-                Spacer(Modifier.width(density.listSpacing))
-                ThemedTextField(
-                    value = repV,
-                    onValueChange = onRepVChange,
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_build_studio_offset_v),
+                    value = offV.coerceIn(-1f, 1f),
+                    onValueChange = onOffVChange,
+                    valueRange = -1f..1f,
                     enabled = enabled,
-                    label = { Text(stringResource(R.string.world_build_studio_repeat_v)) },
-                    isError = repVError != null,
-                    errorMessage = repVError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                        .testTag("${tagPrefix}_repeat_v"),
+                    valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+                    modifier = Modifier.testTag("${tagPrefix}_offset_v"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_build_studio_rotation),
+                    value = rotDeg.coerceIn(-180f, 180f),
+                    onValueChange = onRotDegChange,
+                    valueRange = -180f..180f,
+                    enabled = enabled,
+                    unit = SliderValueUnit.DEGREES,
+                    modifier = Modifier.testTag("${tagPrefix}_rotation"),
                 )
             }
-
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_offset_u),
-                value = offU.coerceIn(-1f, 1f),
-                onValueChange = onOffUChange,
-                valueRange = -1f..1f,
-                enabled = enabled,
-                valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
-                modifier = Modifier.testTag("${tagPrefix}_offset_u"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_offset_v),
-                value = offV.coerceIn(-1f, 1f),
-                onValueChange = onOffVChange,
-                valueRange = -1f..1f,
-                enabled = enabled,
-                valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
-                modifier = Modifier.testTag("${tagPrefix}_offset_v"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_rotation),
-                value = rotDeg.coerceIn(-180f, 180f),
-                onValueChange = onRotDegChange,
-                valueRange = -180f..180f,
-                enabled = enabled,
-                unit = SliderValueUnit.DEGREES,
-                modifier = Modifier.testTag("${tagPrefix}_rotation"),
-            )
         }
     }
 }
@@ -506,4 +550,129 @@ internal fun BuildStudioLegacyReflectanceCard(
             )
         }
     }
+}
+
+@Composable
+internal fun BuildStudioLegacyShininessChips(
+    shininess: Int,
+    enabled: Boolean = true,
+    onShininessChange: (Int) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        for (option in LegacyShininessOption.entries) {
+            ThemedChip(
+                selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                enabled = enabled,
+                onClick = { onShininessChange(option.wireValue) },
+                label = { Text(stringResource(option.labelRes)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_legacy_shininess_${option.testTagSuffix}"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BuildStudioLegacyBumpinessDropdown(
+    faceIdx: Int,
+    objectLocalId: Long,
+    historyRevision: Int,
+    bumpiness: Int,
+    enabled: Boolean = true,
+    onBumpinessChange: (Int) -> Unit,
+) {
+    var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
+    Box(modifier = Modifier.fillMaxWidth()) {
+        val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
+        val bumpLabel = if (selectedBumpOption != null) {
+            stringResource(selectedBumpOption.labelRes)
+        } else {
+            stringResource(
+                R.string.world_build_studio_bumpiness_custom,
+                bumpiness and FaceAppearance.TEM_BUMP_MASK,
+            )
+        }
+        ThemedButton(
+            enabled = enabled,
+            onClick = { bumpinessMenuExpanded = true },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_legacy_bumpiness_selector"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = bumpLabel)
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
+                    contentDescription = null,
+                )
+            }
+        }
+        ThemedDropdownMenu(
+            expanded = bumpinessMenuExpanded,
+            onDismissRequest = { bumpinessMenuExpanded = false },
+        ) {
+            for (option in LegacyBumpinessOption.entries) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(option.labelRes)) },
+                    onClick = {
+                        onBumpinessChange(option.wireValue)
+                        bumpinessMenuExpanded = false
+                    },
+                    modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BuildStudioLocalTexturePickerHost(
+    dependencies: LocalTexturePickerDependencies,
+    textureStore: LocalTextureStore,
+    liveObjectLocalId: Long,
+    faceIdx: Int,
+    onApplyLocalTextureOverride: (Long, Int, UUID) -> Boolean,
+    onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+    onPromoteToUpload: ((UUID) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    LocalTexturePickerSheet(
+        textureStore = textureStore,
+        onApplyLocalTexture = { entry ->
+            val applied = onApplyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
+            if (applied) {
+                onApplied(entry)
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
+                    false,
+                )
+            } else {
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_apply_failed),
+                    true,
+                )
+            }
+            applied
+        },
+        onPromoteToUpload = onPromoteToUpload,
+        onDismiss = onDismiss,
+        onRemoveLocalTexture = dependencies.onRemoveLocalTexture ?: { id -> val _ = textureStore.removeTexture(id) },
+        onEvictLocalTextureIds = dependencies.onEvictLocalTextureIds,
+        dependencies = dependencies,
+    )
 }
