@@ -2949,11 +2949,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 121. PresenceAndLogsUi.kt#ChatLogHistorySheet
+        // 121. ChatLogHistorySheet.kt#ChatLogHistorySheet
         ConcreteOverlayEntry(
             surfaceId = "chat_log_history_sheet",
             displayName = "Chat Log History Sheet",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "ChatLogHistorySheet.kt",
             composableSymbol = "ChatLogHistorySheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "chat_log_history_sheet",
