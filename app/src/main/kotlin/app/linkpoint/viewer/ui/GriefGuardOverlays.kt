@@ -210,6 +210,7 @@ internal fun GriefGuardHudBanner(
             .testTag("world_grief_guard_banner"),
     ) {
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(

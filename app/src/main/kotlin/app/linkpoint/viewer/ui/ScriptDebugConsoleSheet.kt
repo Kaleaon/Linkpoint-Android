@@ -297,6 +297,7 @@ fun ScriptDebugConsoleSheet(
             closeTestTag = "script_debug_close_button",
             showBody = !collapsed,
             enableReaderTypographyToggle = true,
+            compactBodyHeaderReserve = 420.dp,
             headerActions = {
                 ThemedIconButton(
                     onClick = onClearAll,

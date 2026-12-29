@@ -388,6 +388,7 @@ fun EepEditorDialog(
             )
         },
         scrollableBody = false,
+        compactBodyHeaderReserve = 320.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
