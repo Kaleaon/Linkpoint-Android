@@ -976,7 +976,7 @@ internal fun MapScreen(
                             mapTileLoader = host.mapTileLoader,
                             isConnected = isConnected,
                             agentPositionFlow = host.session.agentPosition,
-                            nearbyFlow = host.session.nearby,
+                            nearbyFlow = host.visibleNearby,
                             headingDegreesFlow = host.session.headingDegrees,
                             drawDistanceMetersFlow = host.drawDistanceMeters,
                             hideLocation = hideLocation,

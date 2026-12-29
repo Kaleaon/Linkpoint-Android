@@ -782,6 +782,8 @@ internal fun Main(
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
+    val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
+    var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -861,6 +863,10 @@ internal fun Main(
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                         desktopCameraHudOverlayBridge = camHudBridge,
+                        desktopDockedToolOverlayBridge = dockedToolBridge,
+                        onHud2dEditLayoutModeChanged = { active ->
+                            hud2dEditLayoutMode = active
+                        },
                     )
                 }
             }
@@ -1228,6 +1234,9 @@ internal fun Main(
                                         null
                                     },
                                     desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
+                                    desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
+                                    hasHoistedDockedTool = dockedToolBridge.visible,
+                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },
@@ -1591,9 +1600,10 @@ internal fun Main(
                             delay(30_000L)
                         }
                     }
-                    val desktopFloaters = remember(layoutState) {
+                    val desktopFloaters = remember(layoutState, destinationBadges) {
                         buildDesktopFloatersFromLayout(
                             layoutState = layoutState,
+                            destinationBadges = destinationBadges,
                         )
                     }
                     val desktopDockButtons = remember(
@@ -1605,6 +1615,7 @@ internal fun Main(
                         desktopModeEnabled,
                         desktopFloaters,
                         destination,
+                        isConnected,
                     ) {
                         val activeIds = resolveDesktopDockActiveIds(
                             isFlying = isFlyingNow,
@@ -1616,7 +1627,10 @@ internal fun Main(
                             desktopFloaters = desktopFloaters,
                             destination = destination,
                         )
-                        defaultDesktopDockButtons(activeIds = activeIds)
+                        defaultDesktopDockButtons(
+                            activeIds = activeIds,
+                            isConnected = isConnected,
+                        )
                     }
                     val desktopChrome = DesktopChromeState(
                         enabled = desktopModeEnabled,
@@ -1625,6 +1639,7 @@ internal fun Main(
                         camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
+                        isConnected = isConnected,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,

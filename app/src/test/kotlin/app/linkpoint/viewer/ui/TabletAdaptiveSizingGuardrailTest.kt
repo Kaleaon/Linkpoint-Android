@@ -130,6 +130,73 @@ class TabletAdaptiveSizingGuardrailTest {
     }
 
     @Test
+    fun scannerFlagsAdaptiveTileGridInsideResponsiveLazyColumnWith760DpClamp() {
+        val source =
+            """
+            @Composable
+            fun BadDeckScreen(items: List<String>) {
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    maxWidth = 760.dp,
+                ) {
+                    item {
+                        AdaptiveTileGrid(
+                            items = items,
+                            minColumnWidth = 168.dp,
+                            maxColumns = 4,
+                        ) { item, mod -> Text(item, modifier = mod) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadDeckScreen.kt", source)
+        assertFalse("Expected 760.dp ResponsiveLazyColumn clamp with AdaptiveTileGrid to fail", violations.isEmpty())
+        assertTrue(
+            "Expected ResponsiveLazyColumn 760.dp violation with PanelContentWidthPolicy.WIDE_GRID guidance, got: $violations",
+            violations.any { it.contains("ResponsiveLazyColumn") && it.contains("760.dp") && it.contains("PanelContentWidthPolicy.WIDE_GRID") },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsAdaptiveTileGridInsideWideGridAndFullWorkspaceResponsiveLazyColumn() {
+        val source =
+            """
+            @Composable
+            fun GoodDeckScreens(items: List<String>) {
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                ) {
+                    item {
+                        AdaptiveTileGrid(
+                            items = items,
+                            minColumnWidth = 168.dp,
+                            maxColumns = 4,
+                        ) { item, mod -> Text(item, modifier = mod) }
+                    }
+                }
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                    maxWidth = 760.dp,
+                ) {
+                    item {
+                        AdaptiveTileGrid(
+                            items = items,
+                            minColumnWidth = 168.dp,
+                            maxColumns = 4,
+                        ) { item, mod -> Text(item, modifier = mod) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodDeckScreens.kt", source)
+        assertTrue("Expected WIDE_GRID and FULL_WORKSPACE ResponsiveLazyColumn to pass, got: $violations", violations.isEmpty())
+    }
+
+    @Test
     fun scannerAcceptsAdaptiveHelpersWideGridPolicyAndAllowlistComments() {
         val goodSource =
             """

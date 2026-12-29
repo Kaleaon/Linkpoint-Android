@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,7 +83,7 @@ fun FriendsScreen(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val region by host.session.region.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
@@ -1022,7 +1020,7 @@ private fun FriendListCard(
                             imageVector = if (isConferenceSelected) {
                                 LinkpointIcons.Status.CheckCircle
                             } else {
-                                Icons.Filled.RadioButtonUnchecked
+                                LinkpointIcons.Status.RadioUnchecked
                             },
                             contentDescription = null,
                             tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,

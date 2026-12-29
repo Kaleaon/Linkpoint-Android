@@ -56,8 +56,13 @@ internal fun BoxScope.WorldMinimapHud(
     val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
         (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
     }
-    if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
+    LaunchedEffect(canShowNearby, miniMapState.trackedAvatarId) {
+        if (!canShowNearby && miniMapState.trackedAvatarId != null) {
+            host.stopTrackingMiniMapAvatar()
+        }
+    }
+    if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
@@ -96,11 +101,6 @@ internal fun BoxScope.WorldMinimapHud(
     val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
     val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
     val trackedAvatarId = miniMapState.trackedAvatarId
-    LaunchedEffect(canShowNearby, trackedAvatarId) {
-        if (!canShowNearby && trackedAvatarId != null) {
-            host.stopTrackingMiniMapAvatar()
-        }
-    }
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
     }

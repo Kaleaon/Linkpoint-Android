@@ -97,13 +97,30 @@ data class PaletteEffects(
 )
 
 /**
+ * Optional canonical Material 3 [androidx.compose.material3.ColorScheme] role overrides
+ * exported from `linkpoint-design/docs/<palette>.json` (`colorScheme` block).
+ */
+@Immutable
+data class PaletteColorSchemeOverrides(
+    val secondaryContainer: Long? = null,
+    val onSecondaryContainer: Long? = null,
+    val tertiaryContainer: Long? = null,
+    val onTertiaryContainer: Long? = null,
+    val errorContainer: Long? = null,
+    val onErrorContainer: Long? = null,
+    val surfaceVariant: Long? = null,
+    val outline: Long? = null,
+)
+
+/**
  * Immutable colour palette definition.
  *
  * All 64 built-in palettes are generated at build time in [CanonicalPalettes] from
- * `app/src/main/design-tokens/canonical-tokens.json` (schema v4) and carry explicit
- * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright])
- * and [PaletteEffects] metadata. Custom user palettes may omit explicit surface
- * tokens so [buildLinkpointColorScheme] falls back to [ColorContrast.blend].
+ * `app/src/main/design-tokens/canonical-tokens.json` (schema v6) and carry explicit
+ * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright]),
+ * optional canonical [PaletteColorSchemeOverrides], and [PaletteEffects] metadata.
+ * Custom user palettes may omit explicit surface and [colorScheme] tokens so
+ * [buildLinkpointColorScheme] falls back to [ColorContrast.blend].
  */
 @Immutable
 class PaletteDef(
@@ -121,6 +138,7 @@ class PaletteDef(
     val surfaceBright: Long? = null,
     val effects: PaletteEffects? = null,
     val desktopAdaptation: DesktopAdaptation? = null,
+    val colorScheme: PaletteColorSchemeOverrides? = null,
 )
 
 object Palettes {
@@ -162,6 +180,7 @@ object Palettes {
         surfaceBright = materialDesignDarkBaseline.surfaceBright,
         effects = materialDesignDarkBaseline.effects,
         desktopAdaptation = materialDesignDarkBaseline.desktopAdaptation,
+        colorScheme = materialDesignDarkBaseline.colorScheme,
     )
 
     private val byKeyMap: Map<String, PaletteDef> = (ALL + MATERIAL_YOU).associateBy { it.key }
@@ -260,16 +279,28 @@ data class MapCartographicPalette(
 /**
  * Derives the shared map palette from this theme's tokens. Pure colour math
  * (no Android framework calls), so it is unit-tested across every palette.
+ *
+ * Uses [ColorContrast.textFloor] (`7.0:1` when [highContrast] is true, `4.5:1` otherwise).
  */
-fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
-    val water = ColorContrast.blend(sky2, info, 0.35f)
-    val scrim = labelScrim(overlayScrim)
+fun LinkpointColors.mapCartographicPalette(
+    highContrast: Boolean = false,
+): MapCartographicPalette {
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val water = ensureSurfaceAdmitsContrast(
+        rawSurface = ColorContrast.blend(sky2, info, 0.35f),
+        minRatio = textFloor,
+    )
+    val scrim = labelScrim(overlayScrim, minRatio = textFloor)
+    val badgeBg = ensureSurfaceAdmitsContrast(
+        rawSurface = badge.copy(alpha = 1f),
+        minRatio = textFloor,
+    )
     return MapCartographicPalette(
         water = water,
         waterChromeAccent = ColorContrast.ensureMinContrast(
             fg = onInfo,
             bg = water,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         ),
         overlayScrim = scrim,
         overlayInk = ColorContrast.ensureMinContrastAgainstAll(
@@ -279,15 +310,41 @@ fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
                 scrimComposite(scrim, Color.Black),
                 scrimComposite(scrim, Color.White),
             ),
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         ),
-        badgeBackground = badge.copy(alpha = 1f),
+        badgeBackground = badgeBg,
         badgeForeground = ColorContrast.ensureMinContrast(
             fg = onBadge,
-            bg = badge,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            bg = badgeBg,
+            minRatio = textFloor,
         ),
     )
+}
+
+/**
+ * Returns [rawSurface] opaque, deepened toward black or lightened toward white
+ * only as far as needed for at least one extreme ink (white or black) to meet
+ * [minRatio]. For WCAG AA (`4.5:1`), every luminance already admits >= 4.58:1
+ * against either black or white, so [rawSurface] is returned untouched.
+ */
+private fun ensureSurfaceAdmitsContrast(
+    rawSurface: Color,
+    minRatio: Double,
+): Color {
+    val surface = rawSurface.copy(alpha = 1f)
+    val whiteRatio = ColorContrast.contrastRatio(Color.White, surface)
+    val blackRatio = ColorContrast.contrastRatio(Color.Black, surface)
+    if (maxOf(whiteRatio, blackRatio) >= minRatio) return surface
+    val target = if (whiteRatio >= blackRatio) Color.Black else Color.White
+    val extremeInk = if (target == Color.Black) Color.White else Color.Black
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) * 0.5f
+        val candidate = ColorContrast.blend(surface, target, mid)
+        if (ColorContrast.contrastRatio(extremeInk, candidate) >= minRatio) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(surface, target, hi)
 }
 
 /** [scrim] at label alpha composited over an opaque [tile] colour. */
@@ -296,19 +353,22 @@ private fun scrimComposite(scrim: Color, tile: Color): Color = ColorContrast.ble
 /**
  * Returns [rawScrim] opaque, deepened toward black (lightened toward white
  * for a light scrim) only as far as needed for the extreme ink (white on a
- * dark scrim, black on a light one) to meet AA against the worst-case label
+ * dark scrim, black on a light one) to meet [minRatio] against the worst-case label
  * composite: a white tile showing through a dark scrim, or a black tile
- * through a light one. A mid-luminance scrim admits no ink that is AA
+ * through a light one. A mid-luminance scrim admits no ink that meets [minRatio]
  * against both tile extremes at label alpha, so the scrim itself must move;
  * scrims that already admit it are returned untouched.
  */
-private fun labelScrim(rawScrim: Color): Color {
+private fun labelScrim(
+    rawScrim: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color {
     val scrim = rawScrim.copy(alpha = 1f)
     val darkScrim = ColorContrast.relativeLuminance(scrim) <= 0.35
     val extremeInk = if (darkScrim) Color.White else Color.Black
     val worstTile = if (darkScrim) Color.White else Color.Black
     fun passes(candidate: Color): Boolean = ColorContrast.contrastRatio(extremeInk, scrimComposite(candidate, worstTile)) >=
-        ColorContrast.WCAG_AA_TEXT
+        minRatio
     if (passes(scrim)) return scrim
     val target = if (darkScrim) Color.Black else Color.White
     var lo = 0f

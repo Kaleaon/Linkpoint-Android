@@ -506,8 +506,6 @@ class MeshFetcher(
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
     internal val decodedMapEntryCount: Int get() = decoded.size
     internal val decodeFailureEntryCount: Int get() = decodeFailures.size
-    internal val downloadCacheEntryCount: Int get() = downloads.cacheEntryCount
-    internal val downloadFailureEntryCount: Int get() = downloads.failureEntryCount
     internal val metadataEntryCount: Int get() = metadata.size
 
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD

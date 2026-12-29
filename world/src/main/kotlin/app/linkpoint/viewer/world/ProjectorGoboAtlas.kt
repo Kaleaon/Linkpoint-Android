@@ -478,7 +478,7 @@ class ProjectorGoboAtlasPass(
         res.materialInstance.setParameter("uDecodeSrgb0", if (decodeSrgb0) 1f else 0f)
         res.materialInstance.setParameter("uDecodeSrgb1", if (decodeSrgb1) 1f else 0f)
         res.materialInstance.setParameter("uGutterFrac", ProjectorGoboAtlas.GUTTER_FRAC)
-        renderer.renderStandaloneView(res.view)
+        renderer.render(res.view)
         res.atlasTexture.generateMipmaps(engine)
         return res.atlasTexture
     }

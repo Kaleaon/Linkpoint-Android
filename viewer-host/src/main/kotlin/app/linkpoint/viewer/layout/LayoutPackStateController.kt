@@ -286,6 +286,7 @@ class LayoutPackStateController(
                     heightDp = defaultH,
                     floatRectDp = null,
                     minimised = false,
+                    shaded = false,
                     prevSlot = null,
                     prevFloatRectDp = null,
                 )
@@ -320,7 +321,12 @@ class LayoutPackStateController(
         }
         val nextCanonicalRect = savedRect?.let { rect ->
             if (hasMeasuredViewport) {
-                enforceFloaterRect(rect, liveViewport)
+                enforceFloaterRect(
+                    rect = rect,
+                    viewport = liveViewport,
+                    shaded = false,
+                    headerHeightDp = liveHeaderHeightDp,
+                )
             } else {
                 rect.copy(
                     widthDp = rect.widthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP),
@@ -348,6 +354,7 @@ class LayoutPackStateController(
                     heightDp = nextCanonicalRect?.heightDp ?: defaultH,
                     floatRectDp = nextCanonicalRect,
                     minimised = false,
+                    shaded = false,
                     prevSlot = null,
                     prevFloatRectDp = null,
                 )

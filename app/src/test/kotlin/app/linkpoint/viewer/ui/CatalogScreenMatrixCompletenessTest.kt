@@ -582,7 +582,7 @@ class CatalogScreenMatrixCompletenessTest {
             "MoreScreenResolvers.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
-            "WorldScreenHudTestHostAndSnapshot.kt",
+            "WorldScreenSnapshot.kt",
             "WorldScreenStateHost.kt",
             "WorldScreenStateSyncEffects.kt",
         )
