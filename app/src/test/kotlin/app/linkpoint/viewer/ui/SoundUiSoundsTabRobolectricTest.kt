@@ -3,6 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -531,6 +536,181 @@ class SoundUiSoundsTabRobolectricTest {
         } finally {
             app.host.setAudio { originalSettings }
         }
+    }
+
+    @Test
+    fun uiSoundEventHeaderExposesButtonRoleExpandableStateAndKeepsSiblingControlsUnnested() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    mutedUiSoundEffects = emptySet(),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+
+            // MONEY_INCREASE starts expanded; verify Role.Button, Expanded state, and non-nested siblings.
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
+            composeRule.waitForIdle()
+
+            val moneyHeaderNode = composeRule.onNodeWithTag("sound_ui_event_header_money_increase")
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, moneyHeaderNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(expandedLabel, moneyHeaderNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+            val moneyMergedDescendantTags = collectDescendantTestTags(moneyHeaderNode)
+            assertFalse(
+                "Preview button must not be nested inside sound_ui_event_header_money_increase",
+                "sound_ui_event_preview_money_increase" in moneyMergedDescendantTags,
+            )
+            assertFalse(
+                "Mute switch must not be nested inside sound_ui_event_header_money_increase",
+                "sound_ui_event_switch_money_increase" in moneyMergedDescendantTags,
+            )
+
+            val moneyUnmergedHeaderNode = composeRule
+                .onNodeWithTag("sound_ui_event_header_money_increase", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val moneyUnmergedDescendantTags = collectDescendantTestTags(moneyUnmergedHeaderNode)
+            assertFalse(
+                "Preview button must not be an unmerged descendant of sound_ui_event_header_money_increase",
+                "sound_ui_event_preview_money_increase" in moneyUnmergedDescendantTags,
+            )
+            assertFalse(
+                "Mute switch must not be an unmerged descendant of sound_ui_event_header_money_increase",
+                "sound_ui_event_switch_money_increase" in moneyUnmergedDescendantTags,
+            )
+
+            // IM_RECEIVED starts collapsed; expanding it updates IM_RECEIVED to Expanded and collapses MONEY_INCREASE.
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+
+            val imHeaderBefore = composeRule.onNodeWithTag("sound_ui_event_header_im_received")
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, imHeaderBefore.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(collapsedLabel, imHeaderBefore.config.getOrNull(SemanticsProperties.StateDescription))
+
+            val imUnmergedDescendantTags = collectDescendantTestTags(
+                composeRule.onNodeWithTag("sound_ui_event_header_im_received", useUnmergedTree = true)
+                    .fetchSemanticsNode(),
+            )
+            assertFalse("sound_ui_event_preview_im_received" in imUnmergedDescendantTags)
+            assertFalse("sound_ui_event_switch_im_received" in imUnmergedDescendantTags)
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+
+            val imHeaderExpanded = composeRule.onNodeWithTag("sound_ui_event_header_im_received")
+                .fetchSemanticsNode()
+            assertEquals(expandedLabel, imHeaderExpanded.config.getOrNull(SemanticsProperties.StateDescription))
+            assertFalse(UiSoundEffect.IM_RECEIVED in app.host.audioSettings.value.mutedUiSoundEffects)
+
+            // Verify MONEY_INCREASE collapsed when IM_RECEIVED opened.
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
+            composeRule.waitForIdle()
+            val moneyHeaderCollapsed = composeRule.onNodeWithTag("sound_ui_event_header_money_increase")
+                .fetchSemanticsNode()
+            assertEquals(collapsedLabel, moneyHeaderCollapsed.config.getOrNull(SemanticsProperties.StateDescription))
+
+            // Tapping IM_RECEIVED header again collapses it back to Collapsed.
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+            val imHeaderCollapsedAgain = composeRule.onNodeWithTag("sound_ui_event_header_im_received")
+                .fetchSemanticsNode()
+            assertEquals(collapsedLabel, imHeaderCollapsedAgain.config.getOrNull(SemanticsProperties.StateDescription))
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
+
+    @Test
+    fun moneyThresholdReadoutAndEmptyFilterMessageExposePoliteLiveRegions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    moneyChangeSoundThreshold = 5,
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+
+            val thresholdNode = composeRule.onNodeWithTag("sound_ui_money_threshold_value")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(
+                LiveRegionMode.Polite,
+                thresholdNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+
+            // Updating the threshold keeps LiveRegionMode.Polite on the readout.
+            val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_increase").performClick()
+            composeRule.waitForIdle()
+            val updatedThresholdNode = composeRule.onNodeWithTag("sound_ui_money_threshold_value")
+                .assertTextContains("6", substring = true)
+                .fetchSemanticsNode()
+            assertEquals(
+                LiveRegionMode.Polite,
+                updatedThresholdNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+
+            // Zero-match filter displays the empty message with LiveRegionMode.Polite.
+            composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("zzzz-no-matching-sound")
+            composeRule.waitForIdle()
+
+            val emptyNode = composeRule.onNodeWithTag("sound_ui_sounds_empty")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.sound_ui_filter_empty))
+                .fetchSemanticsNode()
+            assertEquals(
+                LiveRegionMode.Polite,
+                emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
+
+    private fun collectDescendantTestTags(root: SemanticsNode): Set<String> {
+        val tags = mutableSetOf<String>()
+        fun visit(node: SemanticsNode) {
+            for (child in node.children) {
+                child.config.getOrNull(SemanticsProperties.TestTag)?.let { tags += it }
+                visit(child)
+            }
+        }
+        visit(root)
+        return tags
     }
 
     @Suppress("UNCHECKED_CAST")
