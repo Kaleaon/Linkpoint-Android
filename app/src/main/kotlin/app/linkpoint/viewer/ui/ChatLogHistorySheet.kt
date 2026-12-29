@@ -681,7 +681,7 @@ fun ChatLogHistorySheet(
                             if (window.hasMore) {
                                 item(key = "chat_logs_load_more") {
                                     Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = look.densityTokens.microSpacing),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         ThemedButton(
