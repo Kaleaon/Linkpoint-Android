@@ -114,7 +114,7 @@ jobs:
               --stacktrace
           }
 
-          wipe_gmd_state() {
+          wipe_and_reinstall_gmd() {
             local sdk_dir="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
             local image_dir="${sdk_dir}/system-images/android-34/aosp_atd/x86_64"
             local avd_dir="${HOME}/.android/avd/gradle-managed"
@@ -169,7 +169,7 @@ jobs:
           OVERALL_RC=0
           {
             if ! run_gmd_setup; then
-              wipe_gmd_state
+              wipe_and_reinstall_gmd
               run_gmd_setup
             fi
 
