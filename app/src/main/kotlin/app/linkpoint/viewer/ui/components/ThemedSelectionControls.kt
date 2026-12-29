@@ -431,7 +431,11 @@ fun ThemedChip(
                             enabled = true,
                             selected = true,
                             borderColor = look.chipBorderColor,
-                            selectedBorderColor = look.chipActiveContainer,
+                            selectedBorderColor = resolveNestedFrostedActiveChipBorderColor(
+                                look = look,
+                                colorScheme = cs,
+                                isLight = look.isLight,
+                            ),
                             borderWidth = look.controlBorderWidth,
                             selectedBorderWidth = look.controlBorderWidth,
                         )
@@ -636,6 +640,19 @@ internal fun resolveThemedFilterChipBorder(
         selectedBorderWidth = look.controlBorderWidth,
     )
 }
+
+internal fun resolveNestedFrostedActiveChipBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean = look.isLight,
+): Color = calibrateNestedFrostedForeground(
+    rawForeground = look.chipBorderColor,
+    look = look,
+    colorScheme = colorScheme,
+    isLight = isLight,
+    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+    minRatio = look.chromeFloor,
+)
 
 @Composable
 internal fun resolveThemedAssistChipColors(

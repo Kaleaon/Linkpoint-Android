@@ -58,6 +58,9 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -898,6 +901,78 @@ internal fun NotificationCardBodyContent(
                     else -> cs.onSurface
                 },
             )
+        }
+    }
+}
+
+@Composable
+internal fun NotificationDrawerHeaderActions(
+    onOpenFullScreen: (() -> Unit)?,
+    onOpenNotificationSettings: (() -> Unit)?,
+) {
+    onOpenFullScreen?.let { openFullScreen ->
+        ThemedIconButton(
+            onClick = openFullScreen,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("notification_drawer_open_full_screen"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Layout.OpenInFull,
+                contentDescription = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
+            )
+        }
+    }
+    if (onOpenFullScreen != null && onOpenNotificationSettings != null) {
+        var overflowExpanded by remember { mutableStateOf(false) }
+        Box {
+            ThemedIconButton(
+                onClick = { overflowExpanded = true },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("notification_drawer_more_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = stringResource(R.string.tab_more),
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = overflowExpanded,
+                onDismissRequest = { overflowExpanded = false },
+                modifier = Modifier.testTag("notification_drawer_more_menu"),
+            ) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_notification_drawer_settings_cd)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Settings,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        overflowExpanded = false
+                        onOpenNotificationSettings()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("notification_drawer_settings"),
+                )
+            }
+        }
+    } else {
+        onOpenNotificationSettings?.let { openSettings ->
+            ThemedIconButton(
+                onClick = openSettings,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("notification_drawer_settings"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.Settings,
+                    contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
+                )
+            }
         }
     }
 }

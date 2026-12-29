@@ -981,7 +981,6 @@ class ThemedLiquidGlassNode(
         val bottomRightRadiusPx = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
         val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
-        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
         val asymmetricPath = drawCache.asymmetricPath(
             size = size,
             topLeftRadiusPx = topLeftRadiusPx,
@@ -993,8 +992,24 @@ class ThemedLiquidGlassNode(
         val look = currentValueOf(LocalLinkpointLook)
         val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
         if (!glassEnabled || highContrast) {
-            val fallbackWidth = if (highContrast) rimWidth.coerceAtLeast(look.controlBorderWidth.coerceAtLeast(2.dp)) else rimWidth
+            val fallbackWidth = resolveLiquidGlassFallbackRimWidth(
+                rimWidth = rimWidth,
+                controlBorderWidth = look.controlBorderWidth,
+                highContrast = highContrast,
+            )
             val fallbackRimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = fallbackWidth.toPx()) else null
+            val fallbackAsymmetricRimPath = if (fallbackRimStroke != null && asymmetricPath != null) {
+                drawCache.asymmetricRimPath(
+                    size = size,
+                    topLeftRadiusPx = topLeftRadiusPx,
+                    topRightRadiusPx = topRightRadiusPx,
+                    bottomRightRadiusPx = bottomRightRadiusPx,
+                    bottomLeftRadiusPx = bottomLeftRadiusPx,
+                    insetPx = fallbackRimStroke.width / 2f,
+                )
+            } else {
+                null
+            }
             val opaqueBorderColor = drawCache.resolvedBorderColor(
                 explicitBorderColor = borderColor,
                 outlineVariant = cs.outlineVariant,
@@ -1005,6 +1020,7 @@ class ThemedLiquidGlassNode(
                 fillColor = opaqueSurfaceColor,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
+                asymmetricRimPath = fallbackAsymmetricRimPath,
                 borderColor = opaqueBorderColor,
                 rimStroke = fallbackRimStroke,
             )
@@ -1012,6 +1028,19 @@ class ThemedLiquidGlassNode(
             return
         }
 
+        val rimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = rimWidth.toPx()) else null
+        val asymmetricRimPath = if (rimStroke != null && asymmetricPath != null) {
+            drawCache.asymmetricRimPath(
+                size = size,
+                topLeftRadiusPx = topLeftRadiusPx,
+                topRightRadiusPx = topRightRadiusPx,
+                bottomRightRadiusPx = bottomRightRadiusPx,
+                bottomLeftRadiusPx = bottomLeftRadiusPx,
+                insetPx = rimStroke.width / 2f,
+            )
+        } else {
+            null
+        }
         val lp = currentValueOf(LocalLinkpoint)
         val highlight = lp.specularHighlight
         val isLight = isLightOverride ?: lp.isLight
@@ -1068,6 +1097,7 @@ class ThemedLiquidGlassNode(
             bottomLeftRadiusPx = bottomLeftRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
+            asymmetricRimPath = asymmetricRimPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = resolvedBorderColor,
@@ -1076,6 +1106,20 @@ class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+/**
+ * Resolves the rim border width for opaque/High-Contrast Liquid Glass fallback rendering,
+ * enforcing at least `max(controlBorderWidth, 2.dp)` when [highContrast] is active.
+ */
+fun resolveLiquidGlassFallbackRimWidth(
+    rimWidth: Dp,
+    controlBorderWidth: Dp,
+    highContrast: Boolean,
+): Dp = if (highContrast) {
+    rimWidth.coerceAtLeast(controlBorderWidth.coerceAtLeast(2.dp))
+} else {
+    rimWidth
 }
 
 data class ThemedOutlinedButtonBorderPolicy(
