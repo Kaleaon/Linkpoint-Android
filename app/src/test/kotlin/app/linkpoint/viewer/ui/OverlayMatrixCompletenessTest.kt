@@ -377,8 +377,9 @@ class OverlayMatrixCompletenessTest {
     fun allEmbeddedOverlaysInUiFilesAreRegisteredInOverlayRegistry() {
         val uiRoot = resolveUiSourceRoot()
         val discoveredEmbedded = EmbeddedOverlayScanner.scanDirectory(uiRoot)
+            .filterNot { item -> CONCRETE_OVERLAY_FILENAME_REGEX.matches(File(item.relativeFilePath).name) }
         assertTrue(
-            "Expected embedded modal overlays inside *Ui.kt, *Tab.kt, and *Screen.kt files under ${uiRoot.path}",
+            "Expected embedded modal overlays inside UI `.kt` files under ${uiRoot.path}",
             discoveredEmbedded.isNotEmpty(),
         )
 
@@ -396,6 +397,12 @@ class OverlayMatrixCompletenessTest {
             .flatten()
 
         val discovered = discoveredEmbedded + discoveredMultiOverlay
+
+        assertTrue(
+            "EMBEDDED_OVERLAY_HELPER_ALLOWLIST must not exceed ratchet ceiling " +
+                "$MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE (actual: ${EMBEDDED_OVERLAY_HELPER_ALLOWLIST.size})",
+            EMBEDDED_OVERLAY_HELPER_ALLOWLIST.size <= MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE,
+        )
 
         val registeredEmbedded = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol != null }
         val registeredKeys = registeredEmbedded.map { it.registryKey }
@@ -537,13 +544,24 @@ class OverlayMatrixCompletenessTest {
                 """.trimIndent(),
                 Charsets.UTF_8,
             )
-            File(tempRoot, "IgnoredHelper.kt").writeText(
+            File(tempRoot, "SampleSupportHelper.kt").writeText(
                 """
                 package app.linkpoint.viewer.ui
 
                 @Composable
-                internal fun IgnoredDialog() {
+                internal fun SampleSupportDialog() {
                     ThemedDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "PlainFormattingHelper.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun PlainLabelHelper() {
+                    Text("Not an overlay")
                 }
                 """.trimIndent(),
                 Charsets.UTF_8,
@@ -560,6 +578,7 @@ class OverlayMatrixCompletenessTest {
                     "SampleSearchPanel.kt#SampleSearchPanel",
                     "SampleSettingsSection.kt#SampleSectionResetControls",
                     "SampleShieldOverlays.kt#SampleShieldSheet",
+                    "SampleSupportHelper.kt#SampleSupportDialog",
                     "SampleWorkspacePanels.kt#SamplePanelsQuickSheet",
                 ),
                 discovered.map { it.key },
@@ -687,10 +706,12 @@ class OverlayMatrixCompletenessTest {
                 val item = discoveredByKey.getValue(key)
                 "  - ${item.relativeFilePath} :: ${item.composableSymbol} (matched: ${item.matchReasons.sorted()})"
             }
-            diagnostics += "Embedded modal composables in *Ui.kt, *Tab.kt, *Screen.kt, or multi-overlay " +
-                "*Sheets.kt/*Dialogs.kt files missing from OverlayRegistry.CONCRETE_ENTRIES (${missingEmbedded.size}):\n$details\n" +
-                "Register each user-facing overlay in OverlayRegistryConcreteEntries.kt or document " +
-                "non-standalone internal helpers in EMBEDDED_OVERLAY_HELPER_ALLOWLIST."
+            diagnostics += "Embedded modal composables in UI `.kt` or multi-overlay " +
+                "*Sheets.kt/*Dialogs.kt/*Modals.kt/*Drawers.kt/*Overlays.kt files missing from " +
+                "OverlayRegistry.CONCRETE_ENTRIES (${missingEmbedded.size}):\n$details\n" +
+                "Register each user-facing overlay in OverlayRegistryConcreteEntries.kt / " +
+                "OverlayRegistryEmbeddedEntries.kt or document non-standalone internal helpers in " +
+                "EMBEDDED_OVERLAY_HELPER_ALLOWLIST."
         }
 
         val staleRegistered = (registeredKeys - expectedRegisteredKeys).sorted()
@@ -737,6 +758,7 @@ class OverlayMatrixCompletenessTest {
          * Fails CI if any coordinator host is removed or renamed without updating this set.
          */
         val COORDINATOR_HOST_PATHS: Set<String> = setOf(
+            "GridSearchInspectorSheets.kt",
             "GroupsListAndDialogsHost.kt",
             "InventoryContextualActionSheetHost.kt",
             "InventoryHygieneSheetHost.kt",
@@ -753,6 +775,7 @@ class OverlayMatrixCompletenessTest {
          */
         val VIEWPORT_CANVAS_EXEMPTION_PATHS: Set<String> = setOf(
             "BuildMarqueeOverlay.kt",
+            "DofTapFocusReticleOverlay.kt",
             "ProjectedLookAtCrosshairOverlay.kt",
             "ProjectedWorldLabelOverlay.kt",
             "StylusHoverReticleOverlay.kt",
@@ -783,12 +806,21 @@ class OverlayMatrixCompletenessTest {
         )
 
         /**
-         * Explicit allowlist of internal helper composables inside `*Ui.kt`, `*Tab.kt`, `*Screen.kt`,
-         * and multi-overlay `*Sheets.kt` / `*Dialogs.kt` files that are not standalone user-facing
-         * overlays (for example, screen/tab roots with inline dialogs, list-item cards with an
-         * inline detail dialog, private inline sub-dialogs, or thin host-state wrappers around an
-         * already-registered overlay).
-         * Fails CI if any allowlist entry becomes stale or overlaps with a registered overlay.
+         * Ratchet ceiling for [EMBEDDED_OVERLAY_HELPER_ALLOWLIST], lowered from 126 even after
+         * widening [EmbeddedOverlayScanner] from 10 hardcoded filename suffixes to all `.kt` files
+         * under `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
+         */
+        const val MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE = 120
+
+        /**
+         * Explicit allowlist of internal helper composables inside UI `.kt` and multi-overlay
+         * `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` / `*Drawers.kt` / `*Overlays.kt` files that
+         * are not standalone user-facing overlays (for example, screen/tab roots with inline
+         * dialogs, list-item cards with an inline detail dialog, private inline sub-dialogs,
+         * shared component primitives, or thin host-state wrappers around an already-registered
+         * overlay).
+         * Fails CI if any allowlist entry becomes stale, overlaps with a registered overlay, or
+         * exceeds [MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE].
          */
         val EMBEDDED_OVERLAY_HELPER_ALLOWLIST: Map<String, String> = mapOf(
             "BugReportUi.kt#BugReportCard" to
@@ -823,30 +855,16 @@ class OverlayMatrixCompletenessTest {
                 "Screen root composable with inline control-mapping ThemedDialog; covered via screen matrix.",
             "EstateCovenantTab.kt#EstateCovenantTabContent" to
                 "Tab root composable with inline covenant edit ThemedDialog; covered via EstateManagementSheet.",
-            "EstateCovenantTab.kt#EstateCovenantNotecardPickerSheet" to
-                "Inline estate covenant notecard picker helper scoped to EstateCovenantTab.",
-            "EstateCovenantTab.kt#EstateMessageDialog" to
-                "Inline estate message prompt helper scoped to EstateCovenantTab.",
             "EstateTerrainTab.kt#InventoryMaterialPickerDialog" to
                 "Private inline terrain material picker dialog helper scoped to EstateTerrainTab.",
             "ExperiencesScreen.kt#ExperiencesScreen" to
                 "Screen root composable with inline experience detail ThemedBottomSheet; covered via screen matrix.",
-            "GridSearchDetailDialogs.kt#GridSearchEventDetailDialog" to
-                "Inline event-detail helper dialog scoped to GridSearchScreen.",
             "GridSearchDetailDialogs.kt#GridSearchGroupDetailDialog" to
-                "Inline group-detail helper dialog scoped to GridSearchScreen.",
-            "GroupsScreen.kt#PostGroupNoticeDialog" to
-                "Inline group-notice composer dialog helper scoped to GroupsScreen.",
+                "Inline group-detail helper dialog scoped to GridSearchScreen requiring GroupJoinController.",
             "GroupsScreen.kt#PostGroupNoticeDialogContent" to
                 "Internal dialog body helper rendered inside PostGroupNoticeDialog.",
-            "GroupsScreen.kt#InviteGroupMemberDialog" to
-                "Inline group-invite dialog helper scoped to GroupsScreen.",
             "MapInspectorUi.kt#MapInspectorSheet" to
                 "Inline map inspector sheet helper scoped to MapScreen.",
-            "MapInspectorUi.kt#MapBookmarkDialog" to
-                "Inline map bookmark dialog helper scoped to MapScreen.",
-            "MapInspectorUi.kt#MapSlurlQrSheet" to
-                "Inline SLURL QR share sheet helper scoped to MapScreen.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
             "OfflineGridScreen.kt#OfflineGridScreen" to
@@ -861,32 +879,10 @@ class OverlayMatrixCompletenessTest {
                 "Screen root composable with inline resident detail ThemedBottomSheet; covered via screen matrix.",
             "RoleplayStudioUi.kt#PersonaOptionPickerDialog" to
                 "Private generic inline option-picker ThemedDialog helper scoped to PersonaStudioSheet.",
-            "RoutinesAndRulesScreen.kt#RoutinesAndRulesDialog" to
-                "Dialog wrapper around RoutinesAndRulesScreen content; covered via screen matrix.",
-            "RoutineBuilderUi.kt#RoutineBuilderSheet" to
-                "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
             "SoundParcelStreamSection.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
-            "InventoryDialogs.kt#ResidentPickerDialog" to
-                "Secondary resident picker dialog helper in InventoryDialogs.kt alongside InventoryPropertiesSheet.",
-            "MediaFilterDialogs.kt#ManageMediaSitesDialog" to
-                "Secondary media-site allowlist management dialog helper in MediaFilterDialogs.kt.",
-            "OutfitBomDialogs.kt#RenameOutfitDialog" to
-                "Secondary outfit rename dialog helper in OutfitBomDialogs.kt alongside SaveOutfitDialog.",
-            "OutfitBomDialogs.kt#AttachmentPointPickerDialog" to
-                "Secondary attachment-point picker dialog helper in OutfitBomDialogs.kt.",
-            "OutfitBomDialogs.kt#SaveShapeAsDialog" to
-                "Secondary save-shape-as dialog helper in OutfitBomDialogs.kt.",
-            "ParcelModerationDialogs.kt#ParcelEjectConfirmDialog" to
-                "Secondary parcel eject confirmation dialog sibling to ParcelFreezeConfirmDialog.",
-            "ProfileSocialSheets.kt#ProfileFriendControlsDialog" to
-                "Secondary friend-controls dialog helper in ProfileSocialSheets.kt.",
-            "ProfileSocialSheets.kt#InviteResidentToGroupDialog" to
-                "Secondary group-invite dialog helper in ProfileSocialSheets.kt.",
-            "ViewerUriActionSheets.kt#UriObjectImInfoSheet" to
-                "Secondary URI object IM info sheet helper in ViewerUriActionSheets.kt.",
             "ViewerUriActionSheets.kt#UriExperienceInspectorSheetHost" to
                 "Thin ViewerHost state adapter wrapping ExperienceInspectorSheet in ViewerUriActionSheets.kt.",
             "ViewerUriActionSheets.kt#UriClassifiedInspectorSheetHost" to
@@ -909,12 +905,6 @@ class OverlayMatrixCompletenessTest {
                 "Private inline media-removal confirmation dialog helper scoped to BuildStudioMediaSection.",
             "BuildStudioTextureTab.kt#BuildStudioTextureTab" to
                 "Tab root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
-            "ChatTranslationSettingsSection.kt#OfflineLanguagePacksSheet" to
-                "Inline offline language packs management sheet helper scoped to ChatTranslationSettingsSection.",
-            "ChatTranslationSettingsSection.kt#TranslationTargetLanguageSheet" to
-                "Inline translation target-language picker sheet helper scoped to ChatTranslationSettingsSection.",
-            "CustomThemeStudioSection.kt#TokenColorPickerDialog" to
-                "Private inline color-token picker dialog helper scoped to CustomThemeStudioSection.",
             "DebugSettingsScreen.kt#DebugSettingEditorSheet" to
                 "Private inline debug setting editor sheet helper scoped to DebugSettingsScreen.",
             "EstatePathfindingTab.kt#EstatePathfindingTabContent" to
@@ -929,20 +919,6 @@ class OverlayMatrixCompletenessTest {
                 "Settings section panel composable with inline graphics preset ThemedDialog.",
             "GroupChatPanels.kt#LiveGroupRosterPanel" to
                 "Group chat roster panel composable with inline moderation ThemedDialog.",
-            "GroupRoleAndBanDialogs.kt#AssignMemberRolesDialog" to
-                "Inline group member role-assignment dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#BanConfirmDialog" to
-                "Inline group ban confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#BanResidentDialog" to
-                "Inline group resident ban dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#DeleteRoleConfirmDialog" to
-                "Inline delete-role confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#RoleEditorDialog" to
-                "Inline group role editor dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupSettingsDialogs.kt#CreateGroupDialog" to
-                "Inline create-group dialog helper scoped to GroupSettingsDialogs.",
-            "GroupSettingsDialogs.kt#EditGroupInfoDialog" to
-                "Inline edit group info dialog helper scoped to GroupSettingsDialogs.",
             "InventoryShoppingToolsUi.kt#InventoryUnpackStatusBanner" to
                 "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
             "McpControlCenterScreen.kt#McpControlCenterScreen" to
@@ -954,37 +930,33 @@ class OverlayMatrixCompletenessTest {
             "PlanetScreen.kt#PlanetScreen" to
                 "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
             "QuickRoutinesSection.kt#QuickRoutinePreviewDialog" to
-                "Inline quick-routine preview dialog helper scoped to QuickRoutinesSection.",
+                "Private inline quick-routine preview dialog helper scoped to QuickRoutinesSection.",
             "ResidentIdentityLinksUi.kt#LinkAltPickerDialog" to
-                "Inline resident alt-link picker dialog helper scoped to ResidentIdentityLinksUi.",
+                "Private inline resident alt-link picker dialog helper scoped to ResidentIdentityLinksUi.",
             "SoundScreen.kt#SoundScreen" to
                 "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
             "SoundParcelStreamSection.kt#SoundStreamLibraryDialogs" to
                 "Inline stream library confirmation dialog coordinator scoped to SoundScreen.",
             "SoundUiSoundsTab.kt#UiSoundInventoryPickerDialog" to
                 "Inline UI sound inventory picker dialog helper scoped to SoundUiSoundsTab.",
-            "WearableColorTintUi.kt#WearableColorTintPickerDialog" to
-                "Inline wearable color tint picker dialog helper scoped to WearableColorTintUi.",
             "WorldGesturesSoundboardUi.kt#CreateSoundboardPackDialog" to
-                "Inline create soundboard pack dialog helper scoped to WorldGesturesSoundboardUi.",
+                "Private inline create soundboard pack dialog helper scoped to WorldGesturesSoundboardUi.",
             "WorldGesturesSoundboardUi.kt#GestureTileCustomizeDialog" to
-                "Inline gesture tile customization dialog helper scoped to WorldGesturesSoundboardUi.",
+                "Private inline gesture tile customization dialog helper scoped to WorldGesturesSoundboardUi.",
             "AreaSearchPanel.kt#AreaSearchPanel" to
                 "Panel root composable hosting inline filter ThemedBottomSheet; covered via AreaSearchFilterSheet and screen matrix.",
             "BugReportDiagnosticsSections.kt#DiagnosticsAndBugReportsListHost" to
                 "Diagnostics section list host with inline ConfirmDestructiveDialog; covered via DiagnosticsScreen.",
             "BuildStudioSections.kt#BuildStudioDeedConfirmDialog" to
-                "Internal deed-confirmation dialog helper scoped to BuildStudioSheet.",
+                "Private inline deed-confirmation dialog helper scoped to BuildStudioSheet.",
             "BuildStudioSections.kt#BuildStudioGroupPickerDialog" to
-                "Internal group-picker dialog helper scoped to BuildStudioSheet.",
-            "ChatTranslationComponents.kt#ModelDownloadConfirmationDialog" to
-                "Internal translation model download confirmation dialog helper scoped to ChatTranslationSettingsSection.",
+                "Private inline group-picker dialog helper scoped to BuildStudioSheet.",
             "ErrorRecoveryComponents.kt#ErrorRecoveryModal" to
-                "Internal error-recovery dialog helper component.",
+                "Host-driven error-recovery dialog coordinator rendered conditionally on active recovery state.",
             "HopItineraryPanel.kt#HopItineraryImportDialog" to
-                "Internal hop-itinerary import dialog helper scoped to HopItineraryPanel.",
+                "Private inline hop-itinerary import dialog helper scoped to HopItineraryPanel.",
             "HopItineraryPanel.kt#HopItineraryNameDialog" to
-                "Internal hop-itinerary rename dialog helper scoped to HopItineraryPanel.",
+                "Private inline hop-itinerary rename dialog helper scoped to HopItineraryPanel.",
             "InventoryBulkActionDialogsSections.kt#InventoryBulkCreateFolderDialog" to
                 "Internal bulk create-folder dialog helper scoped to InventoryScreen.",
             "InventoryBulkActionDialogsSections.kt#InventoryBulkDeleteToTrashDialog" to
@@ -1002,47 +974,96 @@ class OverlayMatrixCompletenessTest {
             "InventoryBulkActionDialogsSections.kt#InventoryUngroupFolderDialog" to
                 "Internal ungroup-folder dialog helper scoped to InventoryScreen.",
             "LandExperiencesPanel.kt#AddLandExperienceDialog" to
-                "Internal add-land-experience dialog helper scoped to LandExperiencesPanel.",
+                "Private inline add-land-experience dialog helper scoped to LandExperiencesPanel.",
             "LandWatchdogPanel.kt#ParcelGeneralLandWatchdogAction" to
                 "Internal land watchdog action composable with inline ThemedDialog.",
             "LandWatchdogPanel.kt#RentLeaseConfirmDialog" to
                 "Internal rent-lease confirmation dialog helper scoped to LandWatchdogPanel.",
-            "LandWatchdogPanel.kt#RentLeaseEditorDialog" to
-                "Internal rent-lease editor dialog helper scoped to LandWatchdogPanel.",
             "LindenPaymentModalSections.kt#LindenPaymentModalDialogSurface" to
                 "Internal dialog surface section helper rendered inside LindenPaymentModal.",
             "NotificationAlertsPanel.kt#NotificationDndRotationGuardDialog" to
                 "Internal DND rotation guard dialog helper scoped to NotificationAlertsPanel.",
             "OfflineGridCards.kt#OfflineGridAssetUploadFeeDialog" to
-                "Internal asset-upload fee dialog helper scoped to OfflineGridCards.",
+                "Private inline asset-upload fee dialog helper scoped to OfflineGridCards.",
             "PeopleRadarListSections.kt#RadarAvatarCard" to
                 "List-item avatar card section helper with inline detail ThemedBottomSheet.",
-            "PlacesDrawerLandmarkComponents.kt#EditLandmarkDialog" to
-                "Internal landmark editor dialog helper scoped to PlacesDrawer.",
-            "RadarPresenceComponents.kt#RadarPresenceAlertsBottomSheet" to
-                "Internal radar presence alerts bottom sheet helper scoped to PeopleRadarTab.",
-            "SharedMultiGridCacheComponents.kt#SharedClearAllGridsDialog" to
-                "Shared internal clear-all-grids confirmation dialog helper.",
-            "SharedMultiGridCacheComponents.kt#SharedClearCurrentGridDialog" to
-                "Shared internal clear-current-grid confirmation dialog helper.",
             "SharedMultiGridCacheComponents.kt#SharedClearGridDialog" to
-                "Shared internal clear-grid confirmation dialog helper.",
+                "Shared internal per-grid cache-clear confirmation dialog helper.",
             "SharedMultiGridCacheComponents.kt#SharedSessionAwareCacheClearDialog" to
-                "Shared internal session-aware cache-clear dialog helper.",
+                "Private internal session-aware cache-clear dialog helper.",
             "ShoppingWishlistComparisonCards.kt#ShoppingWishlistDemoPickerDialog" to
                 "Internal demo-picker dialog helper scoped to ShoppingWishlistDrawer.",
             "WorldActionSheetSections.kt#WorldActionConfirmationDialogs" to
                 "Internal confirmation dialog coordinator section scoped to WorldActionSheet.",
-            "WorldActionSheetSections.kt#WorldActionDerenderConfirmDialog" to
-                "Internal derender confirmation dialog helper scoped to WorldActionSheet.",
-            "WorldActionSheetSections.kt#WorldActionInlineDeleteConfirmDrawer" to
-                "Internal inline delete confirmation drawer helper scoped to WorldActionSheet.",
-            "WornHudPanel.kt#DeleteHudMacroConfirmDialog" to
-                "Internal delete-HUD-macro confirmation dialog helper scoped to WornHudPanel.",
-            "WornHudPanel.kt#DetachAllHudsConfirmDialog" to
-                "Internal detach-all-HUDs confirmation dialog helper scoped to WornHudPanel.",
-            "WornHudPanel.kt#DropHudConfirmDialog" to
-                "Internal drop-HUD confirmation dialog helper scoped to WornHudPanel.",
+            // Newly discovered non-standalone helpers, screen/pane roots, private sub-dialogs, and shared primitives:
+            "AppearanceEditorSupport.kt#AppearanceTexturePickerDialog" to
+                "Internal wearable texture slot picker dialog helper scoped to AppearanceEditorTab.",
+            "AreaSearchResultRow.kt#AreaSearchBulkConfirmDialog" to
+                "Internal bulk-action confirmation dialog helper scoped to AreaSearchPanel.",
+            "AreaSearchResultRow.kt#AreaSearchInlineInspectContent" to
+                "Internal inline object-inspect content helper with ConfirmDestructiveDialog.",
+            "BuildStudioLinksetOutliner.kt#BuildStudioLinksetOutliner" to
+                "Pane root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
+            "ConferenceConversation.kt#ConferenceConversationView" to
+                "Conversation pane composable with inline participant ThemedBottomSheet; covered via ChatScreen.",
+            "DesktopFloatersHost.kt#DesktopModalOverlayDialog" to
+                "Desktop floater modal overlay host wrapper dispatching registered floater content.",
+            "DetailInspectorActionCoordinator.kt#DetailInspectorConfirmationDialogHost" to
+                "Internal detail-inspector confirmation dialog coordinator host.",
+            "EstateAdminTabs.kt#EstateAdminTabs" to
+                "Tab container composable with inline ConfirmDestructiveDialog; covered via EstateManagementSheet.",
+            "EstateAdminTabs.kt#EstateResidentPickerDialog" to
+                "Private inline estate resident picker dialog helper scoped to EstateAdminTabs.",
+            "EstateAdminTabs.kt#EstateObjectReturnConfirmDialog" to
+                "Private inline estate object-return confirmation dialog helper scoped to EstateAdminTabs.",
+            "HopItineraryHudPill.kt#CrossGridHopStopConfirmDialog" to
+                "Inline cross-grid hop confirmation dialog helper scoped to HopItineraryHudPill.",
+            "LslScriptEditorToolbars.kt#LslScriptEditorConfirmDialogs" to
+                "Internal confirmation dialog coordinator helper scoped to LslScriptEditorDialog.",
+            "MapInspectorTeleportHeader.kt#MapInspectorTeleportHeader" to
+                "Header helper composable hosting inline landmark/teleport sheet triggers.",
+            "MarketplaceListingsView.kt#MarketplaceConfirmStatusDialog" to
+                "Private inline listing status confirmation dialog helper scoped to MarketplaceListingsView.",
+            "MarketplaceListingsView.kt#MarketplaceAssociateListingDialog" to
+                "Private inline associate-listing dialog helper scoped to MarketplaceListingsView.",
+            "OfflineBuildStudioInspectorPane.kt#OfflineBuildStudioInspectorPane" to
+                "Inspector pane composable with inline property ThemedDialog; covered via OfflineBuildStudioScreen.",
+            "OutfitsSavedSubView.kt#OutfitsAndWornFolderActionDialogs" to
+                "Internal folder-action dialog coordinator helper scoped to OutfitsAppearanceScreen.",
+            "ParcelBoundsSelector.kt#ParcelBoundsSelectorSection" to
+                "Section helper composable with inline ConfirmDestructiveDialog for parcel bounds edits.",
+            "QuickPrefsEditMode.kt#QuickPrefsEditPinnedDialog" to
+                "Internal quick-prefs pinned control editor dialog helper scoped to QuickPrefsEditMode.",
+            "RlvaInventoryGuard.kt#RlvaLockedModalDialog" to
+                "Private shared RLVa locked modal base dialog wrapped by RlvaInventoryLockedModalDialog.",
+            "RootHeaderActions.kt#HeaderActionIcons" to
+                "Shell header action bar composable with inline overflow/disconnect confirmation dialogs.",
+            "RootModalAndOverlayHosts.kt#RootModalDialogs" to
+                "Top-level modal coordinator host dispatching registered root dialogs.",
+            "RootModalAndOverlayHosts.kt#UriChatCommandConfirmDialog" to
+                "Host-state adapter dialog rendered conditionally when ViewerHost has a pending URI chat command.",
+            "RootModalAndOverlayHosts.kt#UriRoutineTriggerConfirmDialog" to
+                "Host-state adapter dialog rendered conditionally when ViewerHost has a pending URI routine trigger.",
+            "RootModalAndOverlayHosts.kt#ExternalLocalRegionPairingDialog" to
+                "Host-state adapter dialog rendered conditionally for pending local region pairing requests.",
+            "RootModalAndOverlayHosts.kt#CrossGridReminderTeleportConfirmDialog" to
+                "Host-state adapter dialog rendered conditionally for cross-grid calendar reminder teleports.",
+            "ShellHeaderFrames.kt#ShellCompactHeaderOverflowMenu" to
+                "Shell compact header overflow menu helper with inline disconnect ConfirmDestructiveDialog.",
+            "UriRoutineTriggerConfirmDialogContent.kt#UriRoutineTriggerConfirmDialogContent" to
+                "Internal dialog body content helper rendered inside UriRoutineTriggerConfirmDialog.",
+            "VoiceActionCoordinator.kt#VoiceLiveCaptionsMixerSection" to
+                "Voice mixer section helper with inline ConfirmDestructiveDialog.",
+            "components/AccessiblePrecisionSliders.kt#SliderNumericEntryDialog" to
+                "Private shared numeric-entry ThemedDialog helper inside AccessiblePrecisionSliders.",
+            "components/BlockKeypad.kt#BlockKeypadDialog" to
+                "Shared keypad input dialog primitive under components/.",
+            "components/ThemedDateTimePickers.kt#ThemedDateTimePickerRow" to
+                "Shared date/time picker row primitive under components/ hosting a picker ThemedDialog.",
+            "components/ThemedDialogsAndMenus.kt#ThemedAlertDialog" to
+                "Shared alert dialog wrapper primitive under components/.",
+            "components/ThemedResponsiveContainers.kt#MovableListDetailContainer" to
+                "Shared responsive list-detail layout primitive under components/ with inline detail sheet.",
         )
     }
 }

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -409,21 +410,23 @@ fun AppearanceBottomSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 360.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(0.88f)
+                .then(if (!isUnifiedScroll) Modifier.adaptiveSheetFillHeight(0.88f) else Modifier)
                 .testTag("appearance_sheet_body"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = if (isUnifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 val isCompactStudioViewport = rememberIsCompactViewport()
@@ -456,42 +459,56 @@ fun AppearanceBottomSheet(
 
                 when (activeTab) {
                     ThemeStudioTab.CUSTOMIZE -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "custom_theme_studio_body") {
-                                CustomThemeStudioTabContent(
-                                    draftTheme = draftTheme,
-                                    fallbackColors = fallbackColors,
-                                    contrastWarnings = contrastWarnings,
-                                    errorMessage = resolvedErrorMessage,
-                                    statusMessage = statusMessage,
-                                    onDismissError = {
-                                        errorMessage = null
-                                        validationErrors = emptyList()
-                                    },
-                                    onRenameTheme = { nextName ->
-                                        val updated = draftTheme.copy(
-                                            active = true,
-                                            name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
-                                        )
-                                        draftTheme = updated
-                                        statusMessage = null
-                                        host.setCustomThemePreview(updated)
-                                    },
-                                    onSelectToken = { token ->
-                                        editingTokenPreEditDraft = draftTheme
-                                        editingTokenPreEditLiveTheme = host.customTheme.value
-                                        editingToken = token
-                                    },
-                                    useVoidBackground = useVoidBackground,
-                                    activeLayoutName = activeLayout.name,
-                                    isLightPalette = isLightPaletteDraft,
-                                )
+                        val customizeContent: @Composable () -> Unit = {
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = resolvedErrorMessage,
+                                statusMessage = statusMessage,
+                                onDismissError = {
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                },
+                                onRenameTheme = { nextName ->
+                                    val updated = draftTheme.copy(
+                                        active = true,
+                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                    )
+                                    draftTheme = updated
+                                    statusMessage = null
+                                    host.setCustomThemePreview(updated)
+                                },
+                                onSelectToken = { token ->
+                                    editingTokenPreEditDraft = draftTheme
+                                    editingTokenPreEditLiveTheme = host.customTheme.value
+                                    editingToken = token
+                                },
+                                useVoidBackground = useVoidBackground,
+                                activeLayoutName = activeLayout.name,
+                                isLightPalette = isLightPaletteDraft,
+                            )
+                        }
+                        if (isUnifiedScroll) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                customizeContent()
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(sheetPad),
+                                verticalArrangement = Arrangement.spacedBy(sheetGap),
+                            ) {
+                                item(key = "custom_theme_studio_body") {
+                                    customizeContent()
+                                }
                             }
                         }
                         CustomThemeStudioFooter(
