@@ -36,15 +36,14 @@ internal fun SearchResultCard(
     secondaryActionTestTag: String? = null,
     badges: (@Composable FlowRowScope.() -> Unit)? = null,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("grid_search_result_card"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
+        contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
     ) {
-        val density = LocalLinkpointLook.current.densityTokens
         AdaptiveContentActionRow(
-            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
             horizontalSpacing = density.listSpacing,
             verticalSpacing = density.listSpacing,
             content = {
@@ -86,7 +85,7 @@ internal fun SearchResultCard(
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
                             Text(
                                 text = stringResource(R.string.commerce_grid_search_loading),
                                 maxLines = 1,
@@ -118,7 +117,7 @@ internal fun SearchResultCard(
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
                             Text(
                                 text = stringResource(R.string.commerce_grid_search_loading),
                                 maxLines = 1,

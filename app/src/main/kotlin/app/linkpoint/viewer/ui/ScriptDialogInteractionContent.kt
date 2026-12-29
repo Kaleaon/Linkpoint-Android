@@ -42,8 +42,10 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -157,10 +159,10 @@ internal fun ScriptDialogInteractionContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_dialog_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_dialog_disconnected_notice"),
             )
@@ -243,10 +245,10 @@ internal fun ScriptDialogInteractionContent(
                             modifier = Modifier.testTag("script_dialog_textbox_byte_counter"),
                         )
                         if (byteState.isOverLimit) {
-                            ThemedInlineStatusText(
-                                text = overLimitMessage.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.error,
+                            ThemedInlineStatusBanner(
+                                message = overLimitMessage.orEmpty(),
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.labelSmall,
                                 liveRegionMode = LiveRegionMode.Polite,
                                 modifier = Modifier.testTag("script_dialog_textbox_error"),
                             )

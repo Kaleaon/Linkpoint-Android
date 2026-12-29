@@ -481,11 +481,25 @@ class ParcelAudioBarLogicTest {
             floatingOverlay = true,
             layout = LayoutPacks.ORBITAL,
         )
-        assertEquals(0.dp, orbitalFloatingRadius)
-        assertTrue(
+        assertEquals(LayoutPacks.ORBITAL.cornerLarge, orbitalFloatingRadius)
+        assertEquals(26.dp, orbitalFloatingRadius)
+        assertFalse(
             shouldShowParcelAudioBarBottomDivider(
                 floatingOverlay = true,
                 barCornerRadius = orbitalFloatingRadius,
+                frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
+            ),
+        )
+
+        val orbitalDockedRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = false,
+            layout = LayoutPacks.ORBITAL,
+        )
+        assertEquals(0.dp, orbitalDockedRadius)
+        assertTrue(
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = false,
+                barCornerRadius = orbitalDockedRadius,
                 frameOwnsOuterBorder = LookResolver.toolPanelChromeFor(LayoutPacks.ORBITAL).frameOwnsOuterBorder,
             ),
         )
@@ -511,7 +525,50 @@ class ParcelAudioBarLogicTest {
     }
 
     @Test
-    fun parcelAudioBarShapeUsesCutCornerForStargateRoundedForFloatingLiquidGlassAndRectangleOtherwise() {
+    fun parcelAudioBarHorizontalPaddingClearsCapsuleEndcapsOnlyWhenFloatingRounded() {
+        val basePadding = 9.dp
+        val minRowHeight = 48.dp
+        val verticalPadding = 5.dp
+        val expectedInset = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = minRowHeight + verticalPadding * 2,
+            verticalPadding = verticalPadding,
+        )
+        assertTrue("Capsule endcap inset ($expectedInset) must exceed base padding ($basePadding)", expectedInset > basePadding)
+
+        assertEquals(
+            expectedInset,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = true,
+                barCornerRadius = LayoutPacks.ORBITAL.cornerLarge,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+        assertEquals(
+            basePadding,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = false,
+                barCornerRadius = LayoutPacks.ORBITAL.cornerLarge,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+        assertEquals(
+            basePadding,
+            resolveParcelAudioBarHorizontalPadding(
+                baseHorizontalPadding = basePadding,
+                floatingOverlay = true,
+                barCornerRadius = 0.dp,
+                minRowHeight = minRowHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+    }
+
+    @Test
+    fun parcelAudioBarShapeUsesCutCornerForStargateRoundedForFloatingCapsuleChromeAndRectangleOtherwise() {
         val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
         for (floatingOverlay in listOf(false, true)) {
             val stargateRadius = resolveParcelAudioBarCornerRadius(
@@ -530,34 +587,36 @@ class ParcelAudioBarLogicTest {
             )
         }
 
-        val liquidGlassFloatingRadius = resolveParcelAudioBarCornerRadius(
-            floatingOverlay = true,
-            layout = LayoutPacks.LIQUID_GLASS,
-        )
-        assertEquals(
-            RoundedCornerShape(liquidGlassFloatingRadius),
-            resolveParcelAudioBarShape(
-                barCornerRadius = liquidGlassFloatingRadius,
-                layout = LayoutPacks.LIQUID_GLASS,
-                chamferSize = LayoutPacks.LIQUID_GLASS.cornerSmall.coerceAtLeast(4.dp),
-            ),
-        )
-
-        assertEquals(
-            RectangleShape,
-            resolveParcelAudioBarShape(
-                barCornerRadius = resolveParcelAudioBarCornerRadius(
-                    floatingOverlay = false,
-                    layout = LayoutPacks.LIQUID_GLASS,
+        for (capsulePack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.ORBITAL)) {
+            val floatingRadius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = true,
+                layout = capsulePack,
+            )
+            assertEquals(capsulePack.cornerLarge, floatingRadius)
+            assertEquals(
+                RoundedCornerShape(floatingRadius),
+                resolveParcelAudioBarShape(
+                    barCornerRadius = floatingRadius,
+                    layout = capsulePack,
+                    chamferSize = capsulePack.cornerSmall.coerceAtLeast(4.dp),
                 ),
-                layout = LayoutPacks.LIQUID_GLASS,
-                chamferSize = LayoutPacks.LIQUID_GLASS.cornerSmall.coerceAtLeast(4.dp),
-            ),
-        )
+            )
+
+            assertEquals(
+                RectangleShape,
+                resolveParcelAudioBarShape(
+                    barCornerRadius = resolveParcelAudioBarCornerRadius(
+                        floatingOverlay = false,
+                        layout = capsulePack,
+                    ),
+                    layout = capsulePack,
+                    chamferSize = capsulePack.cornerSmall.coerceAtLeast(4.dp),
+                ),
+            )
+        }
 
         for (pack in listOf(
             LayoutPacks.DEFAULT,
-            LayoutPacks.ORBITAL,
             LayoutPacks.PIP_BOY,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.METRO,

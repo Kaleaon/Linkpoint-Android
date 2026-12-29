@@ -18,6 +18,9 @@ fun ViewerHost.setLindenSalesMinThreshold(threshold: Int) {
     val normalized = threshold.coerceAtLeast(0)
     prefs.lindenSalesMinThreshold = normalized
     lindenSalesMinThreshold.value = normalized
+    if (audioSettings.value.moneyChangeSoundThreshold != normalized) {
+        setAudio { it.withMoneyChangeSoundThreshold(normalized) }
+    }
 }
 
 internal fun ViewerHost.queryVersionedChannelCanBypassDndImpl(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(

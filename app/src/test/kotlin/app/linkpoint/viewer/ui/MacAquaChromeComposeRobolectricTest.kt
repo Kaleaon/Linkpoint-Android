@@ -1181,7 +1181,7 @@ class MacAquaChromeComposeRobolectricTest {
             )
             assertTrue(
                 "Expected high-contrast textFloor >= WCAG_AAA_TEXT (glass=$effectsEnabled), got $capturedTextFloor",
-                capturedTextFloor >= ColorContrast.WCAG_AAA_TEXT,
+                capturedTextFloor >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
             )
 
             val cardNode = composeRule.onNodeWithTag("login_form_card")

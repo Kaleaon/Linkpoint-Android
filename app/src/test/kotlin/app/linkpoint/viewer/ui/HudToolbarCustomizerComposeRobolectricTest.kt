@@ -646,15 +646,18 @@ class HudToolbarCustomizerComposeRobolectricTest {
                 Box(modifier = Modifier.fillMaxSize()) {
                     WorldHudSideToolbarDockRail(
                         edge = HudToolbarDockEdge.LEFT,
-                        actionIds = actions,
+                        buttonIds = actions,
                         displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        activeIndicators = HudToolbarActiveIndicators(),
+                        enabled = true,
+                        recessed = false,
                         maxRailHeightDp = 420.dp,
                         maxRailWidthDp = 200.dp,
+                        onDispatchAction = {},
+                        onRemoveButton = {},
+                        onOpenToolbarButtons = {},
+                        onSelectDisplayMode = {},
                         sideToolbarScale = scale,
-                        onTriggerAction = {},
-                        onOpenCustomizer = {},
-                        onRemoveAction = {},
-                        onToggleDisplayMode = {},
                     )
                 }
             }

@@ -286,6 +286,9 @@ internal class ViewerSessionInventoryDelegate(
     ): InventoryItem = with(session) { createNotecardAsyncImpl(folderId, name, bodyText, description, embeddedItemsBlock, embeddedItems) }
     override fun teleportToLandmark(assetId: UUID, name: String) = with(session) { teleportToLandmarkImpl(assetId, name) }
     override fun canEditObjectByRlva(localId: Long?, objectId: UUID?, rlvaEnabled: Boolean): Boolean = with(session) { worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed }
+    override fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
+        (worldInteractionRlvaGate.canBuyLandOrPass(rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
+    }
     override fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean,

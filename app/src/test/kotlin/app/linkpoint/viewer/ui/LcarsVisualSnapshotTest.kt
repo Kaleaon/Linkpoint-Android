@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
@@ -91,6 +92,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_PHONE_TNG_SHELL_RTL = "lcars_phone_360dp_tng_shell_rtl.png"
     const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL = "lcars_phone_360dp_tng_login_header_rtl.png"
     const val SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL = "lcars_phone_landscape_640dp_tng_shell.png"
+    const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_200 = "lcars_phone_360dp_tng_shell_font_scale_200.png"
+    const val SNAPSHOT_FOLDABLE_BOOK_720DP_TNG_SHELL = "lcars_foldable_book_720dp_tng_shell.png"
+    const val SNAPSHOT_FOLDABLE_TABLETOP_720DP_TNG_SHELL = "lcars_foldable_tabletop_720dp_tng_shell.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED = "lcars_tablet_1024dp_tng_desktop_workspace_rtl_scaled.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_TNG_SHELL,
@@ -113,6 +118,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_PHONE_TNG_SHELL_RTL,
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL,
         SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL,
+        SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_200,
+        SNAPSHOT_FOLDABLE_BOOK_720DP_TNG_SHELL,
+        SNAPSHOT_FOLDABLE_TABLETOP_720DP_TNG_SHELL,
+        SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
     )
 
     override val expectedSnapshotFileNames: List<String>
@@ -192,6 +201,9 @@ class LcarsVisualSnapshotTest {
         fileName: String,
         frameCount: Int = 6,
         settleTimeMs: Long = 0L,
+        fontScale: Float? = null,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        layoutDirection: LayoutDirection? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
@@ -200,6 +212,9 @@ class LcarsVisualSnapshotTest {
             surfaceId = configName,
             configName = configName,
             filePath = snapshotOutputPath(fileName),
+            fontScale = fontScale,
+            postureKind = postureKind,
+            layoutDirection = layoutDirection,
         )
     }
 
@@ -701,6 +716,176 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShellFontScale200() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                fontScale = 2.0f,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG 2.0X",
+                    subtitle = "High Accessibility Font Scaling",
+                )
+            }
+        }
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_200,
+            fontScale = 2.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableBook720dpLcarsTngShell() {
+        val host = seedOnlineHost()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LcarsShellFixture(
+                    host = host,
+                    palette = lcarsTngPalette,
+                    isWide = shouldUseWideNavChrome(
+                        availWidthDp = 720f,
+                        posture = bookPosture,
+                    ),
+                    viewportWidthDp = 720.dp,
+                ) {
+                    LcarsShellBody(
+                        paletteLabel = "LCARS TNG BOOK",
+                        subtitle = "Foldable Book Posture",
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_FOLDABLE_BOOK_720DP_TNG_SHELL,
+            postureKind = DevicePostureKind.BOOK,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableTabletop720dpLcarsTngShell() {
+        val host = seedOnlineHost()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LcarsShellFixture(
+                    host = host,
+                    palette = lcarsTngPalette,
+                    isWide = shouldUseWideNavChrome(
+                        availWidthDp = 720f,
+                        posture = tabletopPosture,
+                    ),
+                    viewportWidthDp = 720.dp,
+                ) {
+                    LcarsShellBody(
+                        paletteLabel = "LCARS TNG TABLETOP",
+                        subtitle = "Foldable Tabletop Posture",
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_FOLDABLE_TABLETOP_720DP_TNG_SHELL,
+            postureKind = DevicePostureKind.TABLETOP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloaterWorkspaceRtlScaled() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDeterministicFixture(
+                palette = lcarsTngPalette,
+                fontScale = 1.5f,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 2,500",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = snack,
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("lcars"),
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                    ),
+                )
+                DesktopWorkspaceShell(state = state) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "LCARS Desktop Floater // RTL 1.5x",
+                                subtitle = "Ahern · Mirrored Scaled Workspace",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(0.55f),
+                            ) {
+                                Text(
+                                    text = "RTL mirrored menu bar, taskbar, and floating LCARS panel chrome at 1.5x font scale.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
+            fontScale = 1.5f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
     }
 
     @Composable
