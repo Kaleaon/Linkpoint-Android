@@ -1930,6 +1930,79 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     f"{wf_name} check-ccache step must require github.ref == 'refs/heads/main'",
                 )
 
+    def test_app_checks_consolidates_project_isolation_into_primary_config_cached_invocation(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        app_checks = wf["jobs"]["app-checks"]
+        steps = app_checks.get("steps") or []
+
+        sdk_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(len(sdk_steps), 1)
+        self.assertIs((sdk_steps[0].get("with") or {}).get("include-ndk"), False)
+        self.assertFalse(
+            any(
+                isinstance(step, dict)
+                and step.get("uses") == "./.github/actions/setup-filament-matc"
+                for step in steps
+            ),
+            "app-checks must not set up unused Filament matc",
+        )
+
+        config_cache_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_steps), 1)
+        task_sig = str((config_cache_steps[0].get("with") or {}).get("task-signature") or "")
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, task_sig)
+
+        primary_step = next(
+            step
+            for step in steps
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        )
+        primary_run = str(primary_step.get("run") or "")
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, primary_run)
+
+        isolated_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and "-Dorg.gradle.unsafe.isolated-projects=true" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(isolated_steps), 1)
+        self.assertEqual(isolated_steps[0].get("id"), "app-checks")
+        self.assertFalse(
+            any(
+                isinstance(step, dict)
+                and "--project-cache-dir" in str(step.get("run") or "")
+                for step in steps
+            ),
+            "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

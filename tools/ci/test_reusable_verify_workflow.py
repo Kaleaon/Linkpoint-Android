@@ -1661,7 +1661,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s.get("id"): (idx, s) for idx, s in enumerate(checks_steps) if isinstance(s, dict) and s.get("id")
         }
         self.assertIn("app-checks", checks_by_id)
-        _, checks_step = checks_by_id["app-checks"]
+        checks_idx, checks_step = checks_by_id["app-checks"]
         checks_run = str(checks_step.get("run") or "")
         for task in (
             ":app:verifyDesignTokensParity",
@@ -1674,13 +1674,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
             ":viewer-host:testDebugUnitTest",
+            ":viewer-theme:testDebugUnitTest",
+            ":viewer-ui-state:testDebugUnitTest",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
             ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, checks_run)
-        self.assertIn("--dependency-verification=strict", checks_run)
-        self.assertIn("--continue", checks_run)
+        for flag in (
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+            "--dependency-verification=strict",
+            "--continue",
+        ):
+            self.assertIn(flag, checks_run)
+        self.assertNotIn("--project-cache-dir", checks_run)
         self.assertNotIn(":app:testDebugUnitTest", checks_run)
         save_config_idx = next(
             idx
@@ -1705,6 +1717,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
             ":app:resolveVerificationDependencies",
             "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
             "-Dorg.gradle.unsafe.isolated-projects=false",
             "--no-configuration-cache",
             "--dependency-verification=strict",
@@ -1716,24 +1729,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for s in checks_steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
         )
+        checks_task_sig = str((restore_config_step.get("with") or {}).get("task-signature") or "")
         self.assertNotIn(
             ":app:resolveVerificationDependencies",
-            str((restore_config_step.get("with") or {}).get("task-signature") or ""),
+            checks_task_sig,
             "app-checks config-cache task-signature must stay isolated from the non-PR dependency warm-up step",
         )
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, checks_task_sig)
         isolated_steps = [
             (idx, s)
             for idx, s in enumerate(checks_steps)
             if isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(isolated_steps), 1, "Expected Project Isolation and Android Spotless step in app-checks")
+        self.assertEqual(
+            len(isolated_steps),
+            1,
+            "Expected Project Isolation to be verified in the single primary app-checks Gradle invocation",
+        )
         isolated_idx, isolated_step = isolated_steps[0]
-        self.assertGreater(
+        self.assertEqual(
+            isolated_idx,
+            checks_idx,
+            "Project Isolation must be verified inside the primary app-checks step rather than a second cold JVM",
+        )
+        self.assertLess(
             isolated_idx,
             save_config_idx,
-            "Project Isolation and Android Spotless step must run after saving app-checks Gradle configuration cache",
+            "Consolidated app-checks step must run before saving app-checks Gradle configuration cache",
         )
         self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertFalse(
+            any(
+                isinstance(s, dict) and s.get("name") == "Verify Gradle Project Isolation"
+                for s in checks_steps
+            ),
+            "app-checks must not launch a redundant Verify Gradle Project Isolation step",
+        )
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
 
@@ -2046,6 +2084,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
+            ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
             ("reusable-verify.yml", "app-lint-debug"),
@@ -2067,7 +2106,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         native_ndk_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
-            for job_id in ("app-checks", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
         ] + [
             ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
         ]
@@ -4939,10 +4978,17 @@ fi
                             f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
                         )
 
+        self.assertFalse(
+            any(
+                isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation"
+                for step in self._jobs["app-checks"]["steps"]
+            ),
+            "app-checks must verify Project Isolation in its primary Gradle invocation",
+        )
         isolation_step = next(
             step
             for step in self._jobs["app-checks"]["steps"]
-            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation"
+            if isinstance(step, dict) and step.get("id") == "app-checks"
         )
         isolation_run = str(isolation_step.get("run") or "")
         for task in (
@@ -4952,8 +4998,11 @@ fi
             self.assertIn(task, isolation_run)
         self.assertNotIn("spotlessCheck", isolation_run)
         self.assertNotIn("--dry-run", isolation_run)
+        self.assertNotIn("--project-cache-dir", isolation_run)
         self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
-        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+        self.assertIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+        self.assertIn("-Plinkpoint.maxConcurrentTestModules=2", isolation_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=true", isolation_run)
 
         wear_job = self._jobs["wear-test-and-lint"]
         self.assertEqual(wear_job.get("needs"), ["detect-changes"])
