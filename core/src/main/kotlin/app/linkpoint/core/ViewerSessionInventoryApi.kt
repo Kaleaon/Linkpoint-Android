@@ -556,4 +556,16 @@ interface ViewerSessionInventoryApi {
         position: Vec3 = Vec3.ZERO,
         rlvaEnabled: Boolean = rlva.enabled,
     ): RlvaTouchReach
+
+    /**
+     * Side-effect-free unified RLVa check for viewport click actions and first-click Shared Media.
+     */
+    fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long = 0L,
+        objectId: UUID? = null,
+        position: Vec3 = Vec3.ZERO,
+        isFirstClickMedia: Boolean = false,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaClickActionDecision
 }

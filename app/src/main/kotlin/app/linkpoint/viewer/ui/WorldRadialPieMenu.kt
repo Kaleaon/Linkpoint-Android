@@ -176,6 +176,7 @@ fun WorldRadialPieMenu(
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
@@ -270,6 +271,7 @@ fun WorldRadialPieMenu(
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
         takeBlockedByRlva = !rlvaAllowsEdit,
+        payBlockedByRlva = commerceRlva.payBlockedByRlva,
         isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
@@ -300,6 +302,7 @@ fun WorldRadialPieMenu(
             else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
         takeRlvaBlockedState = stringResource(R.string.core_notice_rlva_edit_restricted),
+        payRlvaBlockedState = commerceRlva.payBlockedMessage ?: stringResource(R.string.core_notice_rlva_pay_restricted),
     )
 
     val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
@@ -398,7 +401,7 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.PAY -> {
-                    if (targetId != null) {
+                    if (targetId != null && commerceRlva.canPay) {
                         if (hit.isAvatar) {
                             if (!isSelfAvatar) {
                                 host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))

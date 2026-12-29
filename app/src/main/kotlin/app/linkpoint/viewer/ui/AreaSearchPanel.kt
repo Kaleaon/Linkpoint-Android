@@ -483,7 +483,7 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
@@ -1314,15 +1314,18 @@ fun AreaSearchPanel(
                             },
                             onBuy = if (isSelectableObject && item.isForSale) {
                                 {
-                                    pendingBulkAction = PendingAreaSearchBulkAction(
-                                        action = AreaSearchBulkAction.BUY,
-                                        targets = listOf(item),
-                                    )
+                                    if (commerceRlva.canBuy) {
+                                        pendingBulkAction = PendingAreaSearchBulkAction(
+                                            action = AreaSearchBulkAction.BUY,
+                                            targets = listOf(item),
+                                        )
+                                    }
                                 }
                             } else {
                                 null
                             },
-                            buyEnabled = isConnected,
+                            buyEnabled = isConnected && commerceRlva.canBuy,
+                            buyDisabledState = commerceRlva.buyBlockedMessage,
                             onPinWishlist = if (isSelectableObject && item.isForSale) {
                                 {
                                     val _ = host.pinVendorToWishlist(
@@ -1405,22 +1408,26 @@ fun AreaSearchPanel(
                             },
                             onPay = if (canPay) {
                                 {
-                                    val fid = item.fullId ?: return@AreaSearchResultRow
-                                    val target = if (item.isAvatar) {
-                                        PaymentTarget.Resident(fid, displayName)
-                                    } else {
-                                        PaymentTarget.InWorldObject(
-                                            id = fid,
-                                            name = displayName,
-                                            localId = item.localId,
-                                            ownerId = sceneOwnerId,
-                                        )
+                                    if (commerceRlva.canPay) {
+                                        val fid = item.fullId ?: return@AreaSearchResultRow
+                                        val target = if (item.isAvatar) {
+                                            PaymentTarget.Resident(fid, displayName)
+                                        } else {
+                                            PaymentTarget.InWorldObject(
+                                                id = fid,
+                                                name = displayName,
+                                                localId = item.localId,
+                                                ownerId = sceneOwnerId,
+                                            )
+                                        }
+                                        host.openPaymentModal(target)
                                     }
-                                    host.openPaymentModal(target)
                                 }
                             } else {
                                 null
                             },
+                            payEnabled = commerceRlva.canPay,
+                            payDisabledState = commerceRlva.payBlockedMessage,
                         )
                     }
                 }
@@ -1430,6 +1437,8 @@ fun AreaSearchPanel(
                 AreaSearchBulkActionBar(
                     selectedItems = selectedItems,
                     isConnected = isConnected,
+                    buyEnabled = isConnected && commerceRlva.canBuy,
+                    buyDisabledState = commerceRlva.buyBlockedMessage,
                     onReturn = {
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.RETURN, selectedItems)
                     },
@@ -1440,6 +1449,7 @@ fun AreaSearchPanel(
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.TAKE, selectedItems)
                     },
                     onBuy = {
+                        if (!commerceRlva.canBuy) return@AreaSearchBulkActionBar
                         val single = selectedItems.singleOrNull()?.takeIf { it.isForSale } ?: return@AreaSearchBulkActionBar
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BUY, listOf(single))
                     },
@@ -1585,6 +1595,10 @@ fun AreaSearchPanel(
                     }
 
                     AreaSearchBulkAction.BUY -> {
+                        if (commerceRlva.buyBlockedByRlva) {
+                            bulkActionStatus = commerceRlva.buyBlockedMessage
+                            return@AreaSearchBulkConfirmDialog
+                        }
                         val item = targets.first()
                         val _ = scope.launch {
                             if (!resolvedActions.isConnected()) {

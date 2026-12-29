@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -308,6 +309,101 @@ internal class WorldInteractionRlvaGate(
             emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
         }
         return decision
+    }
+
+    /**
+     * Side-effect-free unified evaluation of RLVa locks for viewport click actions and first-click
+     * Shared Media taps.
+     *
+     * Preserves the opt-in fast path: when [rlvaEnabled] or [RlvaEngine.enabled] is `false`,
+     * returns [RlvaClickActionDecision.ALLOWED] immediately with zero scene traversal or allocations.
+     *
+     * Mapping:
+     * - First-click Shared Media (`isFirstClickMedia = true`), [ClickAction.PLAY],
+     *   [ClickAction.OPEN_MEDIA], [ClickAction.TOUCH], and unknown actions: [queryTouchReach]
+     * - [ClickAction.PAY]: [canPay]
+     * - [ClickAction.BUY]: [canBuyObject]
+     * - [ClickAction.OPEN]: [canEditObject] and [queryTouchReach]
+     * - [ClickAction.ZOOM], [ClickAction.DISABLED], [ClickAction.IGNORE], [ClickAction.SIT]:
+     *   unaffected here (camera focus is governed by camera restrictions; sit uses `queryRlvaSitReach`).
+     */
+    fun queryClickAction(
+        clickAction: Int,
+        localId: Long = 0L,
+        objectId: UUID? = null,
+        position: Vec3 = Vec3.ZERO,
+        isFirstClickMedia: Boolean = false,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaClickActionDecision {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaClickActionDecision.ALLOWED
+        if (isFirstClickMedia) {
+            return touchReachToClickActionDecision(
+                queryTouchReach(localId = localId, position = position, rlvaEnabled = rlvaEnabled),
+            )
+        }
+        return when (clickAction) {
+            ClickAction.ZOOM,
+            ClickAction.DISABLED,
+            ClickAction.IGNORE,
+            ClickAction.SIT,
+            -> RlvaClickActionDecision.ALLOWED
+
+            ClickAction.PAY -> decisionToClickActionDecision(canPay(rlvaEnabled = rlvaEnabled))
+
+            ClickAction.BUY -> decisionToClickActionDecision(canBuyObject(rlvaEnabled = rlvaEnabled))
+
+            ClickAction.OPEN -> {
+                val editDecision = canEditObject(
+                    localId = localId,
+                    objectId = objectId,
+                    rlvaEnabled = rlvaEnabled,
+                )
+                if (editDecision is Decision.Blocked) {
+                    decisionToClickActionDecision(editDecision)
+                } else {
+                    touchReachToClickActionDecision(
+                        queryTouchReach(localId = localId, position = position, rlvaEnabled = rlvaEnabled),
+                    )
+                }
+            }
+
+            ClickAction.PLAY,
+            ClickAction.OPEN_MEDIA,
+            ClickAction.TOUCH,
+            -> touchReachToClickActionDecision(
+                queryTouchReach(localId = localId, position = position, rlvaEnabled = rlvaEnabled),
+            )
+
+            else -> touchReachToClickActionDecision(
+                queryTouchReach(localId = localId, position = position, rlvaEnabled = rlvaEnabled),
+            )
+        }
+    }
+
+    private fun decisionToClickActionDecision(decision: Decision): RlvaClickActionDecision = when (decision) {
+        Decision.Allowed -> RlvaClickActionDecision.ALLOWED
+        is Decision.Blocked -> RlvaClickActionDecision(
+            allowed = false,
+            typedReason = decision.typedReason,
+        )
+    }
+
+    private fun touchReachToClickActionDecision(reach: ViewerSession.RlvaTouchReach): RlvaClickActionDecision {
+        if (reach.allowed) return RlvaClickActionDecision.ALLOWED
+        val reason = when (reach.blockReason) {
+            RlvaTouchBlockReason.DISTANCE_EXCEEDED ->
+                SessionNoticeReason.RlvaTouchDistanceExceeded(reach.maxDistanceMeters ?: 0f)
+
+            RlvaTouchBlockReason.MISSING_POSITION,
+            RlvaTouchBlockReason.TOUCH_RESTRICTED,
+            RlvaTouchBlockReason.NONE,
+            -> if (!rlva.canInteract()) {
+                SessionNoticeReason.RlvaInteractRestricted
+            } else {
+                SessionNoticeReason.RlvaTouchRestricted
+            }
+        }
+        return RlvaClickActionDecision(allowed = false, typedReason = reason)
     }
 
     private fun classifyTarget(

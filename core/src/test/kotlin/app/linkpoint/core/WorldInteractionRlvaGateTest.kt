@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -543,5 +544,120 @@ class WorldInteractionRlvaGateTest {
         // @editobj:<uuid>=n overrides the unloaded UUID even when all other locks are exempted.
         val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$unloadedId=n")
         assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+    }
+
+    @Test
+    fun `queryClickAction disabled fast path allows every click action and first-click media`() {
+        val h = Harness(ownPos = null, includeSelfAvatar = false)
+        populateScene(h)
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@interact=n,pay=n,buy=n,edit=n,touchall=n,fartouch:0=n")
+        h.rlva.enabled = false
+
+        val allActions = listOf(
+            ClickAction.TOUCH,
+            ClickAction.SIT,
+            ClickAction.BUY,
+            ClickAction.PAY,
+            ClickAction.OPEN,
+            ClickAction.PLAY,
+            ClickAction.OPEN_MEDIA,
+            ClickAction.ZOOM,
+            ClickAction.DISABLED,
+            ClickAction.IGNORE,
+        )
+        for (action in allActions) {
+            val decision = h.gate.queryClickAction(clickAction = action, localId = 200L, objectId = worldRootId)
+            assertTrue("action=$action should be allowed when RLVa disabled", decision.allowed)
+            assertEquals(null, decision.typedReason)
+        }
+        val mediaDecision = h.gate.queryClickAction(
+            clickAction = ClickAction.OPEN_MEDIA,
+            localId = 200L,
+            objectId = worldRootId,
+            isFirstClickMedia = true,
+        )
+        assertTrue(mediaDecision.allowed)
+        assertTrue(h.emitted.isEmpty())
+    }
+
+    @Test
+    fun `queryClickAction enforces pay, buy, edit, touch, fartouch, and interact without side effects`() {
+        val h = Harness(ownPos = Vec3(128f, 128f, 25f))
+        populateScene(h)
+
+        // Unrestricted: all actions allowed.
+        for (action in listOf(ClickAction.PAY, ClickAction.BUY, ClickAction.OPEN, ClickAction.PLAY, ClickAction.OPEN_MEDIA, ClickAction.ZOOM)) {
+            assertTrue(h.gate.queryClickAction(action, localId = 200L, objectId = worldRootId).allowed)
+        }
+        assertTrue(h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 200L, isFirstClickMedia = true).allowed)
+
+        // @pay=n blocks PAY only.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@pay=n")
+        val payBlocked = h.gate.queryClickAction(ClickAction.PAY, localId = 200L)
+        assertFalse(payBlocked.allowed)
+        assertEquals(SessionNoticeReason.RlvaPayRestricted, payBlocked.typedReason)
+        assertTrue(h.gate.queryClickAction(ClickAction.BUY, localId = 200L).allowed)
+        assertTrue(h.gate.queryClickAction(ClickAction.ZOOM, localId = 200L).allowed)
+
+        // @buy=n blocks BUY only.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@pay=y,buy=n")
+        val buyBlocked = h.gate.queryClickAction(ClickAction.BUY, localId = 200L)
+        assertFalse(buyBlocked.allowed)
+        assertEquals(SessionNoticeReason.RlvaBuyRestricted, buyBlocked.typedReason)
+        assertTrue(h.gate.queryClickAction(ClickAction.PAY, localId = 200L).allowed)
+        assertTrue(h.gate.queryClickAction(ClickAction.ZOOM, localId = 200L).allowed)
+
+        // @edit=n blocks OPEN with RlvaEditRestricted while PLAY/OPEN_MEDIA remain allowed.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@buy=y,edit=n")
+        val openEditBlocked = h.gate.queryClickAction(ClickAction.OPEN, localId = 200L, objectId = worldRootId)
+        assertFalse(openEditBlocked.allowed)
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, openEditBlocked.typedReason)
+        assertTrue(h.gate.queryClickAction(ClickAction.PLAY, localId = 200L).allowed)
+        assertTrue(h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 200L).allowed)
+
+        // @fartouch:0.5=n blocks first-click media, PLAY, OPEN_MEDIA, and OPEN (distance=1.0m > 0.5m), but not ZOOM or PAY/BUY.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit=y,fartouch:0.5=n")
+        for (action in listOf(ClickAction.PLAY, ClickAction.OPEN_MEDIA, ClickAction.OPEN)) {
+            val d = h.gate.queryClickAction(action, localId = 200L, objectId = worldRootId)
+            assertFalse("action=$action should be blocked by @fartouch", d.allowed)
+            assertTrue(d.typedReason is SessionNoticeReason.RlvaTouchDistanceExceeded)
+        }
+        val mediaFarBlocked = h.gate.queryClickAction(
+            clickAction = ClickAction.OPEN_MEDIA,
+            localId = 200L,
+            objectId = worldRootId,
+            isFirstClickMedia = true,
+        )
+        assertFalse(mediaFarBlocked.allowed)
+        assertTrue(mediaFarBlocked.typedReason is SessionNoticeReason.RlvaTouchDistanceExceeded)
+        assertTrue(h.gate.queryClickAction(ClickAction.ZOOM, localId = 200L).allowed)
+
+        // @touchworld=n blocks first-click media, PLAY, OPEN_MEDIA, OPEN on world objects, but exempts HUDs.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@fartouch:0.5=y,touchworld=n")
+        assertEquals(
+            SessionNoticeReason.RlvaTouchRestricted,
+            h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 200L, isFirstClickMedia = true).typedReason,
+        )
+        assertEquals(
+            SessionNoticeReason.RlvaTouchRestricted,
+            h.gate.queryClickAction(ClickAction.PLAY, localId = 200L).typedReason,
+        )
+        assertTrue(h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 500L, isFirstClickMedia = true).allowed)
+
+        // @interact=n blocks PAY, BUY, OPEN, PLAY, OPEN_MEDIA, and first-click media, while keeping ZOOM allowed.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchworld=y,interact=n")
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.gate.queryClickAction(ClickAction.PAY, localId = 200L).typedReason)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.gate.queryClickAction(ClickAction.BUY, localId = 200L).typedReason)
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, h.gate.queryClickAction(ClickAction.OPEN, localId = 200L).typedReason)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.gate.queryClickAction(ClickAction.PLAY, localId = 200L).typedReason)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 200L).typedReason)
+        assertEquals(
+            SessionNoticeReason.RlvaInteractRestricted,
+            h.gate.queryClickAction(ClickAction.OPEN_MEDIA, localId = 200L, isFirstClickMedia = true).typedReason,
+        )
+        assertTrue(h.gate.queryClickAction(ClickAction.ZOOM, localId = 200L).allowed)
+
+        // Side-effect-free guarantee: no ViewerNotice.Error emitted during UI queries.
+        assertTrue(h.emitted.isEmpty())
     }
 }
