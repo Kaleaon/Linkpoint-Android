@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -122,7 +121,7 @@ internal fun ShadowDetailSettingsBlock(
             }
         }
         if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.microSpacing))
             ThemedLabeledSlider(
                 label = stringResource(R.string.settings_graphics_shadow_scale_label),
                 value = shadowScale,
