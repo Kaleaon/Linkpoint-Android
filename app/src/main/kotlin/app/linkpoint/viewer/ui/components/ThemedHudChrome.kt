@@ -373,7 +373,13 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         ChromeSurfaceDecorationKind.STANDARD -> this
     }
     return when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
-        SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = accentColor,
+                surfaceBackground = frameContainerColor ?: containerColorOverride ?: colorScheme.surfaceContainerLow,
+                highContrast = highContrast,
+            ),
+        )
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
             accentColor = accentColor,

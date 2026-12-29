@@ -3083,6 +3083,72 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "border = look.borderStroke(\n"
+                    "    color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),\n"
+                    "    width = 1.dp,\n"
+                    ")\n",
+                    "PipBoyInventoryParityHelpers.kt",
+                    rel_ui="PipBoyInventoryParityHelpers.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "ThemedVerticalDivider(color = cs.primary.copy(alpha = if (selected) 1f else 0.7f))\n",
+                    "PipBoyInventoryTerminal.kt",
+                    rel_ui="PipBoyInventoryTerminal.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "ThemedHorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 1f))\n",
+                "PipBoyInventoryTerminal.kt",
+                rel_ui="PipBoyInventoryTerminal.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_unclamped_pipboy_low_alpha_strokes(
+                "val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)\n",
+                "DesignPackShells.kt",
+                rel_ui="DesignPackShells.kt",
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(\n"
+                    "    color = cs.primary.copy(alpha = 0.7f),\n"
+                    ")\n",
+                    "components/ThemedHudChrome.kt",
+                    rel_ui="components/ThemedHudChrome.kt",
+                )
+            ),
+            1,
+        )
+        import json
+
+        manifest_path = Path(__file__).resolve().parent / "ui_token_exemption_manifest.json"
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertIn("components/ThemedHudChrome.kt", manifest_data["pip_boy_audited_shared_files"])
+        self.assertEqual(
+            len(
                 find_root_panel_surface_override_violations(
                     "ThemedSurface(role = ThemedSurfaceRole.PANEL, shape = look.cardShape) {}\n",
                     "WardrobeHygieneDrawer.kt",

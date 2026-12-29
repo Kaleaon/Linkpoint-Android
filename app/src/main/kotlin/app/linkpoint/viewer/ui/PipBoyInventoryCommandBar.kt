@@ -153,7 +153,16 @@ internal fun PipBoyInventoryCommandBar(
     onCloseAllWindows: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        )
+    }
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val canNavigateBack = hasActiveSearch ||
         ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
@@ -606,7 +615,7 @@ internal fun PipBoyInventoryCommandBar(
             }
         }
 
-        ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))
+        ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
     }
 }
 
