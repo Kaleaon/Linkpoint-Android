@@ -469,4 +469,22 @@ internal class ViewerSessionInventoryDelegate(
         position: Vec3,
         rlvaEnabled: Boolean,
     ): RlvaTouchReach = with(session) { queryRlvaTouchReachImpl(localId, position, rlvaEnabled) }
+
+    override fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long,
+        objectId: UUID?,
+        position: Vec3,
+        isFirstClickMedia: Boolean,
+        rlvaEnabled: Boolean,
+    ): RlvaClickActionDecision = with(session) {
+        worldInteractionRlvaGate.queryClickAction(
+            clickAction = clickAction,
+            localId = localId,
+            objectId = objectId,
+            position = position,
+            isFirstClickMedia = isFirstClickMedia,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
 }
