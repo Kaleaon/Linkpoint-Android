@@ -260,6 +260,40 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal val multiFaceBlendDrawn = ArrayList<Drawn>()
+
+    internal fun syncMultiFaceBlendTracking(d: Drawn) {
+        if (d.blendOrderEntity != 0 && d.blendOrderFaceIndices.size >= 2) {
+            if (d.blendOrderTrackIndex < 0) {
+                d.blendOrderTrackIndex = multiFaceBlendDrawn.size
+                multiFaceBlendDrawn.add(d)
+            }
+        } else {
+            untrackMultiFaceBlendDrawn(d)
+        }
+    }
+
+    internal fun untrackMultiFaceBlendDrawn(d: Drawn) {
+        val idx = d.blendOrderTrackIndex
+        if (idx < 0) return
+        val lastIdx = multiFaceBlendDrawn.size - 1
+        if (idx <= lastIdx) {
+            if (idx != lastIdx) {
+                val moved = multiFaceBlendDrawn[lastIdx]
+                multiFaceBlendDrawn[idx] = moved
+                moved.blendOrderTrackIndex = idx
+            }
+            val _ = multiFaceBlendDrawn.removeAt(lastIdx)
+        }
+        d.blendOrderTrackIndex = -1
+    }
+
+    internal fun clearMultiFaceBlendTracking() {
+        for (i in 0 until multiFaceBlendDrawn.size) {
+            multiFaceBlendDrawn[i].blendOrderTrackIndex = -1
+        }
+        multiFaceBlendDrawn.clear()
+    }
     internal val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false
@@ -419,7 +453,7 @@ class WorldRenderer(
     internal var appliedTransparentPassthrough: Boolean = false
     internal var appliedArCoreBackdrop: Boolean = false
     internal var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
-    internal var studioLightEntity: Int? = null
+    internal val studioLightEntities: IntArray = IntArray(app.linkpoint.core.scene.StudioLightSlot.entries.size)
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -714,6 +748,9 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
@@ -742,6 +779,7 @@ class WorldRenderer(
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

@@ -1,0 +1,139 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure-JVM regression tests verifying Press editorial layout rules scale to High Contrast
+ * thickness (`>= 2.dp`) and `4.5:1` chrome contrast floors while preserving standard-mode
+ * hairline aesthetics.
+ */
+class PressHighContrastRulesTest {
+
+    @Test
+    fun pressCardBottomRuleWidthScalesInHighContrastAndPreservesStandardHairline() {
+        val press = LayoutPacks.PRESS
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+            assertEquals("Standard Press cardBottomRuleWidth must stay 1.dp", 1.dp, stdLook.cardBottomRuleWidth)
+
+            val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+            assertTrue(
+                "High Contrast Press cardBottomRuleWidth (${hcLook.cardBottomRuleWidth}) must be >= 2.dp",
+                hcLook.cardBottomRuleWidth >= 2.dp,
+            )
+            assertEquals(
+                "High Contrast Press cardBottomRuleWidth must match panelBorder width",
+                hcLook.panelBorder?.width,
+                hcLook.cardBottomRuleWidth,
+            )
+        }
+    }
+
+    @Test
+    fun resolveThemedDividerStyleHonorsLookHighContrastForEditorialAndSubtleDividers() {
+        val press = LayoutPacks.PRESS
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+
+            val stdDouble = resolveThemedDividerStyle(
+                look = stdLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = stdCs.surface,
+            )
+            assertEquals(1.5.dp, stdDouble.thickness)
+            assertEquals(0.5.dp, stdDouble.secondaryThickness)
+
+            val stdSubtle = resolveThemedDividerStyle(
+                look = stdLook,
+                style = ThemedDividerStyle.SUBTLE,
+                surfaceColor = stdCs.surface,
+            )
+            assertEquals(0.5.dp, stdSubtle.thickness)
+            assertEquals(0.5.dp, stdSubtle.secondaryThickness)
+
+            val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+
+            // Default highContrast = false must still honor look.highContrast == true
+            val hcDouble = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = hcCs.surface,
+            )
+            assertTrue("HC DOUBLE_EDITORIAL primary thickness must be >= 2.dp", hcDouble.thickness >= 2.dp)
+            assertTrue("HC DOUBLE_EDITORIAL secondary thickness must be >= 2.dp", hcDouble.secondaryThickness >= 2.dp)
+            assertEquals(hcLook.controlBorderWidth, hcDouble.secondaryThickness)
+            assertTrue(
+                "HC DOUBLE_EDITORIAL primary color must meet 4.5:1 contrast",
+                ColorContrast.contrastRatio(hcDouble.color, hcCs.surface) >= 4.5 - 0.01,
+            )
+            assertTrue(
+                "HC DOUBLE_EDITORIAL secondary color must meet 4.5:1 contrast",
+                ColorContrast.contrastRatio(hcDouble.secondaryColor, hcCs.surface) >= 4.5 - 0.01,
+            )
+
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                surfaceColor = hcCs.surface,
+            )
+            assertEquals(hcLook.controlBorderWidth, hcSubtle.thickness)
+            assertTrue("HC SUBTLE thickness must be >= 2.dp", hcSubtle.thickness >= 2.dp)
+            assertTrue(
+                "HC SUBTLE color must meet 4.5:1 contrast",
+                ColorContrast.contrastRatio(hcSubtle.color, hcCs.surface) >= 4.5 - 0.01,
+            )
+
+            // Explicit highContrast = true on a standard look must also enforce >= 2.dp and 4.5:1
+            val explicitHcSubtle = resolveThemedDividerStyle(
+                look = stdLook,
+                style = ThemedDividerStyle.SUBTLE,
+                surfaceColor = stdCs.surface,
+                highContrast = true,
+            )
+            assertTrue("Explicit HC SUBTLE thickness must be >= 2.dp", explicitHcSubtle.thickness >= 2.dp)
+            assertTrue(
+                "Explicit HC SUBTLE color must meet 4.5:1 contrast",
+                ColorContrast.contrastRatio(explicitHcSubtle.color, stdCs.surface) >= 4.5 - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun resolveSegmentedTextHairlineWidthScalesForPressInHighContrast() {
+        val press = LayoutPacks.PRESS
+        val palette = Palettes.byKey("material_design_dark")
+        val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+        assertEquals(1.dp, resolveSegmentedTextHairlineWidth(stdLook))
+
+        val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+        assertTrue(
+            "HC segmented text hairline width must be >= 2.dp",
+            resolveSegmentedTextHairlineWidth(hcLook) >= 2.dp,
+        )
+    }
+}

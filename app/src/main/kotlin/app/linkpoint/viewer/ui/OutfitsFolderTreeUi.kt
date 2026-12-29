@@ -245,13 +245,10 @@ internal fun OutfitCategoryFolderCard(
     )
 
     ThemedCard(
+        onClick = onOpenFolder,
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(
-                role = Role.Button,
-                onClick = onOpenFolder,
-            )
             .testTag("${testTagPrefix}_category_folder_${node.folder.id}"),
     ) {
         Row(

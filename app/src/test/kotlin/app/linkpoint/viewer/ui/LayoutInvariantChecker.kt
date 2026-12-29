@@ -2215,6 +2215,7 @@ object LayoutInvariantChecker {
         fun isScrimOrBackdrop(node: SemanticsNode): Boolean {
             val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
             if (tag == "ime_keyboard_scrim" ||
+                tag == "posture_hinge_spacer" ||
                 tag.endsWith("_scrim") ||
                 tag.contains("scrim", ignoreCase = true) ||
                 tag.contains("backdrop", ignoreCase = true)
@@ -2227,7 +2228,7 @@ object LayoutInvariantChecker {
         fun collectContentRoots(node: SemanticsNode): List<SemanticsNode> {
             if (isScrimOrBackdrop(node)) return emptyList()
             val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
-            val isHostWrapper = tag.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX)
+            val isHostWrapper = tag.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX) || tag == "non_world_split_host"
             if ((isHostWrapper || isFullViewportNode(node)) && node.children.isNotEmpty() && !hasNonBlankText(node)) {
                 val childTargets = node.children.flatMap { child -> collectContentRoots(child) }
                 if (childTargets.isNotEmpty()) return childTargets

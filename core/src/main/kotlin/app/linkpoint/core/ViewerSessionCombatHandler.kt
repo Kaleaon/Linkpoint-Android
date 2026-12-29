@@ -32,12 +32,6 @@ internal fun ViewerSession.onHealthMessageInternal(rawHealth: Float) {
         delta < 0f -> CombatLogEventKind.DAMAGE
         else -> CombatLogEventKind.HEAL
     }
-    val detail = when (kind) {
-        CombatLogEventKind.DEATH -> "Incapacitated"
-        CombatLogEventKind.DAMAGE -> "Damage"
-        CombatLogEventKind.HEAL -> "Health Regen"
-        else -> "Health Update"
-    }
     appendCombatLogEntryInternal(
         CombatLogEntry(
             id = nextId(),
@@ -46,7 +40,7 @@ internal fun ViewerSession.onHealthMessageInternal(rawHealth: Float) {
             deltaHealth = delta,
             resultingHealth = clamped,
             sourceName = null,
-            detail = detail,
+            detail = "",
         ),
     )
     if (delta < 0f) {
@@ -70,7 +64,8 @@ internal fun ViewerSession.recordCombatCollisionInternal(event: MeanCollisionEve
             deltaHealth = 0f,
             resultingHealth = _avatarHealth.value,
             sourceName = event.perpetratorName,
-            detail = event.type.description,
+            detail = "",
+            collisionType = event.type,
         ),
     )
 }

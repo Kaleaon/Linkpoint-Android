@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 
 /**
@@ -414,14 +417,21 @@ internal fun InviteResidentToGroupDialog(
                 ) {
                     invitableGroups.forEach { group ->
                         val isSelected = selectedGroupId == group.id
+                        val groupInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .themedInteractiveState(
+                                    interactionSource = groupInteractionSource,
+                                    shape = MaterialTheme.shapes.small,
+                                )
                                 .audioSelectable(
                                     selected = isSelected,
+                                    interactionSource = groupInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.RadioButton,
                                     onClick = {
                                         selectedGroupId = group.id

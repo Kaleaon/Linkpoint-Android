@@ -59,6 +59,7 @@ object DesktopRealPanelsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "polished",
         "lcars",
         "win95",
+        "stargate",
     )
 
     override val expectedSnapshotFileNames: List<String> = PACK_KEYS.map(::snapshotFileName)
@@ -73,7 +74,7 @@ object DesktopRealPanelsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 /**
  * `1440x900` Roborazzi visual snapshot and layout-invariant suite mounting real
  * [DesktopFloaterPanelContent] (without `panelContentOverride`) alongside [DesktopCameraHud]
- * and [DesktopTaskbar] (via [DesktopWorkspaceShell]) across `polished`, `lcars`, and `win95`.
+ * and [DesktopTaskbar] (via [DesktopWorkspaceShell]) across `polished`, `lcars`, `win95`, and `stargate`.
  *
  * Local commands:
  * - Record / update golden PNGs under `app/src/test/snapshots/`:
@@ -138,8 +139,8 @@ class DesktopRealPanelsVisualSnapshotTest {
     fun desktop1440dpRealPanelsAndCameraHudSnapshotsAndInvariants() {
         val packs: List<LayoutPack> = DesktopRealPanelsVisualSnapshotSpec.PACK_KEYS.map(LayoutPacks::byKey)
         assertEquals(
-            "Expected 3 contrasting chrome packs for real-panel 1440dp snapshots",
-            3,
+            "Expected 4 contrasting chrome packs for real-panel 1440dp snapshots",
+            4,
             packs.size,
         )
 

@@ -300,6 +300,7 @@
     <string name="crowd_diet_card_description">混雑した場所に行く前に HUD 以外の重いアイテムを外します。いつでも復元できます。</string>
     <string name="crowd_diet_card_title">クラウドダイエット</string>
     <string name="crowd_diet_notice_already_light">すでに選択したクラウドダイエット目標内に収まっています。</string>
+    <string name="crowd_diet_notice_no_reversible_items">これ以上安全に取り外して復元できる装着品はありません。残りのアイテムは装着したままにしてください。</string>
     <string name="crowd_diet_notice_not_connected">クラウドダイエットを使う前に Second Life に接続してください。</string>
     <string name="crowd_diet_notice_restored">クラウドダイエットからアウトフィットを復元しました。</string>
     <string name="crowd_diet_notice_rlva_blocked_restore">RLVa により復元がブロックされました: %1$s</string>
@@ -754,6 +755,9 @@
     <string name="performance_deck_track_template_label">曲名テンプレート ({track}, {station})</string>
     <string name="phototools_action_stage_avatars">アバター配置</string>
     <string name="phototools_action_stage_avatars_count">アバター配置 (%1$d)</string>
+    <string name="phototools_avatar_controls_title">アバター操作</string>
+    <string name="phototools_avatar_force_rebake">強制リベイク</string>
+    <string name="phototools_avatar_rebake_sent">アバターテクスチャのリベイクを要求しました。</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
     <string name="phototools_clear_reference_a">Aを解除</string>
     <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
@@ -770,6 +774,33 @@
     <string name="phototools_mode_lens">レンズ</string>
     <string name="phototools_pin_reference_a">Aを固定</string>
     <string name="phototools_pin_reference_a_cd">現在のルックをA/B比較の基準Aとして固定</string>
+    <string name="phototools_scene_preset_active_subtitle">有効: %1$s</string>
+    <string name="phototools_scene_preset_apply_selected">選択項目を適用</string>
+    <string name="phototools_scene_preset_cancel">キャンセル</string>
+    <string name="phototools_scene_preset_delete">削除</string>
+    <string name="phototools_scene_preset_dismiss_notice_cd">シーンプリセットの通知を閉じる</string>
+    <string name="phototools_scene_preset_domain_camera">カメラ</string>
+    <string name="phototools_scene_preset_domain_look">ルック</string>
+    <string name="phototools_scene_preset_domain_quality">品質</string>
+    <string name="phototools_scene_preset_domain_sky">空</string>
+    <string name="phototools_scene_preset_empty">シーンを保存すると、空・ルック・品質・カメラをワンタップで呼び出せます。</string>
+    <string name="phototools_scene_preset_menu_cd">%1$s のオプション</string>
+    <string name="phototools_scene_preset_name_placeholder">プリセット名</string>
+    <string name="phototools_scene_preset_notice_applied_with_skips">%1$s を適用しました · スキップ: %2$s</string>
+    <string name="phototools_scene_preset_notice_only_skips">%1$s でスキップ: %2$s</string>
+    <string name="phototools_scene_preset_overwrite">現在の設定で上書き</string>
+    <string name="phototools_scene_preset_rename">名前を変更</string>
+    <string name="phototools_scene_preset_rename_save">保存</string>
+    <string name="phototools_scene_preset_save">保存</string>
+    <string name="phototools_scene_preset_save_button">+ 保存</string>
+    <string name="phototools_scene_preset_selective_apply">選択して適用…</string>
+    <string name="phototools_scene_preset_skip_battery">バッテリーセーバー</string>
+    <string name="phototools_scene_preset_skip_camera_unavailable">カメラ利用不可</string>
+    <string name="phototools_scene_preset_skip_gles2">GLES 2 制限</string>
+    <string name="phototools_scene_preset_skip_inventory">EEP アセット利用不可</string>
+    <string name="phototools_scene_preset_skip_not_saved">未保存</string>
+    <string name="phototools_scene_preset_skip_rlva">RLVa によりロック中</string>
+    <string name="phototools_scene_preset_skip_thermal">温度スロットリング</string>
     <string name="phototools_split_compare">分割</string>
     <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
     <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
@@ -813,6 +844,7 @@
     <string name="quick_routine_status_stopped_by_user">ユーザーにより停止されました</string>
     <string name="quick_routine_trigger_source_nfc">NFCタグ</string>
     <string name="quick_routine_trigger_source_uri">URIリンク</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google アシスタント</string>
     <string name="quick_routines_cancelled_banner">%1$s を停止しました (%2$s)</string>
     <string name="quick_routines_dismiss_button">閉じる</string>
     <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
@@ -1155,6 +1187,41 @@
     </plurals>
     <string name="unpack_verifying_inventory">インベントリ内のコピー済みアイテムを確認中…</string>
     <string name="unpack_verifying_progress">コピーしたアイテムを確認中（%1$d/%2$d）…</string>
+    <string name="venue_profile_auto_revert_summary">退出時に以前の設定へ戻します</string>
+    <string name="venue_profile_auto_revert_title">区画を離れるときに自動で元に戻す</string>
+    <string name="venue_profile_banner_keep">維持</string>
+    <string name="venue_profile_close_cd">会場プロファイルを閉じる</string>
+    <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
+    <string name="venue_profile_complexity_unlimited">無制限</string>
+    <string name="venue_profile_delete_cd">会場プロファイルを削除</string>
+    <string name="venue_profile_device_caps_note">デバイスのデータ・バッテリー・温度制限は引き続き上限として適用されます。</string>
+    <string name="venue_profile_graphics_custom">カスタム</string>
+    <string name="venue_profile_graphics_value">%1$s · 描画 %2$d m</string>
+    <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
+    <string name="venue_profile_media_voice_value">%1$s · ボイス: %2$s</string>
+    <string name="venue_profile_minimap_hidden">非表示</string>
+    <string name="venue_profile_minimap_shown">表示</string>
+    <string name="venue_profile_music_on_value">オン · %1$d%%</string>
+    <string name="venue_profile_pause_button">一時停止</string>
+    <string name="venue_profile_quick_prefs_active">有効</string>
+    <string name="venue_profile_quick_prefs_paused">一時停止中</string>
+    <string name="venue_profile_quick_prefs_saved">保存済み</string>
+    <string name="venue_profile_quick_prefs_unsaved">未保存</string>
+    <string name="venue_profile_reset_button">デフォルトに戻す</string>
+    <string name="venue_profile_resume_button">再開</string>
+    <string name="venue_profile_row_complexity">アバター複雑度</string>
+    <string name="venue_profile_row_graphics">グラフィック</string>
+    <string name="venue_profile_row_media">区画メディア</string>
+    <string name="venue_profile_row_minimap">ミニマップ</string>
+    <string name="venue_profile_row_music">区画ミュージック</string>
+    <string name="venue_profile_save_button">プロファイルを保存</string>
+    <string name="venue_profile_saved_confirmation">プロファイルを保存しました</string>
+    <string name="venue_profile_sheet_title">会場プロファイル</string>
+    <string name="venue_profile_state_off">オフ</string>
+    <string name="venue_profile_state_on">オン</string>
+    <string name="venue_profile_update_button">プロファイルを更新</string>
+    <string name="venue_profile_voice_active">有効</string>
+    <string name="venue_profile_voice_muted">ミュート</string>
     <string name="visual_lens_action_copy">コピー</string>
     <string name="visual_lens_action_copy_link">リンクをコピー</string>
     <string name="visual_lens_action_copy_qr">QRをコピー: %1$s</string>
@@ -1227,6 +1294,7 @@
     <string name="world_a11y_role_object">オブジェクト</string>
     <string name="world_a11y_role_resident">住人</string>
     <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
+    <string name="world_accordion_active_badge">有効</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <plurals name="world_action_arc_label">
@@ -1613,6 +1681,15 @@
     <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
     <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
     <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_beacon_chip_clear_cd">ビーコンを解除: %1$s</string>
+    <plurals name="world_beacon_chip_clear_cd_with_distance">
+        <item quantity="other">ビーコンを解除: %1$s、%2$d メートル</item>
+    </plurals>
+    <string name="world_beacon_chip_clear_fallback_cd">有効なビーコンを解除</string>
+    <plurals name="world_beacon_chip_clear_fallback_cd_with_distance">
+        <item quantity="other">有効なビーコンを解除、%1$d メートル</item>
+    </plurals>
+    <string name="world_beacon_chip_distance_suffix">· %1$d メートル</string>
     <string name="world_beacon_media">メディア</string>
     <string name="world_beacon_media_title">メディア発生源ビーコン</string>
     <string name="world_beacon_particle">パーティクル</string>
@@ -1723,6 +1800,8 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">L$%1$d のアップロード料金を承認</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">レズ前にローカルテクスチャと PBR マテリアルをアップロードするため L$%1$d の支払いを承認します。</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">一致するローカルビルドと同期する</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">新しいコピーをレズする代わりに、このインポートファイルをこのリージョンの既存ビルド「%1$s」に関連付けます。</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">プリム容量が不足しています：プランには %1$d 個必要ですが、区画の残りは %2$d 個です。</string>
@@ -1737,6 +1816,10 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Rezする前にリージョン内の現在位置を取得しています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">レズ前に L$%1$d のアップロード料金を承認してください。</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="other">レズ前に %1$d 件のローカルアセットのアップロード料金を見積もってください。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考推定値 (~%1$d LI) が目標予算 (%2$d LI) を %3$d LI 超過しています。</string>
     <string name="world_build_rez_studio_plan_cancel_button">キャンセル</string>
@@ -1763,7 +1846,7 @@
         <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">%1$d 個のプリムにスカルプト形状がありますが、プロトコル経由では同期できないため省略されます。</item>
+        <item quantity="other">%1$d 個のプリムにメッシュ、ローカル、または未アップロードのスカルプトアセットがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d 個のプリムにステージ済みコンテンツ（スクリプトまたはノートカード）が含まれていますが、グリッド同期では直接アップロードできないため省略されます。</item>
@@ -1885,6 +1968,13 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">%1$d 個のプリムでマテリアルの更新に失敗しました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
     </plurals>
@@ -1960,6 +2050,7 @@
     <string name="world_build_studio_bulk_content_perms_scope_label">対象範囲</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">リンクセット全体</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">選択中のプリム</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">権限を適用するアセット種別を少なくとも 1 つ選択してください。</string>
     <string name="world_build_studio_bulk_content_perms_short">一括権限</string>
     <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
@@ -2325,8 +2416,12 @@
     <string name="world_build_studio_outliner_focus_cd">%1$s にカメラをフォーカス</string>
     <string name="world_build_studio_outliner_group_collapse_cd">リンクセット %1$s を折りたたむ</string>
     <string name="world_build_studio_outliner_group_expand_cd">リンクセット %1$s を展開</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d プリム</string>
-    <string name="world_build_studio_outliner_search_placeholder">%1$d パーツを名前または # で絞り込む</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="other">%1$s · %2$d プリム</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="other">%1$d パーツを名前または # で絞り込む</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">面を貼り付け</string>
@@ -2654,6 +2749,11 @@
     <string name="world_build_studio_swatch_channel_pbr">PBR マテリアル</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / スケール</string>
     <string name="world_build_studio_swatch_clear">クリア</string>
+    <string name="world_build_studio_swatch_clear_confirm_action">未固定を消去</string>
+    <plurals name="world_build_studio_swatch_clear_confirm_message">
+        <item quantity="other">トレイから未固定のスウォッチを %1$d 件削除しますか？固定済みのスウォッチは保存されたままになります。</item>
+    </plurals>
+    <string name="world_build_studio_swatch_clear_confirm_title">未固定のスウォッチを消去しますか？</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d スウォッチ</item>
     </plurals>
@@ -2666,6 +2766,7 @@
     <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_swatch_pick_face">面を選択</string>
     <string name="world_build_studio_swatch_pin_cd">スウォッチをピン留め</string>
+    <string name="world_build_studio_swatch_removed_notice">スウォッチ「%1$s」を削除しました</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s をサンプリングしました</string>
     <string name="world_build_studio_swatch_save">保存</string>
     <string name="world_build_studio_swatch_saved_status">スウォッチ %1$s を保存しました</string>
@@ -2823,6 +2924,11 @@
     <string name="world_command_palette_voice_state_idle">待機中</string>
     <string name="world_command_palette_voice_state_listening">聞き取り中</string>
     <string name="world_command_palette_voice_stop_cd">聞き取りを停止</string>
+    <string name="world_compass_guidance_chip_cd_locked">ターゲット方向にロック中です。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_cd_off">コンパス案内はオフです。タップして空間ハプティクスを有効にします</string>
+    <string name="world_compass_guidance_chip_cd_on">コンパス案内はオンです。タップして空間ハプティクスを一時停止します</string>
+    <string name="world_compass_guidance_chip_label">コンパス</string>
+    <string name="world_compass_guidance_chip_locked">コンパス · ロック中</string>
     <string name="world_confirm_delete_action">削除</string>
     <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
     <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
@@ -2831,6 +2937,10 @@
     <string name="world_confirm_derender_perm_action">非表示（永続）</string>
     <string name="world_confirm_derender_perm_message">3Dビューから「%1$s」を完全に非表示にし、解除するまでローカルのアセットブラックリストに追加します。</string>
     <string name="world_confirm_derender_perm_title">完全に非表示にしますか？</string>
+    <plurals name="world_confirm_reset_scripts_message">
+        <item quantity="other">%1$s 上の %2$d 件のスクリプトをリセットしますか？実行中のスクリプト状態とメモリが消去されます。</item>
+    </plurals>
+    <string name="world_confirm_reset_scripts_title">スクリプトをリセットしますか？</string>
     <string name="world_confirm_return_action">返却</string>
     <string name="world_confirm_return_object_message">リージョンから「%1$s」を所有者の遺失物フォルダへ返却します。この操作はシミュレータ上で実行されます。</string>
     <string name="world_confirm_return_object_title">オブジェクトを所有者に返却しますか？</string>
@@ -3059,8 +3169,10 @@
         <item quantity="other">%1$d件選択中</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">検索をクリア</string>
+    <string name="world_gestures_create_unavailable_banner">まだ新しいジェスチャーを作成できません — ジェスチャーフォルダを利用できません。</string>
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
+    <string name="world_gestures_dismiss_error_cd">エラーを閉じる</string>
     <string name="world_gestures_done_selecting">完了</string>
     <string name="world_gestures_empty_active_title">有効なジェスチャーがありません</string>
     <string name="world_gestures_empty_inventory_search_title">インベントリに一致がありません</string>
@@ -3267,6 +3379,8 @@
     <string name="world_hud_targets_chip">ターゲット</string>
     <string name="world_hud_targets_chip_cd">ターゲット選択を開く</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
+    <string name="world_hud_venue_chip">会場</string>
+    <string name="world_hud_venue_chip_cd">会場プロファイル</string>
     <string name="world_inline_cam_front">正面</string>
     <string name="world_inline_cam_front_cd">カメラを正面ビューに切り替え</string>
     <string name="world_inline_cam_mouselook">主観</string>
@@ -3614,21 +3728,40 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="other">%1$d件のパフォーマンス警告 · コンパイル可能</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">ローカル構文チェック: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">問題なし</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">負荷チェック · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">高速リピートセンサー (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">高頻度のセンサーはシミュレーター負荷を増やします。</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">高速タイマー (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">1秒未満のタイマーはフレーム時間を増加させます。</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d件の問題</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">%1$d行目 · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">閉じ記号 \'%1$s\' が一致しません（%4$d 行目の \'%3$s\' には \'%2$s\' が必要です）</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">文末に \';\' がありません</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">未フィルタのチャンネル0リスナー</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">リージョン内のすべての公開チャットを処理します。</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">オーナー限定にする</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">2.0秒に設定</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">1.0秒に設定</string>
     <string name="world_lsl_script_editor_lint_severity_error">エラー</string>
     <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">ループ内のスリープ (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">ループ内で %1$s を呼ぶとイベントキューが停滞します。</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">%1$d 行目の \'repeat\' ブロックは \'end\' ではなく \'until\' で閉じる必要があります</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">\'%1$s\' ブロックが閉じられていません（\'%2$s\' がありません）</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">対応するブロック開始のない予期しない \'end\' です</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">対応する \'repeat\' のない予期しない \'until\' です</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' が閉じられていません（\'%2$s\' がありません）</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">対応する \'%2$s\' のない予期しない閉じ記号 \'%1$s\' です</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">上限なしのリスト増加 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">ループや反復イベントでの追加はMonoメモリ不足の原因になります。</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">不明な LSL 関数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">不明な SLua 関数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">ブロックコメント \'/*\' が閉じられていません</string>
@@ -3709,6 +3842,8 @@
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
     <string name="world_map_center_badge_you">あなた</string>
     <string name="world_map_clear_search_cd">検索をクリア</string>
+    <string name="world_map_controls_button_cd">マップ操作</string>
+    <string name="world_map_controls_title">マップ操作</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -4172,6 +4307,7 @@
     <string name="world_parcel_budget_cost_scan_error">オブジェクトのランドインパクトコストを読み込めませんでした。キャッシュ済みのカウントと VRAM 推定値を表示しています。</string>
     <string name="world_parcel_budget_empty">この区画にはまだ配置されたオブジェクトがありません。</string>
     <string name="world_parcel_budget_land_resources_error">区画のスクリプト指標を読み込めませんでした。スクリプト合計が不完全な場合があります。</string>
+    <string name="world_parcel_budget_membership_unavailable">区画の所属情報を取得できません。オブジェクトの検査や返却を行う前に現在の区画データをお待ちください。</string>
     <string name="world_parcel_budget_metric_combined">総合</string>
     <string name="world_parcel_budget_metric_land_impact">ランドインパクト</string>
     <string name="world_parcel_budget_metric_script_kb">スクリプト KB</string>
@@ -4182,6 +4318,7 @@
     <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
     <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
     <string name="world_parcel_budget_return_error">オブジェクトを返却できませんでした。もう一度お試しください。</string>
+    <string name="world_parcel_budget_return_rejected">オブジェクトまたは区画が変更されたため返却されませんでした。更新してから再試行してください。</string>
     <string name="world_parcel_budget_return_sent">「%1$s」の返却リクエストを送信しました。</string>
     <string name="world_parcel_budget_return_unauthorized">この区画のオブジェクトを返却する権限がありません。</string>
     <plurals name="world_parcel_budget_row_li_prims">
@@ -4246,6 +4383,10 @@
     <string name="world_perf_overlay_section_expanded">展開済み</string>
     <string name="world_perf_overlay_section_network_sim">ネットワークとシミュレーター</string>
     <string name="world_perf_overlay_thermal">熱制御: %1$s · %2$s (余裕 %3$s) · GM %4$s · GPU過負荷 %5$s</string>
+    <string name="world_phototools_accordion_color_grading">カラーグレーディングと保存済みルック</string>
+    <string name="world_phototools_accordion_composition_guides">構図ガイド</string>
+    <string name="world_phototools_accordion_format_resolution">形式と解像度</string>
+    <string name="world_phototools_accordion_video_replay">動画とリプレイ設定</string>
     <string name="world_phototools_aperture_label">絞り (f値)</string>
     <string name="world_phototools_arcore_exit_cd">カメラパススルーを終了</string>
     <string name="world_phototools_arcore_fallback_constrained_tier">端末のパフォーマンス維持のため2Dパススルーを使用します。</string>
@@ -4342,11 +4483,29 @@
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
     <string name="world_phototools_studio_light_color_temperature">スタジオライトの色温度</string>
+    <string name="world_phototools_studio_light_distance">距離</string>
+    <string name="world_phototools_studio_light_gel_amber">アンバー</string>
+    <string name="world_phototools_studio_light_gel_blend">カラージェル強度</string>
+    <string name="world_phototools_studio_light_gel_cyan">シアン</string>
+    <string name="world_phototools_studio_light_gel_hue">カラージェル色相</string>
+    <string name="world_phototools_studio_light_gel_label">カラージェル</string>
+    <string name="world_phototools_studio_light_gel_magenta">マゼンタ</string>
+    <string name="world_phototools_studio_light_gel_neutral">ニュートラル</string>
+    <string name="world_phototools_studio_light_gel_rose">ローズ</string>
+    <string name="world_phototools_studio_light_gel_violet">バイオレット</string>
     <string name="world_phototools_studio_light_intensity">スタジオライトの強さ</string>
+    <string name="world_phototools_studio_light_orbit_pad_cd">2Dスタジオライト軌道パッド</string>
+    <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d°・仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">フィル</string>
     <string name="world_phototools_studio_light_placement_front">フロント</string>
     <string name="world_phototools_studio_light_placement_key">キー</string>
     <string name="world_phototools_studio_light_placement_overhead">オーバーヘッド</string>
+    <string name="world_phototools_studio_light_preset_butterfly">バタフライ</string>
+    <string name="world_phototools_studio_light_preset_neon_rim">ネオンリム</string>
+    <string name="world_phototools_studio_light_preset_rembrandt">レンブラント</string>
+    <string name="world_phototools_studio_light_preset_soft_clamshell">ソフトクラムシェル</string>
+    <string name="world_phototools_studio_light_slot_enabled">%1$sライトを有効化</string>
+    <string name="world_phototools_studio_light_slot_rim">リム</string>
     <string name="world_phototools_studio_light_summary">クライアントのみのポートレートライト — グリッドには送信されません</string>
     <string name="world_phototools_studio_light_thermal_cap">熱保護によりスタジオライトは %1$d cd に制限されています。</string>
     <string name="world_phototools_studio_light_title">スタジオライト</string>
@@ -4651,6 +4810,7 @@
     <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>
+    <string name="world_quick_prefs_audio_chimes_radar_section">通知音とレーダー</string>
     <string name="world_quick_prefs_audio_im_groups">IMとグループ</string>
     <string name="world_quick_prefs_audio_master_mute">ワールド音声をミュート</string>
     <string name="world_quick_prefs_audio_offers">提供</string>
@@ -4677,6 +4837,7 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">カメラ制限を無効化</string>
     <string name="world_quick_prefs_double_tap_land_section">地面のダブルタップ</string>
     <string name="world_quick_prefs_double_tap_land_summary">3Dビューポートの開けた地形や面をダブルタップして歩行またはローカルテレポートします</string>
+    <string name="world_quick_prefs_graphics_advanced_section">品質・複雑度・省電力</string>
     <string name="world_quick_prefs_graphics_perf">グラフィックスとパフォーマンス</string>
     <string name="world_quick_prefs_gyro_look_summary">ハンドヘルドモードで端末を傾けて周囲を見渡す</string>
     <string name="world_quick_prefs_gyro_look_title">ジャイロ視点操作</string>
@@ -4693,6 +4854,7 @@
     <string name="world_quick_prefs_lookat_hide_others_title">他の住民にLookAtを隠す</string>
     <string name="world_quick_prefs_lookat_hide_own_summary">自分のカメラ照準を除外します</string>
     <string name="world_quick_prefs_lookat_hide_own_title">自分のクロスヘアを隠す</string>
+    <string name="world_quick_prefs_lookat_privacy_section">LookAt プライバシー</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_summary">近くのアバターの注目マーカーを投影します</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAtクロスヘアを表示</string>
     <string name="world_quick_prefs_lookat_show_lines_summary">近くのアバターから破線の視線を描画します</string>
@@ -4739,6 +4901,33 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_radial_resident_fallback_id">住人 #%1$d</string>
+    <string name="world_render_metadata_avatar_joints_summary">近くのアバターのボーン階層とジョイント支点を表示</string>
+    <string name="world_render_metadata_avatar_joints_title">アバタージョイント</string>
+    <string name="world_render_metadata_bounding_boxes_summary">近くのオブジェクトの周囲に 3D 指向性バウンディングボックスを描画</string>
+    <string name="world_render_metadata_bounding_boxes_title">バウンディングボックス</string>
+    <string name="world_render_metadata_collision_skeleton_summary">近くのアバターにフィットメッシュのコリジョンボリュームボックスを表示</string>
+    <string name="world_render_metadata_collision_skeleton_title">コリジョンスケルトン</string>
+    <string name="world_render_metadata_group_avatar_rigging">アバターリギング</string>
+    <string name="world_render_metadata_group_geometry">ジオメトリ</string>
+    <string name="world_render_metadata_group_lighting_probes">ライティングとプローブ</string>
+    <string name="world_render_metadata_group_performance_textures">パフォーマンスとテクスチャ</string>
+    <string name="world_render_metadata_lights_summary">ローカル点光源の減衰球とスポットライトの円錐を表示</string>
+    <string name="world_render_metadata_lights_title">ライト</string>
+    <string name="world_render_metadata_lod_info_summary">近くのオブジェクトの上に現在の LOD レベルバッジを投影</string>
+    <string name="world_render_metadata_lod_info_title">LOD 情報</string>
+    <string name="world_render_metadata_range_label">メタデータ範囲</string>
+    <string name="world_render_metadata_raycast_summary">カメラのレイキャストプローブとヒットマーカーを 3D 表示</string>
+    <string name="world_render_metadata_raycast_title">レイキャスト</string>
+    <string name="world_render_metadata_reflection_probes_summary">PBR リフレクションプローブのボリュームと影響範囲を表示</string>
+    <string name="world_render_metadata_reflection_probes_title">リフレクションプローブ</string>
+    <string name="world_render_metadata_section_subtitle">ジオメトリ、リギング、ライティング、パフォーマンス向けのオンデマンド 3D ワイヤーフレームと技術バッジ</string>
+    <string name="world_render_metadata_section_title">レンダーメタデータ</string>
+    <string name="world_render_metadata_surface_normals_summary">近くのプリムやメッシュにサーフェス法線ニードルを描画</string>
+    <string name="world_render_metadata_surface_normals_title">サーフェス法線</string>
+    <string name="world_render_metadata_texture_density_summary">近くのオブジェクトの上に推定テクセル密度 (px/m) バッジを投影</string>
+    <string name="world_render_metadata_texture_density_title">テクスチャ密度</string>
+    <string name="world_render_metadata_triangle_count_summary">近くのオブジェクトの上に三角形数バッジを投影</string>
+    <string name="world_render_metadata_triangle_count_title">三角形数</string>
     <string name="world_render_stats_hidden_state">FilamentおよびOpenGL ESの描画統計は非表示</string>
     <string name="world_render_stats_visible_state">FilamentおよびOpenGL ESの描画統計を表示中</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
@@ -4896,6 +5085,7 @@
     <string name="world_sound_bookmark_dialog_rename_title">ブックマーク名を変更</string>
     <string name="world_sound_bookmark_label_field">ブックマーク名</string>
     <string name="world_sound_bookmark_label_placeholder">クラブネオンDJラジオ</string>
+    <string name="world_sound_bookmark_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_bookmark_play_cd">%1$sを再生</string>
     <string name="world_sound_bookmark_rename_cd">%1$sの名前を変更</string>
     <string name="world_sound_bookmark_save_action">保存</string>
@@ -5039,6 +5229,7 @@
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_track_copy">曲名をコピー</string>
     <string name="world_sound_track_copy_cd">%1$sをコピー</string>
+    <string name="world_sound_track_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_track_search">曲名を検索</string>
     <string name="world_sound_track_search_cd">%1$sを検索</string>
     <string name="world_sound_track_share">曲名を共有</string>
@@ -5166,6 +5357,7 @@
     <string name="world_tools_quick_touch">クイックタッチ</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_more">詳しくはこちら</string>
+    <string name="world_tools_section_quick_tools">クイックツール</string>
     <string name="world_tools_section_safety">安全と統合</string>
     <string name="world_tools_sheet_title">ワールドツール</string>
     <string name="world_tools_snapshot">スナップショット</string>

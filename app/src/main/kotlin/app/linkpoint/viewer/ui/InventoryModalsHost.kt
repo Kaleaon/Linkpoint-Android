@@ -1233,6 +1233,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     }
                 },
                 translationController = host.chatTranslationController,
+                documentAudioReader = host.documentAudioReader,
             )
         }
 
@@ -1358,7 +1359,12 @@ private fun InventoryPreviewAndEditorModalsHost(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 100.dp, max = 260.dp),
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.35f,
+                            minHeight = 100.dp,
+                            minCapFloor = 100.dp,
+                            fallbackMaxHeight = 260.dp,
+                        ),
                 ) {
                     when {
                         editingNotecardLoading -> {
@@ -1425,6 +1431,13 @@ private fun InventoryPreviewAndEditorModalsHost(
             val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
                 host.session.attachmentOccupancySnapshot()
             }
+            val defaultReplacePreview = remember(pendingAttach, wornAttachmentIds, sceneStructuralRevision, inv) {
+                host.session.previewAttachConflict(
+                    item = pendingAttach,
+                    attachmentPt = 0,
+                    add = false,
+                )
+            }
             val pointBlockReason = remember(
                 pendingAttach,
                 rlvaEnabled,
@@ -1449,15 +1462,17 @@ private fun InventoryPreviewAndEditorModalsHost(
                 pointBlockReason = pointBlockReason,
                 selectionEnabled = canAttach,
                 occupancySnapshot = occupancySnapshot,
+                defaultReplacePreview = defaultReplacePreview,
                 initialFilter = attachPickerInitialFilter,
                 onSelect = { encodedPt, ptName, add ->
                     if (!canAttach) return@AttachmentPointPickerDialog
+                    val basePt = encodedPt and 0x7F
                     val preview = host.session.previewAttachConflict(
                         item = pendingAttach,
-                        attachmentPt = encodedPt and 0x7F,
+                        attachmentPt = basePt,
                         add = add,
                     )
-                    if (preview.exceedsAttachmentCap) {
+                    if (shouldOpenPickerAttachConflictSheet(basePt, preview, defaultReplacePreview)) {
                         attachPickerItem = null
                         attachPickerInitialFilter = AttachmentPointFilter.ALL
                         pendingAttachConflict = preview

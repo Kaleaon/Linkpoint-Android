@@ -67,18 +67,16 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -943,68 +941,36 @@ internal fun LocalMeshManagerSheet(
                     )
 
                     statusError?.let { err ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.errorContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointAssertiveAlert(err)
-                                .testTag("local_mesh_error_banner"),
-                        ) {
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onErrorContainer,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = err,
+                            tone = StatusBadgeTone.ERROR,
+                            icon = null,
+                            liveRegionAnnouncement = err,
+                            modifier = Modifier.testTag("local_mesh_error_banner"),
+                        )
                     }
 
                     statusNotice?.let { notice ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.secondaryContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus(notice)
-                                .testTag("local_mesh_status_banner"),
-                        ) {
-                            Text(
-                                text = notice,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSecondaryContainer,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = notice,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            liveRegionAnnouncement = notice,
+                            modifier = Modifier.testTag("local_mesh_status_banner"),
+                        )
                     }
 
                     pendingRemoval?.let { pending ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("local_mesh_undo_banner"),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.world_local_mesh_removed_status,
-                                        pending.entry.displayName,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(8.dp))
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
+                                R.string.world_local_mesh_removed_status,
+                                pending.entry.displayName,
+                            ),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            liveRegionMode = null,
+                            modifier = Modifier.testTag("local_mesh_undo_banner"),
+                            trailingAction = {
                                 ThemedButton(
                                     onClick = ::handleUndoRemove,
                                     variant = ThemedButtonVariant.TEXT,
@@ -1014,8 +980,8 @@ internal fun LocalMeshManagerSheet(
                                 ) {
                                     Text(text = stringResource(R.string.world_local_mesh_undo_action))
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -1059,9 +1025,7 @@ internal fun LocalMeshManagerSheet(
                                 .testTag("local_mesh_empty_state"),
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(density.screenPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -1161,9 +1125,7 @@ private fun LocalMeshEntryCard(
             .testTag("local_mesh_card_${entry.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             // Card header: icon badge + filename + stats

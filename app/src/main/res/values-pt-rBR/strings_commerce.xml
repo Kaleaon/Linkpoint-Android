@@ -585,7 +585,11 @@
     <string name="commerce_wishlist_teleport_cd">Teletransportar para %1$s</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoje: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">%1$d demos puladas movidas para a Lixeira</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">%1$d demo pulada movida para a Lixeira</item>
+        <item quantity="many">%1$d demos puladas movidas para a Lixeira</item>
+        <item quantity="other">%1$d demos puladas movidas para a Lixeira</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Nenhuma demo pulada não vestida disponível para a Lixeira.</string>
     <string name="commerce_wishlist_trash_skipped">Descartar puladas (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Vestir demo</string>

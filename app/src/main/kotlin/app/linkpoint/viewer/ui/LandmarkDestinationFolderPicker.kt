@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 
 @Composable
@@ -42,6 +43,7 @@ internal fun LandmarkDestinationFolderPicker(
     Box(modifier = Modifier.fillMaxWidth()) {
         ThemedClickableSurface(
             onClick = { onExpandedChange(true) },
+            role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
             border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),

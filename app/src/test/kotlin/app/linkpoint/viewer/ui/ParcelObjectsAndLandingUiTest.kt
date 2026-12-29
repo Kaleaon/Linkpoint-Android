@@ -98,6 +98,29 @@ class ParcelObjectsAndLandingUiTest {
         assertFalse(infiniteHours.isValid)
         assertNull(infiniteHours.priceErrorRes)
         assertEquals(R.string.settings_parcel_admin_pass_hours_invalid, infiniteHours.hoursErrorRes)
+
+        val germanCommaHours =
+            validateParcelPassInput(
+                sellPasses = true,
+                priceText = "25",
+                hoursText = "1,5",
+                locale = java.util.Locale.GERMANY,
+            )
+        assertTrue(germanCommaHours.isValid)
+        assertEquals(25, germanCommaHours.passPrice)
+        assertEquals(1.5f, germanCommaHours.passHours, 0.0001f)
+        assertNull(germanCommaHours.hoursErrorRes)
+
+        val usDotHours =
+            validateParcelPassInput(
+                sellPasses = true,
+                priceText = "25",
+                hoursText = "1.5",
+                locale = java.util.Locale.US,
+            )
+        assertTrue(usDotHours.isValid)
+        assertEquals(1.5f, usDotHours.passHours, 0.0001f)
+        assertNull(usDotHours.hoursErrorRes)
     }
 
     @Test

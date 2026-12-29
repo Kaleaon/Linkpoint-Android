@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -340,6 +340,9 @@ fun AdaptiveSplitCockpitPane(
             val toolsLabel = stringResource(R.string.shell_root_split_cockpit_tools)
             Box {
                 ThemedSurface(
+                    onClick = {
+                        toolsMenuExpanded = true
+                    },
                     shape = look.chipShape,
                     containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
@@ -354,13 +357,8 @@ fun AdaptiveSplitCockpitPane(
                         .minimumInteractiveComponentSize()
                         .focusRequester(toolsTriggerFocusRequester)
                         .clip(look.chipShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClick = {
-                                toolsMenuExpanded = true
-                            },
-                        )
                         .semantics(mergeDescendants = true) {
+                            role = Role.Button
                             contentDescription = toolsCd
                         }
                         .linkpointExpandableState(

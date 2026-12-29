@@ -81,6 +81,7 @@ fun FavoritesBar(
                 if (favorites.isEmpty()) {
                     ThemedClickableSurface(
                         onClick = host::openPlacesDrawer,
+                        role = ThemedSurfaceRole.CARD,
                         shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
                         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
@@ -121,6 +122,7 @@ fun FavoritesBar(
                                     }
                                 },
                                 enabled = isConnected && resolvedAssetId != null,
+                                role = ThemedSurfaceRole.CARD,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
                                 border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
@@ -148,6 +150,7 @@ fun FavoritesBar(
                 // Trailing Places pill button matching Stitch design
                 ThemedClickableSurface(
                     onClick = host::openPlacesDrawer,
+                    role = ThemedSurfaceRole.CARD,
                     shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
                     border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),

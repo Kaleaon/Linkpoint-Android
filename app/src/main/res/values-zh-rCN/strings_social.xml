@@ -890,6 +890,7 @@
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>
     <string name="social_chat_group_roster_dismiss_error_cd">关闭错误</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">关闭状态提示</string>
     <string name="social_chat_group_roster_empty">尚未在本小组会议上作积极发言。</string>
     <string name="social_chat_group_roster_empty_moderators">此群组会话中没有管理员。</string>
     <string name="social_chat_group_roster_empty_muted">此群组会话中没有被禁言的成员。</string>
@@ -1088,6 +1089,8 @@
     <string name="social_group_tab_overview">概览</string>
     <string name="social_group_tab_roles">角色</string>
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
+    <string name="social_identity_private_note_cleared_notice">已清除私人备注</string>
+    <string name="social_identity_unlinked_alt_notice">已将 %1$s 从小号分组中取消关联</string>
     <string name="social_info_activate_gesture">激活手势</string>
     <string name="social_info_active_group_title_none">未激活群组头衔</string>
     <string name="social_info_active_group_title_tag">当前激活的群组头衔标签</string>
@@ -1783,6 +1786,10 @@
     <string name="social_rlva_desc_setgroup">锁定当前群组</string>
     <string name="social_rlva_desc_setsphere">视野球已启用</string>
     <string name="social_rlva_desc_share">阻止分享</string>
+    <string name="social_rlva_desc_showhovertext">隐藏悬浮文字</string>
+    <string name="social_rlva_desc_showhovertextall">隐藏全部悬浮文字</string>
+    <string name="social_rlva_desc_showhovertexthud">隐藏 HUD 悬浮文字</string>
+    <string name="social_rlva_desc_showhovertextworld">隐藏世界悬浮文字</string>
     <string name="social_rlva_desc_showhud">隐藏 HUD</string>
     <string name="social_rlva_desc_showinv">锁定物品栏</string>
     <string name="social_rlva_desc_showloc">隐藏位置</string>
@@ -1811,6 +1818,8 @@
     <string name="social_rlva_flag_env_locked">环境已锁定</string>
     <string name="social_rlva_flag_fly_locked">飞行已锁定</string>
     <string name="social_rlva_flag_ground_sit_locked">地面坐姿已锁定</string>
+    <string name="social_rlva_flag_hovertext_hidden">已隐藏悬浮文字</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">已隐藏 HUD 悬浮文字</string>
     <string name="social_rlva_flag_hud_touch_locked">HUD 触摸已锁定</string>
     <string name="social_rlva_flag_huds_hidden">HUD 已隐藏</string>
     <string name="social_rlva_flag_inventory_locked">物品栏已锁定</string>
@@ -1826,6 +1835,7 @@
     <string name="social_rlva_flag_viewnote_locked">记事卡已锁定</string>
     <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">已隐藏世界悬浮文字</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_group_locked_notice">当前群组和头衔已被 RLVa 锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>

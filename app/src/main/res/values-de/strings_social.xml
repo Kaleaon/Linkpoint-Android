@@ -940,6 +940,7 @@
     <string name="social_chat_group_roster_block_personally">Persönlich blockieren</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s persönlich blockieren</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Fehler schließen</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Status schließen</string>
     <string name="social_chat_group_roster_empty">Noch keine aktiven Redner in dieser Gruppensitzung.</string>
     <string name="social_chat_group_roster_empty_moderators">Keine Moderatoren in dieser Gruppensitzung.</string>
     <string name="social_chat_group_roster_empty_muted">Keine stummgeschalteten Teilnehmer in dieser Gruppensitzung.</string>
@@ -1147,6 +1148,8 @@
     <string name="social_group_tab_overview">Übersicht</string>
     <string name="social_group_tab_roles">Rollen</string>
     <string name="social_groups_grid_sent_no_groups">Das Grid hat deine Gruppen (noch) nicht gesendet.</string>
+    <string name="social_identity_private_note_cleared_notice">Private Notiz gelöscht</string>
+    <string name="social_identity_unlinked_alt_notice">%1$s aus der Alt-Gruppe gelöst</string>
     <string name="social_info_activate_gesture">Aktivieren Sie Gesten</string>
     <string name="social_info_active_group_title_none">Kein aktiver Gruppentitel</string>
     <string name="social_info_active_group_title_tag">Aktiver Gruppentitel-Tag</string>
@@ -1866,6 +1869,10 @@
     <string name="social_rlva_desc_setgroup">Aktive Gruppe sperren</string>
     <string name="social_rlva_desc_setsphere">Sichtkugel aktiv</string>
     <string name="social_rlva_desc_share">Teilen blockieren</string>
+    <string name="social_rlva_desc_showhovertext">Schwebetext ausblenden</string>
+    <string name="social_rlva_desc_showhovertextall">Alle Schwebetexte ausblenden</string>
+    <string name="social_rlva_desc_showhovertexthud">HUD-Schwebetext ausblenden</string>
+    <string name="social_rlva_desc_showhovertextworld">Welt-Schwebetext ausblenden</string>
     <string name="social_rlva_desc_showhud">HUDs ausblenden</string>
     <string name="social_rlva_desc_showinv">Inventar sperren</string>
     <string name="social_rlva_desc_showloc">Standort ausblenden</string>
@@ -1894,6 +1901,8 @@
     <string name="social_rlva_flag_env_locked">Umgebung gesperrt</string>
     <string name="social_rlva_flag_fly_locked">Fliegen gesperrt</string>
     <string name="social_rlva_flag_ground_sit_locked">Bodensitzen gesperrt</string>
+    <string name="social_rlva_flag_hovertext_hidden">Schwebetext ausgeblendet</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">HUD-Schwebetext ausgeblendet</string>
     <string name="social_rlva_flag_hud_touch_locked">HUD-Berührung gesperrt</string>
     <string name="social_rlva_flag_huds_hidden">HUDs ausgeblendet</string>
     <string name="social_rlva_flag_inventory_locked">Inventar gesperrt</string>
@@ -1909,6 +1918,7 @@
     <string name="social_rlva_flag_viewnote_locked">Notizkarten gesperrt</string>
     <string name="social_rlva_flag_viewscript_locked">Skripte gesperrt</string>
     <string name="social_rlva_flag_vision_sphere">Sichtkugel</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">Welt-Schwebetext ausgeblendet</string>
     <string name="social_rlva_flag_world_map_locked">Weltkarte gesperrt</string>
     <string name="social_rlva_group_locked_notice">Aktive Gruppe und Titel sind durch RLVa gesperrt</string>
     <string name="social_rlva_guard_cam_max">Kamera ≤ %1$s</string>

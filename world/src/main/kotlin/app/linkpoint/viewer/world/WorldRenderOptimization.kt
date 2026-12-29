@@ -13,16 +13,13 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
-import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import kotlin.math.roundToInt
 
 /**
  * Pure, JVM-testable heuristics for mobile Filament 3D rendering optimization:
@@ -82,19 +79,7 @@ object WorldRenderOptimization {
         grade: ResolvedCinematicGrade,
         lutQuality: ColorGradingLutQuality,
         wideColorGamutEnabled: Boolean,
-    ): ColorGradingBuildKey = ColorGradingBuildKey(
-        toneMapper = grade.toneMapper,
-        exposureEv = grade.exposureEv,
-        contrast = grade.contrast,
-        saturation = grade.saturation,
-        temperature = grade.temperature,
-        tint = grade.tint,
-        shadowsBalance = grade.shadowsBalance,
-        midtonesBalance = grade.midtonesBalance,
-        highlightsBalance = grade.highlightsBalance,
-        lutQuality = lutQuality,
-        wideColorGamutEnabled = wideColorGamutEnabled,
-    )
+    ): ColorGradingBuildKey = buildColorGradingKeyImpl(grade = grade, lutQuality = lutQuality, wideColorGamutEnabled = wideColorGamutEnabled)
 
     /**
      * Cap interactive color-grading drags to [ColorGradingLutQuality.HIGH] (32³) while inputs are
@@ -111,20 +96,7 @@ object WorldRenderOptimization {
         nowNanos: Long,
         lastGradingInputChangeNanos: Long?,
         settleWindowNanos: Long = COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS,
-    ): ColorGradingLutQuality {
-        if (requestedLutQuality != ColorGradingLutQuality.ULTRA) {
-            return requestedLutQuality
-        }
-        if (!hasAppliedColorGrading || lastGradingInputChangeNanos == null) {
-            return ColorGradingLutQuality.ULTRA
-        }
-        val elapsedNanos = nowNanos - lastGradingInputChangeNanos
-        return if (elapsedNanos < 0L || elapsedNanos >= settleWindowNanos) {
-            ColorGradingLutQuality.ULTRA
-        } else {
-            ColorGradingLutQuality.HIGH
-        }
-    }
+    ): ColorGradingLutQuality = resolveInteractiveColorGradingLutQualityImpl(requestedLutQuality = requestedLutQuality, hasAppliedColorGrading = hasAppliedColorGrading, nowNanos = nowNanos, lastGradingInputChangeNanos = lastGradingInputChangeNanos, settleWindowNanos = settleWindowNanos)
 
     /**
      * Resolve Filament `ColorGrading.Builder` LUT precision, output color space, and temporal
@@ -150,33 +122,7 @@ object WorldRenderOptimization {
         thermalThrottling: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): ColorGradingOutputProfile {
-        val throttled =
-            deviceTier == DeviceTier.CONSTRAINED ||
-                batterySaverEnabled ||
-                osPowerSaveMode ||
-                thermalThrottling ||
-                thermalTier != ThermalHeadroomTier.NORMAL
-        if (throttled) {
-            return ColorGradingOutputProfile(
-                lutQuality = ColorGradingLutQuality.MEDIUM,
-                outputColorSpace = DisplayOutputColorSpace.SRGB,
-                wideColorGamutEnabled = false,
-                temporalDitheringEnabled = false,
-            )
-        }
-        val lutQuality = if (phototoolsGradingActive) {
-            ColorGradingLutQuality.ULTRA
-        } else {
-            ColorGradingLutQuality.HIGH
-        }
-        return ColorGradingOutputProfile(
-            lutQuality = lutQuality,
-            outputColorSpace = DisplayOutputColorSpace.SRGB,
-            wideColorGamutEnabled = false,
-            temporalDitheringEnabled = true,
-        )
-    }
+    ): ColorGradingOutputProfile = resolveColorGradingOutputProfileImpl(phototoolsGradingActive = phototoolsGradingActive, displayWideColorGamut = displayWideColorGamut, batterySaverEnabled = batterySaverEnabled, osPowerSaveMode = osPowerSaveMode, thermalThrottling = thermalThrottling, thermalTier = thermalTier, deviceTier = deviceTier)
 
     /**
      * Decide whether `WorldRenderer.syncGlow` must set `qualityPostDirty = true` so
@@ -194,10 +140,7 @@ object WorldRenderOptimization {
         nextViewDithering: FilamentDithering,
         previousQualityRequiresPost: Boolean,
         nextQualityRequiresPost: Boolean,
-    ): Boolean = previousColorGradingProfile != nextColorGradingProfile ||
-        previousBloomEnabled != nextBloomEnabled ||
-        previousViewDithering != nextViewDithering ||
-        previousQualityRequiresPost != nextQualityRequiresPost
+    ): Boolean = shouldMarkQualityPostDirtyAfterGlowSyncImpl(previousColorGradingProfile = previousColorGradingProfile, nextColorGradingProfile = nextColorGradingProfile, previousBloomEnabled = previousBloomEnabled, nextBloomEnabled = nextBloomEnabled, previousViewDithering = previousViewDithering, nextViewDithering = nextViewDithering, previousQualityRequiresPost = previousQualityRequiresPost, nextQualityRequiresPost = nextQualityRequiresPost)
 
     const val MIN_DRAW_DISTANCE_METERS = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS
     const val MAX_DRAW_DISTANCE_METERS = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS
@@ -220,13 +163,13 @@ object WorldRenderOptimization {
     fun clampAnisotropyLevel(level: Float): Float = RenderSettingBounds.clampAnisotropyLevel(level)
 
     /**
-     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from an explicit
-     * [requestedAnisotropyLevel], Battery Saver toggle, thermal headroom/throttling state,
-     * [deviceTier], [conserveMode], and [gpuOverloaded] load policy:
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
+     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
+     * [conserveMode], and [gpuOverloaded] load policy:
      * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
      *   [gpuOverloaded] drops anisotropy to `0f`.
      * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
-     * - Otherwise returns [requestedAnisotropyLevel] clamped to `0f..8f`.
+     * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
      */
     fun resolveAnisotropyLevel(
         requestedAnisotropyLevel: Float,
@@ -236,29 +179,8 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         conserveMode: Boolean = false,
         gpuOverloaded: Boolean = false,
-    ): Float {
-        if (
-            batterySaverEnabled ||
-            thermalThrottling ||
-            thermalTier == ThermalHeadroomTier.THROTTLED ||
-            deviceTier == DeviceTier.CONSTRAINED ||
-            conserveMode ||
-            gpuOverloaded
-        ) {
-            return MIN_ANISOTROPY_LEVEL
-        }
-        val base = clampAnisotropyLevel(requestedAnisotropyLevel)
-        return when (thermalTier) {
-            ThermalHeadroomTier.PRE_THROTTLE -> minOf(base, THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
-            else -> base
-        }
-    }
+    ): Float = resolveAnisotropyLevelImpl(requestedAnisotropyLevel = requestedAnisotropyLevel, batterySaverEnabled = batterySaverEnabled, thermalTier = thermalTier, thermalThrottling = thermalThrottling, deviceTier = deviceTier, conserveMode = conserveMode, gpuOverloaded = gpuOverloaded)
 
-    /**
-     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
-     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
-     * [conserveMode], and [gpuOverloaded] load policy.
-     */
     fun resolveAnisotropyLevel(
         preset: GraphicsPreset,
         batterySaverEnabled: Boolean = false,
@@ -328,31 +250,7 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         batterySaverEnabled: Boolean = false,
-    ): ShadowCasterThresholds = when {
-        batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> ShadowCasterThresholds(
-            maxDistanceMeters = SHADOW_CONSERVE_CASTER_DISTANCE,
-            tinyObjectRadiusMeters = SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
-            tinyObjectMaxDistanceMeters = SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
-        )
-
-        deviceTier == DeviceTier.CONSTRAINED -> ShadowCasterThresholds(
-            maxDistanceMeters = SHADOW_CONSTRAINED_CASTER_DISTANCE,
-            tinyObjectRadiusMeters = SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
-            tinyObjectMaxDistanceMeters = SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
-        )
-
-        budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> ShadowCasterThresholds(
-            maxDistanceMeters = SHADOW_BALANCED_CASTER_DISTANCE,
-            tinyObjectRadiusMeters = SHADOW_BALANCED_TINY_OBJECT_RADIUS,
-            tinyObjectMaxDistanceMeters = SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
-        )
-
-        else -> ShadowCasterThresholds(
-            maxDistanceMeters = SHADOW_MAX_CASTER_DISTANCE,
-            tinyObjectRadiusMeters = SHADOW_TINY_OBJECT_RADIUS,
-            tinyObjectMaxDistanceMeters = SHADOW_TINY_OBJECT_MAX_DISTANCE,
-        )
-    }
+    ): ShadowCasterThresholds = resolveShadowCasterThresholdsImpl(deviceTier = deviceTier, budgetTier = budgetTier, batterySaverEnabled = batterySaverEnabled)
     const val SCREEN_SIZE_CULL_MIN_PX_HIGH_END = 1.5f
     const val SCREEN_SIZE_CULL_MIN_PX_STANDARD = 2.0f
     const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f
@@ -511,179 +409,31 @@ object WorldRenderOptimization {
         cubemapCaptureActive: Boolean = false,
         terrainTriplanarRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).terrainTriplanarEnabled,
         volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
-    ): QualityPostOptionsProfile {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        // Publish #646: on software OpenGL ES renderers Filament's post-processing
-        // programs (FXAA, blitLow) abort the process at compile time, so treat the
-        // whole quality-post stage as throttled off there: SSAO/SSR/TAA/MSAA and
-        // the guard band all resolve off, which also closes every final-blit path
-        // (MSAA resolve, guard-band viewport mismatch, SSR/refraction history).
-        val throttled = batterySaverEnabled ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            !tierPolicy.allowHeavyPostAndAa ||
-            !postProcessingSupported
-        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val effectiveSsao = if (throttled || cubemapCaptureActive) SsaoQuality.OFF else ssaoQuality
-        val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
-            presetLevel = clampedPresetLevel,
-            ssrRequested = ssrEnabled && postProcessingSupported && !cubemapCaptureActive,
-            dynamicSkyIbl = dynamicSkyIbl,
-            batterySaver = batterySaverEnabled,
-            gpuOverloaded = gpuOverloaded,
-            thermalThrottling = thermalThrottling,
-            deviceTier = deviceTier,
-        )
-        val effectiveSsr = ssrPlan.enabled
-
-        val hdrColorBufferQuality = if (
-            !throttled &&
-            clampedPresetLevel >= GraphicsPreset.HIGH.level &&
-            tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
-        ) {
-            FilamentQualityLevel.HIGH
-        } else {
-            FilamentQualityLevel.MEDIUM
-        }
-
-        val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
-        val requiresPost = wantTaa || effectiveSsr
-
-        val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
-        val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
-            presetLevel = clampedPresetLevel,
-            taaRequested = wantTaa,
-            postProcessingActive = postProcessingActive,
-            dynamicResolutionActive = dynamicResolutionActive,
-            fsrUpscalingActive = fsrUpscalingActive,
-            motionVectorsEnabled = taaMotionVectorsEnabled,
-            batterySaver = batterySaverEnabled,
-            gpuOverloaded = gpuOverloaded,
-            thermalThrottling = thermalThrottling,
-            deviceTier = deviceTier,
-        )
-        val taaEnabled = taaPlan.enabled
-        val taaUpscalingEnabled = taaEnabled && taaPlan.upscaling > DISABLED_TAA_UPSCALING_FACTOR
-        val taaUpscalingFactor = taaPlan.upscaling
-        val taaFeedback = taaPlan.feedback
-        // FXAA is the lightweight AA kept under throttling, but it must never be
-        // enabled where Filament's FXAA program cannot compile: on software OpenGL ES
-        // renderers (SwiftShader/emulator) compilation aborts the whole process
-        // (Publish #645), so callers pass fxaaSupported = false there and the view
-        // falls back to AntiAliasing.NONE instead of crashing.
-        val fxaaEnabled = fxaaSupported && postProcessingSupported &&
-            antiAliasingMode == AntiAliasingMode.FXAA
-        val msaaSampleCount = when {
-            throttled -> 1
-            antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
-            wantTaa && !postProcessingActive -> 4
-            else -> 1
-        }
-
-        val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
-        val guardBandEnabled = !throttled && !cubemapCaptureActive && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
-        val ssaoResolution = when (effectiveSsao) {
-            SsaoQuality.HIGH -> 1.0f
-            SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
-        }
-        val ssaoUpsampling = if (ssaoEnabled && ssaoResolution < 1.0f) {
-            FilamentQualityLevel.HIGH
-        } else {
-            FilamentQualityLevel.LOW
-        }
-        val ssaoBentNormals = !throttled &&
-            effectiveSsao == SsaoQuality.HIGH &&
-            clampedPresetLevel >= GraphicsPreset.HIGH.level
-        val ssaoSsctEnabled = !throttled &&
-            effectiveSsao == SsaoQuality.HIGH &&
-            clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
-            deviceTier != DeviceTier.CONSTRAINED &&
-            !directionalContactShadowsActive
-        val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
-        val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
-        val triplanarBoundsPreset = if (presetForTriplanar.terrainTriplanarFadeEndMeters > 0f) {
-            presetForTriplanar
-        } else {
-            GraphicsPreset.HIGH
-        }
-        val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
-            triplanarBoundsPreset.terrainTriplanarFadeStartMeters
-        } else {
-            0f
-        }
-        val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
-            triplanarBoundsPreset.terrainTriplanarFadeEndMeters
-        } else {
-            0f
-        }
-        val cloudShadingTier = resolveCloudShadingTier(
-            presetLevel = clampedPresetLevel,
-            deviceTier = deviceTier,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalThrottling = thermalThrottling,
-            gpuOverloaded = gpuOverloaded,
-            postProcessingSupported = postProcessingSupported,
-            volumetricCloudsRequested = volumetricCloudsRequested,
-        )
-        val ssaoRadius = when (effectiveSsao) {
-            SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
-            SsaoQuality.MEDIUM -> 0.35f
-            SsaoQuality.HIGH -> 0.40f
-        }
-        val ssaoIntensity = when (effectiveSsao) {
-            SsaoQuality.OFF -> 0f
-            SsaoQuality.LOW -> 0.85f
-            SsaoQuality.MEDIUM -> 1.0f
-            SsaoQuality.HIGH -> 1.15f
-        }
-        val ssaoBilateralThreshold = when (effectiveSsao) {
-            SsaoQuality.OFF, SsaoQuality.MEDIUM -> 0.05f
-            SsaoQuality.LOW -> 0.08f
-            SsaoQuality.HIGH -> 0.04f
-        }
-
-        val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
-            postProcessingSupported = postProcessingSupported,
-            deviceTier = deviceTier,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalThrottling = thermalThrottling,
-            conserveMode = conserveMode,
-            hasRefractiveMaterials = hasRefractiveMaterials,
-        )
-
-        return QualityPostOptionsProfile(
-            fxaaEnabled = fxaaEnabled,
-            taaEnabled = taaEnabled,
-            msaaSampleCount = msaaSampleCount,
-            ssaoQuality = effectiveSsao,
-            ssaoEnabled = ssaoEnabled,
-            ssaoResolution = ssaoResolution,
-            ssaoRadius = ssaoRadius,
-            ssaoIntensity = ssaoIntensity,
-            ssaoBilateralThreshold = ssaoBilateralThreshold,
-            ssrEnabled = ssrPlan.enabled,
-            ssrThickness = ssrPlan.thickness,
-            ssrBias = ssrPlan.bias,
-            ssrMaxDistance = ssrPlan.maxDistance,
-            ssrStride = ssrPlan.stride,
-            requiresPostProcessing = requiresPost,
-            taaUpscalingEnabled = taaUpscalingEnabled,
-            taaUpscalingFactor = taaUpscalingFactor,
-            taaMotionVectorsEnabled = taaMotionVectorsEnabled,
-            taaFeedback = taaFeedback,
-            guardBandEnabled = guardBandEnabled,
-            hdrColorBufferQuality = hdrColorBufferQuality,
-            ssaoUpsampling = ssaoUpsampling,
-            ssaoBentNormals = ssaoBentNormals,
-            ssaoSsctEnabled = ssaoSsctEnabled,
-            terrainTriplanarEnabled = terrainTriplanarEnabled,
-            terrainTriplanarFadeStartMeters = terrainTriplanarFadeStartMeters,
-            terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
-            cloudShadingTier = cloudShadingTier,
-            taaPlan = taaPlan,
-            screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
-        )
-    }
+    ): QualityPostOptionsProfile = resolveQualityPostOptionsImpl(
+        antiAliasingMode = antiAliasingMode,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        dynamicSkyIbl = dynamicSkyIbl,
+        postProcessingActive = postProcessingActive,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        dynamicResolutionActive = dynamicResolutionActive,
+        fsrUpscalingActive = fsrUpscalingActive,
+        bloomEnabled = bloomEnabled,
+        deviceTier = deviceTier,
+        gpuOverloaded = gpuOverloaded,
+        presetLevel = presetLevel,
+        motionVectorsSupported = motionVectorsSupported,
+        stereoActive = stereoActive,
+        fxaaSupported = fxaaSupported,
+        postProcessingSupported = postProcessingSupported,
+        directionalContactShadowsActive = directionalContactShadowsActive,
+        conserveMode = conserveMode,
+        hasRefractiveMaterials = hasRefractiveMaterials,
+        cubemapCaptureActive = cubemapCaptureActive,
+        terrainTriplanarRequested = terrainTriplanarRequested,
+        volumetricCloudsRequested = volumetricCloudsRequested,
+    )
 
     /**
      * Resolve the cloud shading tier (`uCloudQuality` in `materials/clouds.mat`) from the active
@@ -703,14 +453,7 @@ object WorldRenderOptimization {
         gpuOverloaded: Boolean = false,
         postProcessingSupported: Boolean = true,
         volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
-    ): CloudShadingTier = resolveCloudShadingTierImpl(
-        deviceTier = deviceTier,
-        batterySaverEnabled = batterySaverEnabled,
-        thermalThrottling = thermalThrottling,
-        gpuOverloaded = gpuOverloaded,
-        postProcessingSupported = postProcessingSupported,
-        volumetricCloudsRequested = volumetricCloudsRequested,
-    )
+    ): CloudShadingTier = resolveCloudShadingTierImpl(presetLevel = presetLevel, deviceTier = deviceTier, batterySaverEnabled = batterySaverEnabled, thermalThrottling = thermalThrottling, gpuOverloaded = gpuOverloaded, postProcessingSupported = postProcessingSupported, volumetricCloudsRequested = volumetricCloudsRequested)
 
     /**
      * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
@@ -720,7 +463,7 @@ object WorldRenderOptimization {
     fun resolveEffectiveViewSsrEnabled(
         profileSsrEnabled: Boolean,
         usesLowTierLitMaterials: Boolean,
-    ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
+    ): Boolean = resolveEffectiveViewSsrEnabledImpl(profileSsrEnabled = profileSsrEnabled, usesLowTierLitMaterials = usesLowTierLitMaterials)
 
     /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
@@ -732,16 +475,7 @@ object WorldRenderOptimization {
         colorGradingTemporalDitheringEnabled: Boolean,
         cubemapCaptureActive: Boolean = false,
         sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
-    ): FilamentDithering = if (
-        !cubemapCaptureActive &&
-        sharedViewDithering == FilamentDithering.TEMPORAL &&
-        viewQualityDithering == FilamentDithering.TEMPORAL &&
-        colorGradingTemporalDitheringEnabled
-    ) {
-        FilamentDithering.TEMPORAL
-    } else {
-        FilamentDithering.NONE
-    }
+    ): FilamentDithering = resolveViewDitheringImpl(viewQualityDithering = viewQualityDithering, colorGradingTemporalDitheringEnabled = colorGradingTemporalDitheringEnabled, cubemapCaptureActive = cubemapCaptureActive, sharedViewDithering = sharedViewDithering)
 
     /**
      * Return `true` when [cubemapPoseOverride] transitions across the null/non-null boundary
@@ -751,7 +485,7 @@ object WorldRenderOptimization {
     fun shouldMarkQualityPostDirtyOnCubemapTransition(
         previousPose: CameraPose?,
         nextPose: CameraPose?,
-    ): Boolean = (previousPose == null) != (nextPose == null)
+    ): Boolean = shouldMarkQualityPostDirtyOnCubemapTransitionImpl(previousPose = previousPose, nextPose = nextPose)
 
     /**
      * Resolve whether Filament's main View post-processing stage should be enabled for the active
@@ -768,14 +502,7 @@ object WorldRenderOptimization {
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
         postProcessingSupported: Boolean = true,
-    ): Boolean = postProcessingSupported && (
-        bloomEnabled ||
-            colorGradingActive ||
-            dofEnabled ||
-            taaOrSsrRequired ||
-            filamentViewRequiresPostProcessing ||
-            linearOutputRequiresSrgbEncode
-        )
+    ): Boolean = resolveMainViewPostProcessingEnabledImpl(bloomEnabled = bloomEnabled, colorGradingActive = colorGradingActive, dofEnabled = dofEnabled, taaOrSsrRequired = taaOrSsrRequired, filamentViewRequiresPostProcessing = filamentViewRequiresPostProcessing, linearOutputRequiresSrgbEncode = linearOutputRequiresSrgbEncode, postProcessingSupported = postProcessingSupported)
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -788,13 +515,7 @@ object WorldRenderOptimization {
     fun resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters: Float,
         drawDistanceScale: Float,
-    ): Float {
-        val clampedUser = clampDrawDistance(userDrawDistanceMeters)
-        val safeScale = drawDistanceScale.coerceIn(0.1f, 1.0f)
-        if (safeScale >= 0.999f) return clampedUser
-        val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
-        return (clampedUser * safeScale).coerceAtLeast(floor)
-    }
+    ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
 
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
@@ -806,13 +527,7 @@ object WorldRenderOptimization {
     fun resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects: Int,
         drawnObjectsScale: Float,
-    ): Int {
-        val clampedUser = clampMaxObjects(userMaxDrawnObjects)
-        val safeScale = if (drawnObjectsScale.isNaN()) 1.0f else drawnObjectsScale.coerceIn(0.1f, 1.0f)
-        if (safeScale >= 0.999f) return clampedUser
-        val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
-        return (clampedUser * safeScale).roundToInt().coerceAtLeast(floor)
-    }
+    ): Int = resolveEffectiveMaxDrawnObjectsImpl(userMaxDrawnObjects = userMaxDrawnObjects, drawnObjectsScale = drawnObjectsScale)
 
     /**
      * Resolve the active runtime Avatar Rendering Cost (ARC) ceiling from the user's configured
@@ -830,31 +545,7 @@ object WorldRenderOptimization {
         userMaxAvatarComplexity: Int,
         avatarComplexityScale: Float,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): Int {
-        if (userMaxAvatarComplexity <= 0 && deviceTier != DeviceTier.CONSTRAINED) return 0
-        val tierCapped = if (userMaxAvatarComplexity <= 0) {
-            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity
-        } else {
-            val clampedUser = userMaxAvatarComplexity.coerceIn(
-                AvatarComplexity.MIN_COMPLEXITY_LIMIT,
-                AvatarComplexity.MAX_COMPLEXITY_LIMIT,
-            )
-            if (deviceTier == DeviceTier.CONSTRAINED) {
-                minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
-            } else {
-                clampedUser
-            }
-        }
-        val safeScale = if (avatarComplexityScale.isNaN()) {
-            1.0f
-        } else {
-            avatarComplexityScale.coerceIn(0.1f, 1.0f)
-        }
-        if (safeScale >= 0.999f) return tierCapped
-        return (tierCapped * safeScale)
-            .roundToInt()
-            .coerceAtLeast(AvatarComplexity.MIN_COMPLEXITY_LIMIT)
-    }
+    ): Int = resolveEffectiveMaxAvatarComplexityImpl(userMaxAvatarComplexity = userMaxAvatarComplexity, avatarComplexityScale = avatarComplexityScale, deviceTier = deviceTier)
 
     /**
      * Recompute the effective ARC ceiling and invoke [onChanged] when it differs from
@@ -887,12 +578,7 @@ object WorldRenderOptimization {
     fun resolveEffectiveLodFactor(
         userLodFactor: Float,
         lodScaleMultiplier: Float,
-    ): Float {
-        val clampedUser = clampLodFactor(userLodFactor)
-        val safeScale = if (lodScaleMultiplier.isNaN()) 1.0f else lodScaleMultiplier.coerceIn(0.1f, 1.0f)
-        if (safeScale >= 0.999f) return clampedUser
-        return (clampedUser * safeScale).coerceAtLeast(0.25f)
-    }
+    ): Float = resolveEffectiveLodFactorImpl(userLodFactor = userLodFactor, lodScaleMultiplier = lodScaleMultiplier)
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -915,88 +601,17 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         batterySaverEnabled: Boolean = false,
-    ): Boolean {
-        if (hud) return false
-        if (!drawDistanceMeters.isFinite() || drawDistanceMeters <= 0f || !distanceMeters.isFinite()) {
-            return false
-        }
-        val thresholds = resolveShadowCasterThresholds(
-            deviceTier = deviceTier,
-            budgetTier = budgetTier,
-            batterySaverEnabled = batterySaverEnabled,
-        )
-        val maxShadowDist = minOf(drawDistanceMeters * SHADOW_DRAW_DISTANCE_FACTOR, thresholds.maxDistanceMeters)
-        if (obj.isAvatar) return distanceMeters <= maxShadowDist
-        if (distanceMeters > maxShadowDist) return false
-        if (boundingRadiusMeters >= 0f &&
-            boundingRadiusMeters < thresholds.tinyObjectRadiusMeters &&
-            distanceMeters > thresholds.tinyObjectMaxDistanceMeters
-        ) {
-            return false
-        }
-        val te = obj.textures
-        if (obj.pcode == PCode.PRIM && (te != null || pbrAlphaModeForFace != null)) {
-            val defaultAlpha = te?.default?.color?.getOrElse(3) { 1f } ?: 1f
-            val explicit = te?.explicitFaces.orEmpty()
-            val materialCount = obj.materialIds.size
-
-            fun legacyFaceShadowing(faceIndex: Int): Boolean {
-                val alpha = te?.face(faceIndex)?.color?.getOrElse(3) { 1f } ?: 1f
-                return alpha >= SHADOW_MIN_OPAQUE_ALPHA
-            }
-
-            fun faceShadowing(faceIndex: Int): Boolean {
-                val pbrMode = pbrAlphaModeForFace?.invoke(faceIndex)
-                return if (pbrMode != null) {
-                    pbrMode != AlphaMode.BLEND
-                } else {
-                    legacyFaceShadowing(faceIndex)
-                }
-            }
-
-            val hasShadowingFace = when {
-                materialCount > 0 -> {
-                    var found = false
-                    for (idx in 0 until materialCount) {
-                        if (faceShadowing(idx)) {
-                            found = true
-                            break
-                        }
-                    }
-                    if (!found && explicit.isNotEmpty()) {
-                        found = explicit.any { idx -> idx >= materialCount && faceShadowing(idx) }
-                    }
-                    found
-                }
-
-                pbrAlphaModeForFace == null -> {
-                    if (explicit.isEmpty()) {
-                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
-                    } else {
-                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx -> legacyFaceShadowing(idx) }
-                    }
-                }
-
-                explicit.isEmpty() -> faceShadowing(0)
-
-                else -> {
-                    if (explicit.any { idx -> faceShadowing(idx) }) {
-                        true
-                    } else {
-                        val defaultProbeFace = (0..explicit.size).first { it !in explicit }
-                        val defaultPbrMode = pbrAlphaModeForFace(defaultProbeFace)
-                        if (defaultPbrMode != null) {
-                            defaultPbrMode != AlphaMode.BLEND
-                        } else {
-                            defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
-                        }
-                    }
-                }
-            }
-            if (!hasShadowingFace) return false
-        }
-        return true
-    }
+    ): Boolean = shouldCastShadowsImpl(
+        obj = obj,
+        hud = hud,
+        distanceMeters = distanceMeters,
+        boundingRadiusMeters = boundingRadiusMeters,
+        drawDistanceMeters = drawDistanceMeters,
+        pbrAlphaModeForFace = pbrAlphaModeForFace,
+        deviceTier = deviceTier,
+        budgetTier = budgetTier,
+        batterySaverEnabled = batterySaverEnabled,
+    )
 
     /**
      * Resolve the minimum projected screen-space diameter (in pixels) below which distant world
@@ -1012,20 +627,7 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         batterySaverEnabled: Boolean = false,
-    ): Float {
-        if (batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED) {
-            return SCREEN_SIZE_CULL_MIN_PX_THROTTLED
-        }
-        val tierBase = when (deviceTier) {
-            DeviceTier.HIGH_END -> SCREEN_SIZE_CULL_MIN_PX_HIGH_END
-            DeviceTier.STANDARD -> SCREEN_SIZE_CULL_MIN_PX_STANDARD
-            DeviceTier.CONSTRAINED -> SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED
-        }
-        return when (thermalTier) {
-            ThermalHeadroomTier.PRE_THROTTLE -> maxOf(tierBase, SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE)
-            else -> tierBase
-        }
-    }
+    ): Float = resolveScreenSizeCullMinPxImpl(deviceTier = deviceTier, thermalTier = thermalTier, batterySaverEnabled = batterySaverEnabled)
 
     /** Resolved CPU and GPU avatar skinning cutoff distances for the active device, budget, and power state. */
     data class AvatarSkinDistances(
@@ -1059,51 +661,13 @@ object WorldRenderOptimization {
         drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
         baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
         baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
-    ): AvatarSkinDistances {
-        val safeBaseCpu = if (baseCpuDistanceMeters.isFinite()) {
-            baseCpuDistanceMeters.coerceAtLeast(0f)
-        } else {
-            AVATAR_SKIN_BASE_CPU_DISTANCE_METERS
-        }
-        val safeBaseGpu = if (baseGpuDistanceMeters.isFinite()) {
-            baseGpuDistanceMeters.coerceAtLeast(safeBaseCpu)
-        } else {
-            maxOf(AVATAR_SKIN_BASE_GPU_DISTANCE_METERS, safeBaseCpu)
-        }
-        val safeDrawDistance = if (drawDistanceMeters.isFinite()) {
-            drawDistanceMeters.coerceAtLeast(0f)
-        } else {
-            safeBaseGpu
-        }
-        var scale = 1.0f
-        if (deviceTier == DeviceTier.CONSTRAINED) {
-            scale *= AVATAR_SKIN_CONSTRAINED_SCALE
-        }
-        if (budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
-            scale *= AVATAR_SKIN_CONSERVE_SCALE
-        }
-        if (batterySaverEnabled) {
-            scale *= AVATAR_SKIN_BATTERY_SAVER_SCALE
-        }
-        val cpuFloor = minOf(AVATAR_SKIN_MIN_CPU_DISTANCE_METERS, safeBaseCpu, safeDrawDistance)
-        val gpuFloor = minOf(AVATAR_SKIN_MIN_GPU_DISTANCE_METERS, safeBaseGpu, safeDrawDistance)
-        val cpu = (safeBaseCpu * scale).coerceAtLeast(cpuFloor).coerceAtMost(safeDrawDistance)
-        val gpu = (safeBaseGpu * scale).coerceAtLeast(gpuFloor).coerceAtMost(safeDrawDistance)
-        return AvatarSkinDistances(
-            cpuDistanceMeters = cpu,
-            gpuDistanceMeters = maxOf(gpu, cpu),
-        )
-    }
+    ): AvatarSkinDistances = resolveAvatarSkinDistancesImpl(deviceTier = deviceTier, budgetTier = budgetTier, batterySaverEnabled = batterySaverEnabled, drawDistanceMeters = drawDistanceMeters, baseCpuDistanceMeters = baseCpuDistanceMeters, baseGpuDistanceMeters = baseGpuDistanceMeters)
 
     /**
      * Resolve the minimum dynamic-resolution scale factor for Filament's `DynamicResolutionOptions`.
      * Lower draw/object budgets scale slightly more aggressively under GPU load.
      */
-    fun dynamicResolutionMinScale(drawDistanceMeters: Float, maxDrawnObjects: Int): Float = when {
-        drawDistanceMeters <= 104f || maxDrawnObjects <= 750 -> 0.60f
-        drawDistanceMeters >= 220f && maxDrawnObjects >= 1600 -> 0.80f
-        else -> DEFAULT_DYNAMIC_RES_MIN_SCALE
-    }
+    fun dynamicResolutionMinScale(drawDistanceMeters: Float, maxDrawnObjects: Int): Float = dynamicResolutionMinScaleImpl(drawDistanceMeters = drawDistanceMeters, maxDrawnObjects = maxDrawnObjects)
 
     /**
      * Resolve the active 3D render resolution profile for Filament.
@@ -1131,98 +695,7 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
         dynamicResolutionSupported: Boolean = true,
-    ): RenderResolutionProfile {
-        // Publish #646: dynamic-resolution upscaling schedules Filament's
-        // blitLow/SGSR/FSR post-processing programs, which abort on software
-        // OpenGL ES renderers; render at native scale there instead. This gate
-        // wins over PiP, thermal, battery, tier-forced, and governor scaling.
-        if (!dynamicResolutionSupported) {
-            return RenderResolutionProfile(
-                enabled = false,
-                minScale = 1.0f,
-                maxScale = 1.0f,
-                highQualityUpscaling = false,
-                capOptionalPostFx = true,
-            )
-        }
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val tierConstrained = tierPolicy.forceDynamicResolution
-        val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
-        val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
-        val tierBaseMin = if (tierConstrained) minOf(baseMin, tierPolicy.dynamicResMinScale) else baseMin
-        val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
-        return when {
-            pictureInPictureMode -> RenderResolutionProfile(
-                enabled = true,
-                minScale = PIP_MIN_RES_SCALE,
-                maxScale = minOf(PIP_MAX_RES_SCALE, tierPolicy.dynamicResMaxScale),
-                highQualityUpscaling = false,
-                capOptionalPostFx = true,
-            )
-
-            effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED -> {
-                val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax, tierPolicy.dynamicResMaxScale)
-                val effectiveMin = minOf(
-                    THERMAL_PROTECT_MIN_RES_SCALE,
-                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: THERMAL_PROTECT_MIN_RES_SCALE,
-                ).coerceAtMost(effectiveMax)
-                RenderResolutionProfile(
-                    enabled = true,
-                    minScale = effectiveMin,
-                    maxScale = effectiveMax,
-                    highQualityUpscaling = false,
-                    capOptionalPostFx = true,
-                )
-            }
-
-            thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
-                val effectiveMax = minOf(THERMAL_PRE_THROTTLE_MAX_RES_SCALE, clampedGovMax, tierPolicy.dynamicResMaxScale)
-                val effectiveMin = minOf(
-                    tierBaseMin,
-                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
-                ).coerceAtMost(effectiveMax)
-                RenderResolutionProfile(
-                    enabled = true,
-                    minScale = effectiveMin,
-                    maxScale = effectiveMax,
-                    highQualityUpscaling = tierPolicy.allowHighQualityUpscaling &&
-                        effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
-                    capOptionalPostFx = true,
-                )
-            }
-
-            tierConstrained -> {
-                val effectiveMax = minOf(clampedGovMax, tierPolicy.dynamicResMaxScale)
-                val effectiveMin = minOf(
-                    tierBaseMin,
-                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
-                ).coerceAtMost(effectiveMax)
-                RenderResolutionProfile(
-                    enabled = true,
-                    minScale = effectiveMin,
-                    maxScale = effectiveMax,
-                    highQualityUpscaling = tierPolicy.allowHighQualityUpscaling,
-                    capOptionalPostFx = tierPolicy.capOptionalPostFx,
-                )
-            }
-
-            else -> {
-                val governorScalingActive = clampedGovMax < 0.999f
-                val effectiveMin = if (governorScalingActive && governorMinScale != null) {
-                    minOf(baseMin, governorMinScale.coerceIn(0.50f, clampedGovMax))
-                } else {
-                    baseMin.coerceAtMost(clampedGovMax)
-                }
-                RenderResolutionProfile(
-                    enabled = dynamicResolutionEnabled || governorScalingActive,
-                    minScale = effectiveMin,
-                    maxScale = clampedGovMax,
-                    highQualityUpscaling = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE,
-                    capOptionalPostFx = governorScalingActive,
-                )
-            }
-        }
-    }
+    ): RenderResolutionProfile = resolveRenderResolutionProfileImpl(dynamicResolutionEnabled = dynamicResolutionEnabled, drawDistanceMeters = drawDistanceMeters, maxDrawnObjects = maxDrawnObjects, batterySaverEnabled = batterySaverEnabled, pictureInPictureMode = pictureInPictureMode, thermalTier = thermalTier, governorMaxScale = governorMaxScale, governorMinScale = governorMinScale, deviceTier = deviceTier, gameMode = gameMode, dynamicResolutionSupported = dynamicResolutionSupported)
 
     /**
      * Pure frame-pacing gate for [android.view.Choreographer.FrameCallback].
@@ -1237,17 +710,13 @@ object WorldRenderOptimization {
         lastRenderedFrameNanos: Long,
         batterySaverEnabled: Boolean,
         capturingCubemap: Boolean = false,
-    ): Boolean {
-        if (!batterySaverEnabled || capturingCubemap || lastRenderedFrameNanos == 0L) return true
-        val elapsedNs = frameTimeNanos - lastRenderedFrameNanos
-        if (elapsedNs < 0L) return true
-        return elapsedNs >= (BATTERY_SAVER_FRAME_INTERVAL_NS - BATTERY_SAVER_FRAME_TOLERANCE_NS)
-    }
+    ): Boolean = shouldRenderFrameImpl(frameTimeNanos = frameTimeNanos, lastRenderedFrameNanos = lastRenderedFrameNanos, batterySaverEnabled = batterySaverEnabled, capturingCubemap = capturingCubemap)
 
     /**
      * Detect which SL [GraphicsPreset] matches the current settings for [scope], or `null` if
-     * customized. When [excludeAntiAliasing] is `true` (active OpenGL ES backend where
-     * anti-aliasing is a no-op), `antiAliasingMode` is ignored for preset matching.
+     * customized. Under [GraphicsPresetApplyScope.ALL], all 24 [GraphicsQualitySnapshot] fields
+     * are evaluated; under [GraphicsPresetApplyScope.WORLD_ONLY], only the 20 world fields are
+     * compared; under [GraphicsPresetApplyScope.AVATAR_ONLY], only the 4 avatar fields are compared.
      */
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
@@ -1260,12 +729,7 @@ object WorldRenderOptimization {
     )
 
     /**
-     * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
-     * customized. Runtime rendering paths must use `GraphicsQualitySnapshot.basePresetLevel`
-     * instead of calling this heuristic.
-     *
-     * When [excludeAntiAliasing] is `true` (OpenGL ES active), the no-op `antiAliasingMode`
-     * setting is excluded from the distance score.
+     * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
      */
     fun nearestPresetLevel(
         snapshot: GraphicsQualitySnapshot,
@@ -1289,13 +753,7 @@ object WorldRenderOptimization {
         isBodyAttachment: Boolean,
         isSelfAttachment: Boolean,
         distSq: Float,
-    ): Int {
-        if (isSelfAvatar || isSelfAttachment) return 0
-        if ((isAvatar || isBodyAttachment) && distSq <= PRIORITY_AVATAR_RANGE_METERS * PRIORITY_AVATAR_RANGE_METERS) {
-            return 1
-        }
-        return 2
-    }
+    ): Int = avatarStreamingPriorityTierImpl(isAvatar = isAvatar, isSelfAvatar = isSelfAvatar, isBodyAttachment = isBodyAttachment, isSelfAttachment = isSelfAttachment, distSq = distSq)
 
     /** Scene-sync polling interval: faster while meshes or textures are still streaming in. */
     fun syncIntervalNanos(hasPendingStreams: Boolean): Long = if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
@@ -1311,6 +769,7 @@ object WorldRenderOptimization {
         MASKED_LIT,
         BLEND_LIT,
         REFRACTIVE_LIT,
+        REFRACTIVE_THIN_LIT,
         UNLIT_OPAQUE,
         UNLIT_MASK,
         UNLIT_BLEND,
@@ -1343,35 +802,8 @@ object WorldRenderOptimization {
         isUnlit: Boolean = false,
         transmissionFactor: Float = 0f,
         allowLitRefraction: Boolean = false,
-    ): FilamentFaceShader {
-        if (hud) {
-            return when {
-                resolvedAlpha.isBlended -> FilamentFaceShader.UNLIT_BLEND
-                resolvedAlpha.isMasked -> FilamentFaceShader.UNLIT_MASK
-                else -> FilamentFaceShader.UNLIT_OPAQUE
-            }
-        }
-        val canUseRefractive = !fullbright && !isUnlit && allowLit && allowLitRefraction &&
-            transmissionFactor.isFinite() && transmissionFactor > 0f
-        return when (resolvedAlpha.kind) {
-            ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
-
-            ResolvedAlphaKind.OPAQUE -> when {
-                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
-                fullbright || isUnlit || !allowLit -> FilamentFaceShader.UNLIT_OPAQUE
-                else -> FilamentFaceShader.OPAQUE_LIT
-            }
-
-            ResolvedAlphaKind.MASK ->
-                if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
-
-            ResolvedAlphaKind.BLEND -> when {
-                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
-                !fullbright && !isUnlit && allowLit && allowLitBlend -> FilamentFaceShader.BLEND_LIT
-                else -> FilamentFaceShader.UNLIT_BLEND
-            }
-        }
-    }
+        thicknessFactor: Float = 0f,
+    ): FilamentFaceShader = selectFilamentFaceShaderImpl(resolvedAlpha = resolvedAlpha, fullbright = fullbright, glow = glow, hud = hud, allowLitBlend = allowLitBlend, allowLit = allowLit, isUnlit = isUnlit, transmissionFactor = transmissionFactor, allowLitRefraction = allowLitRefraction, thicknessFactor = thicknessFactor)
 
     /**
      * Whether a single rigged mesh face requires CPU skinning.
@@ -1398,35 +830,7 @@ object WorldRenderOptimization {
         hasBlendSkinnedShader: Boolean = true,
         allowLitBlend: Boolean = true,
         isUnlit: Boolean = false,
-    ): Boolean {
-        val resolvedAlpha = AlphaResolver.resolve(
-            hud = false,
-            isInvisibleTexture = isInvisible,
-            faceAlpha = alpha,
-            isBom = isBom,
-            textureHasAlpha = textureHasAlpha,
-            textureFullyTransparent = textureFullyTransparent,
-            pbrAlphaMode = alphaMode,
-            pbrAlphaCutoff = pbrAlphaCutoff,
-            legacyAlphaMode = legacyAlphaMode,
-            legacyAlphaCutoff = legacyAlphaCutoff,
-        )
-        return when (
-            selectFilamentFaceShader(
-                resolvedAlpha,
-                fullbright = fullbright,
-                glow = glow,
-                hud = false,
-                allowLitBlend = allowLitBlend,
-                isUnlit = isUnlit,
-            )
-        ) {
-            FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
-            FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
-            FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
-            FilamentFaceShader.OPAQUE_LIT -> false
-        }
-    }
+    ): Boolean = faceRequiresCpuSkinningImpl(fullbright = fullbright, alpha = alpha, isInvisible = isInvisible, isBom = isBom, textureHasAlpha = textureHasAlpha, textureFullyTransparent = textureFullyTransparent, alphaMode = alphaMode, glow = glow, hasMaskedSkinnedShader = hasMaskedSkinnedShader, hasUnlitSkinnedShader = hasUnlitSkinnedShader, legacyAlphaMode = legacyAlphaMode, legacyAlphaCutoff = legacyAlphaCutoff, pbrAlphaCutoff = pbrAlphaCutoff, hasBlendSkinnedShader = hasBlendSkinnedShader, allowLitBlend = allowLitBlend, isUnlit = isUnlit)
 
     /**
      * Resolved Filament entity render priority and water-reflection caster layer mask derived
@@ -1445,6 +849,7 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    const val SHADER_PATH_PRIM_LIT_REFRACT_THIN = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
@@ -1473,10 +878,7 @@ object WorldRenderOptimization {
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitBlendReady: Boolean = true,
-    ): Boolean = !batterySaverActive &&
-        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowLitBlend &&
-        primLitBlendReady
+    ): Boolean = isLitBlendAllowedImpl(batterySaverActive = batterySaverActive, budgetTier = budgetTier, tierPolicy = tierPolicy, primLitBlendReady = primLitBlendReady)
 
     /**
      * Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is
@@ -1494,12 +896,7 @@ object WorldRenderOptimization {
         primBlend2PassReady: Boolean = true,
         primLitBlend2PassReady: Boolean = true,
         litBlendAllowed: Boolean = true,
-    ): Boolean = !batterySaverActive &&
-        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowTwoPassBlend &&
-        thermalPressure == ThermalPressure.NONE &&
-        primBlend2PassReady &&
-        (!litBlendAllowed || primLitBlend2PassReady)
+    ): Boolean = isTwoPassBlendAllowedImpl(batterySaverActive = batterySaverActive, budgetTier = budgetTier, tierPolicy = tierPolicy, thermalPressure = thermalPressure, primBlend2PassReady = primBlend2PassReady, primLitBlend2PassReady = primLitBlend2PassReady, litBlendAllowed = litBlendAllowed)
 
     /**
      * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
@@ -1512,14 +909,8 @@ object WorldRenderOptimization {
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitRefractReady: Boolean = true,
         thermalThrottling: Boolean = false,
-    ): Boolean = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
-        postProcessingSupported = postProcessingSupported,
-        deviceTier = tierPolicy.tier,
-        batterySaverEnabled = batterySaverActive,
-        thermalThrottling = thermalThrottling,
-        conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        hasRefractiveMaterials = primLitRefractReady,
-    ) && tierPolicy.allowScreenSpaceRefraction
+        primLitRefractThinReady: Boolean = primLitRefractReady,
+    ): Boolean = isLitRefractionAllowedImpl(postProcessingSupported = postProcessingSupported, batterySaverActive = batterySaverActive, budgetTier = budgetTier, tierPolicy = tierPolicy, primLitRefractReady = primLitRefractReady, thermalThrottling = thermalThrottling, primLitRefractThinReady = primLitRefractThinReady)
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
@@ -1532,11 +923,7 @@ object WorldRenderOptimization {
         batterySaverActive: Boolean = false,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         thermalThrottling: Boolean = false,
-    ): Boolean = tierPolicy.allowAvatarSkinSubsurface &&
-        materialReady &&
-        !batterySaverActive &&
-        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        !thermalThrottling
+    ): Boolean = isAvatarSkinSubsurfaceAllowedImpl(tierPolicy = tierPolicy, materialReady = materialReady, batterySaverActive = batterySaverActive, budgetTier = budgetTier, thermalThrottling = thermalThrottling)
 
     /**
      * Whether attaching the optional or tier-deferred material [materialName] via
@@ -1557,18 +944,7 @@ object WorldRenderOptimization {
         extTwoPassMaterialReady: Boolean = extMaterialReady,
         extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
         extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
-    ): String = selectLitExtShaderPathImpl(
-        baseShaderPath,
-        hasExtendedTexture,
-        extMaterialReady,
-        hasAnisotropyTexture,
-        extProbeMaterialReady,
-        hasActiveProjector,
-        extProjMaterialReady,
-        extTwoPassMaterialReady,
-        extProbeTwoPassMaterialReady,
-        extProjTwoPassMaterialReady,
-    )
+    ): String = selectLitExtShaderPathImpl(baseShaderPath = baseShaderPath, hasExtendedTexture = hasExtendedTexture, extMaterialReady = extMaterialReady, hasAnisotropyTexture = hasAnisotropyTexture, extProbeMaterialReady = extProbeMaterialReady, hasActiveProjector = hasActiveProjector, extProjMaterialReady = extProjMaterialReady, extTwoPassMaterialReady = extTwoPassMaterialReady, extProbeTwoPassMaterialReady = extProbeTwoPassMaterialReady, extProjTwoPassMaterialReady = extProjTwoPassMaterialReady)
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
@@ -1635,68 +1011,7 @@ object WorldRenderOptimization {
         shaderPaths: Array<String>,
         isMirror: Boolean = false,
         hud: Boolean = false,
-    ): SplitRenderablePlan {
-        if (hud) {
-            return SplitRenderablePlan(
-                primaryFaceIndices = IntArray(shaderPaths.size) { it },
-                blendFaceIndices = IntArray(0),
-                isMixed = false,
-                primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
-                primaryWaterLayerMaskValues = null,
-                blendPriority = null,
-                blendWaterLayerMaskValues = null,
-            )
-        }
-        var blendCount = 0
-        for (path in shaderPaths) {
-            if (isBlendShaderPath(path)) blendCount++
-        }
-        val opaqueCount = shaderPaths.size - blendCount
-        return when {
-            opaqueCount > 0 && blendCount > 0 -> {
-                val opaqueIndices = IntArray(opaqueCount)
-                val blendIndices = IntArray(blendCount)
-                var oIdx = 0
-                var bIdx = 0
-                for (i in shaderPaths.indices) {
-                    if (isBlendShaderPath(shaderPaths[i])) {
-                        blendIndices[bIdx++] = i
-                    } else {
-                        opaqueIndices[oIdx++] = i
-                    }
-                }
-                SplitRenderablePlan(
-                    primaryFaceIndices = opaqueIndices,
-                    blendFaceIndices = blendIndices,
-                    isMixed = true,
-                    primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
-                    primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.CASTER_LAYER_VALUES,
-                    blendPriority = FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
-                    blendWaterLayerMaskValues = WaterRenderLayers.NON_CASTER_LAYER_VALUES,
-                )
-            }
-
-            blendCount > 0 -> SplitRenderablePlan(
-                primaryFaceIndices = IntArray(shaderPaths.size) { it },
-                blendFaceIndices = IntArray(0),
-                isMixed = false,
-                primaryPriority = FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
-                primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.NON_CASTER_LAYER_VALUES,
-                blendPriority = null,
-                blendWaterLayerMaskValues = null,
-            )
-
-            else -> SplitRenderablePlan(
-                primaryFaceIndices = IntArray(shaderPaths.size) { it },
-                blendFaceIndices = IntArray(0),
-                isMixed = false,
-                primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
-                primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.CASTER_LAYER_VALUES,
-                blendPriority = null,
-                blendWaterLayerMaskValues = null,
-            )
-        }
-    }
+    ): SplitRenderablePlan = resolveSplitRenderablePlanImpl(shaderPaths = shaderPaths, isMirror = isMirror, hud = hud)
 
     /**
      * Pure-Kotlin lifecycle synchronizer shared by `WorldRenderer`, `AvatarRenderer`, and JVM
@@ -1729,56 +1044,20 @@ object WorldRenderOptimization {
             updatePriorityAndLayer: (entity: Int, priority: Int, waterLayerMaskValues: Int?) -> Unit,
             applyCompanionTransform: (Int) -> Unit,
             syncSkinningBones: (Int) -> Unit,
-        ): SyncResult {
-            val partitionChanged = !plan.matchesPartition(currentPrimaryFaceIndices, currentBlendFaceIndices) ||
-                (plan.isMixed && currentBlendEntity == 0) ||
-                (!plan.isMixed && currentBlendEntity != 0)
-            if (!partitionChanged) {
-                updatePriorityAndLayer(primaryEntity, plan.primaryPriority, plan.primaryWaterLayerMaskValues)
-                if (currentBlendEntity != 0 && plan.blendPriority != null) {
-                    updatePriorityAndLayer(currentBlendEntity, plan.blendPriority, plan.blendWaterLayerMaskValues)
-                }
-                return SyncResult(
-                    blendEntity = currentBlendEntity,
-                    primaryFaceIndices = currentPrimaryFaceIndices,
-                    blendFaceIndices = currentBlendFaceIndices,
-                    rebuilt = false,
-                )
-            }
-            var nextBlendEntity = currentBlendEntity
-            if (!plan.isMixed && nextBlendEntity != 0) {
-                destroyCompanionEntity(nextBlendEntity)
-                nextBlendEntity = 0
-            }
-            rebuildRenderable(
-                primaryEntity,
-                plan.primaryFaceIndices,
-                plan.primaryPriority,
-                plan.primaryWaterLayerMaskValues,
-                !hiddenInScene,
-            )
-            syncSkinningBones(primaryEntity)
-            if (plan.isMixed) {
-                if (nextBlendEntity == 0) {
-                    nextBlendEntity = createCompanionEntity()
-                    applyCompanionTransform(nextBlendEntity)
-                }
-                rebuildRenderable(
-                    nextBlendEntity,
-                    plan.blendFaceIndices,
-                    plan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
-                    plan.blendWaterLayerMaskValues,
-                    !hiddenInScene,
-                )
-                syncSkinningBones(nextBlendEntity)
-            }
-            return SyncResult(
-                blendEntity = nextBlendEntity,
-                primaryFaceIndices = plan.primaryFaceIndices,
-                blendFaceIndices = plan.blendFaceIndices,
-                rebuilt = true,
-            )
-        }
+        ): SyncResult = syncDrawnSplitImpl(
+            primaryEntity = primaryEntity,
+            currentBlendEntity = currentBlendEntity,
+            currentPrimaryFaceIndices = currentPrimaryFaceIndices,
+            currentBlendFaceIndices = currentBlendFaceIndices,
+            plan = plan,
+            hiddenInScene = hiddenInScene,
+            createCompanionEntity = createCompanionEntity,
+            destroyCompanionEntity = destroyCompanionEntity,
+            rebuildRenderable = rebuildRenderable,
+            updatePriorityAndLayer = updatePriorityAndLayer,
+            applyCompanionTransform = applyCompanionTransform,
+            syncSkinningBones = syncSkinningBones,
+        )
 
         /**
          * Resolve whether a split renderable entity should cast shadows.
@@ -1824,6 +1103,10 @@ object WorldRenderOptimization {
         }
     }
 
+    /** Dynamic per-primitive `blendOrder` solver for multi-face transparent Filament renderables. */
+    val DynamicBlendOrder: app.linkpoint.viewer.world.DynamicBlendOrder
+        get() = app.linkpoint.viewer.world.DynamicBlendOrder
+
     /**
      * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or
      * `allowTwoPassBlend` transition should trigger a material rebind for a face currently bound
@@ -1836,9 +1119,7 @@ object WorldRenderOptimization {
         appliedShaderPath: String,
         appliedTwoPassBlendAllowed: Boolean = true,
         allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
-    ): Boolean = (appliedLitBlendAllowed != allowLitBlend || appliedTwoPassBlendAllowed != allowTwoPassBlend) &&
-        appliedShaderPath != SHADER_PATH_PRIM_BLEND_HIGHLIGHT &&
-        isBlendShaderPath(appliedShaderPath)
+    ): Boolean = shouldRebindForBlendTierChangeImpl(appliedLitBlendAllowed = appliedLitBlendAllowed, allowLitBlend = allowLitBlend, appliedShaderPath = appliedShaderPath, appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed, allowTwoPassBlend = allowTwoPassBlend)
 
     /**
      * Returns whether [shaderPath] binds an instance backed by `Materials.primLit` or
@@ -1861,8 +1142,7 @@ object WorldRenderOptimization {
         appliedCoreLitGeneration: Int,
         currentCoreLitGeneration: Int,
         appliedShaderPath: String,
-    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration &&
-        isCoreLitShaderPath(appliedShaderPath)
+    ): Boolean = shouldRebindForCoreLitMaterialGenerationChangeImpl(appliedCoreLitGeneration = appliedCoreLitGeneration, currentCoreLitGeneration = currentCoreLitGeneration, appliedShaderPath = appliedShaderPath)
 
     /**
      * Whether an offline renderer's drawn scene should be marked dirty to rebuild renderables
@@ -1871,7 +1151,7 @@ object WorldRenderOptimization {
     fun shouldMarkOfflineSceneDirtyForCoreLitSwap(
         appliedCoreLitGeneration: Int,
         currentCoreLitGeneration: Int,
-    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration
+    ): Boolean = shouldMarkOfflineSceneDirtyForCoreLitSwapImpl(appliedCoreLitGeneration = appliedCoreLitGeneration, currentCoreLitGeneration = currentCoreLitGeneration)
 
     /**
      * Compute Filament entity render priority and water reflection caster layer-mask values from
@@ -1881,33 +1161,7 @@ object WorldRenderOptimization {
     fun resolveEntityBlendRenderState(
         shaderPaths: Array<String>,
         isMirror: Boolean = false,
-    ): EntityBlendRenderState {
-        var hasBlend = false
-        var allBlend = shaderPaths.isNotEmpty()
-        for (path in shaderPaths) {
-            if (isBlendShaderPath(path)) {
-                hasBlend = true
-            } else {
-                allBlend = false
-            }
-        }
-        val priority = if (hasBlend) {
-            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
-        } else {
-            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
-        }
-        val waterLayerMaskValues = when {
-            isMirror -> null
-            allBlend -> WaterRenderLayers.NON_CASTER_LAYER_VALUES
-            else -> WaterRenderLayers.CASTER_LAYER_VALUES
-        }
-        return EntityBlendRenderState(
-            hasBlend = hasBlend,
-            allBlend = allBlend,
-            priority = priority,
-            waterLayerMaskValues = waterLayerMaskValues,
-        )
-    }
+    ): EntityBlendRenderState = resolveEntityBlendRenderStateImpl(shaderPaths = shaderPaths, isMirror = isMirror)
 
     /**
      * Unified pure-Kotlin highlight predicate for Filament's Highlight Transparent debug pass.
@@ -1932,43 +1186,7 @@ object WorldRenderOptimization {
         fullbright: Boolean = false,
         glow: Float = 0f,
         allowLitBlend: Boolean = true,
-    ): Boolean {
-        if (!highlightTransparent || hud || isMirror) return false
-        if (faceAlpha < 0.99f) return true
-        val resolvedAlpha = AlphaResolver.resolve(
-            hud = false,
-            isInvisibleTexture = isInvisibleTexture,
-            faceAlpha = faceAlpha,
-            isBom = isBom,
-            textureHasAlpha = textureHasAlpha,
-            textureFullyTransparent = textureFullyTransparent,
-            pbrAlphaMode = pbrAlphaMode,
-            pbrAlphaCutoff = pbrAlphaCutoff,
-            legacyAlphaMode = legacyAlphaMode,
-            legacyAlphaCutoff = legacyAlphaCutoff,
-        )
-        return when (
-            selectFilamentFaceShader(
-                resolvedAlpha = resolvedAlpha,
-                fullbright = fullbright,
-                glow = glow,
-                hud = false,
-                allowLitBlend = allowLitBlend,
-            )
-        ) {
-            FilamentFaceShader.HIDDEN,
-            FilamentFaceShader.BLEND_LIT,
-            FilamentFaceShader.REFRACTIVE_LIT,
-            FilamentFaceShader.UNLIT_BLEND,
-            -> true
-
-            FilamentFaceShader.OPAQUE_LIT,
-            FilamentFaceShader.MASKED_LIT,
-            FilamentFaceShader.UNLIT_OPAQUE,
-            FilamentFaceShader.UNLIT_MASK,
-            -> false
-        }
-    }
+    ): Boolean = shouldHighlightTransparentFaceImpl(highlightTransparent = highlightTransparent, hud = hud, isMirror = isMirror, isInvisibleTexture = isInvisibleTexture, faceAlpha = faceAlpha, isBom = isBom, textureHasAlpha = textureHasAlpha, textureFullyTransparent = textureFullyTransparent, pbrAlphaMode = pbrAlphaMode, pbrAlphaCutoff = pbrAlphaCutoff, legacyAlphaMode = legacyAlphaMode, legacyAlphaCutoff = legacyAlphaCutoff, fullbright = fullbright, glow = glow, allowLitBlend = allowLitBlend)
 
     /**
      * Whether a non-HUD prim or attachment face should be completely hidden (discarded via
@@ -1983,15 +1201,7 @@ object WorldRenderOptimization {
         pbrAlphaMode: AlphaMode?,
         textureFullyTransparent: Boolean = false,
         legacyAlphaMode: LegacyAlphaMode? = null,
-    ): Boolean = AlphaResolver.shouldHideTransparentFace(
-        hud = hud,
-        isInvisibleTexture = isInvisibleTexture,
-        faceAlpha = alpha,
-        isBom = isBom,
-        pbrAlphaMode = pbrAlphaMode,
-        textureFullyTransparent = textureFullyTransparent,
-        legacyAlphaMode = legacyAlphaMode,
-    )
+    ): Boolean = shouldHideTransparentFaceImpl(hud = hud, isInvisibleTexture = isInvisibleTexture, alpha = alpha, isBom = isBom, pbrAlphaMode = pbrAlphaMode, textureFullyTransparent = textureFullyTransparent, legacyAlphaMode = legacyAlphaMode)
 
     /**
      * Pre-texture-lookup highlight and blend-tier evaluation for a face in
@@ -2023,25 +1233,7 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean,
         appliedTwoPassBlendAllowed: Boolean = true,
         allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
-    ): EarlyRefreshFaceGuard {
-        val wantEarlyHighlight = highlightTransparent && (
-            staticHidden ||
-                faceAlpha < 0.99f ||
-                isBlendShaderPath(appliedShaderPath) ||
-                appliedHighlightTransparent
-            )
-        val blendTierChanged = shouldRebindForBlendTierChange(
-            appliedLitBlendAllowed = appliedLitBlendAllowed,
-            allowLitBlend = allowLitBlend,
-            appliedShaderPath = appliedShaderPath,
-            appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed,
-            allowTwoPassBlend = allowTwoPassBlend,
-        )
-        return EarlyRefreshFaceGuard(
-            wantEarlyHighlight = wantEarlyHighlight,
-            blendTierChanged = blendTierChanged,
-        )
-    }
+    ): EarlyRefreshFaceGuard = evaluateEarlyRefreshFaceGuardImpl(highlightTransparent = highlightTransparent, staticHidden = staticHidden, faceAlpha = faceAlpha, appliedShaderPath = appliedShaderPath, appliedHighlightTransparent = appliedHighlightTransparent, appliedLitBlendAllowed = appliedLitBlendAllowed, allowLitBlend = allowLitBlend, appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed, allowTwoPassBlend = allowTwoPassBlend)
 
     /**
      * Effective shadow detail after the software-OpenGL-ES shadow gate
@@ -2053,7 +1245,7 @@ object WorldRenderOptimization {
     fun resolveEffectiveShadowDetail(
         shadowDetail: Int,
         shadowsSupported: Boolean,
-    ): Int = if (shadowsSupported) shadowDetail else 0
+    ): Int = resolveEffectiveShadowDetailImpl(shadowDetail = shadowDetail, shadowsSupported = shadowsSupported)
 
     /**
      * Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader.
@@ -2069,13 +1261,7 @@ object WorldRenderOptimization {
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
         gpuSkinningSupported: Boolean = true,
-    ): Boolean = gpuSkinningEnabled &&
-        gpuSkinningSupported &&
-        materialReady &&
-        !cpuSkinRequired &&
-        boneCount in 1..255 &&
-        allFacesRigged &&
-        !anyFaceRequiresCpu
+    ): Boolean = canUseOpaqueGpuSkinningImpl(gpuSkinningEnabled = gpuSkinningEnabled, materialReady = materialReady, cpuSkinRequired = cpuSkinRequired, boneCount = boneCount, allFacesRigged = allFacesRigged, anyFaceRequiresCpu = anyFaceRequiresCpu, gpuSkinningSupported = gpuSkinningSupported)
 
     /**
      * Gate per-emitter particle stepping and rendering against live [RenderDebugFilter]
@@ -2095,24 +1281,5 @@ object WorldRenderOptimization {
         maxDistanceMeters: Float,
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
-    ): Boolean {
-        val isolated = filter.isolatedLocalId
-        if (isolated != null) return localId == isolated
-        if (!filter.showParticles) return false
-        if (ownerJellyDolled) return false
-        if (distSq > maxDistanceMeters * maxDistanceMeters) return false
-        return filter.shouldDrawObject(
-            localId = localId,
-            isAvatar = false,
-            isSelfAvatar = false,
-            isAttachment = isAttachment,
-            isSelfAttachment = isSelfAttachment,
-            isMesh = isMesh,
-            isSculpt = isSculpt,
-            isPrim = isPrim,
-            isMouselook = isMouselook,
-            attachmentPoint = attachmentPoint,
-            isRiggedHeadAttachment = isRiggedHeadAttachment,
-        )
-    }
+    ): Boolean = shouldEmitParticlesImpl(localId = localId, filter = filter, isAttachment = isAttachment, isSelfAttachment = isSelfAttachment, isMesh = isMesh, isSculpt = isSculpt, isPrim = isPrim, isMouselook = isMouselook, ownerJellyDolled = ownerJellyDolled, distSq = distSq, maxDistanceMeters = maxDistanceMeters, attachmentPoint = attachmentPoint, isRiggedHeadAttachment = isRiggedHeadAttachment)
 }

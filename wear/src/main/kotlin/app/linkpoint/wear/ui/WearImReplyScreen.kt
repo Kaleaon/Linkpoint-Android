@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,7 +130,11 @@ internal fun WearImReplyScreen(
                     },
                     time = {
                         Text(
-                            text = stringResource(R.string.wear_unread_im_count, thread.unreadCount),
+                            text = pluralStringResource(
+                                R.plurals.wear_unread_im_count,
+                                thread.unreadCount,
+                                thread.unreadCount,
+                            ),
                             maxLines = 1,
                         )
                     },

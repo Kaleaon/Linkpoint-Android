@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.viewer.theme.LinkpointColors
 
@@ -87,6 +88,7 @@ internal class LslSyntaxTransformation(
     internal val activeMatchHighlightColor: Color = Color.Unspecified,
     internal val matchTextColor: Color = Color.Unspecified,
     internal val activeMatchTextColor: Color = Color.Unspecified,
+    private val warningUnderlineRanges: List<IntRange> = emptyList(),
     private val syntaxCache: LslSyntaxSpanCache = LslSyntaxSpanCache(),
 ) : VisualTransformation {
     private val commentStyle = SpanStyle(color = commentColor)
@@ -94,6 +96,7 @@ internal class LslSyntaxTransformation(
     private val keywordStyle = SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold)
     private val eventStyle = SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold)
     private val builtinStyle = SpanStyle(color = builtinColor)
+    private val warningUnderlineStyle = SpanStyle(textDecoration = TextDecoration.Underline)
     private val matchHighlightStyle = if (matchHighlightColor != Color.Unspecified) {
         SpanStyle(color = matchTextColor, background = matchHighlightColor)
     } else {
@@ -121,25 +124,37 @@ internal class LslSyntaxTransformation(
             stringStyle = stringStyle,
             commentStyle = commentStyle,
         )
-        if (matchRanges.isEmpty() || (matchHighlightStyle == null && activeMatchHighlightStyle == null)) {
+        val hasMatches = matchRanges.isNotEmpty() && (matchHighlightStyle != null || activeMatchHighlightStyle != null)
+        if (!hasMatches && warningUnderlineRanges.isEmpty()) {
             return TransformedText(
                 AnnotatedString(text = raw, spanStyles = baseSpans),
                 OffsetMapping.Identity,
             )
         }
-        val allSpans = ArrayList<AnnotatedString.Range<SpanStyle>>(baseSpans.size + matchRanges.size)
+        val allSpans = ArrayList<AnnotatedString.Range<SpanStyle>>(
+            baseSpans.size + warningUnderlineRanges.size + matchRanges.size,
+        )
         allSpans.addAll(baseSpans)
-        matchRanges.forEachIndexed { index, range ->
+        warningUnderlineRanges.forEach { range ->
             val start = range.first.coerceIn(0, raw.length)
             val end = (range.last + 1).coerceIn(start, raw.length)
             if (start < end) {
-                val style = if (index == activeMatchIndex && activeMatchHighlightStyle != null) {
-                    activeMatchHighlightStyle
-                } else {
-                    matchHighlightStyle
-                }
-                if (style != null) {
-                    allSpans.add(AnnotatedString.Range(item = style, start = start, end = end))
+                allSpans.add(AnnotatedString.Range(item = warningUnderlineStyle, start = start, end = end))
+            }
+        }
+        if (hasMatches) {
+            matchRanges.forEachIndexed { index, range ->
+                val start = range.first.coerceIn(0, raw.length)
+                val end = (range.last + 1).coerceIn(start, raw.length)
+                if (start < end) {
+                    val style = if (index == activeMatchIndex && activeMatchHighlightStyle != null) {
+                        activeMatchHighlightStyle
+                    } else {
+                        matchHighlightStyle
+                    }
+                    if (style != null) {
+                        allSpans.add(AnnotatedString.Range(item = style, start = start, end = end))
+                    }
                 }
             }
         }
@@ -163,7 +178,8 @@ internal class LslSyntaxTransformation(
             matchHighlightColor == other.matchHighlightColor &&
             activeMatchHighlightColor == other.activeMatchHighlightColor &&
             matchTextColor == other.matchTextColor &&
-            activeMatchTextColor == other.activeMatchTextColor
+            activeMatchTextColor == other.activeMatchTextColor &&
+            warningUnderlineRanges == other.warningUnderlineRanges
     }
 
     override fun hashCode(): Int {
@@ -179,6 +195,7 @@ internal class LslSyntaxTransformation(
         result = 31 * result + activeMatchHighlightColor.hashCode()
         result = 31 * result + matchTextColor.hashCode()
         result = 31 * result + activeMatchTextColor.hashCode()
+        result = 31 * result + warningUnderlineRanges.hashCode()
         return result
     }
 
@@ -189,6 +206,7 @@ internal class LslSyntaxTransformation(
             language: ScriptLanguage = ScriptLanguage.LSL,
             matchRanges: List<IntRange> = emptyList(),
             activeMatchIndex: Int = -1,
+            warningUnderlineRanges: List<IntRange> = emptyList(),
             syntaxCache: LslSyntaxSpanCache = LslSyntaxSpanCache(),
         ): LslSyntaxTransformation = LslSyntaxTransformation(
             language = language,
@@ -203,6 +221,7 @@ internal class LslSyntaxTransformation(
             activeMatchHighlightColor = colorScheme.primary,
             matchTextColor = colorScheme.onSecondaryContainer,
             activeMatchTextColor = colorScheme.onPrimary,
+            warningUnderlineRanges = warningUnderlineRanges,
             syntaxCache = syntaxCache,
         )
 

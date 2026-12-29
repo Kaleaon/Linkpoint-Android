@@ -65,7 +65,14 @@
         <item quantity="many">%1$d رسالة فورية غير مقروءة</item>
         <item quantity="other">%1$d رسالة فورية غير مقروءة</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d رسالة</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="zero">%1$d رسالة</item>
+        <item quantity="one">رسالة (%1$d)</item>
+        <item quantity="two">رسالتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل</item>
+        <item quantity="many">%1$d رسالة</item>
+        <item quantity="other">%1$d رسالة</item>
+    </plurals>
     <string name="wear_complication_im_title">الرسائل</string>
     <string name="wear_complication_label">حالة Linkpoint</string>
     <string name="wear_complication_offline_cd">Linkpoint غير متصل</string>
@@ -177,7 +184,14 @@
         <item quantity="many">%1$d عرضاً</item>
         <item quantity="other">%1$d عرض</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d رسالة</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="zero">%1$d رسالة</item>
+        <item quantity="one">رسالة (%1$d)</item>
+        <item quantity="two">رسالتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل</item>
+        <item quantity="many">%1$d رسالة</item>
+        <item quantity="other">%1$d رسالة</item>
+    </plurals>
     <string name="wear_voice_live">الميكروفون نشط</string>
     <string name="wear_voice_muted">مكتوم</string>
     <string name="wear_voice_off">الصوت متوقف</string>

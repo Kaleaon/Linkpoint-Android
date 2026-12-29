@@ -6,7 +6,6 @@
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
-      "configuredUrl",
       "activeStream",
       "meteredPaused",
       "error"

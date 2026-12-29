@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,12 +51,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -63,16 +62,17 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -462,38 +462,13 @@ internal fun ShapeXmlImportPreviewSheet(
 
                     ShapeImportPreviewRow.NoModifyBanner -> {
                         val noticeText = stringResource(R.string.settings_outfits_appearance_xml_import_no_modify_notice)
-                        ThemedSurface(
-                            shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.tertiary.copy(alpha = 0.12f),
-                            borderColor = cs.tertiary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("shape_import_preview_no_modify_banner")
-                                .linkpointPoliteStatus(noticeText, mergeDescendants = true),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(LocalLinkpointDensity.current.cardPadding),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Info,
-                                    contentDescription = null,
-                                    tint = cs.tertiary,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .padding(top = 1.dp),
-                                )
-                                Text(
-                                    text = noticeText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        ThemedInlineStatusBanner(
+                            message = noticeText,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = LinkpointIcons.Status.Info,
+                            liveRegionAnnouncement = noticeText,
+                            modifier = Modifier.testTag("shape_import_preview_no_modify_banner"),
+                        )
                     }
 
                     ShapeImportPreviewRow.SexChangeBanner -> {
@@ -502,38 +477,14 @@ internal fun ShapeXmlImportPreviewSheet(
                         } else {
                             stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_female)
                         }
-                        ThemedSurface(
-                            shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("shape_import_preview_sex_change_banner")
-                                .linkpointPoliteStatus(warningText, mergeDescendants = true),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(LocalLinkpointDensity.current.cardPadding),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Warning,
-                                    contentDescription = null,
-                                    tint = cs.error,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .padding(top = 1.dp),
-                                )
-                                Text(
-                                    text = warningText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        ThemedInlineStatusBanner(
+                            message = warningText,
+                            tone = StatusBadgeTone.ERROR,
+                            icon = LinkpointIcons.Status.Warning,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            liveRegionAnnouncement = warningText,
+                            modifier = Modifier.testTag("shape_import_preview_sex_change_banner"),
+                        )
                     }
 
                     ShapeImportPreviewRow.NoChanges -> {
@@ -670,11 +621,12 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val effectiveFontScale = currentEffectiveFontScale()
+    val sliderLabel = visualParamLabel(diff.spec)
     val beforeText = formatDiffSliderValue(diff, isAfter = false)
     val afterText = formatDiffSliderValue(diff, isAfter = true)
     val spokenDiff = stringResource(
         R.string.settings_outfits_appearance_xml_import_diff_cd,
-        diff.spec.label,
+        sliderLabel,
         beforeText,
         afterText,
     )
@@ -711,7 +663,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
                 verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
                 Text(
-                    text = diff.spec.label,
+                    text = sliderLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     maxLines = 2,
@@ -734,7 +686,7 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = diff.spec.label,
+                    text = sliderLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     maxLines = 2,

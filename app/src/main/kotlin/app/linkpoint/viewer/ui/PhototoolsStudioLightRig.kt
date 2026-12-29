@@ -1,0 +1,642 @@
+package app.linkpoint.viewer.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.StudioLight
+import app.linkpoint.core.scene.StudioLightGelSwatch
+import app.linkpoint.core.scene.StudioLightPreset
+import app.linkpoint.core.scene.StudioLightSlot
+import app.linkpoint.core.scene.StudioLightSlotState
+import app.linkpoint.core.scene.StudioLightState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Full 3-point studio lighting rig controls for the Phototools Look tab:
+ * master switch, one-tap portrait presets, Key/Fill/Rim slot selector,
+ * 2D touch-drag azimuth/elevation orbit dome, RGB color gel swatches + hue/blend sliders,
+ * and per-slot intensity, distance, and Kelvin sliders.
+ */
+@Composable
+internal fun PhototoolsStudioLightRigSection(
+    studioLight: StudioLightState,
+    thermalCapActive: Boolean,
+    onStudioLightChange: (StudioLightState) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val spacing = density.listSpacing
+    var selectedSlot by rememberSaveable { mutableStateOf(StudioLightSlot.KEY) }
+    val activeSlotState = studioLight.slot(selectedSlot)
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_studio_light_title),
+        summary = stringResource(R.string.world_phototools_studio_light_summary),
+        checked = studioLight.enabled,
+        onCheckedChange = { enabled ->
+            onStudioLightChange(studioLight.copy(enabled = enabled))
+        },
+        modifier = Modifier.testTag("phototools_studio_light"),
+    )
+
+    if (!studioLight.enabled) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("phototools_studio_rig_controls"),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        // 1. One-tap portrait lighting preset chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup()
+                .testTag("phototools_studio_presets_row"),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            for (preset in StudioLightPreset.entries) {
+                ThemedChip(
+                    selected = studioLight.activePresetId == preset.id,
+                    onClick = {
+                        onStudioLightChange(StudioLightState.fromPreset(preset, enabled = true))
+                    },
+                    label = { Text(stringResource(studioLightPresetLabelRes(preset))) },
+                    modifier = Modifier.testTag("phototools_studio_preset_${preset.id}"),
+                )
+            }
+        }
+
+        // 2. 3-segment slot selector: Key, Fill, Rim
+        ThemedSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("phototools_studio_slot_selector"),
+            role = ThemedSurfaceRole.TILE,
+            shape = look.tileShape,
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            contentPadding = PaddingValues(density.listSpacing / 2),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+            ) {
+                for (slot in StudioLightSlot.entries) {
+                    val isSelected = selectedSlot == slot
+                    val slotConfig = studioLight.slot(slot)
+                    val indicatorColor = slotIndicatorColor(slotConfig)
+                    ThemedSurface(
+                        onClick = { selectedSlot = slot },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Tab
+                            }
+                            .testTag("phototools_studio_slot_${slot.name.lowercase()}"),
+                        role = ThemedSurfaceRole.TILE,
+                        shape = look.tileShape,
+                        containerColor = if (isSelected) cs.surfaceContainerHighest else Color.Transparent,
+                        useDefaultBorder = isSelected,
+                        borderColor = if (isSelected) cs.outlineVariant else null,
+                    ) {
+                        Box(
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(look.hudStatusIndicatorShape)
+                                        .background(
+                                            if (slotConfig.enabled && slotConfig.intensityCandela > 0f) {
+                                                indicatorColor
+                                            } else {
+                                                cs.surfaceVariant
+                                            },
+                                        ),
+                                )
+                                Text(
+                                    text = stringResource(studioLightSlotLabelRes(slot)),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Per-slot enable toggle
+        ThemedSwitchRow(
+            title = stringResource(
+                R.string.world_phototools_studio_light_slot_enabled,
+                stringResource(studioLightSlotLabelRes(selectedSlot)),
+            ),
+            checked = activeSlotState.enabled,
+            onCheckedChange = { enabled ->
+                onStudioLightChange(
+                    studioLight.withSlot(selectedSlot, activeSlotState.copy(enabled = enabled)),
+                )
+            },
+            modifier = Modifier.testTag("phototools_studio_slot_enabled"),
+        )
+
+        // 4. Centered Circular 2D Touch-Drag Light Orbit Dome Pad
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            StudioLightOrbitPad(
+                studioLight = studioLight,
+                selectedSlot = selectedSlot,
+                onOrbitChange = { azimuth, elevation ->
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(
+                                enabled = true,
+                                azimuthDegrees = azimuth,
+                                elevationDegrees = elevation,
+                            ),
+                        ),
+                    )
+                },
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_phototools_studio_light_orbit_readout,
+                    activeSlotState.azimuthDegrees.roundToInt(),
+                    activeSlotState.elevationDegrees.roundToInt(),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_studio_orbit_readout"),
+            )
+        }
+
+        // 5. Color Gel Row: Swatches + Hue & Tint Strength sliders
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_phototools_studio_light_gel_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                    modifier = Modifier.testTag("phototools_studio_gel_swatches"),
+                ) {
+                    for (swatch in StudioLightGelSwatch.entries) {
+                        val isSwatchSelected = isGelSwatchActive(activeSlotState, swatch)
+                        val swatchLabel = stringResource(studioLightGelSwatchLabelRes(swatch))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(look.badgeShape)
+                                .semantics {
+                                    contentDescription = swatchLabel
+                                    selected = isSwatchSelected
+                                }
+                                .clickable(role = Role.Button) {
+                                    onStudioLightChange(
+                                        studioLight.withSlot(
+                                            selectedSlot,
+                                            activeSlotState.copy(
+                                                gelR = swatch.r,
+                                                gelG = swatch.g,
+                                                gelB = swatch.b,
+                                                gelBlend = swatch.blend,
+                                            ),
+                                        ),
+                                    )
+                                }
+                                .testTag("phototools_studio_gel_${swatch.id}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ThemedSurface(
+                                modifier = Modifier.size(if (isSwatchSelected) 30.dp else 26.dp),
+                                role = ThemedSurfaceRole.TILE,
+                                shape = look.badgeShape,
+                                containerColor = Color(swatch.r, swatch.g, swatch.b),
+                                borderColor = if (isSwatchSelected) cs.onSurface else cs.outlineVariant,
+                            ) {}
+                        }
+                    }
+                }
+            }
+
+            val (currentHue, _, _) = remember(activeSlotState.gelR, activeSlotState.gelG, activeSlotState.gelB) {
+                StudioLight.rgbToHsv(activeSlotState.gelR, activeSlotState.gelG, activeSlotState.gelB)
+            }
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_studio_light_gel_hue),
+                value = currentHue,
+                onValueChange = { hue ->
+                    val (r, g, b) = StudioLight.hsvToRgb(hue, saturation = 0.88f, value = 1f)
+                    val nextBlend = if (activeSlotState.gelBlend < 0.05f) 0.75f else activeSlotState.gelBlend
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(
+                                gelR = r,
+                                gelG = g,
+                                gelB = b,
+                                gelBlend = nextBlend,
+                            ),
+                        ),
+                    )
+                },
+                valueRange = 0f..360f,
+                unit = SliderValueUnit.DEGREES,
+                sliderModifier = Modifier.testTag("phototools_studio_gel_hue"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_studio_light_gel_blend),
+                value = activeSlotState.gelBlend * 100f,
+                onValueChange = { pct ->
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(gelBlend = (pct / 100f).coerceIn(0f, 1f)),
+                        ),
+                    )
+                },
+                valueRange = 0f..100f,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("phototools_studio_gel_blend"),
+            )
+        }
+
+        // 6. Per-slot Intensity, Thermal Notice, Distance, and Color Temperature sliders
+        val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_studio_light_intensity),
+            value = activeSlotState.intensityCandela,
+            onValueChange = { candela ->
+                onStudioLightChange(
+                    studioLight.withSlot(
+                        selectedSlot,
+                        activeSlotState.copy(intensityCandela = candela),
+                    ),
+                )
+            },
+            valueRange = 0f..StudioLightState.MAX_INTENSITY_CANDELA,
+            valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
+            sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
+        )
+        if (
+            shouldShowStudioLightThermalCapNotice(
+                studioLightEnabled = studioLight.enabled,
+                thermalCapActive = thermalCapActive,
+            )
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.world_phototools_studio_light_thermal_cap,
+                    StudioLightState.THERMAL_CAP_CANDELA.toInt(),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_studio_light_thermal_cap"),
+            )
+        }
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_studio_light_distance),
+            value = activeSlotState.distanceMeters,
+            onValueChange = { distance ->
+                onStudioLightChange(
+                    studioLight.withSlot(
+                        selectedSlot,
+                        activeSlotState.copy(distanceMeters = distance),
+                    ),
+                )
+            },
+            valueRange = StudioLightState.MIN_DISTANCE_METERS..StudioLightState.MAX_DISTANCE_METERS,
+            unit = SliderValueUnit.METERS,
+            sliderModifier = Modifier.testTag("phototools_studio_light_distance"),
+        )
+        val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_studio_light_color_temperature),
+            value = activeSlotState.colorTemperatureKelvin,
+            onValueChange = { kelvin ->
+                onStudioLightChange(
+                    studioLight.withSlot(
+                        selectedSlot,
+                        activeSlotState.copy(colorTemperatureKelvin = kelvin),
+                    ),
+                )
+            },
+            valueRange = StudioLightState.MIN_COLOR_TEMPERATURE_KELVIN..StudioLightState.MAX_COLOR_TEMPERATURE_KELVIN,
+            valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
+            sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
+        )
+    }
+}
+
+@Composable
+private fun StudioLightOrbitPad(
+    studioLight: StudioLightState,
+    selectedSlot: StudioLightSlot,
+    onOrbitChange: (azimuthDegrees: Float, elevationDegrees: Float) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val orbitPadCd = stringResource(R.string.world_phototools_studio_light_orbit_pad_cd)
+    val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
+
+    ThemedSurface(
+        modifier = Modifier
+            .size(164.dp)
+            .semantics { contentDescription = orbitPadCd }
+            .pointerInput(selectedSlot) {
+                detectTapGestures { offset ->
+                    val (az, el) = orbitPadOffsetToSpherical(
+                        offsetX = offset.x,
+                        offsetY = offset.y,
+                        widthPx = size.width.toFloat(),
+                        heightPx = size.height.toFloat(),
+                    )
+                    latestOnOrbitChange(az, el)
+                }
+            }
+            .pointerInput(selectedSlot) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        val (az, el) = orbitPadOffsetToSpherical(
+                            offsetX = offset.x,
+                            offsetY = offset.y,
+                            widthPx = size.width.toFloat(),
+                            heightPx = size.height.toFloat(),
+                        )
+                        latestOnOrbitChange(az, el)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val (az, el) = orbitPadOffsetToSpherical(
+                            offsetX = change.position.x,
+                            offsetY = change.position.y,
+                            widthPx = size.width.toFloat(),
+                            heightPx = size.height.toFloat(),
+                        )
+                        latestOnOrbitChange(az, el)
+                    },
+                )
+            }
+            .testTag("phototools_studio_orbit_pad"),
+        role = ThemedSurfaceRole.TILE,
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerLowest,
+        borderColor = cs.outlineVariant,
+    ) {
+        Box(
+            modifier = Modifier.size(164.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val maxR = (minOf(size.width, size.height) / 2f - 14.dp.toPx()).coerceAtLeast(1f)
+                val ringColor = cs.surfaceVariant
+                val crosshairColor = cs.surfaceContainerHigh
+
+                // Concentric elevation rings
+                drawCircle(color = ringColor, radius = maxR * 0.33f, center = center, style = Stroke(width = 1.dp.toPx()))
+                drawCircle(color = ringColor, radius = maxR * 0.66f, center = center, style = Stroke(width = 1.dp.toPx()))
+                drawCircle(color = ringColor, radius = maxR, center = center, style = Stroke(width = 1.dp.toPx()))
+
+                // Crosshairs
+                drawLine(
+                    color = crosshairColor,
+                    start = Offset(0f, center.y),
+                    end = Offset(size.width, center.y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                drawLine(
+                    color = crosshairColor,
+                    start = Offset(center.x, 0f),
+                    end = Offset(center.x, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+
+                // Draw inactive enabled slots first, then the active slot on top
+                val drawOrder = StudioLightSlot.entries.sortedBy { if (it == selectedSlot) 1 else 0 }
+                for (slot in drawOrder) {
+                    val cfg = studioLight.slot(slot)
+                    if (!cfg.enabled) continue
+                    val (fx, fy) = sphericalToOrbitPadFraction(cfg.azimuthDegrees, cfg.elevationDegrees)
+                    val pos = Offset(center.x + fx * maxR, center.y + fy * maxR)
+                    val nodeColor = slotIndicatorColor(cfg)
+                    val isSelected = slot == selectedSlot
+                    val radius = if (isSelected) 10.dp.toPx() else 6.5.dp.toPx()
+
+                    // Soft glow halo
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(nodeColor.copy(alpha = if (isSelected) 0.55f else 0.35f), Color.Transparent),
+                            center = pos,
+                            radius = radius * 2.2f,
+                        ),
+                        radius = radius * 2.2f,
+                        center = pos,
+                    )
+                    drawCircle(color = nodeColor, radius = radius, center = pos)
+                    drawCircle(
+                        color = if (isSelected) cs.onSurface else cs.surfaceDim,
+                        radius = radius,
+                        center = pos,
+                        style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.dp.toPx()),
+                    )
+                }
+            }
+
+            // Center avatar head marker
+            ThemedSurface(
+                modifier = Modifier.size(28.dp),
+                role = ThemedSurfaceRole.TILE,
+                shape = look.badgeShape,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant,
+            ) {
+                Box(
+                    modifier = Modifier.size(28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.Face,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Convert a touch offset inside the circular 2D orbit pad into `(azimuthDegrees, elevationDegrees)`.
+ * Bottom of the pad is azimuth 0° (front), right is +90°, left is -90°, top is ±180° (rear).
+ * Center is maximum elevation (+85°); outer rim is minimum elevation (-45°).
+ */
+internal fun orbitPadOffsetToSpherical(
+    offsetX: Float,
+    offsetY: Float,
+    widthPx: Float,
+    heightPx: Float,
+): Pair<Float, Float> {
+    val cx = widthPx / 2f
+    val cy = heightPx / 2f
+    val maxR = (minOf(widthPx, heightPx) / 2f * 0.84f).coerceAtLeast(1f)
+    val dx = offsetX - cx
+    val dy = offsetY - cy
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    val normR = (dist / maxR).coerceIn(0f, 1f)
+    val azimuth = if (dist < 1e-3f) {
+        0f
+    } else {
+        (atan2(dx.toDouble(), dy.toDouble()) * 180.0 / PI).toFloat()
+            .coerceIn(StudioLightState.MIN_AZIMUTH_DEGREES, StudioLightState.MAX_AZIMUTH_DEGREES)
+    }
+    val elevationSpan = StudioLightState.MAX_ELEVATION_DEGREES - StudioLightState.MIN_ELEVATION_DEGREES
+    val elevation = (StudioLightState.MAX_ELEVATION_DEGREES - normR * elevationSpan)
+        .coerceIn(StudioLightState.MIN_ELEVATION_DEGREES, StudioLightState.MAX_ELEVATION_DEGREES)
+    return azimuth to elevation
+}
+
+/** Inverse of [orbitPadOffsetToSpherical]: returns normalized `(fx, fy)` in `-1..1` radius units. */
+internal fun sphericalToOrbitPadFraction(
+    azimuthDegrees: Float,
+    elevationDegrees: Float,
+): Pair<Float, Float> {
+    val elevationSpan = StudioLightState.MAX_ELEVATION_DEGREES - StudioLightState.MIN_ELEVATION_DEGREES
+    val normR = ((StudioLightState.MAX_ELEVATION_DEGREES - elevationDegrees) / elevationSpan).coerceIn(0f, 1f)
+    val azRad = azimuthDegrees.toDouble() * PI / 180.0
+    val fx = (sin(azRad) * normR).toFloat()
+    val fy = (cos(azRad) * normR).toFloat()
+    return fx to fy
+}
+
+private fun slotIndicatorColor(slot: StudioLightSlotState): Color {
+    val (r, g, b) = StudioLight.mixKelvinAndGel(
+        kelvin = slot.colorTemperatureKelvin,
+        gelR = slot.gelR,
+        gelG = slot.gelG,
+        gelB = slot.gelB,
+        gelBlend = slot.gelBlend,
+    )
+    return Color(r, g, b)
+}
+
+private fun isGelSwatchActive(slot: StudioLightSlotState, swatch: StudioLightGelSwatch): Boolean {
+    if (swatch == StudioLightGelSwatch.NEUTRAL) {
+        return slot.gelBlend < 0.05f
+    }
+    if (slot.gelBlend < 0.05f) return false
+    return abs(slot.gelR - swatch.r) < 0.08f &&
+        abs(slot.gelG - swatch.g) < 0.08f &&
+        abs(slot.gelB - swatch.b) < 0.08f
+}
+
+@StringRes
+private fun studioLightSlotLabelRes(slot: StudioLightSlot): Int = when (slot) {
+    StudioLightSlot.KEY -> R.string.world_phototools_studio_light_placement_key
+    StudioLightSlot.FILL -> R.string.world_phototools_studio_light_placement_fill
+    StudioLightSlot.RIM -> R.string.world_phototools_studio_light_slot_rim
+}
+
+@StringRes
+private fun studioLightPresetLabelRes(preset: StudioLightPreset): Int = when (preset) {
+    StudioLightPreset.REMBRANDT -> R.string.world_phototools_studio_light_preset_rembrandt
+    StudioLightPreset.BUTTERFLY -> R.string.world_phototools_studio_light_preset_butterfly
+    StudioLightPreset.NEON_RIM -> R.string.world_phototools_studio_light_preset_neon_rim
+    StudioLightPreset.SOFT_CLAMSHELL -> R.string.world_phototools_studio_light_preset_soft_clamshell
+}
+
+@StringRes
+private fun studioLightGelSwatchLabelRes(swatch: StudioLightGelSwatch): Int = when (swatch) {
+    StudioLightGelSwatch.NEUTRAL -> R.string.world_phototools_studio_light_gel_neutral
+    StudioLightGelSwatch.AMBER -> R.string.world_phototools_studio_light_gel_amber
+    StudioLightGelSwatch.ROSE -> R.string.world_phototools_studio_light_gel_rose
+    StudioLightGelSwatch.CYAN -> R.string.world_phototools_studio_light_gel_cyan
+    StudioLightGelSwatch.MAGENTA -> R.string.world_phototools_studio_light_gel_magenta
+    StudioLightGelSwatch.VIOLET -> R.string.world_phototools_studio_light_gel_violet
+}

@@ -8,16 +8,23 @@ import java.io.File
  *    (use `Modifier.adaptiveSheetFillHeight(bottomSheetFraction = ...)` instead) unless opted out
  *    with `// guardrail-allow-fixed-sheet-height: <reason>`.
  * 2. Scrollable list containers (`LazyColumn`, `LazyVerticalGrid`, `ResponsiveLazyColumn`,
- *    `CompactChromeAdaptiveList`, `CompactChromeAdaptiveGrid`) inside `ThemedBottomSheet` or
- *    `ThemedDialog(scrollableBody = false)` must not hardcode raw `heightIn(max = <N>.dp)` caps
- *    (use `Modifier.adaptiveSheetListHeight(...)` or `Modifier.adaptiveDialogListHeight(...)`
- *    instead) unless opted out with `// guardrail-allow-fixed-sheet-height: <reason>` or
- *    `// guardrail-allow-fixed-dialog-height: <reason>`.
- * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid` / `AdaptiveTileGrid`) must not
- *    clamp container width (`ResponsiveScreenContainer` / `ResponsiveLazyColumn` /
- *    `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp` without
- *    `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE` unless opted
- *    out with `// guardrail-allow-grid-width-clamp: <reason>`.
+ *    `CompactChromeAdaptiveList`, `CompactChromeAdaptiveGrid`), scrollable `Column.verticalScroll`,
+ *    bounded `Column`/`Box`/`ThemedSurface` containers inside `ThemedBottomSheet`, `ThemedDialog`
+ *    (both default and `scrollableBody = false`), or `ThemedToolPanel`, and `ThemedDropdownMenu`
+ *    must not hardcode raw `heightIn(max = <N>.dp)` caps (use `Modifier.adaptiveSheetListHeight`,
+ *    `Modifier.adaptiveDialogListHeight`, `Modifier.adaptivePanelListHeight`, or
+ *    `Modifier.adaptiveViewportMaxHeight` instead) unless opted out with
+ *    `// guardrail-allow-fixed-sheet-height: <reason>`,
+ *    `// guardrail-allow-fixed-dialog-height: <reason>`, or
+ *    `// guardrail-allow-fixed-panel-height: <reason>`.
+ * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid` / `AdaptiveTileGrid` /
+ *    `ResponsiveLazyTileGrid`) must not clamp container width (`ResponsiveScreenContainer` /
+ *    `ResponsiveLazyColumn` / `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp`
+ *    without `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE`
+ *    unless opted out with `// guardrail-allow-grid-width-clamp: <reason>`.
+ * 4. Lazy tile grids (`LazyVerticalGrid`) must not use raw `GridCells.Adaptive(...)` (use
+ *    `ResponsiveLazyTileGrid` so large font scales collapse to 1 column and tablets cap at 4
+ *    columns) unless opted out with `// guardrail-allow-unbounded-adaptive-grid: <reason>`.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
  * guardrail tests remain fast, self-contained, and compliant with
@@ -27,7 +34,9 @@ object TabletAdaptiveSizingGuardrailScanner {
 
     const val ALLOW_SHEET_HEIGHT_COMMENT = "guardrail-allow-fixed-sheet-height:"
     const val ALLOW_DIALOG_HEIGHT_COMMENT = "guardrail-allow-fixed-dialog-height:"
+    const val ALLOW_PANEL_HEIGHT_COMMENT = "guardrail-allow-fixed-panel-height:"
     const val ALLOW_GRID_WIDTH_COMMENT = "guardrail-allow-grid-width-clamp:"
+    const val ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT = "guardrail-allow-unbounded-adaptive-grid:"
 
     data class ScanReport(
         val violations: List<String>,
@@ -43,20 +52,61 @@ object TabletAdaptiveSizingGuardrailScanner {
         }
     }
 
-    private val SHELL_CALL_RE = Regex("""\b(ThemedBottomSheet|ThemedDialog)\s*\(""")
+    private enum class ShellKind(
+        val allowMarker: String,
+        val recommendedListHelper: String,
+    ) {
+        SHEET(
+            allowMarker = ALLOW_SHEET_HEIGHT_COMMENT,
+            recommendedListHelper = "Modifier.adaptiveSheetListHeight(...)",
+        ),
+        DIALOG(
+            allowMarker = ALLOW_DIALOG_HEIGHT_COMMENT,
+            recommendedListHelper = "Modifier.adaptiveDialogListHeight(...)",
+        ),
+        PANEL(
+            allowMarker = ALLOW_PANEL_HEIGHT_COMMENT,
+            recommendedListHelper = "Modifier.adaptivePanelListHeight(...) or Modifier.adaptiveViewportMaxHeight(...)",
+        ),
+    }
+
+    private data class IndexedFile(
+        val fileName: String,
+        val masked: String,
+        val rawLines: List<String>,
+        val localHelpers: Map<String, HelperBody>,
+    )
+
+    private data class HelperBody(
+        val fileName: String,
+        val bodyStart: Int,
+        val body: String,
+        val fullMaskedSource: String,
+        val rawLines: List<String>,
+    )
+
+    private val SHELL_CALL_RE = Regex("""\b(ThemedBottomSheet|ThemedDialog|ThemedToolPanel)\s*\(""")
     private val MODAL_WINDOW_CALL_RE = Regex(
-        """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet)\s*\(""",
+        """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet|ThemedToolPanel)\s*\(""",
     )
     private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val FRACTIONAL_FILL_MAX_HEIGHT_RE = Regex("""\.\s*fillMaxHeight\s*\(\s*([^)\s][^)]*)\)""")
     private val LIST_CALL_RE = Regex(
-        """\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn|CompactChromeAdaptiveList|CompactChromeAdaptiveGrid)\s*\(""",
+        """\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn|ResponsiveLazyTileGrid|CompactChromeAdaptiveList|CompactChromeAdaptiveGrid)\s*\(""",
     )
-    private val FIXED_HEIGHT_IN_MAX_RE = Regex("""\bheightIn\s*\([^)]*\bmax\s*=\s*[^,)]*\d+\s*\.dp""")
+    private val BOUNDED_CONTAINER_CALL_RE = Regex("""\b(Column|Box|ThemedSurface)\s*\(""")
+    private val COLUMN_CALL_RE = Regex("""\bColumn\s*\(""")
+    private val DROPDOWN_CALL_RE = Regex("""\bThemedDropdownMenu\s*\(""")
+    private val VERTICAL_SCROLL_RE = Regex("""\.\s*verticalScroll\s*\(""")
+    private val FIXED_HEIGHT_IN_MAX_RE = Regex("""\bheightIn\s*\([^)]*\bmax\s*=\s*\d+(?:\.\d+)?\s*\.dp\b""")
     private val UNIFIED_SCROLL_GUARD_RE = Regex(
-        """\bif\s*\(\s*(?:is)?[Uu]nified[Ss]croll\s*\)\s*[^:\n]*\bheightIn\s*\(""",
+        """\bif\s*\(\s*(?:is)?[Uu]nified[Ss]croll\s*\)\s*(?:\{\s*)?(?:(?!\belse\b)[^;}\n])*\bheightIn\s*\(""",
     )
-    private val GRID_CALL_RE = Regex("""\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid)\s*\(""")
+    private val GRID_CALL_RE = Regex(
+        """\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid|ResponsiveLazyTileGrid)\s*\(""",
+    )
+    private val LAZY_VERTICAL_GRID_CALL_RE = Regex("""\bLazyVerticalGrid\s*\(""")
+    private val GRID_CELLS_ADAPTIVE_RE = Regex("""\bGridCells\s*\.\s*Adaptive\s*\(""")
     private val WIDTH_CONTAINER_CALL_RE = Regex(
         """\b(ResponsiveScreenContainer|ResponsiveLazyColumn|effectiveResponsiveMaxWidth)\s*\(""",
     )
@@ -68,6 +118,7 @@ object TabletAdaptiveSizingGuardrailScanner {
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
     )
     private val CALL_NAME_RE = Regex("""\b([A-Z][A-Za-z0-9_]*)\s*\(""")
+    private val NAMED_CONTENT_LAMBDA_RE = Regex("""\bcontent\s*=\s*\{""")
 
     private val EXCLUDED_INFRA_FILES = setOf(
         "CompactLayoutPrimitives.kt",
@@ -79,30 +130,63 @@ object TabletAdaptiveSizingGuardrailScanner {
         "ThemedToolChrome.kt",
     )
 
+    private val ALL_HEIGHT_ALLOW_MARKERS = listOf(
+        ALLOW_SHEET_HEIGHT_COMMENT,
+        ALLOW_DIALOG_HEIGHT_COMMENT,
+        ALLOW_PANEL_HEIGHT_COMMENT,
+    )
+
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
 
-    fun scanUiSource(fileName: String, source: String): List<String> {
-        val baseName = fileName.substringAfterLast('/')
-        if (baseName in EXCLUDED_INFRA_FILES) return emptyList()
+    fun scanUiSource(fileName: String, source: String): List<String> = scanUiSources(mapOf(fileName to source))
 
-        val rawLines = source.lines()
-        val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
-        val localHelpers = indexComposableFunctions(fileName, masked)
+    fun scanUiSources(sources: Map<String, String>): List<String> {
+        val indexedFiles = mutableListOf<IndexedFile>()
+        val repoHelpers = mutableMapOf<String, MutableList<HelperBody>>()
+
+        for ((fileName, source) in sources) {
+            val baseName = fileName.substringAfterLast('/')
+            if (baseName in EXCLUDED_INFRA_FILES) continue
+            val rawLines = source.lines()
+            val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
+            val localHelpers = indexComposableFunctions(fileName, masked, rawLines)
+            indexedFiles += IndexedFile(
+                fileName = fileName,
+                masked = masked,
+                rawLines = rawLines,
+                localHelpers = localHelpers,
+            )
+            for ((name, helper) in localHelpers) {
+                repoHelpers.getOrPut(name) { mutableListOf() }.add(helper)
+            }
+        }
+
         val violations = mutableListOf<String>()
-
-        scanShellHeightClamps(
-            fileName = fileName,
-            masked = masked,
-            rawLines = rawLines,
-            localHelpers = localHelpers,
-            violations = violations,
-        )
-        scanGridWidthClamps(
-            fileName = fileName,
-            masked = masked,
-            rawLines = rawLines,
-            violations = violations,
-        )
+        for (indexed in indexedFiles) {
+            scanShellHeightClamps(
+                indexed = indexed,
+                repoHelpers = repoHelpers,
+                violations = violations,
+            )
+            scanStandaloneScrollAndDropdownClamps(
+                fileName = indexed.fileName,
+                masked = indexed.masked,
+                rawLines = indexed.rawLines,
+                violations = violations,
+            )
+            scanGridWidthClamps(
+                fileName = indexed.fileName,
+                masked = indexed.masked,
+                rawLines = indexed.rawLines,
+                violations = violations,
+            )
+            scanUnboundedAdaptiveGrids(
+                fileName = indexed.fileName,
+                masked = indexed.masked,
+                rawLines = indexed.rawLines,
+                violations = violations,
+            )
+        }
         return violations.distinct()
     }
 
@@ -110,42 +194,48 @@ object TabletAdaptiveSizingGuardrailScanner {
         val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
         require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
 
-        val violations = mutableListOf<String>()
+        val sources = linkedMapOf<String, String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.relativeTo(uiDir).invariantSeparatorsPath }
             .forEach { file ->
                 val relName = file.relativeTo(uiDir).invariantSeparatorsPath
-                violations += scanUiSource(relName, file.readText())
+                sources[relName] = file.readText()
             }
-        return ScanReport(violations = violations)
+        return ScanReport(violations = scanUiSources(sources))
     }
 
     private fun scanShellHeightClamps(
-        fileName: String,
-        masked: String,
-        rawLines: List<String>,
-        localHelpers: Map<String, HelperBody>,
+        indexed: IndexedFile,
+        repoHelpers: Map<String, List<HelperBody>>,
         violations: MutableList<String>,
     ) {
+        val masked = indexed.masked
         for (shellMatch in SHELL_CALL_RE.findAll(masked)) {
             val shellName = shellMatch.groupValues[1]
             val (args, bodyStart, body) = extractCallArgsAndTrailingLambda(masked, shellMatch.range.last)
             if (body.isEmpty()) continue
-            val isDialog = shellName == "ThemedDialog"
-            if (isDialog && !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)) continue
 
+            val shellKind = when (shellName) {
+                "ThemedDialog" -> ShellKind.DIALOG
+                "ThemedToolPanel" -> ShellKind.PANEL
+                else -> ShellKind.SHEET
+            }
+            val scrollableBodyDisabled = SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
+            val isDefaultScrollableDialog = shellKind == ShellKind.DIALOG && !scrollableBodyDisabled
             val shellLine = lineNumberAt(masked, shellMatch.range.first)
             val inlineBody = maskModalWindowSubtrees(body)
+
             scanBodyForHeightClamps(
-                fileName = fileName,
+                fileName = indexed.fileName,
                 shellName = shellName,
                 shellLine = shellLine,
-                isDialog = isDialog,
+                shellKind = shellKind,
+                isDefaultScrollableDialog = isDefaultScrollableDialog,
                 body = inlineBody,
                 bodyStartOffset = bodyStart,
                 fullMaskedSource = masked,
-                rawLines = rawLines,
+                rawLines = indexed.rawLines,
                 viaHelper = null,
                 violations = violations,
             )
@@ -156,22 +246,32 @@ object TabletAdaptiveSizingGuardrailScanner {
             while (frontier.isNotEmpty() && depth < 3) {
                 val nextFrontier = mutableSetOf<String>()
                 for (callee in frontier) {
-                    val helper = localHelpers[callee] ?: continue
-                    if (!visited.add(callee)) continue
-                    val helperBody = maskModalWindowSubtrees(helper.body)
-                    scanBodyForHeightClamps(
-                        fileName = fileName,
-                        shellName = shellName,
-                        shellLine = shellLine,
-                        isDialog = isDialog,
-                        body = helperBody,
-                        bodyStartOffset = helper.bodyStart,
-                        fullMaskedSource = masked,
-                        rawLines = rawLines,
-                        viaHelper = callee,
-                        violations = violations,
-                    )
-                    nextFrontier += collectCalledUpperCamelNames(helperBody)
+                    val candidates = resolveHelpers(callee, indexed, repoHelpers)
+                    if (candidates.isEmpty()) continue
+                    for (helper in candidates) {
+                        val visitKey = "${helper.fileName}:$callee"
+                        if (!visited.add(visitKey)) continue
+                        val helperBody = maskModalWindowSubtrees(helper.body)
+                        val viaLabel = if (helper.fileName == indexed.fileName) {
+                            callee
+                        } else {
+                            "$callee in ${helper.fileName}"
+                        }
+                        scanBodyForHeightClamps(
+                            fileName = helper.fileName,
+                            shellName = shellName,
+                            shellLine = shellLine,
+                            shellKind = shellKind,
+                            isDefaultScrollableDialog = isDefaultScrollableDialog,
+                            body = helperBody,
+                            bodyStartOffset = helper.bodyStart,
+                            fullMaskedSource = helper.fullMaskedSource,
+                            rawLines = helper.rawLines,
+                            viaHelper = viaLabel,
+                            violations = violations,
+                        )
+                        nextFrontier += collectCalledUpperCamelNames(helperBody)
+                    }
                 }
                 frontier = nextFrontier
                 depth++
@@ -179,11 +279,22 @@ object TabletAdaptiveSizingGuardrailScanner {
         }
     }
 
+    private fun resolveHelpers(
+        callee: String,
+        indexed: IndexedFile,
+        repoHelpers: Map<String, List<HelperBody>>,
+    ): List<HelperBody> {
+        val local = indexed.localHelpers[callee]
+        if (local != null) return listOf(local)
+        return repoHelpers[callee].orEmpty()
+    }
+
     private fun scanBodyForHeightClamps(
         fileName: String,
         shellName: String,
         shellLine: Int,
-        isDialog: Boolean,
+        shellKind: ShellKind,
+        isDefaultScrollableDialog: Boolean,
         body: String,
         bodyStartOffset: Int,
         fullMaskedSource: String,
@@ -192,9 +303,9 @@ object TabletAdaptiveSizingGuardrailScanner {
         violations: MutableList<String>,
     ) {
         val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
-        val allowMarker = if (isDialog) ALLOW_DIALOG_HEIGHT_COMMENT else ALLOW_SHEET_HEIGHT_COMMENT
+        val allowMarker = shellKind.allowMarker
 
-        if (!isDialog) {
+        if (shellKind == ShellKind.SHEET) {
             for (fillMatch in FRACTIONAL_FILL_MAX_HEIGHT_RE.findAll(body)) {
                 val fractionArg = fillMatch.groupValues[1].trim()
                 if (fractionArg == "1f" || fractionArg == "1.0f") continue
@@ -217,16 +328,75 @@ object TabletAdaptiveSizingGuardrailScanner {
                 fullMaskedSource,
                 bodyStartOffset + listMatch.range.last + heightMatch.range.first,
             )
-            if (hasAllowCommentNearLine(rawLines, clampLine, allowMarker)) continue
+            if (hasAnyAllowCommentNearLine(rawLines, clampLine, allowMarker)) continue
 
-            val recommendedHelper = if (isDialog) {
-                "Modifier.adaptiveDialogListHeight(...)"
+            val guidance = if (isDefaultScrollableDialog) {
+                "set scrollableBody = false on ThemedDialog and use Modifier.adaptiveDialogListHeight(...)"
             } else {
-                "Modifier.adaptiveSheetListHeight(...)"
+                "use ${shellKind.recommendedListHelper}"
             }
             violations += "$fileName:$clampLine clamps $listName with fixed heightIn(max = ...) inside $shellName " +
+                "(line $shellLine)$helperSuffix; $guidance " +
+                "or document an exception with // $allowMarker <reason>."
+        }
+
+        for (containerMatch in BOUNDED_CONTAINER_CALL_RE.findAll(body)) {
+            val containerName = containerMatch.groupValues[1]
+            val (containerArgs, _, _) = extractCallArgsAndTrailingLambda(body, containerMatch.range.last)
+            if (containerArgs.isEmpty()) continue
+            val heightMatch = FIXED_HEIGHT_IN_MAX_RE.find(containerArgs) ?: continue
+            if (UNIFIED_SCROLL_GUARD_RE.containsMatchIn(containerArgs)) continue
+
+            val clampLine = lineNumberAt(
+                fullMaskedSource,
+                bodyStartOffset + containerMatch.range.last + heightMatch.range.first,
+            )
+            if (hasAnyAllowCommentNearLine(rawLines, clampLine, allowMarker)) continue
+
+            val isScrollableColumn = containerName == "Column" && VERTICAL_SCROLL_RE.containsMatchIn(containerArgs)
+            val descriptor = if (isScrollableColumn) "scrollable $containerName" else containerName
+            val recommendedHelper = if (shellKind == ShellKind.DIALOG) {
+                "Modifier.adaptiveDialogListHeight(...), Modifier.compactChromeAdaptiveVerticalScroll(...), or Modifier.adaptiveViewportMaxHeight(...)"
+            } else if (shellKind == ShellKind.SHEET) {
+                "ViewportBoundedSheetBody, Modifier.adaptiveSheetListHeight(...), or Modifier.adaptiveViewportMaxHeight(...)"
+            } else {
+                "Modifier.adaptivePanelListHeight(...) or Modifier.adaptiveViewportMaxHeight(...)"
+            }
+            violations += "$fileName:$clampLine clamps $descriptor with fixed heightIn(max = ...) inside $shellName " +
                 "(line $shellLine)$helperSuffix; use $recommendedHelper " +
                 "or document an exception with // $allowMarker <reason>."
+        }
+    }
+
+    private fun scanStandaloneScrollAndDropdownClamps(
+        fileName: String,
+        masked: String,
+        rawLines: List<String>,
+        violations: MutableList<String>,
+    ) {
+        for (dropdownMatch in DROPDOWN_CALL_RE.findAll(masked)) {
+            val (args, _, _) = extractCallArgsAndTrailingLambda(masked, dropdownMatch.range.last)
+            if (args.isEmpty()) continue
+            val heightMatch = FIXED_HEIGHT_IN_MAX_RE.find(args) ?: continue
+            if (UNIFIED_SCROLL_GUARD_RE.containsMatchIn(args)) continue
+            val clampLine = lineNumberAt(masked, dropdownMatch.range.last + heightMatch.range.first)
+            if (hasAnyHeightAllowCommentNearLine(rawLines, clampLine)) continue
+            violations += "$fileName:$clampLine clamps ThemedDropdownMenu with fixed heightIn(max = ...); " +
+                "use Modifier.adaptiveViewportMaxHeight(...) " +
+                "or document an exception with // $ALLOW_PANEL_HEIGHT_COMMENT <reason>."
+        }
+
+        for (columnMatch in COLUMN_CALL_RE.findAll(masked)) {
+            val (args, _, _) = extractCallArgsAndTrailingLambda(masked, columnMatch.range.last)
+            if (args.isEmpty()) continue
+            if (!VERTICAL_SCROLL_RE.containsMatchIn(args)) continue
+            val heightMatch = FIXED_HEIGHT_IN_MAX_RE.find(args) ?: continue
+            if (UNIFIED_SCROLL_GUARD_RE.containsMatchIn(args)) continue
+            val clampLine = lineNumberAt(masked, columnMatch.range.last + heightMatch.range.first)
+            if (hasAnyHeightAllowCommentNearLine(rawLines, clampLine)) continue
+            violations += "$fileName:$clampLine clamps scrollable Column with fixed heightIn(max = ...); " +
+                "use Modifier.adaptiveViewportMaxHeight(...) or Modifier.compactChromeAdaptiveVerticalScroll(...) " +
+                "or document an exception with // $ALLOW_PANEL_HEIGHT_COMMENT <reason>."
         }
     }
 
@@ -255,6 +425,46 @@ object TabletAdaptiveSizingGuardrailScanner {
         }
     }
 
+    private fun hasAnyAllowCommentNearLine(
+        rawLines: List<String>,
+        oneBasedLine: Int,
+        primaryMarker: String,
+    ): Boolean = hasAllowCommentNearLine(rawLines, oneBasedLine, primaryMarker) ||
+        hasAnyHeightAllowCommentNearLine(rawLines, oneBasedLine)
+
+    private fun hasAnyHeightAllowCommentNearLine(
+        rawLines: List<String>,
+        oneBasedLine: Int,
+    ): Boolean = ALL_HEIGHT_ALLOW_MARKERS.any { marker ->
+        hasAllowCommentNearLine(rawLines, oneBasedLine, marker)
+    }
+
+    private fun scanUnboundedAdaptiveGrids(
+        fileName: String,
+        masked: String,
+        rawLines: List<String>,
+        violations: MutableList<String>,
+    ) {
+        for (gridMatch in LAZY_VERTICAL_GRID_CALL_RE.findAll(masked)) {
+            val (args, _, _) = extractCallArgsAndTrailingLambda(masked, gridMatch.range.last)
+            if (args.isEmpty()) continue
+            val adaptiveMatch = GRID_CELLS_ADAPTIVE_RE.find(args) ?: continue
+
+            val adaptiveLine = lineNumberAt(masked, gridMatch.range.last + adaptiveMatch.range.first)
+            val callLine = lineNumberAt(masked, gridMatch.range.first)
+            if (
+                hasAllowCommentNearLine(rawLines, adaptiveLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT) ||
+                hasAllowCommentNearLine(rawLines, callLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            ) {
+                continue
+            }
+
+            violations += "$fileName:$adaptiveLine uses raw GridCells.Adaptive inside LazyVerticalGrid; " +
+                "use ResponsiveLazyTileGrid so large font scales collapse to 1 column and tablets cap at 4 columns, " +
+                "or document an exception with // $ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT <reason>."
+        }
+    }
+
     private fun hasAllowCommentNearLine(
         rawLines: List<String>,
         oneBasedLine: Int,
@@ -267,12 +477,11 @@ object TabletAdaptiveSizingGuardrailScanner {
         return false
     }
 
-    private data class HelperBody(
-        val bodyStart: Int,
-        val body: String,
-    )
-
-    private fun indexComposableFunctions(fileName: String, masked: String): Map<String, HelperBody> {
+    private fun indexComposableFunctions(
+        fileName: String,
+        masked: String,
+        rawLines: List<String>,
+    ): Map<String, HelperBody> {
         val result = mutableMapOf<String, HelperBody>()
         for (match in COMPOSABLE_FUN_RE.findAll(masked)) {
             val name = match.groupValues[2]
@@ -286,8 +495,11 @@ object TabletAdaptiveSizingGuardrailScanner {
                 val closeBraceIdx = findMatchingDelimiter(masked, i, '{', '}')
                 if (closeBraceIdx > i) {
                     result[name] = HelperBody(
+                        fileName = fileName,
                         bodyStart = i,
                         body = masked.substring(i, closeBraceIdx + 1),
+                        fullMaskedSource = masked,
+                        rawLines = rawLines,
                     )
                 }
             }
@@ -300,9 +512,11 @@ object TabletAdaptiveSizingGuardrailScanner {
         .filter {
             it != "ThemedBottomSheet" &&
                 it != "ThemedDialog" &&
+                it != "ThemedToolPanel" &&
                 it != "LazyColumn" &&
                 it != "LazyVerticalGrid" &&
                 it != "ResponsiveLazyColumn" &&
+                it != "ResponsiveLazyTileGrid" &&
                 it != "CompactChromeAdaptiveList" &&
                 it != "CompactChromeAdaptiveGrid"
         }
@@ -325,7 +539,45 @@ object TabletAdaptiveSizingGuardrailScanner {
                 return Triple(args, j, code.substring(j, closeBraceIdx + 1))
             }
         }
+        val namedBody = extractNamedContentLambda(code, openParenIdx, closeParenIdx)
+        if (namedBody != null) {
+            return Triple(args, namedBody.first, namedBody.second)
+        }
         return Triple(args, -1, "")
+    }
+
+    private fun extractNamedContentLambda(
+        code: String,
+        openParenIdx: Int,
+        closeParenIdx: Int,
+    ): Pair<Int, String>? {
+        var parenDepth = 0
+        var braceDepth = 0
+        var i = openParenIdx + 1
+        while (i < closeParenIdx) {
+            when (code[i]) {
+                '(' -> parenDepth++
+
+                ')' -> parenDepth--
+
+                '{' -> braceDepth++
+
+                '}' -> braceDepth--
+
+                'c' -> if (parenDepth == 0 && braceDepth == 0) {
+                    val match = NAMED_CONTENT_LAMBDA_RE.matchAt(code, i)
+                    if (match != null && (i == openParenIdx + 1 || (!code[i - 1].isLetterOrDigit() && code[i - 1] != '_'))) {
+                        val braceStart = match.range.last
+                        val braceEnd = findMatchingDelimiter(code, braceStart, '{', '}')
+                        if (braceEnd in (braceStart + 1) until closeParenIdx) {
+                            return braceStart to code.substring(braceStart, braceEnd + 1)
+                        }
+                    }
+                }
+            }
+            i++
+        }
+        return null
     }
 
     private fun maskModalWindowSubtrees(body: String): String {

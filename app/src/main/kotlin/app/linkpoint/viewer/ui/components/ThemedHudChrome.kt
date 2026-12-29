@@ -579,6 +579,7 @@ internal fun PanelDividerRule(style: PanelChromeStyle) {
         )
 
         PanelDividerStyle.DOUBLE_EDITORIAL -> ThemedHorizontalDivider(
+            modifier = Modifier.testTag("panel_double_editorial_divider"),
             style = ThemedDividerStyle.DOUBLE_EDITORIAL,
         )
 
