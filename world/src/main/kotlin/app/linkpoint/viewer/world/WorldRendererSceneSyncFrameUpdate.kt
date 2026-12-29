@@ -557,6 +557,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 timeSeconds = elapsedSeconds,
                 enabledByFilter = showWeather,
                 maxDropCount = effectsBudget.maxWeatherDrops,
+                waterHeight = waterH,
             )
             val comfort = effectiveVisualComfortSettings()
             val rawLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
