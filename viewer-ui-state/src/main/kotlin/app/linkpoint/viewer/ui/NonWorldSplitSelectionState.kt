@@ -391,5 +391,4 @@ class NonWorldSplitSelectionState {
 val LocalNonWorldSplitSelection = compositionLocalOf<NonWorldSplitSelectionState?> { null }
 
 /** Simulator-local IDs may be recycled; an unknown or stale UUID must never authorize a live action. */
-fun matchesObjectInspectorIdentity(expected: UUID?, actual: UUID?): Boolean =
-    expected != null && expected != UUID(0L, 0L) && expected == actual
+fun matchesObjectInspectorIdentity(expected: UUID?, actual: UUID?): Boolean = expected != null && expected != UUID(0L, 0L) && expected == actual

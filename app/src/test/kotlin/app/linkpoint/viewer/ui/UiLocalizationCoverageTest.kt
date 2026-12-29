@@ -135,7 +135,6 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
  *    for every `<plurals>` entry.
  */
 class UiLocalizationCoverageTest {
-
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun resolveAppFile(relativePath: String): File {
@@ -7185,7 +7184,6 @@ class UiLocalizationCoverageTest {
             missingOrBlank.isEmpty(),
         )
     }
-
 
     @Test
     fun combatLogEnumLabelResAndAllLocaleCatalogsAndLocaleFormattersGuardrails() {

@@ -239,8 +239,10 @@ internal fun InventoryContextualActionSheetHost(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                outfitNotice = e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.inventory_favorite_wearable_failed)
+                                outfitNotice = e.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.inventory_favorite_wearable_failed,
+                                )
                             }
                         }
                     }
