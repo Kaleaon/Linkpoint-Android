@@ -658,10 +658,10 @@ internal fun NavigationLayoutDestinationRow(
 
             RenderedNavChromeMode.PIVOT_ONLY,
             RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
-            -> if (isInActivePreview) {
-                stringResource(R.string.settings_nav_layout_status_pivot_bar)
-            } else {
-                stringResource(R.string.settings_nav_layout_status_pivot_overflow)
+            -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_pivot_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_pivot_overflow)
+                else -> stringResource(R.string.settings_nav_layout_status_more_hub)
             }
 
             RenderedNavChromeMode.COMPACT_BAR -> when {

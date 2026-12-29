@@ -199,8 +199,8 @@ class MetroShellCompactChromeRobolectricTest {
             totalChromeHeight <= 96.5.dp,
         )
 
-        // All 5 primary compact pivot tabs remain visible and >= 48.dp touch height
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        // All default compact pivot tabs remain visible and >= 48.dp touch height
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             assertTrue("Tab ${dest.testTagKey} width ${tabBounds.width} >= 48.dp", tabBounds.width >= 47.5.dp)
@@ -531,7 +531,7 @@ class MetroShellCompactChromeRobolectricTest {
             )
 
             // Every pivot tab retains >= 48.dp touch target
-            for (tabDest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            for (tabDest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                 val _ = composeRule.onAllNodesWithTag("nav_tab_${tabDest.testTagKey}").assertCountEquals(1)
                 val tabBounds = composeRule.onNodeWithTag("nav_tab_${tabDest.testTagKey}").getUnclippedBoundsInRoot()
                 assertTrue(

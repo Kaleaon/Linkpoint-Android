@@ -511,7 +511,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
         )
 
-        val expectedPivotKeys = NavDestination.COMPACT_PIVOT_ITEMS
+        val expectedPivotKeys = NavigationLayoutProjection.DEFAULT.pivotItems
             .map { NavigationLayoutSettings.normalizeKey(it.name) }
             .toSet()
         for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
@@ -526,12 +526,18 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
         val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
             .performScrollTo()
             .assertTextEquals(pivotStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
-            .assertTextEquals(pivotOverflowStatus)
+            .assertTextEquals(pivotStatus)
+        for (nonWideKey in listOf("outfits", "objects", "parcel", "transactions", "mute_list")) {
+            val _ = composeRule.onNodeWithTag("settings_nav_layout_status_$nonWideKey")
+                .performScrollTo()
+                .assertTextEquals(moreHubStatus)
+        }
 
         // Changing compact slots in PIVOT_ONLY updates compactPrimarySlots and pivot preview
         val slots4Chip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_4")
@@ -553,6 +559,15 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                     .fetchSemanticsNodes().size,
             )
         }
+
+        // At 4 slots, Inventory is off-pivot but still in wideItems ("More & wide rail"),
+        // whereas Groups is excluded from both pivotItems and wideItems ("More hub").
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
+            .performScrollTo()
+            .assertTextEquals(pivotOverflowStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
     }
 
     @Test
@@ -595,12 +610,29 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
         val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
             .performScrollTo()
             .assertTextEquals(pivotStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
+            .assertTextEquals(pivotStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_outfits")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
+
+        // Reducing to 4 slots moves Inventory into wide-rail overflow and Groups into More hub.
+        val slots4Chip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_4")
+        val _ = slots4Chip.performScrollTo()
+        val _ = slots4Chip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
+            .performScrollTo()
             .assertTextEquals(pivotOverflowStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
     }
 
     @Test
@@ -722,13 +754,16 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         }
 
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
-        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
             .performScrollTo()
             .assertTextEquals(pivotStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
-            .assertTextEquals(pivotOverflowStatus)
+            .assertTextEquals(pivotStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_outfits")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
     }
 
     @Test
@@ -787,13 +822,13 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val compactBarStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
         val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
-        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
 
         data class ModeCase(
             val chromeMode: RenderedNavChromeMode,
             val expectCompactSlotChips: Boolean,
             val mapStatus: String,
             val groupsStatus: String,
+            val outfitsStatus: String,
         )
 
         val cases = listOf(
@@ -802,24 +837,28 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                 expectCompactSlotChips = false,
                 mapStatus = wideRailStatus,
                 groupsStatus = moreHubStatus,
+                outfitsStatus = moreHubStatus,
             ),
             ModeCase(
                 chromeMode = RenderedNavChromeMode.COMPACT_BAR,
                 expectCompactSlotChips = true,
                 mapStatus = compactBarStatus,
                 groupsStatus = moreHubStatus,
+                outfitsStatus = moreHubStatus,
             ),
             ModeCase(
                 chromeMode = RenderedNavChromeMode.PIVOT_ONLY,
                 expectCompactSlotChips = true,
-                mapStatus = pivotOverflowStatus,
-                groupsStatus = pivotOverflowStatus,
+                mapStatus = pivotStatus,
+                groupsStatus = pivotStatus,
+                outfitsStatus = moreHubStatus,
             ),
             ModeCase(
                 chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
                 expectCompactSlotChips = true,
                 mapStatus = pivotStatus,
-                groupsStatus = pivotOverflowStatus,
+                groupsStatus = pivotStatus,
+                outfitsStatus = moreHubStatus,
             ),
         )
 
@@ -888,6 +927,9 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
                 .performScrollTo()
                 .assertTextEquals(case.groupsStatus)
+            val _ = composeRule.onNodeWithTag("settings_nav_layout_status_outfits")
+                .performScrollTo()
+                .assertTextEquals(case.outfitsStatus)
         }
     }
 
