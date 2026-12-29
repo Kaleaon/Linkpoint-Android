@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
@@ -24,6 +25,7 @@ class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
     private val stepUpThresholdFrames: Int = DEFAULT_STEP_UP_FRAMES,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
 ) {
     enum class BudgetTier(val level: Int, val label: String) {
         FULL(0, "Full"),
@@ -113,6 +115,7 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
         },
+        val degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -132,6 +135,9 @@ class AdaptiveFrameGovernor(
 
     @Volatile
     private var activeDeviceTier: DeviceTier = deviceTier
+
+    @Volatile
+    private var activeDegradationPriority: GovernorDegradationPriority = degradationPriority
 
     @Volatile
     private var latestThermalPressure: ThermalPressure = ThermalPressure.NONE
@@ -173,6 +179,18 @@ class AdaptiveFrameGovernor(
             currentTier = BudgetTier.BALANCED
             healthyFrames = 0
         }
+        val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
+        currentSnapshot = snap
+        return snap
+    }
+
+    /**
+     * Updates the active [GovernorDegradationPriority] at runtime and recomputes [currentSnapshot]
+     * without changing [currentTier] or resetting EMA hysteresis state. Unchanged priorities are no-ops.
+     */
+    fun updateDegradationPriority(priority: GovernorDegradationPriority): BudgetSnapshot {
+        if (priority == activeDegradationPriority) return currentSnapshot
+        activeDegradationPriority = priority
         val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
         currentSnapshot = snap
         return snap
@@ -261,136 +279,229 @@ class AdaptiveFrameGovernor(
         return snap
     }
 
-    private fun snapshotFor(tier: BudgetTier, emaMs: Float, targetMs: Float): BudgetSnapshot = when (tier) {
-        BudgetTier.FULL -> BudgetSnapshot(
+    private fun snapshotFor(tier: BudgetTier, emaMs: Float, targetMs: Float): BudgetSnapshot = buildSnapshot(
+        tier = tier,
+        emaMs = emaMs,
+        targetMs = targetMs,
+        deviceTier = activeDeviceTier,
+        thermalPressure = latestThermalPressure,
+        degradationPriority = activeDegradationPriority,
+    )
+
+    companion object {
+        fun previewBudgetSnapshot(
+            tier: BudgetTier,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
+            thermalPressure: ThermalPressure = ThermalPressure.NONE,
+            emaMs: Float = 16.0f,
+            targetMs: Float = 16.67f,
+        ): BudgetSnapshot = buildSnapshot(
             tier = tier,
-            emaFrameTimeMs = emaMs,
-            targetFrameTimeMs = targetMs,
-            uploadTimeBudgetNs = 4_000_000L,
-            maxUploadsPerFrame = 8,
-            maxPreloadUploadsPerFrame = 4,
-            maxUploadBytesPerFrame = 4L * 1024L * 1024L,
-            maxCreatePerSync = 28,
-            lodScaleMultiplier = 1.0f,
-            maxParticles = 1536,
-            particleStepDivisor = 1,
-            distantDiscardBoost = 0,
-            preferCompactOpaqueRgb565 = false,
-            predictivePreloadsAllowed = true,
-            dynamicResMaxScale = 1.0f,
-            dynamicResMinScale = 0.70f,
-            drawDistanceScale = 1.0f,
-            sunCascadeReduction = 0,
-            allowSpotShadows = true,
-            allowWaterRefraction = true,
-            allowLocalProbeCapture = true,
-            allowPlanarMirrors = true,
-            localLightScale = 1.0f,
-            allowProjectorPrefetch = true,
-            weatherDropScale = 1.0f,
-            weatherShelterCheckIntervalScale = 1.0f,
-            allowOptionalPostFx = true,
-            allowDynamicIblRebuilds = true,
-            flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
-            allowSecondaryMaterialMaps = true,
-            secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
-            secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
-            drawnObjectsScale = 1.0f,
-            avatarComplexityScale = 1.0f,
-            crowdCapScale = 1.0f,
-            maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
-            maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
-            minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+            emaMs = emaMs,
+            targetMs = targetMs,
+            deviceTier = deviceTier,
+            thermalPressure = thermalPressure,
+            degradationPriority = degradationPriority,
         )
 
-        BudgetTier.BALANCED -> {
-            val allowPredictivePreloads =
-                activeDeviceTier != DeviceTier.CONSTRAINED && latestThermalPressure == ThermalPressure.NONE
-            BudgetSnapshot(
+        private fun buildSnapshot(
+            tier: BudgetTier,
+            emaMs: Float,
+            targetMs: Float,
+            deviceTier: DeviceTier,
+            thermalPressure: ThermalPressure,
+            degradationPriority: GovernorDegradationPriority,
+        ): BudgetSnapshot = when (tier) {
+            BudgetTier.FULL -> BudgetSnapshot(
                 tier = tier,
                 emaFrameTimeMs = emaMs,
                 targetFrameTimeMs = targetMs,
-                uploadTimeBudgetNs = 1_800_000L,
-                maxUploadsPerFrame = 4,
-                maxPreloadUploadsPerFrame = if (allowPredictivePreloads) 2 else 0,
-                maxUploadBytesPerFrame = 2L * 1024L * 1024L,
-                maxCreatePerSync = 14,
-                lodScaleMultiplier = 0.84f,
-                maxParticles = 768,
-                particleStepDivisor = 2,
-                distantDiscardBoost = 1,
-                preferCompactOpaqueRgb565 = activeDeviceTier == DeviceTier.CONSTRAINED,
-                predictivePreloadsAllowed = allowPredictivePreloads,
-                dynamicResMaxScale = 0.90f,
-                dynamicResMinScale = 0.60f,
-                drawDistanceScale = 0.80f,
-                sunCascadeReduction = 1,
-                allowSpotShadows = false,
-                allowWaterRefraction = false,
-                allowLocalProbeCapture = false,
-                allowPlanarMirrors = false,
-                localLightScale = 0.5f,
+                uploadTimeBudgetNs = 4_000_000L,
+                maxUploadsPerFrame = 8,
+                maxPreloadUploadsPerFrame = 4,
+                maxUploadBytesPerFrame = 4L * 1024L * 1024L,
+                maxCreatePerSync = 28,
+                lodScaleMultiplier = 1.0f,
+                maxParticles = 1536,
+                particleStepDivisor = 1,
+                distantDiscardBoost = 0,
+                preferCompactOpaqueRgb565 = false,
+                predictivePreloadsAllowed = true,
+                dynamicResMaxScale = 1.0f,
+                dynamicResMinScale = 0.70f,
+                drawDistanceScale = 1.0f,
+                sunCascadeReduction = 0,
+                allowSpotShadows = true,
+                allowWaterRefraction = true,
+                allowLocalProbeCapture = true,
+                allowPlanarMirrors = true,
+                localLightScale = 1.0f,
                 allowProjectorPrefetch = true,
-                weatherDropScale = 0.5f,
-                weatherShelterCheckIntervalScale = 2.0f,
+                weatherDropScale = 1.0f,
+                weatherShelterCheckIntervalScale = 1.0f,
                 allowOptionalPostFx = true,
                 allowDynamicIblRebuilds = true,
-                flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
+                flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
                 allowSecondaryMaterialMaps = true,
                 secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
                 secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
-                drawnObjectsScale = 0.75f,
-                avatarComplexityScale = 0.75f,
-                crowdCapScale = 0.75f,
+                drawnObjectsScale = 1.0f,
+                avatarComplexityScale = 1.0f,
+                crowdCapScale = 1.0f,
                 maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                 maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                 minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = degradationPriority,
             )
+
+            BudgetTier.BALANCED -> {
+                val allowPredictivePreloads =
+                    deviceTier != DeviceTier.CONSTRAINED && thermalPressure == ThermalPressure.NONE
+                val drawDistanceScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.80f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.65f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.90f
+                }
+                val drawnObjectsScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.75f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.60f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.85f
+                }
+                val lodScaleMultiplier = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.84f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.72f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.92f
+                }
+                val avatarComplexityScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.75f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.60f
+                }
+                val crowdCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.75f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.60f
+                }
+                BudgetSnapshot(
+                    tier = tier,
+                    emaFrameTimeMs = emaMs,
+                    targetFrameTimeMs = targetMs,
+                    uploadTimeBudgetNs = 1_800_000L,
+                    maxUploadsPerFrame = 4,
+                    maxPreloadUploadsPerFrame = if (allowPredictivePreloads) 2 else 0,
+                    maxUploadBytesPerFrame = 2L * 1024L * 1024L,
+                    maxCreatePerSync = 14,
+                    lodScaleMultiplier = lodScaleMultiplier,
+                    maxParticles = 768,
+                    particleStepDivisor = 2,
+                    distantDiscardBoost = 1,
+                    preferCompactOpaqueRgb565 = deviceTier == DeviceTier.CONSTRAINED,
+                    predictivePreloadsAllowed = allowPredictivePreloads,
+                    dynamicResMaxScale = 0.90f,
+                    dynamicResMinScale = 0.60f,
+                    drawDistanceScale = drawDistanceScale,
+                    sunCascadeReduction = 1,
+                    allowSpotShadows = false,
+                    allowWaterRefraction = false,
+                    allowLocalProbeCapture = false,
+                    allowPlanarMirrors = false,
+                    localLightScale = 0.5f,
+                    allowProjectorPrefetch = true,
+                    weatherDropScale = 0.5f,
+                    weatherShelterCheckIntervalScale = 2.0f,
+                    allowOptionalPostFx = true,
+                    allowDynamicIblRebuilds = true,
+                    flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
+                    allowSecondaryMaterialMaps = true,
+                    secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+                    secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+                    drawnObjectsScale = drawnObjectsScale,
+                    avatarComplexityScale = avatarComplexityScale,
+                    crowdCapScale = crowdCapScale,
+                    maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+                    maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+                    minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+                    degradationPriority = degradationPriority,
+                )
+            }
+
+            BudgetTier.CONSERVE -> {
+                val drawDistanceScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.60f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.48f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.70f
+                }
+                val drawnObjectsScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.50f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.42f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.60f
+                }
+                val lodScaleMultiplier = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.68f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.58f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.76f
+                }
+                val avatarComplexityScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.50f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.70f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.40f
+                }
+                val crowdCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.50f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.75f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.40f
+                }
+                val minWorldGeometryShareFloor = when (degradationPriority) {
+                    GovernorDegradationPriority.PROTECT_AVATARS -> RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
+
+                    GovernorDegradationPriority.BALANCED,
+                    GovernorDegradationPriority.PROTECT_WORLD,
+                    -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
+                }
+                BudgetSnapshot(
+                    tier = tier,
+                    emaFrameTimeMs = emaMs,
+                    targetFrameTimeMs = targetMs,
+                    uploadTimeBudgetNs = 900_000L,
+                    maxUploadsPerFrame = 2,
+                    maxPreloadUploadsPerFrame = 0,
+                    maxUploadBytesPerFrame = 1L * 1024L * 1024L,
+                    maxCreatePerSync = 8,
+                    lodScaleMultiplier = lodScaleMultiplier,
+                    maxParticles = 384,
+                    particleStepDivisor = 3,
+                    distantDiscardBoost = 2,
+                    preferCompactOpaqueRgb565 = true,
+                    predictivePreloadsAllowed = false,
+                    dynamicResMaxScale = 0.72f,
+                    dynamicResMinScale = 0.50f,
+                    drawDistanceScale = drawDistanceScale,
+                    sunCascadeReduction = 2,
+                    allowSpotShadows = false,
+                    allowWaterRefraction = false,
+                    allowLocalProbeCapture = false,
+                    allowPlanarMirrors = false,
+                    localLightScale = 0.25f,
+                    allowProjectorPrefetch = false,
+                    weatherDropScale = 0.0f,
+                    weatherShelterCheckIntervalScale = 4.0f,
+                    allowOptionalPostFx = false,
+                    allowDynamicIblRebuilds = false,
+                    flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
+                    allowSecondaryMaterialMaps = false,
+                    secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
+                    secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
+                    drawnObjectsScale = drawnObjectsScale,
+                    avatarComplexityScale = avatarComplexityScale,
+                    crowdCapScale = crowdCapScale,
+                    maxNonImpostorAvatarsCeiling = RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+                    maxActiveWorldAnimeshCeiling = RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                    minWorldGeometryShareFloor = minWorldGeometryShareFloor,
+                    degradationPriority = degradationPriority,
+                )
+            }
         }
-
-        BudgetTier.CONSERVE -> BudgetSnapshot(
-            tier = tier,
-            emaFrameTimeMs = emaMs,
-            targetFrameTimeMs = targetMs,
-            uploadTimeBudgetNs = 900_000L,
-            maxUploadsPerFrame = 2,
-            maxPreloadUploadsPerFrame = 0,
-            maxUploadBytesPerFrame = 1L * 1024L * 1024L,
-            maxCreatePerSync = 8,
-            lodScaleMultiplier = 0.68f,
-            maxParticles = 384,
-            particleStepDivisor = 3,
-            distantDiscardBoost = 2,
-            preferCompactOpaqueRgb565 = true,
-            predictivePreloadsAllowed = false,
-            dynamicResMaxScale = 0.72f,
-            dynamicResMinScale = 0.50f,
-            drawDistanceScale = 0.60f,
-            sunCascadeReduction = 2,
-            allowSpotShadows = false,
-            allowWaterRefraction = false,
-            allowLocalProbeCapture = false,
-            allowPlanarMirrors = false,
-            localLightScale = 0.25f,
-            allowProjectorPrefetch = false,
-            weatherDropScale = 0.0f,
-            weatherShelterCheckIntervalScale = 4.0f,
-            allowOptionalPostFx = false,
-            allowDynamicIblRebuilds = false,
-            flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
-            allowSecondaryMaterialMaps = false,
-            secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
-            secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
-            drawnObjectsScale = 0.50f,
-            avatarComplexityScale = 0.50f,
-            crowdCapScale = 0.50f,
-            maxNonImpostorAvatarsCeiling = RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-            maxActiveWorldAnimeshCeiling = RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
-            minWorldGeometryShareFloor = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
-        )
-    }
-
-    companion object {
         const val EMA_ALPHA = 0.14f
         const val PRESSURE_RATIO = 1.08f
         const val RELAX_RATIO = 0.78f

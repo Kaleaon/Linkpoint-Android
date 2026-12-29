@@ -505,7 +505,13 @@ internal fun PipBoyConsoleShell(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        if (isScrollable) {
+                                            LocalLinkpointDensity.current.compactSpacing
+                                        } else {
+                                            LocalLinkpointDensity.current.microSpacing
+                                        },
+                                    ),
                                 ) {
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),

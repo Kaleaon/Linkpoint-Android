@@ -145,6 +145,7 @@ internal fun PipBoyInventoryCommandBar(
     onEmptyLostAndFound: () -> Unit,
     onManualRefresh: (UUID) -> Unit,
     onOpenProtectedFolders: () -> Unit = {},
+    onOpenHygiene: () -> Unit = {},
     canOpenNewWindow: Boolean = false,
     hasMultipleWindows: Boolean = false,
     onOpenNewWindow: (() -> Unit)? = null,
@@ -324,6 +325,7 @@ internal fun PipBoyInventoryCommandBar(
                             onEmptyLostAndFound = onEmptyLostAndFound,
                             onManualRefresh = onManualRefresh,
                             onOpenProtectedFolders = onOpenProtectedFolders,
+                            onOpenHygiene = onOpenHygiene,
                             canOpenNewWindow = canOpenNewWindow,
                             hasMultipleWindows = hasMultipleWindows,
                             onOpenNewWindow = onOpenNewWindow,
@@ -417,6 +419,7 @@ internal fun PipBoyInventoryCommandBar(
                         onEmptyLostAndFound = onEmptyLostAndFound,
                         onManualRefresh = onManualRefresh,
                         onOpenProtectedFolders = onOpenProtectedFolders,
+                        onOpenHygiene = onOpenHygiene,
                         canOpenNewWindow = canOpenNewWindow,
                         hasMultipleWindows = hasMultipleWindows,
                         onOpenNewWindow = onOpenNewWindow,
@@ -794,6 +797,7 @@ private fun PipBoyFolderActionsOverflowMenu(
     onEmptyLostAndFound: () -> Unit,
     onManualRefresh: (UUID) -> Unit,
     onOpenProtectedFolders: () -> Unit = {},
+    onOpenHygiene: () -> Unit = {},
     canOpenNewWindow: Boolean = false,
     hasMultipleWindows: Boolean = false,
     onOpenNewWindow: (() -> Unit)? = null,
@@ -896,31 +900,8 @@ private fun PipBoyFolderActionsOverflowMenu(
                     },
                     modifier = Modifier.testTag("inventory_upload_asset"),
                 )
-                ThemedHorizontalDivider()
-                if (!isLibraryTab) {
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
-                        leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
-                        enabled = !mutationBusy,
-                        onClick = {
-                            onFolderActionsMenuExpandedChange(false)
-                            onOpenProtectedFolders()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                            .testTag("inventory_menu_protected_folders"),
-                    )
-                }
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                    leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
-                    onClick = {
-                        onFolderActionsMenuExpandedChange(false)
-                        onCleanupBrokenLinks()
-                    },
-                    modifier = Modifier.testTag("inventory_menu_broken_links"),
-                )
-            } else if (!isLibraryTab) {
+            }
+            if (!isLibraryTab) {
                 ThemedHorizontalDivider()
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
@@ -933,6 +914,30 @@ private fun PipBoyFolderActionsOverflowMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
                         .testTag("inventory_menu_protected_folders"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                    enabled = !mutationBusy,
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onOpenHygiene()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                        .testTag("inventory_menu_hygiene"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
+                    enabled = !mutationBusy,
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onCleanupBrokenLinks()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                        .testTag("inventory_menu_broken_links"),
                 )
             }
             if (tabContext.canEmptyLostAndFound) {

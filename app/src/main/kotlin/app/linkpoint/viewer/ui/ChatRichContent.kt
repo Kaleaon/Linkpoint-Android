@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -54,8 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.QueuedChatMessage
-import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.LureResponseStatus
 import app.linkpoint.core.model.PendingOffer
@@ -70,9 +67,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1927,136 +1922,6 @@ internal fun ConferenceParticipantPickerSheet(
                             )
                         }
                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun QueuedChatBubble(
-    queued: QueuedChatMessage,
-    onCancel: (() -> Unit)?,
-    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
-    showChatTimestamps: Boolean = true,
-    showChatTimestampSeconds: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
-    val isQuietCard = look.look.card == CardStyle.QUIET
-    val isFailed = queued.status == QueuedChatStatus.FAILED
-    val statusText = when (queued.status) {
-        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
-        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
-        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
-    }
-    val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) {
-        cs.themedSubtleContainerTint(ContainerTone.ERROR)
-    } else {
-        cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
-    }
-    val rowSurfaceStyle = resolveQueuedChatRowSurfaceStyle(
-        look = look,
-        colorScheme = cs,
-        rawAccentColor = accentColor,
-        bubbleBg = bubbleBg,
-        bubbleBorder = accentColor.copy(alpha = 0.50f),
-    )
-    val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
-        formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chat_queued_row_${queued.clientId}"),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-                .semantics(mergeDescendants = true) {},
-        ) {
-            Icon(
-                imageVector = if (isFailed) LinkpointIcons.Status.SyncProblem else LinkpointIcons.Status.PresenceAway,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (time != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "· $time",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                )
-            }
-        }
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = rowSurfaceStyle.containerColor,
-            border = rowSurfaceStyle.border,
-            borderColor = rowSurfaceStyle.borderColor,
-            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
-            modifier = Modifier
-                .then(
-                    if (isQuietCard) {
-                        Modifier.fillMaxWidth().clip(look.cardShape).chatTranscriptRowDecoration(rowSurfaceStyle)
-                    } else {
-                        Modifier.widthIn(max = 320.dp)
-                    },
-                )
-                .testTag("chat_queued_surface_${queued.clientId}"),
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(start = rowSurfaceStyle.startAccentBarWidth)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-            ) {
-                Text(
-                    text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
-                    color = cs.onSurface,
-                )
-                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        ThemedButton(
-                            onClick = onCancel,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("chat_queued_cancel_${queued.clientId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_queued_cancel),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accentColor,
-                            )
-                        }
                     }
                 }
             }

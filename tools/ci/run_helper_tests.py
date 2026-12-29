@@ -211,9 +211,6 @@ def run_module(
     if verbose:
         cmd.append("-v")
 
-    if verbose:
-        cmd.append("-v")
-
     env = dict(os.environ)
     env[INNER_WORKERS_ENV_VAR] = str(inner_workers)
 

@@ -809,15 +809,17 @@ internal fun TransactionsInsightsSection(
             }
 
             AnimatedVisibility(visible = expanded) {
+                val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = density.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .testTag("transactions_insights_mode_toggle"),
                         horizontalSpacing = density.compactSpacing,
                         verticalSpacing = density.compactSpacing,
@@ -937,6 +939,7 @@ internal fun TransactionsInsightsSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(vertical = controlExtraSpacing)
                                 .testTag("transactions_30d_net_summary_line"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -1082,7 +1085,10 @@ internal fun TransactionsInsightsSection(
                     }
 
                     ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = controlExtraSpacing)
+                            .testTag("transactions_ledger_actions"),
                         horizontalSpacing = density.listSpacing,
                         verticalSpacing = density.compactSpacing,
                     ) {

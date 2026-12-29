@@ -1479,6 +1479,7 @@ internal fun PipBoyInventoryTerminalBody(
                             onEmptyLostAndFound = { confirmEmptyLostAndFound = true },
                             onManualRefresh = triggerManualRefresh,
                             onOpenProtectedFolders = { showProtectedFoldersSheet = true },
+                            onOpenHygiene = { showInventoryHygieneSheet = true },
                             canOpenNewWindow = inventoryHostContext.canOpenNewWindow,
                             hasMultipleWindows = inventoryHostContext.hasMultipleWindows,
                             onOpenNewWindow = inventoryHostContext.onOpenNewWindow,

@@ -462,6 +462,13 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 perGridBytesProvider = { with(runtime.host) { scriptDialogShortcutsStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS,
+                purgePriority = 23,
+                bytesUsedProvider = { runtime.shoppingWishlistStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.shoppingWishlistStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
