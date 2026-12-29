@@ -440,6 +440,11 @@ var Prefs.keywordAlertsList: String
     get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
     set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
 
+/** Comma- or newline-separated global negative spam keywords that suppress group alerts. */
+var Prefs.keywordAlertsNegativeList: String
+    get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, "").orEmpty()
+    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, v) }
+
 /** Automatically match the signed-in resident's avatar name in watched chat channels. */
 var Prefs.keywordAlertsIncludeAvatarName: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
@@ -480,6 +485,7 @@ fun Prefs.loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
     watchPrivateIm = keywordAlertsWatchPrivateIm,
     watchGroupChat = keywordAlertsWatchGroup,
     highlightStyle = keywordAlertsHighlightStyle,
+    rawNegativeKeywords = keywordAlertsNegativeList,
 )
 
 private fun Prefs.migrateLegacyNotificationPrefsIfNeeded() {

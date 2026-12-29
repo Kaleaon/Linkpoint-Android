@@ -399,6 +399,7 @@ internal fun resolveBuildStudioFaceDecision(
     isUnlit: Boolean = false,
     legacyAlphaMode: LegacyAlphaMode? = null,
     legacyAlphaCutoff: Float = 0f,
+    thicknessFactor: Float = 0f,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -423,6 +424,7 @@ internal fun resolveBuildStudioFaceDecision(
         isUnlit = isUnlit,
         transmissionFactor = transmissionFactor,
         allowLitRefraction = allowLitRefraction,
+        thicknessFactor = thicknessFactor,
     )
     return BuildStudioFaceDecision(
         effectiveAlpha = effectiveAlpha,

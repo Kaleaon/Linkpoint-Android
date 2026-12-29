@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,8 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -861,18 +862,13 @@ internal fun InventoryPropertiesSheet(
                     InventoryPropertiesReadOnlyReason.TRASH -> R.string.inventory_properties_readonly_trash_notice
                     InventoryPropertiesReadOnlyReason.CURRENT_OUTFIT -> R.string.inventory_properties_readonly_current_outfit_notice
                 }
-                ThemedSurface(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("inventory_properties_readonly_banner"),
-                ) {
-                    Text(
-                        text = stringResource(readOnlyNoticeRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(readOnlyNoticeRes),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    liveRegionMode = null,
+                    modifier = Modifier.testTag("inventory_properties_readonly_banner"),
+                )
             }
 
             ThemedHorizontalDivider()

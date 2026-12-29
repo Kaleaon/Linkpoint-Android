@@ -3307,6 +3307,176 @@ class OutfitsSearchSaveAndQuickStripTest {
         }
     }
 
+    @Test
+    fun saveCurrentOutfitResultAvoidsDuplicateFolderAndLinksUnderPostCommit503AndIoException(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val committedOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f9")
+                val shirtTargetId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+                val committedLinkId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+                val cofShirtLink = testItem(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000502"),
+                    parentId = cofId,
+                    name = "Fault Resilient Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = shirtTargetId,
+                )
+                val serverSubfolders = CopyOnWriteArrayList<Map<String, Any>>()
+                val serverOutfitLinks = CopyOnWriteArrayList<InventoryItem>()
+                val folderPostUrls = CopyOnWriteArrayList<String>()
+                val linkPostUrls = CopyOnWriteArrayList<String>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val bodyStr = body?.toString(Charsets.UTF_8)
+                        calls += RecordedCall(method, url, bodyStr)
+                        return when {
+                            method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "InventoryAPIv3" to "https://sim.test/ais",
+                                        "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                    ),
+                                ).toByteArray(),
+                            )
+
+                            method == "POST" && url == "https://sim.test/fetch" -> {
+                                val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                                val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                                    (entry as? Map<*, *>)?.get("folder_id") as? UUID
+                                }
+                                val respFolders = requested.map { fid ->
+                                    val itemsList = when (fid) {
+                                        cofId -> listOf(cofShirtLink)
+                                        committedOutfitFolderId -> serverOutfitLinks.toList()
+                                        else -> emptyList()
+                                    }
+                                    val categoriesList = when (fid) {
+                                        myOutfitsId -> serverSubfolders.toList()
+                                        else -> emptyList()
+                                    }
+                                    mapOf(
+                                        "folder_id" to fid,
+                                        "version" to 2,
+                                        "descendents" to (itemsList.size + categoriesList.size),
+                                        "categories" to categoriesList,
+                                        "items" to itemsList.map { item ->
+                                            mapOf(
+                                                "item_id" to item.id,
+                                                "parent_id" to fid,
+                                                "name" to item.name,
+                                                "type" to item.assetType,
+                                                "inv_type" to item.invType,
+                                                "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                                                "flags" to item.flags,
+                                                "desc" to item.description,
+                                            )
+                                        },
+                                    )
+                                }
+                                HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
+                            }
+
+                            method == "POST" && url.startsWith("https://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                                folderPostUrls += url
+                                // Server commits the new outfit folder on first request, then returns HTTP 503
+                                if (serverSubfolders.isEmpty()) {
+                                    serverSubfolders += mapOf(
+                                        "folder_id" to committedOutfitFolderId,
+                                        "parent_id" to myOutfitsId,
+                                        "name" to "Fault Resilient Look",
+                                        "type_default" to 47,
+                                        "version" to 1,
+                                    )
+                                }
+                                HttpResponse(503, "Service Unavailable after commit".toByteArray())
+                            }
+
+                            method == "POST" && url.startsWith("https://sim.test/ais/category/$committedOutfitFolderId?tid=") -> {
+                                linkPostUrls += url
+                                // Server commits the outfit link on first request, then drops connection (IOException)
+                                if (serverOutfitLinks.isEmpty()) {
+                                    serverOutfitLinks += testItem(
+                                        id = committedLinkId,
+                                        parentId = committedOutfitFolderId,
+                                        name = cofShirtLink.name,
+                                        assetType = 24,
+                                        invType = 18,
+                                        assetId = shirtTargetId,
+                                    )
+                                }
+                                throw java.io.IOException("connection reset after link commit")
+                            }
+
+                            else -> HttpResponse(404, "Not Found".toByteArray())
+                        }
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+
+                val result = session.saveCurrentOutfitResult("Fault Resilient Look")
+
+                assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(committedOutfitFolderId, success.folderId)
+                assertEquals(1, success.linkedItemCount)
+
+                // Folder creation retried with the exact same ?tid= and reconciled without UDP CreateInventoryFolder
+                assertEquals("createFolder must retry within budget (1 + 3 = 4 attempts)", 4, folderPostUrls.size)
+                assertEquals("All createFolder retries must reuse identical ?tid= URL", 1, folderPostUrls.toSet().size)
+                assertEquals(
+                    "Reconciled outfit folder must not send UDP CreateInventoryFolder",
+                    0,
+                    sim.packets.count { it.first == Msg.CreateInventoryFolder },
+                )
+
+                // Link creation retried with the exact same ?tid= and reconciled without UDP LinkInventoryItem
+                assertEquals("postLinkChunk must retry within budget (1 + 3 = 4 attempts)", 4, linkPostUrls.size)
+                assertEquals("All postLinkChunk retries must reuse identical ?tid= URL", 1, linkPostUrls.toSet().size)
+                assertEquals(
+                    "Reconciled outfit links must not send UDP LinkInventoryItem",
+                    0,
+                    sim.packets.count { it.first == Msg.LinkInventoryItem },
+                )
+                assertEquals("Server must have exactly 1 outfit folder", 1, serverSubfolders.size)
+                assertEquals("Server must have exactly 1 outfit link", 1, serverOutfitLinks.size)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private fun decodeObjectDetachLocalIds(body: ByteArray): List<Long> {
         val r = WireReader(body)
         r.uuid() // agentId

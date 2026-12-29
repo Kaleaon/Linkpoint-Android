@@ -774,7 +774,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         awaitNodeWithTag("shopping_wishlist_status_banner")
 
         val banner = statusBannerText()
-        assertNotEquals(app.getString(R.string.commerce_wishlist_trash_complete, 2), banner)
+        assertNotEquals(app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 2, 2), banner)
         assertTrue("Expected failure details in banner, got: $banner", banner.contains(failureReason))
         assertEquals(errorColor, statusBannerTextColor())
 
@@ -876,7 +876,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         assertEquals(listOf(demoItemId), host.inventoryClipboard.value.map { it.itemId })
 
         // 3. Full success: commerce_wishlist_trash_complete in primary color, undo recorded, clipboard pruned.
-        val completeMsg = app.getString(R.string.commerce_wishlist_trash_complete, 1)
+        val completeMsg = app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 1, 1)
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
         awaitNodeWithTag("shopping_wishlist_trash_confirm")
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()

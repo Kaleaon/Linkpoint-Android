@@ -2,6 +2,8 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.image.DecodedLocalTextureRgba
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.llsd.Llsd
@@ -27,6 +29,7 @@ import app.linkpoint.core.sim.PrimforgeProject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -39,7 +42,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class StudioPlanCollaboratorsTest {
@@ -1099,5 +1104,198 @@ class StudioPlanCollaboratorsTest {
             )
         }
         assertEquals(0, materialUploadCalls)
+    }
+
+    @Test
+    fun assetUploaderPrepareUploadsOffloadsTranscodingAndSupportsCacheClear() = runTest {
+        val workerName = "collaborator-transcode-worker"
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, workerName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        try {
+            val session = MinimalSession()
+            val decodeThreads = Collections.synchronizedList(ArrayList<String>())
+            val codec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    val _ = decodeThreads.add(Thread.currentThread().name)
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val uploader = StudioPlanAssetUploader(
+                session = session,
+                assetBatchConcurrency = 1,
+                pngCodec = codec,
+                transcodeDispatcher = dispatcher,
+            )
+            val texId = UUID.fromString("aaaaaaaa-3333-4333-8333-333333333333")
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "uploader-transcode", projectName = "Uploader Transcode"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "TexturedBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    texId to PfsBundledAsset(
+                        id = texId,
+                        extension = "png",
+                        bytes = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0xFF.toByte() }, width = 4, height = 4),
+                        kind = PfsAssetKind.TEXTURE,
+                    ),
+                ),
+            )
+
+            val first = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, first.textureUploadQueue.size)
+            assertEquals(listOf(workerName), decodeThreads.toList())
+
+            // Cached on second prepareUploads without re-decoding.
+            val second = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, second.textureUploadQueue.size)
+            assertEquals(listOf(workerName), decodeThreads.toList())
+
+            // Evicting cache forces re-transcoding on transcodeDispatcher.
+            uploader.clearTranscodedCache()
+            val third = uploader.prepareUploads(
+                project = project,
+                uploadBundledAssets = true,
+                initialPromotedTextures = emptyMap(),
+                initialPromotedMaterials = emptyMap(),
+            )
+            assertEquals(1, third.textureUploadQueue.size)
+            assertEquals(listOf(workerName, workerName), decodeThreads.toList())
+        } finally {
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun linksetReconcilerOrdersPhase3ItemsByLiveDepthBeforeProjectDepthOnRootChildSwap() {
+        val session = MinimalSession()
+        // Live scene: 100L is the live root, 200L is its live child.
+        session.emitObject(localId = 100L, parent = 0L, position = Vec3(128f, 128f, 25f))
+        session.emitObject(localId = 200L, parent = 100L, position = Vec3(2f, 0f, 0f))
+
+        val reconciler = StudioPlanLinksetReconciler(session, rezObjectTimeoutMs = 1_000L)
+
+        // Project swaps roles: project prim 2 (live child 200L) is promoted to root;
+        // project prim 1 (live root 100L) is demoted to child of prim 2.
+        val demotedLiveRoot = LocalScenePrim(
+            localId = 1L,
+            name = "OldRoot",
+            x = 129f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 2L,
+        )
+        val promotedLiveChild = LocalScenePrim(
+            localId = 2L,
+            name = "NewRoot",
+            x = 130f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+        )
+
+        val liveRootItem = StudioBuildReconcileItem(
+            prim = demotedLiveRoot,
+            kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+            existingLocalId = 100L,
+            existingFullId = UUID(0x1234L, 100L),
+            targetPosition = Vec3(129f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            projectPropertyHash = "hash-1",
+        )
+        val liveChildItem = StudioBuildReconcileItem(
+            prim = promotedLiveChild,
+            kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+            existingLocalId = 200L,
+            existingFullId = UUID(0x1234L, 200L),
+            targetPosition = Vec3(130f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            projectPropertyHash = "hash-2",
+        )
+
+        val orderedPromotedFirst = reconciler.orderPhase3Items(
+            items = listOf(liveChildItem, liveRootItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedPromotedFirst.map { it.prim.localId })
+
+        val orderedRootFirst = reconciler.orderPhase3Items(
+            items = listOf(liveRootItem, liveChildItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedRootFirst.map { it.prim.localId })
+
+        // Unchanged live child listed before updated live root must also be ordered after the live root.
+        val unchangedChildItem = liveChildItem.copy(kind = StudioBuildReconcileActionKind.SKIP_UNCHANGED)
+        val orderedWithSkippedChild = reconciler.orderPhase3Items(
+            items = listOf(unchangedChildItem, liveRootItem),
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        assertEquals(listOf(1L, 2L), orderedWithSkippedChild.map { it.prim.localId })
+    }
+
+    @Test
+    fun primPropertyApplierResolveWireTransformUsesParentWorldOverrideBeforeSceneUpdate() {
+        val session = MinimalSession()
+        val staleParentPos = Vec3(100f, 100f, 25f)
+        val staleParentRot = Quat.IDENTITY
+        session.emitObject(localId = 10L, position = staleParentPos, rotation = staleParentRot)
+        session.emitObject(localId = 11L, parent = 10L, position = Vec3(2f, 0f, 0f), rotation = Quat.IDENTITY)
+
+        val updatedParentPos = Vec3(110f, 105f, 27f)
+        val updatedParentRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val childTargetWorldPos = Vec3(102f, 100f, 25f)
+        val childTargetWorldRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 4.0).toFloat())
+
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val (childWirePos, childWireRot) = applier.resolveWireTransform(
+            localId = 11L,
+            targetWorldPosition = childTargetWorldPos,
+            targetWorldRotation = childTargetWorldRot,
+            parentWorldTransformOverrides = mapOf(10L to (updatedParentPos to updatedParentRot)),
+        )
+
+        val reconstructedWorldPos = updatedParentPos + updatedParentRot.rotate(childWirePos)
+        assertEquals(childTargetWorldPos.x, reconstructedWorldPos.x, 1e-3f)
+        assertEquals(childTargetWorldPos.y, reconstructedWorldPos.y, 1e-3f)
+        assertEquals(childTargetWorldPos.z, reconstructedWorldPos.z, 1e-3f)
+        val reconstructedWorldRot = (updatedParentRot * childWireRot).normalized()
+        val dot = reconstructedWorldRot.x * childTargetWorldRot.x +
+            reconstructedWorldRot.y * childTargetWorldRot.y +
+            reconstructedWorldRot.z * childTargetWorldRot.z +
+            reconstructedWorldRot.w * childTargetWorldRot.w
+        assertTrue("Expected reconstructed rotation to match target", kotlin.math.abs(dot) > 0.999f)
     }
 }

@@ -400,6 +400,22 @@ internal fun WorldScreenState.WorldRendererPickEffects(
         renderer.onHudMediaPick = interaction@{ hit ->
             if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
+            evaluateFirstClickMediaRlvaBanner(
+                rlvaEnabled = host.rlvaEnabled.value,
+                evaluateMediaClickAction = {
+                    host.session.queryRlvaClickAction(
+                        clickAction = ClickAction.OPEN_MEDIA,
+                        localId = hit.obj.localId,
+                        objectId = targetId,
+                        position = hit.worldPoint,
+                        isFirstClickMedia = true,
+                        rlvaEnabled = host.rlvaEnabled.value,
+                    )
+                },
+            )?.let { blockedBanner ->
+                quickTouchBanner = hit to blockedBanner.asString(ctx)
+                return@interaction
+            }
             host.session.requestObjectProperties(hit.obj.localId, targetId)
             quickTouchBanner = null
             selectedPick = null
@@ -419,6 +435,20 @@ internal fun WorldScreenState.WorldRendererPickEffects(
             val liveObj = host.session.scene.get(hit.obj.localId)
                 ?: targetId?.let { host.session.scene.findByFullId(it) }
                 ?: hit.obj
+            if (host.rlvaEnabled.value) {
+                rlvaClickActionBlockedUiText(
+                    host.session.queryRlvaClickAction(
+                        clickAction = clickAction,
+                        localId = liveObj.localId,
+                        objectId = targetId,
+                        position = hit.worldPoint,
+                        rlvaEnabled = true,
+                    ),
+                )?.let { blockedBanner ->
+                    quickTouchBanner = hit to blockedBanner.asString(ctx)
+                    return@interaction
+                }
+            }
             host.session.requestObjectProperties(liveObj.localId, targetId)
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
@@ -594,6 +624,22 @@ private fun WorldScreenState.handleQuickTouchPick(
         null
     }
     if (firstClickMedia != null) {
+        evaluateFirstClickMediaRlvaBanner(
+            rlvaEnabled = host.rlvaEnabled.value,
+            evaluateMediaClickAction = {
+                host.session.queryRlvaClickAction(
+                    clickAction = ClickAction.OPEN_MEDIA,
+                    localId = hit.obj.localId,
+                    objectId = targetId,
+                    position = hit.worldPoint,
+                    isFirstClickMedia = true,
+                    rlvaEnabled = host.rlvaEnabled.value,
+                )
+            },
+        )?.let { blockedBanner ->
+            quickTouchBanner = hit to blockedBanner.asString(ctx)
+            return
+        }
         LinkpointHaptics.perform(
             view = surfaceViewRef ?: hostWindowView,
             effect = HapticEffect.VIEWPORT_PICK,
@@ -605,6 +651,22 @@ private fun WorldScreenState.handleQuickTouchPick(
         activeTool = ActiveWorldTool.NONE
         sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
     } else if (focusMedia != null && targetId != null) {
+        evaluateFirstClickMediaRlvaBanner(
+            rlvaEnabled = host.rlvaEnabled.value,
+            evaluateMediaClickAction = {
+                host.session.queryRlvaClickAction(
+                    clickAction = ClickAction.OPEN_MEDIA,
+                    localId = hit.obj.localId,
+                    objectId = targetId,
+                    position = hit.worldPoint,
+                    isFirstClickMedia = true,
+                    rlvaEnabled = host.rlvaEnabled.value,
+                )
+            },
+        )?.let { blockedBanner ->
+            quickTouchBanner = hit to blockedBanner.asString(ctx)
+            return
+        }
         host.session.focusObjectMedia(targetId, focusMedia.faceIndex)
         LinkpointHaptics.perform(
             view = surfaceViewRef ?: hostWindowView,
@@ -636,6 +698,15 @@ private fun WorldScreenState.handleQuickTouchPick(
             evaluateSitReach = { sitTargetId ->
                 host.session.queryRlvaSitReach(
                     targetId = sitTargetId,
+                    rlvaEnabled = host.rlvaEnabled.value,
+                )
+            },
+            evaluateClickAction = { clickAction ->
+                host.session.queryRlvaClickAction(
+                    clickAction = clickAction,
+                    localId = hit.obj.localId,
+                    objectId = targetId,
+                    position = hit.worldPoint,
                     rlvaEnabled = host.rlvaEnabled.value,
                 )
             },

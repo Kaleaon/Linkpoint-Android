@@ -296,13 +296,17 @@ internal fun TranscriptList(
             activeOccurrenceIndex = activeSenderOccurrence,
         )
         val primarySet = senderSetInfo?.primarySet
+        val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
         val messageBodyStyle = (
-            if (isCommandPromptChrome) {
+            if (isCommandPromptChrome && !dyslexiaReadingModeEnabled) {
                 MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
             } else {
                 MaterialTheme.typography.bodyMedium
             }
-            ).scaledBy(chatFontSize)
+            ).scaledBy(
+            chatFontSize = chatFontSize,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+        )
         val sourceColorArgb = if (chatTextColors.isNotEmpty()) {
             chatTextColors[msg.chatColorSource(friendIds)]
         } else {

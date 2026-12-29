@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -87,7 +89,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -192,6 +193,10 @@ internal fun RoleplayChatStrip(
 
                 // Active Persona Pill (opens Persona Studio bottom sheet)
                 ThemedSurface(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onOpenPersonaStudio()
+                    },
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
@@ -202,11 +207,10 @@ internal fun RoleplayChatStrip(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
                         .linkpointBringIntoViewOnFocus()
-                        .audioClickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onOpenPersonaStudio()
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = personaPillCd
                         }
-                        .semantics { contentDescription = personaPillCd }
                         .testTag("roleplay_persona_pill"),
                 ) {
                     Row(
@@ -236,6 +240,10 @@ internal fun RoleplayChatStrip(
                 for ((label, spec) in QUICK_DICE_PRESETS) {
                     val rollCd = stringResource(R.string.roleplay_dice_quick_cd, label)
                     ThemedSurface(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onRollDice(spec, privateRoll)
+                        },
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.chipShape,
                         containerColor = diceColors.container,
@@ -245,11 +253,10 @@ internal fun RoleplayChatStrip(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
-                            .audioClickable(role = Role.Button) {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onRollDice(spec, privateRoll)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = rollCd
                             }
-                            .semantics { contentDescription = rollCd }
                             .testTag("roleplay_dice_$label"),
                     ) {
                         Box(
@@ -850,12 +857,27 @@ private fun PersonaCard(
 }
 
 @Composable
-private fun PersonaMetadataChip(
+internal fun PersonaMetadataChip(
     text: String,
     highlighted: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    if (!look.chipsEnabled) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (highlighted) {
+                ColorContrast.ensureMinContrast(cs.primary, cs.surface, look.textFloor)
+            } else {
+                cs.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     val highlightedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,

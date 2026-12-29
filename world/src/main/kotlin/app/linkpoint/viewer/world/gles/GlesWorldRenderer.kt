@@ -202,6 +202,7 @@ class GlesWorldRenderer(
     internal var lastItemMirrorActive: Boolean = false
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
+    internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
@@ -662,6 +663,14 @@ class GlesWorldRenderer(
     internal fun isViewportHoverSuppressed(): Boolean = viewportTouchSuppressed || viewportHoverSuppressed
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
+        set(value) {
+            if (field != value) {
+                field = value
+                val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
+                labels?.renderMetadataMask = value.effectiveRenderMetadataMask
+                labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
+            }
+        }
 
     @Volatile override var selectedLocalIds: Set<Long> = emptySet()
         set(value) {

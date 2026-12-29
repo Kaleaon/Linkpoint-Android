@@ -2,6 +2,8 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -313,6 +315,110 @@ class LocalUiSoundsCustomUuidTest {
 
         sounds.preloadConfiguredSounds()
         assertEquals(setOf(idA, idB), assetPlayer.preloadedIds.toSet())
+        sounds.release()
+    }
+
+    @Test
+    fun validCustomUuidOverridesSilentNotificationToneForPlaybackAndPreview() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val customId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaaa")
+        val settings = MutableStateFlow(
+            AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)
+                .withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customId),
+        )
+        val bridge = FakeBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeSoundPool()
+        val assetPlayer = FakeAssetPlayer(readyIds = mutableSetOf(customId))
+        var nowMs = 5_000L
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) Prefs.NOTIFICATION_TONE_SILENT else null
+            },
+            soundAssetPlayer = assetPlayer,
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        scope.runCurrent()
+        assertEquals(listOf(customId to 0.7f), assetPlayer.playedIds)
+        assertTrue(pool.playCalls.isEmpty())
+
+        nowMs += 1_000L
+        sounds.playPreview(UiSoundEffect.IM_RECEIVED)
+        scope.runCurrent()
+        assertEquals(2, assetPlayer.playedIds.size)
+        assertTrue(pool.playCalls.isEmpty())
+        sounds.release()
+    }
+
+    @Test
+    fun silentNotificationToneSuppressesPlaybackAndFallbackWhenCustomAssetFailsOrMissing() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val customId = UUID.fromString("77777777-8888-4999-8aaa-bbbbbbbbbbbb")
+        val settings = MutableStateFlow(
+            AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f),
+        )
+        val bridge = FakeBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeSoundPool()
+        val assetPlayer = FakeAssetPlayer(readyIds = mutableSetOf(customId), failNextPlay = true)
+        var nowMs = 5_000L
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) Prefs.NOTIFICATION_TONE_SILENT else null
+            },
+            soundAssetPlayer = assetPlayer,
+        )
+
+        // 1. Silent channel with no custom UUID suppresses playback completely.
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        scope.advanceUntilIdle()
+        assertTrue(assetPlayer.playedIds.isEmpty())
+        assertTrue(pool.playCalls.isEmpty())
+
+        // 2. Silent channel with custom UUID whose asset fails must NOT fall back to procedural chime.
+        settings.value = settings.value.withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customId)
+        nowMs += 1_000L
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        scope.advanceUntilIdle()
+        assertEquals(1, assetPlayer.playedIds.size)
+        assertTrue("Fallback must remain silent when channel tone is Silent", pool.playCalls.isEmpty())
+
+        // 3. Silent channel with uncached custom UUID preloads but does NOT fall back to procedural chime.
+        assetPlayer.readyIds.clear()
+        nowMs += 1_000L
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        scope.advanceUntilIdle()
+        assertEquals(listOf(customId), assetPlayer.preloadedIds)
+        assertTrue("Uncached custom UUID must not fall back to default chime on Silent channel", pool.playCalls.isEmpty())
         sounds.release()
     }
 }

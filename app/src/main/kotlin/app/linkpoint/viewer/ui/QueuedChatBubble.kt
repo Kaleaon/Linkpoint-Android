@@ -142,7 +142,10 @@ internal fun QueuedChatBubble(
             ) {
                 Text(
                     text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
+                    style = MaterialTheme.typography.bodyMedium.scaledBy(
+                        chatFontSize,
+                        dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                    ),
                     color = cs.onSurface,
                 )
                 if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
