@@ -1031,8 +1031,32 @@ data class ResolvedLook(
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
+    val glossCardSurface: Color = cardContrastSurface,
     val frostedCardEnvelope: List<Color> = emptyList(),
 ) {
+    /**
+     * Treatment-aware card backdrop surfaces for contrast calibration of translucent tinted
+     * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.
+     *
+     * Always includes [cardContrastSurface], adds [glossCardSurface] when
+     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], and appends [frostedCardEnvelope] when
+     * [surfaceTreatment] is [SurfaceTreatment.FROSTED].
+     */
+    val cardContrastBackdrops: List<Color>
+        get() = buildList {
+            add(cardContrastSurface)
+            when (surfaceTreatment) {
+                SurfaceTreatment.GLOSS -> add(glossCardSurface)
+
+                SurfaceTreatment.FROSTED -> addAll(frostedCardEnvelope)
+
+                SurfaceTreatment.STANDARD,
+                SurfaceTreatment.BEVEL,
+                SurfaceTreatment.AQUA_PORCELAIN,
+                -> Unit
+            }
+        }.distinct()
+
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
      */
