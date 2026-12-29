@@ -261,11 +261,25 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "TopOverlayStack ($topOverlayBounds) must not intersect shell_orbital_canopy ($canopyBounds)",
             !intersects(topOverlayBounds, canopyBounds) && topOverlayBounds.top.value >= canopyBounds.bottom.value - 1f,
         )
+        val expectedCompactPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
         assertTrue(
             "ParcelAudioBar ($parcelAudioBounds) must clear status bar and shell_orbital_canopy ($canopyBounds)",
             !intersects(parcelAudioBounds, canopyBounds) &&
                 parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f &&
                 parcelAudioBounds.top.value >= statusTopDp,
+        )
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+        assertEquals(
+            "Compact floating Orbital ParcelAudioBar left must match shell_orbital_canopy ($expectedCompactPanelGapDp dp panelGap inset)",
+            canopyBounds.left.value,
+            parcelAudioBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Compact floating Orbital ParcelAudioBar right must match shell_orbital_canopy ($expectedCompactPanelGapDp dp panelGap inset)",
+            canopyBounds.right.value,
+            parcelAudioBounds.right.value,
+            1f,
         )
         assertTrue(
             "Snackbar ($snackbarBounds) must sit above lifted shell_orbital_dock ($dockBounds)",
@@ -460,8 +474,27 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "ParcelAudioBar ($parcelAudioBounds) must clear both shell_orbital_rail ($railBounds) and shell_orbital_canopy ($canopyBounds)",
             !intersects(parcelAudioBounds, railBounds) &&
                 !intersects(parcelAudioBounds, canopyBounds) &&
-                parcelAudioBounds.left.value >= railBounds.right.value - 1f &&
+                parcelAudioBounds.left.value >= railBounds.right.value + expectedPanelGapDp - 1f &&
                 parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+        assertEquals(
+            "Wide floating Orbital ParcelAudioBar left must align with shell_orbital_canopy ($expectedPanelGapDp dp panelGap inset)",
+            canopyBounds.left.value,
+            parcelAudioBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Wide floating Orbital ParcelAudioBar width must cap at ORBITAL_WIDE_CANOPY_MAX_WIDTH (${ORBITAL_WIDE_CANOPY_MAX_WIDTH})",
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+            parcelAudioBounds.width.value,
+            1f,
+        )
+        assertEquals(
+            "Wide floating Orbital ParcelAudioBar right must align with shell_orbital_canopy",
+            canopyBounds.right.value,
+            parcelAudioBounds.right.value,
+            1f,
         )
         assertTrue(
             "Wide snackbar ($snackbarBounds) must clear shell_orbital_rail ($railBounds) and bottom nav bar ($navBottomDp dp)",
