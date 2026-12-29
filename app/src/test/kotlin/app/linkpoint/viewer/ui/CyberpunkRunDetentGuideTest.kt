@@ -124,6 +124,7 @@ class CyberpunkRunDetentGuideTest {
             guideHalo = Color.Black,
             directionTick = Color.Magenta,
             tickHalo = Color.Black,
+            knobBorderColor = Color.Cyan,
             knobCenterDot = Color.White,
         )
 

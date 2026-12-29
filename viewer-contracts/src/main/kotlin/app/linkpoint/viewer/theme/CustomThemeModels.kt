@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.theme
 
 import androidx.annotation.StringRes
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -105,21 +105,21 @@ object CustomThemeJsonCodec {
     )
 
     val EDITABLE_THEME_TOKENS: List<EditableThemeToken> = listOf(
-        EditableThemeToken("pri", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI)),
-        EditableThemeToken("sec", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC)),
-        EditableThemeToken("sec2", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC2)),
-        EditableThemeToken("bg", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_BG)),
-        EditableThemeToken("surf", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF)),
-        EditableThemeToken("surf2", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF2)),
-        EditableThemeToken("ink", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_INK)),
-        EditableThemeToken("ink2", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_INK2)),
-        EditableThemeToken("ok", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_OK)),
-        EditableThemeToken("warn", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_WARN)),
-        EditableThemeToken("err", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ERR)),
-        EditableThemeToken("onerr", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONERR), optional = true),
-        EditableThemeToken("onok", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONOK), optional = true),
-        EditableThemeToken("onwarn", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONWARN), optional = true),
-        EditableThemeToken("muted", ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_MUTED), optional = true),
+        EditableThemeToken("pri", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI)),
+        EditableThemeToken("sec", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC)),
+        EditableThemeToken("sec2", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC2)),
+        EditableThemeToken("bg", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_BG)),
+        EditableThemeToken("surf", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF)),
+        EditableThemeToken("surf2", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF2)),
+        EditableThemeToken("ink", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_INK)),
+        EditableThemeToken("ink2", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_INK2)),
+        EditableThemeToken("ok", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_OK)),
+        EditableThemeToken("warn", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_WARN)),
+        EditableThemeToken("err", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ERR)),
+        EditableThemeToken("onerr", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONERR), optional = true),
+        EditableThemeToken("onok", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONOK), optional = true),
+        EditableThemeToken("onwarn", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_ONWARN), optional = true),
+        EditableThemeToken("muted", ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_TOKEN_MUTED), optional = true),
     )
 
     /** Normalizes a 3-digit or 6-digit hex color (`#RGB` -> `#RRGGBB`, uppercase). */

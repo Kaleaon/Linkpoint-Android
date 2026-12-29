@@ -569,7 +569,7 @@ class InventoryHygieneSheetRobolectricTest {
         )
 
         var deleteOutcome: () -> LinkBulkOperationResult = {
-            LinkBulkOperationResult(requestedCount = 1, succeededCount = 0, failedCount = 1, cancelled = false, mutatedItemIds = emptySet())
+            LinkBulkOperationResult(succeededCount = 0, failedCount = 1, skippedCount = 0, cancelled = false, affectedFolderIds = emptySet())
         }
 
         composeRule.setContent {
@@ -609,7 +609,7 @@ class InventoryHygieneSheetRobolectricTest {
 
         // Success uses LiveRegionMode.Polite.
         deleteOutcome = {
-            LinkBulkOperationResult(requestedCount = 1, succeededCount = 1, failedCount = 0, cancelled = false, mutatedItemIds = setOf(brokenLink.id))
+            LinkBulkOperationResult(succeededCount = 1, failedCount = 0, skippedCount = 0, cancelled = false, affectedFolderIds = emptySet())
         }
         composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
         composeRule.waitForIdle()

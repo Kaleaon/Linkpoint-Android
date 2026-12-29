@@ -868,6 +868,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchInspectorSheets.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupAndSecondarySheetsSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/EventInspectorSheetSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",

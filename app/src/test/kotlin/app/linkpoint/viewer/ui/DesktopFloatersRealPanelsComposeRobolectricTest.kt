@@ -58,7 +58,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.resolveFloaterChrome
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After

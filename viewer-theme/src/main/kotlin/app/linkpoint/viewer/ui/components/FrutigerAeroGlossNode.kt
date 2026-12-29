@@ -32,12 +32,14 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    rimColorOverride: Color? = null,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
     cornerRadius = cornerRadius,
     tint = tint,
     bottomCornerRadius = bottomCornerRadius,
     drawRim = drawRim,
     cornerRadii = cornerRadii,
+    rimColorOverride = rimColorOverride,
 )
 
 private data class ThemedFrutigerAeroGlossElement(
@@ -46,6 +48,7 @@ private data class ThemedFrutigerAeroGlossElement(
     val bottomCornerRadius: Dp,
     val drawRim: Boolean,
     val cornerRadii: SurfaceCornerRadii?,
+    val rimColorOverride: Color?,
 ) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
 
     override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
@@ -54,6 +57,7 @@ private data class ThemedFrutigerAeroGlossElement(
         bottomCornerRadius = bottomCornerRadius,
         drawRim = drawRim,
         cornerRadii = cornerRadii,
+        rimColorOverride = rimColorOverride,
     )
 
     override fun update(node: ThemedFrutigerAeroGlossNode) {
@@ -63,6 +67,7 @@ private data class ThemedFrutigerAeroGlossElement(
             bottomCornerRadius = bottomCornerRadius,
             drawRim = drawRim,
             cornerRadii = cornerRadii,
+            rimColorOverride = rimColorOverride,
         )
     }
 
@@ -75,6 +80,9 @@ private data class ThemedFrutigerAeroGlossElement(
         if (cornerRadii != null) {
             properties["cornerRadii"] = cornerRadii
         }
+        if (rimColorOverride != null) {
+            properties["rimColorOverride"] = rimColorOverride
+        }
     }
 }
 
@@ -84,6 +92,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var bottomCornerRadius: Dp,
     private var drawRim: Boolean,
     private var cornerRadii: SurfaceCornerRadii?,
+    private var rimColorOverride: Color?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -109,17 +118,20 @@ private class ThemedFrutigerAeroGlossNode(
         bottomCornerRadius: Dp,
         drawRim: Boolean,
         cornerRadii: SurfaceCornerRadii?,
+        rimColorOverride: Color?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.tint != tint ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.drawRim != drawRim ||
-            this.cornerRadii != cornerRadii
+            this.cornerRadii != cornerRadii ||
+            this.rimColorOverride != rimColorOverride
         this.cornerRadius = cornerRadius
         this.tint = tint
         this.bottomCornerRadius = bottomCornerRadius
         this.drawRim = drawRim
         this.cornerRadii = cornerRadii
+        this.rimColorOverride = rimColorOverride
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -215,9 +227,12 @@ private class ThemedFrutigerAeroGlossNode(
         }
 
         val effectiveBase = resolveFrutigerAeroGlossBase(tint, effectiveGlassEnabled)
+        val rimTint = rimColorOverride
+            ?.takeIf { it != Color.Unspecified && it != Color.Transparent }
+            ?: accent
         val outerRimColor = resolveFrutigerAeroOuterRimColor(
             base = effectiveBase,
-            accent = accent,
+            accent = rimTint,
             minRatio = look.chromeFloor,
         )
         drawFrutigerAeroGloss(

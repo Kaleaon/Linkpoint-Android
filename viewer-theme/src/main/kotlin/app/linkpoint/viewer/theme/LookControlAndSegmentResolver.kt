@@ -572,6 +572,8 @@ fun resolveControlTrackShape(layout: LayoutPack): Shape = when (layout.navChrome
     -> LookResolver.PILL_CORNER_SHAPE
 }
 
+private val ART_DECO_DIAMOND_SHAPE: Shape = CutCornerShape(50)
+
 /** Resolves semantic switch/slider thumb shape for a [LayoutPack]. */
 fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
@@ -579,8 +581,9 @@ fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome
     NavChrome.TOP_PIVOT,
     NavChrome.WINAMP_CLASSIC,
     NavChrome.WIN95_CLASSIC,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,
@@ -612,8 +615,9 @@ fun resolveCheckboxShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.TOP_PIVOT,
     NavChrome.WINAMP_CLASSIC,
     NavChrome.WIN95_CLASSIC,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,
@@ -647,8 +651,9 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
-    NavChrome.LEFT_RAIL,
     -> RectangleShape
+
+    NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
     NavChrome.CYBERPUNK,
     NavChrome.STARGATE_COMMAND,

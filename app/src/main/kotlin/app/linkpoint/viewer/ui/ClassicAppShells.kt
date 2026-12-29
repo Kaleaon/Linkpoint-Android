@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
+import app.linkpoint.viewer.ui.components.fromLiveTelemetry
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -430,13 +431,27 @@ private fun WinampTransportTabButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val tabInteractionSource = remember(destination) { MutableInteractionSource() }
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(indicatorShape)
             .background(if (active) cs.background else cs.surfaceContainer)
-            .bevel3DFrame(sunken = active, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
-            .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
+            .shellTabSelectable(
+                selected = active,
+                shape = indicatorShape,
+                onClick = onClick,
+                interactionSource = tabInteractionSource,
+            )
+            .retroBevelChrome(
+                look = look,
+                polarity = rememberRetroBevelPolarity(
+                    look = look,
+                    interactionSource = tabInteractionSource,
+                    selectedOrChecked = active,
+                ),
+            )
             .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (isCompressed) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
@@ -726,12 +741,32 @@ internal fun Win95ClassicShell(
                                 softWrap = false,
                             ).size.width
                         }
+                        val startBadgeCount = state.badgeCount(NavDestination.MORE)
+                        val startBadgeLabel = formatShellBadgeCount(startBadgeCount)
+                        val startBadgeExtraWidthDp = if (startBadgeLabel != null) {
+                            val badgeTextWidthPx = remember(startBadgeLabel, win95TabLabelStyle, win95StartTextMeasurer) {
+                                win95StartTextMeasurer.measure(
+                                    text = startBadgeLabel,
+                                    style = win95TabLabelStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                ).size.width
+                            }
+                            val badgePillWidthDp = (
+                                with(win95Density) { badgeTextWidthPx.toDp() } +
+                                    LocalLinkpointDensity.current.microSpacing * 2
+                                ).coerceAtLeast(16.dp)
+                            badgePillWidthDp + LocalLinkpointLook.current.densityTokens.microSpacing
+                        } else {
+                            0.dp
+                        }
                         val win95StartReservedWidthDp = (
                             with(win95Density) { win95StartTextWidthPx.toDp() } +
                                 14.dp +
                                 LocalLinkpointLook.current.densityTokens.microSpacing +
                                 LocalLinkpointDensity.current.compactSpacing * 2 +
-                                4.dp
+                                4.dp +
+                                startBadgeExtraWidthDp
                             ).coerceAtLeast(48.dp)
                         AdaptiveCompactNavBar(
                             items = taskbarItems,
@@ -799,6 +834,11 @@ internal fun Win95ClassicShell(
                                         color = cs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    ShellTabBadge(
+                                        count = startBadgeCount,
+                                        destination = NavDestination.MORE,
+                                        active = startSelected,
                                     )
                                 }
                             },
@@ -953,6 +993,7 @@ internal fun FrutigerAeroStartOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    badgeCount: Int = 0,
     highContrast: Boolean = LocalLinkpointLook.current.highContrast,
     minRimRatio: Double = LocalLinkpointLook.current.chromeFloor,
 ) {
@@ -1042,6 +1083,14 @@ internal fun FrutigerAeroStartOrb(
             tint = orbColors.iconTint,
             modifier = Modifier.size(iconSize),
         )
+        if (badgeCount > 0) {
+            ShellTabBadge(
+                count = badgeCount,
+                destination = NavDestination.MORE,
+                active = selected,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
     }
 }
 
@@ -1352,6 +1401,7 @@ internal fun FrutigerAeroShell(
                             selected = startOrbSelected,
                             applyMinHeight = false,
                         ),
+                        badgeCount = state.badgeCount(NavDestination.MORE),
                         highContrast = look.highContrast,
                         minRimRatio = look.chromeFloor,
                     )
@@ -1517,6 +1567,7 @@ internal fun FrutigerAeroShell(
                                     glassEnabled = effectiveGlassEnabled,
                                     rimWidth = chromeRuleWidth,
                                     onClick = { state.onSelectDestination(NavDestination.MORE) },
+                                    badgeCount = state.badgeCount(NavDestination.MORE),
                                     highContrast = look.highContrast,
                                     minRimRatio = look.chromeFloor,
                                 )
