@@ -112,6 +112,7 @@ internal fun FrutigerAeroStartOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    badgeCount: Int = 0,
     highContrast: Boolean = LocalLinkpointLook.current.highContrast,
     minRimRatio: Double = LocalLinkpointLook.current.chromeFloor,
 ) {
@@ -201,6 +202,14 @@ internal fun FrutigerAeroStartOrb(
             tint = orbColors.iconTint,
             modifier = Modifier.size(iconSize),
         )
+        if (badgeCount > 0) {
+            ShellTabBadge(
+                count = badgeCount,
+                destination = NavDestination.MORE,
+                active = selected,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
     }
 }
 
@@ -326,6 +335,7 @@ internal fun FrutigerAeroShell(
                             selected = startOrbSelected,
                             applyMinHeight = false,
                         ),
+                        badgeCount = state.badgeCount(NavDestination.MORE),
                         highContrast = look.highContrast,
                         minRimRatio = look.chromeFloor,
                     )
@@ -491,6 +501,7 @@ internal fun FrutigerAeroShell(
                                     glassEnabled = effectiveGlassEnabled,
                                     rimWidth = chromeRuleWidth,
                                     onClick = { state.onSelectDestination(NavDestination.MORE) },
+                                    badgeCount = state.badgeCount(NavDestination.MORE),
                                     highContrast = look.highContrast,
                                     minRimRatio = look.chromeFloor,
                                 )

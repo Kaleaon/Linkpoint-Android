@@ -546,17 +546,15 @@ data class AlphaBodyMapState(
         get() = redoStack.isNotEmpty()
 
     /** Exact minimal set of alpha channels that have at least one hidden zone or full-channel toggle. */
-    fun modifiedChannels(): Set<AlphaMaskChannel> {
-        val result = LinkedHashSet<AlphaMaskChannel>()
+    fun modifiedChannels(): Set<AlphaMaskChannel> = buildSet {
         for (zone in hiddenZones) {
-            val _ = result.add(zone.channel)
+            val _ = add(zone.channel)
         }
         for (channel in hiddenFullChannels) {
             if (channel.isFullChannelOnly) {
-                val _ = result.add(channel)
+                val _ = add(channel)
             }
         }
-        return result
     }
 
     /** Deterministic fingerprint of the rasterized mask inputs for [channel]. */
@@ -570,7 +568,7 @@ data class AlphaBodyMapState(
     } else {
         AlphaChannelMaskFingerprint(
             channel = channel,
-            hiddenZonesInChannel = hiddenZones.filterTo(LinkedHashSet()) { it.channel == channel },
+            hiddenZonesInChannel = hiddenZones.filter { it.channel == channel }.toSet(),
             isFullChannelHidden = false,
             featherPx = featherPx,
         )
@@ -593,17 +591,19 @@ data class AlphaBodyMapState(
     /** Toggle [zone] (and its [AlphaBodyZone.mirrorPartner] when [mirrorLR] is active), pushing Undo history. */
     fun toggleZone(zone: AlphaBodyZone): AlphaBodyMapState {
         val willHide = zone !in hiddenZones
-        val nextHidden = LinkedHashSet(hiddenZones)
         val partner = if (mirrorLR) zone.mirrorPartner else null
-        if (willHide) {
-            val _ = nextHidden.add(zone)
-            if (partner != null) {
-                val _ = nextHidden.add(partner)
-            }
-        } else {
-            val _ = nextHidden.remove(zone)
-            if (partner != null) {
-                val _ = nextHidden.remove(partner)
+        val nextHidden = buildSet {
+            val _ = addAll(hiddenZones)
+            if (willHide) {
+                val _ = add(zone)
+                if (partner != null) {
+                    val _ = add(partner)
+                }
+            } else {
+                val _ = remove(zone)
+                if (partner != null) {
+                    val _ = remove(partner)
+                }
             }
         }
         return pushSelection(nextHidden, hiddenFullChannels)
@@ -612,11 +612,10 @@ data class AlphaBodyMapState(
     /** Toggle a full-channel alpha mask (`EYES_ALPHA` or `HAIR_ALPHA`), pushing Undo history. */
     fun toggleFullChannel(channel: AlphaMaskChannel): AlphaBodyMapState {
         if (!channel.isFullChannelOnly) return this
-        val nextFull = LinkedHashSet(hiddenFullChannels)
-        if (channel in nextFull) {
-            val _ = nextFull.remove(channel)
+        val nextFull = if (channel in hiddenFullChannels) {
+            hiddenFullChannels - channel
         } else {
-            val _ = nextFull.add(channel)
+            hiddenFullChannels + channel
         }
         return pushSelection(hiddenZones, nextFull)
     }

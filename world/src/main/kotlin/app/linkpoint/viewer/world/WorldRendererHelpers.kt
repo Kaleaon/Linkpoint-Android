@@ -129,24 +129,22 @@ internal fun isClassicAvatarSkinFace(faceIndex: Int): Boolean = faceIndex == Ava
  * `subsurface` shading model when rendered through opaque or masked lit paths.
  *
  * Only known skin bake slots qualify; eye, hair, skirt and arbitrary auxiliary bakes
- * remain standard lit. Excludes HUD faces, fullbright faces, explicit glTF 2.0 PBR materials,
- * legacy Blinn-Phong `RenderMaterials`, and glossy legacy `FaceAppearance.shininess` presets.
+ * remain standard lit. Legacy Blinn-Phong `RenderMaterials` and `FaceAppearance.shininess`
+ * presets remain eligible because both Filament and GLES subsurface shaders evaluate legacy
+ * normal and specular channels alongside subsurface shading. Excludes HUD faces, fullbright
+ * faces, and explicit glTF 2.0 PBR materials.
  */
 internal fun isNonPbrBomSkinFace(
     isBom: Boolean,
     bomSlot: Int?,
     pbr: ResolvedPbr?,
-    legacyMaterial: LegacyMaterial?,
     hud: Boolean = false,
     fullbright: Boolean = false,
-    shininess: Int = 0,
 ): Boolean = isBom &&
     isKnownSkinBakeSlot(bomSlot) &&
     !hud &&
     !fullbright &&
-    pbr == null &&
-    legacyMaterial == null &&
-    (shininess and FaceAppearance.TEM_SHINY_MASK) == 0
+    pbr == null
 
 private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
     AvatarTextureSlots.HEAD_BAKED,

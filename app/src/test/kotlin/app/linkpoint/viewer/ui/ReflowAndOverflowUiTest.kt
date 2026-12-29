@@ -202,8 +202,9 @@ class ReflowAndOverflowUiTest {
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
             "OfflineInventoryTab.kt" to 2,
             // 3: Pip-Boy inventory terminal horizontal strips
-            "PipBoyInventoryTerminal.kt" to 2,
             "PipBoyInventoryCommandBar.kt" to 1,
+            "PipBoyInventoryInspectorPane.kt" to 1,
+            "PipBoyInventoryTerminal.kt" to 1,
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)

@@ -260,6 +260,40 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal val multiFaceBlendDrawn = ArrayList<Drawn>()
+
+    internal fun syncMultiFaceBlendTracking(d: Drawn) {
+        if (d.blendOrderEntity != 0 && d.blendOrderFaceIndices.size >= 2) {
+            if (d.blendOrderTrackIndex < 0) {
+                d.blendOrderTrackIndex = multiFaceBlendDrawn.size
+                multiFaceBlendDrawn.add(d)
+            }
+        } else {
+            untrackMultiFaceBlendDrawn(d)
+        }
+    }
+
+    internal fun untrackMultiFaceBlendDrawn(d: Drawn) {
+        val idx = d.blendOrderTrackIndex
+        if (idx < 0) return
+        val lastIdx = multiFaceBlendDrawn.size - 1
+        if (idx <= lastIdx) {
+            if (idx != lastIdx) {
+                val moved = multiFaceBlendDrawn[lastIdx]
+                multiFaceBlendDrawn[idx] = moved
+                moved.blendOrderTrackIndex = idx
+            }
+            val _ = multiFaceBlendDrawn.removeAt(lastIdx)
+        }
+        d.blendOrderTrackIndex = -1
+    }
+
+    internal fun clearMultiFaceBlendTracking() {
+        for (i in 0 until multiFaceBlendDrawn.size) {
+            multiFaceBlendDrawn[i].blendOrderTrackIndex = -1
+        }
+        multiFaceBlendDrawn.clear()
+    }
     internal val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false

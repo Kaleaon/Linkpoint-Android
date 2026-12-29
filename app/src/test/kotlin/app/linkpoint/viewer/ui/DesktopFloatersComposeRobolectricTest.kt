@@ -71,6 +71,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.audioClickable
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -2832,10 +2833,9 @@ class DesktopFloatersComposeRobolectricTest {
                         worldViewport = { isDesktopFloatersActive, zenMode, onToggleZen, onOpenChatPanel ->
                             WorldScreen(
                                 host = host,
-                                snackbarHostState = snackbarHostState,
                                 zenMode = zenMode,
                                 onToggleZen = onToggleZen,
-                                onOpenChatPanel = onOpenChatPanel,
+                                onFocusChat = onOpenChatPanel,
                                 isDesktopFloatersActive = isDesktopFloatersActive,
                                 desktopCameraHudOverlayBridge = camHudBridge,
                                 desktopDockedToolOverlayBridge = dockedToolBridge,
@@ -2869,7 +2869,7 @@ class DesktopFloatersComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
 
         // Open a docked World tool (Area Search) via ViewerHost desktop menu path.
-        composeRule.runOnIdle { host.requestWorldToolOpen("AREA_SEARCH") }
+        composeRule.runOnIdle { host.pendingWorldToolNavigation.value = System.nanoTime() to "AREA_SEARCH" }
         composeRule.waitForIdle()
 
         assertTrue("Docked tool bridge should be hoisted in Desktop Floaters mode", dockedToolBridge.visible)
@@ -2889,7 +2889,7 @@ class DesktopFloatersComposeRobolectricTest {
         )
 
         // Switching to Zen mode hides both floaters and hoisted Layer 3 overlays.
-        composeRule.runOnIdle { host.toggleZenLayout() }
+        composeRule.runOnIdle { host.zenModeActive.value = !host.zenModeActive.value }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_docked_tool_overlay").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_floater_inventory").assertDoesNotExist()
@@ -2902,8 +2902,7 @@ class DesktopFloatersComposeRobolectricTest {
         val dockedToolBridge = DesktopDockedToolOverlayBridge()
         var hud2dEditMode by mutableStateOf(false)
 
-        host.setDesktopCameraHudEnabled(true)
-        host.setDesktopCameraHudExpanded(true)
+        host.setDesktopCameraHudVisible(true)
         for (panelDef in LpLayoutModel.REGISTRY) {
             if (panelDef.id != "world_3d") {
                 host.closeLayoutPanel(panelDef.id)
@@ -2928,10 +2927,9 @@ class DesktopFloatersComposeRobolectricTest {
                         worldViewport = { isDesktopFloatersActive, zenMode, onToggleZen, onOpenChatPanel ->
                             WorldScreen(
                                 host = host,
-                                snackbarHostState = snackbarHostState,
                                 zenMode = zenMode,
                                 onToggleZen = onToggleZen,
-                                onOpenChatPanel = onOpenChatPanel,
+                                onFocusChat = onOpenChatPanel,
                                 isDesktopFloatersActive = isDesktopFloatersActive,
                                 desktopCameraHudOverlayBridge = camHudBridge,
                                 desktopDockedToolOverlayBridge = dockedToolBridge,

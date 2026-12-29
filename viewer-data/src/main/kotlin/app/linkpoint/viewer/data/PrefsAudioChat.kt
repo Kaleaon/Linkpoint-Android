@@ -115,9 +115,51 @@ var Prefs.uiSoundCustomUuids: Map<String, String>
             putString("ui_sound_custom_uuids", normalized.joinToString("\n"))
         }
     }
+var Prefs.uiSoundImSplitMigrated: Boolean
+    get() = sp.getBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, v) }
+
+/**
+ * One-time idempotent migration that copies legacy `IM_RECEIVED` mute and custom UUID entries
+ * to the newly split chat stream sound effects (`VIP_FRIEND_IM`, `GROUP_CHAT_MESSAGE`,
+ * `CONFERENCE_CHAT_MESSAGE`) without overwriting any already-configured per-stream custom UUIDs.
+ */
+fun Prefs.migrateLegacyImUiSoundSettingsOnce(
+    legacyEffectName: String,
+    splitEffectNames: Iterable<String>,
+): Boolean {
+    if (uiSoundImSplitMigrated) return false
+    val currentMuted = uiSoundMutedEventNames
+    if (legacyEffectName in currentMuted) {
+        val nextMuted = LinkedHashSet(currentMuted)
+        for (name in splitEffectNames) {
+            val _ = nextMuted.add(name)
+        }
+        if (nextMuted != currentMuted) {
+            uiSoundMutedEventNames = nextMuted
+        }
+    }
+    val currentUuids = uiSoundCustomUuids
+    val legacyUuid = currentUuids[legacyEffectName]
+    if (!legacyUuid.isNullOrBlank()) {
+        val nextUuids = LinkedHashMap(currentUuids)
+        var changed = false
+        for (name in splitEffectNames) {
+            if (name !in nextUuids) {
+                nextUuids[name] = legacyUuid
+                changed = true
+            }
+        }
+        if (changed) {
+            uiSoundCustomUuids = nextUuids
+        }
+    }
+    uiSoundImSplitMigrated = true
+    return true
+}
 var Prefs.uiSoundMoneyThreshold: Int
-    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
-    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
+    get() = resolveUnifiedLindenSalesThreshold()
+    set(v) = writeUnifiedLindenSalesThreshold(v)
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }
