@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -114,7 +115,7 @@ internal fun resolveThemedSurfaceRuleStyle(
     val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
@@ -169,7 +170,7 @@ internal fun resolveThemedCardRuleStyle(
         ?: routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
@@ -562,6 +563,7 @@ fun ThemedSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val parentTonalTier = LocalTonalContainerTier.current
     val effectiveSurfaceTreatment = applySurfaceTreatment && allowSurfaceTreatment
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
@@ -580,6 +582,15 @@ fun ThemedSurface(
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
+    )
+    val childTonalTier = resolveThemedSurfaceChildTonalTier(
+        look = look,
+        colorScheme = cs,
+        role = role,
+        containerColor = containerColor,
+        resolvedContainerColor = style.containerColor,
+        parentTonalTier = parentTonalTier,
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
@@ -698,6 +709,7 @@ fun ThemedSurface(
                 useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                 frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
                 frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                glossRimBorderColor = surfacePolicy.glossRimBorderColor,
                 overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
                 overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                 overlayBlendMode = look.paletteOverlayBlendMode,
@@ -708,6 +720,7 @@ fun ThemedSurface(
                 doubleBevel = look.retroControlBevel.doubleBevel,
                 bevelRaised = bevelRaised,
                 enabled = enabled,
+                minChromeContrast = look.chromeFloor,
             )
         } else {
             Modifier
@@ -726,6 +739,7 @@ fun ThemedSurface(
                         LocalContentColor provides resolvedSurfaceColors.contentColor,
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
                     }
@@ -733,6 +747,7 @@ fun ThemedSurface(
                     CompositionLocalProvider(
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
                     }
@@ -1076,6 +1091,7 @@ fun ThemedCard(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val parentTonalTier = LocalTonalContainerTier.current
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = resolveThemedSurfaceContainerColor(
         look = look,
@@ -1083,6 +1099,15 @@ fun ThemedCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
+    )
+    val childTonalTier = resolveThemedSurfaceChildTonalTier(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = containerColor,
+        resolvedContainerColor = resolvedContainer,
+        parentTonalTier = parentTonalTier,
     )
     val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding, resolvedContainer)
     val surfacePolicy = resolveThemedCardSurfacePolicy(
@@ -1098,6 +1123,7 @@ fun ThemedCard(
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val becomesFrostedHost = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         surfacePolicy.useShaderBackdrop &&
@@ -1107,6 +1133,17 @@ fun ThemedCard(
         glassEnabled
     val resolvedContent = contentColor ?: if (becomesFrostedHost || nestedInFrostedHost) {
         look.liquidGlassForeground
+    } else if (containerColor == null && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
+        val contrastBg = if (resolvedContainer.alpha < 1f) {
+            resolvedContainer.compositeOver(cs.surface)
+        } else {
+            resolvedContainer
+        }
+        ColorContrast.ensureMinContrast(
+            fg = look.cardContentColor,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
     } else {
         look.cardContentColor
     }
@@ -1241,6 +1278,7 @@ fun ThemedCard(
             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
             frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+            glossRimBorderColor = surfacePolicy.glossRimBorderColor,
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
@@ -1250,6 +1288,7 @@ fun ThemedCard(
             doubleBevel = look.retroControlBevel.doubleBevel,
             bevelRaised = !isPressed,
             cornerRadii = asymmetricCornerRadii,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         Modifier
@@ -1277,6 +1316,7 @@ fun ThemedCard(
                         LocalContentColor provides effectiveCardContent,
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
                     }
@@ -1284,6 +1324,7 @@ fun ThemedCard(
                     CompositionLocalProvider(
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
                     }
@@ -1374,6 +1415,7 @@ fun ThemedClickableSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val parentTonalTier = LocalTonalContainerTier.current
     val highContrast = LocalHighContrastEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
@@ -1400,6 +1442,15 @@ fun ThemedClickableSurface(
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
+    )
+    val childTonalTier = resolveThemedSurfaceChildTonalTier(
+        look = look,
+        colorScheme = cs,
+        role = role,
+        containerColor = color,
+        resolvedContainerColor = style.containerColor,
+        parentTonalTier = parentTonalTier,
     )
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -1512,6 +1563,7 @@ fun ThemedClickableSurface(
                         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
                         frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                        glossRimBorderColor = surfacePolicy.glossRimBorderColor,
                         overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
                         overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                         overlayBlendMode = look.paletteOverlayBlendMode,
@@ -1522,6 +1574,7 @@ fun ThemedClickableSurface(
                         doubleBevel = look.retroControlBevel.doubleBevel,
                         bevelRaised = !isPressed,
                         enabled = enabled,
+                        minChromeContrast = look.chromeFloor,
                     )
                 } else {
                     Modifier
@@ -1540,6 +1593,7 @@ fun ThemedClickableSurface(
                                 LocalFocusRingShape provides look.tileShape,
                                 LocalThemedContainerContrastColor provides containerContrastColor,
                                 LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalTonalContainerTier provides childTonalTier,
                             ) {
                                 content()
                             }
@@ -1548,6 +1602,7 @@ fun ThemedClickableSurface(
                                 LocalFocusRingShape provides look.tileShape,
                                 LocalThemedContainerContrastColor provides containerContrastColor,
                                 LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalTonalContainerTier provides childTonalTier,
                             ) {
                                 content()
                             }

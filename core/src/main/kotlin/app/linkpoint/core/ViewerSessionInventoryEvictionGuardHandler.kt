@@ -447,10 +447,36 @@ internal fun ViewerSession.inventoryRepository(): InventoryRepository {
             aisClient = ais,
             udpDataSource = udpInventoryDataSource,
             onUdpFolderMutated = ::incrementInventoryFolderVersion,
+            mutationGate = createInventoryMutationGate(),
+            folderReconciler = createFolderReconciler(),
         )
         cachedInventoryRepo = repo
         cachedInventoryAisUrl = aisUrl
         return repo
+    }
+}
+
+private fun ViewerSession.createFolderReconciler(): app.linkpoint.core.inventory.FolderReconciler = object : app.linkpoint.core.inventory.FolderReconciler {
+    override fun snapshotFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
+        val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
+        val state = _inventory.value
+        return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+            folders = state.folders.values.filter { it.parentId == folderUuid },
+            items = state.items[folderUuid].orEmpty(),
+        )
+    }
+
+    override suspend fun refreshFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
+        val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
+        fetchInventoryFolder(folderUuid, force = true)
+        val state = _inventory.value
+        if (folderUuid !in state.loaded) {
+            return null
+        }
+        return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+            folders = state.folders.values.filter { it.parentId == folderUuid },
+            items = state.items[folderUuid].orEmpty(),
+        )
     }
 }
 

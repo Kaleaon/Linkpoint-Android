@@ -390,6 +390,15 @@ internal fun PhototoolsEepActionsSection(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+        onGranted = {
+            if (!envLockedByRlva) {
+                matchError = null
+                showCameraMatcher = true
+            }
+        },
+        onDenied = {
+            matchError = ctx.getString(R.string.world_eep_match_camera_permission_denied)
+        },
     )
 
     fun applyMatchedLighting(matched: EepDraftState) {
@@ -506,17 +515,7 @@ internal fun PhototoolsEepActionsSection(
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)
                 } else {
-                    cameraPermissionRequester.request(
-                        onGranted = {
-                            if (!envLockedByRlva) {
-                                matchError = null
-                                showCameraMatcher = true
-                            }
-                        },
-                        onDenied = {
-                            matchError = ctx.getString(R.string.world_eep_match_camera_permission_denied)
-                        },
-                    )
+                    cameraPermissionRequester.request()
                 }
             },
             modifier = Modifier

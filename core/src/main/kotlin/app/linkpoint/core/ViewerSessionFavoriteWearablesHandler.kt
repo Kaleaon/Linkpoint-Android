@@ -13,13 +13,12 @@ internal object FavoriteWearablesFolders {
     const val WEARABLE_FAVORITES_FOLDER_NAME = "#Wearable Favorites"
     const val ASSET_CLOTHING = 5
     const val ASSET_OBJECT = 6
-    const val ASSET_BODY_PART = 13
     const val ASSET_LINK = 24
+    const val ASSET_MESH = 49
     const val INV_TYPE_OBJECT = 6
     const val INV_TYPE_ATTACHMENT = 17
     const val INV_TYPE_WEARABLE = 18
-
-    val ELIGIBLE_ASSET_TYPES = setOf(ASSET_CLOTHING, ASSET_BODY_PART, ASSET_OBJECT)
+    const val INV_TYPE_MESH = 22
 }
 
 internal fun InventoryState.findFirestormFolderId(): UUID? {
@@ -119,7 +118,7 @@ private fun InventoryState.toFavoriteWearableEntry(
         }
         val target = findItem(rawTargetId)
         val isBroken = target == null || isItemInTrash(target)
-        if (!isBroken && target.assetType !in FavoriteWearablesFolders.ELIGIBLE_ASSET_TYPES) {
+        if (!isBroken && !InventoryState.isFavoriteWearableAssetType(target.assetType)) {
             return null
         }
         val effectiveType = target?.assetType ?: inferAssetTypeFromLink(item)
@@ -137,7 +136,7 @@ private fun InventoryState.toFavoriteWearableEntry(
         )
     }
 
-    if (!item.isLink && item.assetType in FavoriteWearablesFolders.ELIGIBLE_ASSET_TYPES) {
+    if (!item.isLink && InventoryState.isFavoriteWearableAssetType(item.assetType)) {
         return FavoriteWearableEntry(
             linkItem = item,
             resolvedItem = item,
@@ -158,6 +157,8 @@ private fun inferAssetTypeFromLink(linkItem: InventoryItem): Int = when (linkIte
     FavoriteWearablesFolders.INV_TYPE_OBJECT,
     FavoriteWearablesFolders.INV_TYPE_ATTACHMENT,
     -> FavoriteWearablesFolders.ASSET_OBJECT
+
+    FavoriteWearablesFolders.INV_TYPE_MESH -> FavoriteWearablesFolders.ASSET_MESH
 
     FavoriteWearablesFolders.INV_TYPE_WEARABLE -> FavoriteWearablesFolders.ASSET_CLOTHING
 
@@ -264,8 +265,8 @@ internal suspend fun ViewerSession.addFavoriteWearableAsyncImpl(
         rawItem
     }
     requireLinkTargetEligible(state, targetItem)
-    require(targetItem.assetType in FavoriteWearablesFolders.ELIGIBLE_ASSET_TYPES) {
-        "Only clothing, body parts, and object attachments can be added to Favorite Wearables."
+    require(InventoryState.isFavoriteWearableAssetType(targetItem.assetType)) {
+        "Only clothing, body parts, and attachments can be added to Favorite Wearables."
     }
 
     val rootFavId = resolveOrCreateFavoriteWearablesFolderAsyncImpl()

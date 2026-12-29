@@ -469,6 +469,30 @@
     <string name="avatar_render_settings_updated_on">Updated %1$s</string>
     <string name="avatar_render_settings_updated_today">Updated today</string>
     <string name="avatar_render_settings_updated_yesterday">Updated yesterday</string>
+    <string name="bedtime_wind_down_action_away">Pause + Set Away</string>
+    <string name="bedtime_wind_down_action_disconnect">Pause + Disconnect</string>
+    <string name="bedtime_wind_down_action_pause">Pause stream</string>
+    <string name="bedtime_wind_down_cancel_timer">Cancel timer</string>
+    <string name="bedtime_wind_down_chip_active_cd">Bedtime sleep timer, %1$s remaining</string>
+    <string name="bedtime_wind_down_chip_inactive_cd">Open bedtime wind-down sleep timer</string>
+    <string name="bedtime_wind_down_custom_apply">Start</string>
+    <string name="bedtime_wind_down_custom_label">Custom</string>
+    <string name="bedtime_wind_down_custom_minutes_hint">Minutes (1–480)</string>
+    <string name="bedtime_wind_down_extend_15m">+15m</string>
+    <string name="bedtime_wind_down_fade_duration_label">Fade-out duration</string>
+    <string name="bedtime_wind_down_fade_seconds_value">%1$ds</string>
+    <string name="bedtime_wind_down_fading_in_minutes">remaining · Fading in %1$dm</string>
+    <string name="bedtime_wind_down_fading_now">remaining · Fading out…</string>
+    <string name="bedtime_wind_down_fading_soon">remaining · Fading soon</string>
+    <string name="bedtime_wind_down_inactive_subtitle">Choose a preset to fade out and stop playback</string>
+    <string name="bedtime_wind_down_notification_preview_active">Sleep timer · %1$s</string>
+    <string name="bedtime_wind_down_notification_preview_inactive">Lock-screen controls ready</string>
+    <string name="bedtime_wind_down_panel_configure">Sleep timer</string>
+    <string name="bedtime_wind_down_panel_inactive_summary">Off · %1$ds fade</string>
+    <string name="bedtime_wind_down_panel_title">Bedtime Wind-Down</string>
+    <string name="bedtime_wind_down_preset_minutes">%1$dm</string>
+    <string name="bedtime_wind_down_title">Bedtime Wind-Down</string>
+    <string name="bedtime_wind_down_when_ends_label">When timer ends</string>
     <string name="blacklist_clear_temporary">Clear temporary</string>
     <plurals name="blacklist_clear_temporary_confirm_message">
         <item quantity="one">Restore %1$d temporarily derendered item? You can undo this immediately afterward.</item>
@@ -1731,7 +1755,10 @@
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>
-    <string name="commerce_wishlist_trash_complete">Moved %1$d skipped demos to Trash</string>
+    <plurals name="commerce_wishlist_trash_complete">
+        <item quantity="one">Moved %1$d skipped demo to Trash</item>
+        <item quantity="other">Moved %1$d skipped demos to Trash</item>
+    </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No non-worn skipped demos available to trash.</string>
     <string name="commerce_wishlist_trash_skipped">Trash Skipped (%1$d)</string>
     <string name="commerce_wishlist_wear_demo">Wear Demo</string>
@@ -1754,7 +1781,10 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirm Upload (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Save All %1$d Frames</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Save %1$d Frame</item>
+        <item quantity="other">Save All %1$d Frames</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Save Sheet</string>
     <string name="contact_sheet_action_saving_frames">Saving Frames…</string>
     <string name="contact_sheet_action_saving_sheet">Saving…</string>
@@ -1767,7 +1797,10 @@
     <string name="contact_sheet_retake_angle">Retake Angle</string>
     <string name="contact_sheet_retaking_angle">Retaking…</string>
     <string name="contact_sheet_status_save_failed">Could not save contact sheet.</string>
-    <string name="contact_sheet_status_saved_frames">Saved %1$d frames to Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">Saved %1$d frame to Pictures/Linkpoint</item>
+        <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
@@ -4200,7 +4233,10 @@
         <item quantity="one">%1$d link · Copy</item>
         <item quantity="other">%1$d links · Copy</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">Scanned %1$d of %2$d personal folder. Scan remaining folders for complete results.</item>
+        <item quantity="other">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Delete %1$d broken link</item>
         <item quantity="other">Delete %1$d broken links</item>
@@ -4974,9 +5010,12 @@
     <string name="mcp_bridge_status_unavailable">MCP server unavailable</string>
     <string name="media_action_pause">Pause</string>
     <string name="media_action_play">Play</string>
+    <string name="media_action_sleep_timer_extend_15m">+15m</string>
     <string name="media_action_stop">Stop</string>
     <string name="media_default_title">Parcel audio</string>
     <string name="media_notification_channel">Parcel Audio</string>
+    <string name="media_sleep_timer_subtext">Sleep timer · %1$s</string>
+    <string name="media_sleep_timer_subtext_with_detail">%1$s · Sleep timer %2$s</string>
     <string name="mic_permission_recovery_cancel">Cancel</string>
     <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
     <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>
@@ -5305,6 +5344,7 @@
     <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
     <string name="offline_build_edit_kind_scale">Scale</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">Sub-object mesh edit</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="one">Redid %1$s (%2$d prim)</item>
         <item quantity="other">Redid %1$s (%2$d prims)</item>
@@ -5357,6 +5397,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">Switch viewport to 3D preview mode</string>
     <string name="offline_build_studio_viewport_reset">Reset View</string>
     <string name="offline_build_studio_viewport_reset_cd">Reset 3D viewport camera</string>
+    <string name="offline_build_sub_object_banner_converted">Converted to editable mesh. Parametric shape sliders are now disabled for this prim.</string>
+    <string name="offline_build_sub_object_banner_locked">Unlock this prim before converting or editing sub-object mesh geometry.</string>
+    <string name="offline_build_sub_object_banner_rigged">Rigged meshes with skin weights or joints cannot be edited in sub-object mode.</string>
+    <string name="offline_build_sub_object_convert_action">Convert to Editable Mesh</string>
+    <string name="offline_build_sub_object_convert_confirm">Convert</string>
+    <string name="offline_build_sub_object_convert_dialog_body">Converting this parametric prim to an editable mesh bakes its current shape into vertices, edges, and triangles. Parametric shape sliders will no longer apply, though you can undo the conversion.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">Convert to Editable Mesh?</string>
+    <string name="offline_build_sub_object_edit_enter">Edit Sub-Objects</string>
+    <string name="offline_build_sub_object_edit_exit">Exit Sub-Object Mode</string>
+    <string name="offline_build_sub_object_mode_edge">Edge</string>
+    <string name="offline_build_sub_object_mode_triangle">Triangle</string>
+    <string name="offline_build_sub_object_mode_vertex">Vertex</string>
+    <string name="offline_build_sub_object_section_title">Sub-Object Mesh Editor</string>
+    <string name="offline_build_sub_object_selection_hint">Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate.</string>
+    <string name="offline_build_sub_object_selection_summary">Selected: %1$d · V:%2$d E:%3$d T:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -6325,7 +6380,10 @@
     <string name="phototools_turnaround_status_cancelled">Turnaround capture cancelled; camera and backdrop restored.</string>
     <string name="phototools_turnaround_status_composing">Composing contact sheet…</string>
     <string name="phototools_turnaround_status_failed">Turnaround capture failed; camera and backdrop restored.</string>
-    <string name="phototools_turnaround_status_ready">Contact sheet ready (%1$d angles)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Contact sheet ready (%1$d angle)</item>
+        <item quantity="other">Contact sheet ready (%1$d angles)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Capturing %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Turnaround capture timed out; camera and backdrop restored.</string>
     <string name="phototools_turnaround_thermal_fallback">Battery saver or thermal protection active — using 4-Angle Lookbook at reduced tile resolution.</string>
@@ -8164,6 +8222,9 @@
     <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_adaptive_exposure_title">Adaptive Exposure</string>
+    <string name="settings_graphics_anisotropy_off">Off</string>
+    <string name="settings_graphics_anisotropy_summary">Sharpens textures viewed at oblique angles; higher levels cost more GPU bandwidth.</string>
+    <string name="settings_graphics_anisotropy_title">Anisotropic Filtering</string>
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
@@ -8233,6 +8294,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
+    <string name="settings_graphics_effects_budget_high">High</string>
+    <string name="settings_graphics_effects_budget_low">Low</string>
+    <string name="settings_graphics_effects_budget_medium">Med</string>
+    <string name="settings_graphics_effects_budget_summary">Controls particle density, volumetric effects, and water ripples subject to device limits.</string>
+    <string name="settings_graphics_effects_budget_title">Effects &amp; Particles Budget</string>
+    <string name="settings_graphics_effects_budget_ultra">Ultra</string>
     <string name="settings_graphics_fog_density_label">Atmospheric Fog Density</string>
     <string name="settings_graphics_fog_density_summary">Scales height-aware atmospheric haze and directional sun inscatter</string>
     <string name="settings_graphics_game_mode_badge">Game Mode: %1$s</string>
@@ -8383,6 +8450,9 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
+    <string name="settings_graphics_soft_shadow_pcss_summary">Uses contact-hardening soft shadow filtering on Filament.</string>
+    <string name="settings_graphics_soft_shadow_pcss_summary_gles">Requires the Filament renderer; OpenGL ES uses standard shadow filtering.</string>
+    <string name="settings_graphics_soft_shadow_pcss_title">Soft Shadows (PCSS)</string>
     <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
@@ -8411,10 +8481,15 @@
     <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Friendly)</string>
     <string name="settings_graphics_telemetry_verbosity_summary">Choose plain-language labels or raw protocol telemetry for world overlays.</string>
     <string name="settings_graphics_telemetry_verbosity_title">Telemetry verbosity</string>
+    <string name="settings_graphics_terrain_triplanar_summary">Reduces texture stretching on steep terrain cliffs and slopes.</string>
+    <string name="settings_graphics_terrain_triplanar_title">Terrain Triplanar Blending</string>
     <string name="settings_graphics_tier_budget">Budget</string>
     <string name="settings_graphics_tier_high_end">High-End</string>
     <string name="settings_graphics_tier_low_ram">Low-RAM</string>
     <string name="settings_graphics_tier_mid_range">Mid-Range</string>
+    <string name="settings_graphics_volumetric_clouds_summary">Enables multi-layer volumetric cloud shading on Filament.</string>
+    <string name="settings_graphics_volumetric_clouds_summary_gles">Requires the Filament renderer; OpenGL ES uses flat cloud layers.</string>
+    <string name="settings_graphics_volumetric_clouds_title">Volumetric Clouds</string>
     <string name="settings_graphics_vram_budget_label">GPU Texture Memory (VRAM Budget)</string>
     <string name="settings_graphics_vram_budget_summary">Caps decoded GPU texture memory with LRU eviction for smooth mobile performance</string>
     <string name="settings_graphics_vsync_badge">%1$s %2$dHz</string>
@@ -8795,6 +8870,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Compact Bar Slots</string>
     <string name="settings_nav_layout_description">Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Desktop Floaters mode uses the desktop menu bar and taskbar. Changes here are saved for mobile and rail layouts.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Desktop Workspace active</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Move %1$s down</string>
@@ -8815,6 +8892,7 @@
     <string name="settings_nav_layout_reset_action">Reset to Default</string>
     <string name="settings_nav_layout_reset_undo">Navigation layout reset to defaults</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Saved Non-Desktop Layout Preview</string>
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
@@ -8823,6 +8901,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
@@ -9692,6 +9773,11 @@
     <string name="settings_theme_palette_winamp_classic_note">winamp-classic, brushed gunmetal bevels with iconic neon green LED readout and EQ peaks</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB Midnight Wave</string>
     <string name="settings_theme_palette_xmb_wave_note">xmb-wave, serene PlayStation obsidian-indigo silk waves with ice-cyan and violet luminance</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Wayfinding Intensity</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Scales the strength of bearing-lock detents, proximity pulses, and arrival cues</string>
+    <string name="settings_wayfinding_haptics_summary_off">Off — beacons, tracked friends, and tour stops will not trigger compass haptics</string>
+    <string name="settings_wayfinding_haptics_summary_on">Bearing-lock detent, proximity pulses, and arrival cue for beacons, friends, and tour stops</string>
+    <string name="settings_wayfinding_haptics_title">Haptic Spatial Compass</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>
@@ -10144,6 +10230,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Toggle Build Tools</string>
     <string name="shell_desktop_shortcut_upload_asset">Upload Asset</string>
     <string name="shell_desktop_shortcut_world_map">World Map</string>
+    <string name="shell_desktop_strip_scroll_end">Scroll strip forward</string>
+    <string name="shell_desktop_strip_scroll_start">Scroll strip backward</string>
     <string name="shell_desktop_theme_studio">Theme Studio</string>
     <string name="shell_desktop_window_state_active">Active window</string>
     <string name="shell_desktop_window_state_minimized">Minimized</string>
@@ -12459,8 +12547,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_copy_uuid_cd">Copy sound UUID</string>
     <string name="sound_ui_event_alert">World alert</string>
     <string name="sound_ui_event_chat_message">Chat message</string>
+    <string name="sound_ui_event_conference_chat_message">Conference chat</string>
     <string name="sound_ui_event_friend_offline">Friend offline</string>
     <string name="sound_ui_event_friend_online">Friend online</string>
+    <string name="sound_ui_event_group_chat_message">Group chat</string>
     <string name="sound_ui_event_group_notice">Group notice</string>
     <string name="sound_ui_event_im_received">Instant message</string>
     <string name="sound_ui_event_inventory_unpacked">Inventory unpacked</string>
@@ -12471,6 +12561,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_event_preview_cd">Preview %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">Snapshot shutter</string>
     <string name="sound_ui_event_teleport">Teleport</string>
+    <string name="sound_ui_event_vip_friend_im">VIP friend IM</string>
     <string name="sound_ui_filter_clear">Clear filter</string>
     <string name="sound_ui_filter_empty">No UI sounds match your filter.</string>
     <string name="sound_ui_filter_placeholder">Filter UI sounds</string>
@@ -12504,11 +12595,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Reset</string>
     <string name="sound_ui_source_android_tone">Android tone</string>
+    <string name="sound_ui_source_android_tone_silent">Android tone · Silent</string>
     <string name="sound_ui_source_custom">Custom SL Sound</string>
     <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
     <string name="sound_ui_source_default_chime">Default chime</string>
     <string name="sound_ui_source_muted">Muted</string>
     <string name="sound_ui_source_parent_muted">Muted by category</string>
+    <string name="sound_ui_source_silent_notification_tone">Silent notification tone</string>
     <string name="sound_ui_uuid_error_malformed">Enter a valid 36-character UUID</string>
     <string name="sound_ui_uuid_error_sentinel">Null or placeholder UUIDs cannot be used as UI sounds</string>
     <string name="sound_ui_uuid_field_label">Sound asset UUID</string>
@@ -14341,8 +14434,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
-        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="one">%1$d prim uses a mesh, local, or unuploaded sculpt asset, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use mesh, local, or unuploaded sculpt assets, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
@@ -14486,6 +14579,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Material updates failed on %1$d prim.</item>
+        <item quantity="other">Material updates failed on %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Media updates failed on %1$d prim.</item>
+        <item quantity="other">Media updates failed on %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
@@ -14943,8 +15045,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_outliner_focus_cd">Focus camera on %1$s</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Collapse linkset %1$s</string>
     <string name="world_build_studio_outliner_group_expand_cd">Expand linkset %1$s</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d prims</string>
-    <string name="world_build_studio_outliner_search_placeholder">Filter %1$d parts by name or #</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d prim</item>
+        <item quantity="other">%1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">Filter %1$d part by name or #</item>
+        <item quantity="other">Filter %1$d parts by name or #</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_paste_face">Paste Face</string>
@@ -15489,6 +15597,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_voice_state_idle">Idle</string>
     <string name="world_command_palette_voice_state_listening">Listening</string>
     <string name="world_command_palette_voice_stop_cd">Stop listening</string>
+    <string name="world_compass_guidance_chip_cd_locked">Compass guidance locked on target. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_off">Compass guidance off. Tap to enable spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_on">Compass guidance on. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_label">Compass</string>
+    <string name="world_compass_guidance_chip_locked">Compass · Locked</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
@@ -17651,12 +17764,41 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_radial_resident_fallback_id">Resident #%1$d</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_render_metadata_avatar_joints_summary">Display bone hierarchies and joint pivots on nearby avatars</string>
+    <string name="world_render_metadata_avatar_joints_title">Avatar Joints</string>
+    <string name="world_render_metadata_bounding_boxes_summary">Draw 3D oriented bounding boxes around nearby objects</string>
+    <string name="world_render_metadata_bounding_boxes_title">Bounding Boxes</string>
+    <string name="world_render_metadata_collision_skeleton_summary">Visualize fitted-mesh collision volume boxes on nearby avatars</string>
+    <string name="world_render_metadata_collision_skeleton_title">Collision Skeleton</string>
+    <string name="world_render_metadata_group_avatar_rigging">Avatar Rigging</string>
+    <string name="world_render_metadata_group_geometry">Geometry</string>
+    <string name="world_render_metadata_group_lighting_probes">Lighting &amp; Probes</string>
+    <string name="world_render_metadata_group_performance_textures">Performance &amp; Textures</string>
+    <string name="world_render_metadata_lights_summary">Show local point light falloff spheres and spotlight cones</string>
+    <string name="world_render_metadata_lights_title">Lights</string>
+    <string name="world_render_metadata_lod_info_summary">Project active LOD tier badges above nearby objects</string>
+    <string name="world_render_metadata_lod_info_title">LOD Info</string>
+    <string name="world_render_metadata_range_label">Metadata Range</string>
+    <string name="world_render_metadata_raycast_summary">Draw camera raycast probes and hit markers in 3D</string>
+    <string name="world_render_metadata_raycast_title">Raycast</string>
+    <string name="world_render_metadata_reflection_probes_summary">Show PBR reflection probe volumes and influence bounds</string>
+    <string name="world_render_metadata_reflection_probes_title">Reflection Probes</string>
+    <string name="world_render_metadata_section_subtitle">On-demand 3D wireframe overlays and projected technical badges for geometry, rigging, lighting, and performance</string>
+    <string name="world_render_metadata_section_title">Render Metadata</string>
+    <string name="world_render_metadata_surface_normals_summary">Draw surface normal needles on nearby prims and meshes</string>
+    <string name="world_render_metadata_surface_normals_title">Surface Normals</string>
+    <string name="world_render_metadata_texture_density_summary">Project estimated texel density (px/m) badges above nearby objects</string>
+    <string name="world_render_metadata_texture_density_title">Texture Density</string>
+    <string name="world_render_metadata_triangle_count_summary">Project triangle count badges above nearby objects</string>
+    <string name="world_render_metadata_triangle_count_title">Triangle Count</string>
     <string name="world_render_stats_hidden_state">Filament and OpenGL ES render stats hidden</string>
     <string name="world_render_stats_visible_state">Filament and OpenGL ES render stats visible</string>
     <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
     <string name="world_rlva_location_locked_title">Location Hidden</string>
     <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_rlva_minimap_locked_message">Mini-Map access is currently restricted by an active RLVa session.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-Map</string>
     <string name="world_rlva_texture_view_locked_message">Texture previews are currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_message">World Map access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_title">World Map</string>

@@ -104,7 +104,7 @@ internal fun AttachmentBudgetMeter(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = if (isFull || isWarning) accentColor else cs.outlineVariant,
+        borderColor = if (isFull || isWarning) accentColor else null,
         modifier = modifier
             .fillMaxWidth()
             .testTag("outfits_attachment_budget_meter"),
@@ -130,6 +130,7 @@ internal fun AttachmentBudgetMeter(
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_count"),
             )
             Box(
@@ -155,6 +156,7 @@ internal fun AttachmentBudgetMeter(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = if (isFull) cs.error else cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_status"),
             )
         }
@@ -249,7 +251,8 @@ private fun HudAnchorsGridCard(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hud_anchor_grid"),
@@ -305,7 +308,8 @@ private fun HudAnchorsGridCard(
                                     role = ThemedSurfaceRole.TILE,
                                     shape = MaterialTheme.shapes.small,
                                     containerColor = cs.surfaceContainerLowest,
-                                    borderColor = cs.outlineVariant,
+                                    borderColor = null,
+                                    useDefaultBorder = false,
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 56.dp),
@@ -334,7 +338,7 @@ private fun HudAnchorsGridCard(
                                     isSelected -> cs.primary
                                     isStacked -> cs.tertiary
                                     isOccupied -> cs.primary
-                                    else -> cs.outlineVariant
+                                    else -> null
                                 }
                                 val titleColor = when {
                                     isStacked -> cs.tertiary
@@ -385,6 +389,7 @@ private fun HudAnchorsGridCard(
                                                 else -> cs.outline
                                             },
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -440,7 +445,7 @@ private fun BodyRegionOccupancyCard(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("slot_region_card_${region.name.lowercase()}"),
@@ -546,7 +551,7 @@ private fun UnknownPointOccupancyCard(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("slot_region_card_other"),

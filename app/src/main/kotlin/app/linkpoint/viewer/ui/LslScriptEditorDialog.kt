@@ -362,10 +362,6 @@ private fun LslScriptEditorDialogContent(
     var dictationSessionActive by remember(itemId, dictationController) { mutableStateOf(false) }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
     val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
-    val dictateMicRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.DICTATION,
-    )
 
     DisposableEffect(lifecycleOwner, dictationController) {
         lifecycleOwner.lifecycle.addObserver(dictationController)
@@ -534,6 +530,16 @@ private fun LslScriptEditorDialogContent(
         performHaptic(HapticEffect.TOGGLE_ON)
         dictationController.startListening()
     }
+
+    val dictateMicRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+        onGranted = { startScriptDictation() },
+        onDenied = {
+            statusText = micPermissionDeniedMsg
+            statusIsError = true
+        },
+    )
 
     LaunchedEffect(dictationState) {
         when (val ds = dictationState) {
@@ -1223,13 +1229,7 @@ private fun LslScriptEditorDialogContent(
                         if (dictationState is DictationState.Listening) {
                             dictationController.stopListening()
                         } else {
-                            dictateMicRequester.request(
-                                onGranted = { startScriptDictation() },
-                                onDenied = {
-                                    statusText = micPermissionDeniedMsg
-                                    statusIsError = true
-                                },
-                            )
+                            dictateMicRequester.request()
                         }
                     },
                     onUndo = performUndo,

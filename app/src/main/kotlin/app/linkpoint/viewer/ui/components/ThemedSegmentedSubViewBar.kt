@@ -88,6 +88,8 @@ import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.theme.resolveSegmentedTextActiveUnderlineWidth
+import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
 import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
@@ -538,6 +540,7 @@ internal data class SegmentedSelectorVisualTokens(
     val inactiveContent: Color,
     val drawsBottomHairline: Boolean,
     val bottomHairlineColor: Color?,
+    val bottomHairlineWidth: Dp,
     val activeUnderlineDp: Dp?,
     val selectedFontWeight: FontWeight,
     val unselectedFontWeight: FontWeight,
@@ -657,11 +660,16 @@ internal fun resolveSegmentedSelectorVisualTokens(
     } else {
         null
     }
+    val bottomHairlineWidth = if (drawsBottomHairline) {
+        resolveSegmentedTextHairlineWidth(look)
+    } else {
+        0.dp
+    }
     val activeUnderlineDp = when {
         isPipBoy -> null
         segStyle == SegStyle.FILL -> null
         segStyle == SegStyle.PIVOT -> if (isCompactMetroPivot) 2.dp else 3.dp
-        else -> 2.dp
+        else -> resolveSegmentedTextActiveUnderlineWidth(look)
     }
     val selectedFontWeight = when {
         isPipBoy -> FontWeight.Bold
@@ -696,6 +704,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         inactiveContent = inactiveContent,
         drawsBottomHairline = drawsBottomHairline,
         bottomHairlineColor = bottomHairlineColor,
+        bottomHairlineWidth = bottomHairlineWidth,
         activeUnderlineDp = activeUnderlineDp,
         selectedFontWeight = selectedFontWeight,
         unselectedFontWeight = unselectedFontWeight,
@@ -814,7 +823,7 @@ fun <T> ThemedSegmentedSelector(
         .then(
             if (drawBottomHairline && tokens.drawsBottomHairline && bottomHairlineColor != null) {
                 Modifier.drawBehind {
-                    val strokePx = 1.dp.toPx()
+                    val strokePx = tokens.bottomHairlineWidth.toPx()
                     drawRect(
                         color = bottomHairlineColor,
                         topLeft = Offset(0f, size.height - strokePx),
@@ -1565,6 +1574,7 @@ fun ThemedSegmentedSubViewBar(
                 } else {
                     null
                 }
+                val outerBottomHairlineWidth = resolveSegmentedTextHairlineWidth(look)
                 val outerHairlineHorizontalInset = if (compact) 0.dp else look.densityTokens.listSpacing
                 Row(
                     modifier = modifier
@@ -1572,7 +1582,7 @@ fun ThemedSegmentedSubViewBar(
                         .then(
                             if (outerBottomHairlineColor != null) {
                                 Modifier.drawBehind {
-                                    val strokePx = 1.dp.toPx()
+                                    val strokePx = outerBottomHairlineWidth.toPx()
                                     val insetPx = outerHairlineHorizontalInset.toPx()
                                     val ruleWidth = (size.width - insetPx * 2f).coerceAtLeast(0f)
                                     drawRect(
@@ -1745,7 +1755,7 @@ internal fun ThemedHairlineChipTab(
     val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
     val drawInteractiveBorder = shouldDrawInteractiveBorderForTabStyle(
-        segStyle = look.segStyle,
+        segStyle = look.look.seg,
         isRetroBevel = look.usesRetroBevelChrome(),
         isSkeuomorphBevel = look.usesSkeuomorphTactileBevel(),
     )

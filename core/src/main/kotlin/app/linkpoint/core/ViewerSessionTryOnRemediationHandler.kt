@@ -363,9 +363,29 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
             }
         }
 
-        val cofSyncOk = if (cofId != null && detachedItemIds.isNotEmpty()) {
-            cofCoordinator.removeLinksMatching(cofId, detachedItemIds)
+        val expandedDetachedIds = if (detachedItemIds.isNotEmpty()) {
+            expandAttachmentItemIds(detachedItemIds)
         } else {
+            emptySet()
+        }
+        val cofSyncOk = if (cofId != null && detachedItemIds.isNotEmpty()) {
+            val ok = try {
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+                    cofCoordinator.removeLinksMatching(cofId, expandedDetachedIds)
+                }
+            } catch (t: Throwable) {
+                attachmentStateReconciler.clearOptimisticCofRemovals(expandedDetachedIds)
+                throw t
+            }
+            if (!ok) {
+                attachmentStateReconciler.clearOptimisticCofRemovals(expandedDetachedIds)
+            }
+            ok
+        } else {
+            if (detachedItemIds.isNotEmpty()) {
+                attachmentStateReconciler.enqueueDeferredCofRemovals(expandedDetachedIds)
+                syncAppearanceToGrid()
+            }
             true
         }
 
@@ -1264,8 +1284,7 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                 rlva.releaseObject(id)
             }
             if (rlva.enabled && rlvaReleaseIds.isNotEmpty()) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
+                publishRlvaRestrictionsState()
             }
 
             if (gesturesToDeactivate.isNotEmpty()) {

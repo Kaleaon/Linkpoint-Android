@@ -391,6 +391,14 @@ fun PoseCaptureDialog(
             markCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = cameraPermissionGrantedOverride?.let { granted -> { granted } },
+        onGranted = {
+            statusMessage.value = null
+            liveCameraActive.value = true
+        },
+        onDenied = {
+            liveCameraActive.value = false
+            statusMessage.value = cameraDeniedText
+        },
     )
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -769,16 +777,7 @@ fun PoseCaptureDialog(
                         if (!hasCameraHardware) {
                             statusMessage.value = cameraUnavailableText
                         } else {
-                            cameraPermissionRequester.request(
-                                onGranted = {
-                                    statusMessage.value = null
-                                    liveCameraActive.value = true
-                                },
-                                onDenied = {
-                                    liveCameraActive.value = false
-                                    statusMessage.value = cameraDeniedText
-                                },
-                            )
+                            cameraPermissionRequester.request()
                         }
                     },
                     enabled = !isProcessing,
