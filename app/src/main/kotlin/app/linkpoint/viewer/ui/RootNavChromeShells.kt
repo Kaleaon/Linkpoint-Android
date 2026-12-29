@@ -359,6 +359,7 @@ internal fun PolishedGlassShell(
                             },
                         ),
                         windowInsets = snackbarWindowInsets,
+                        applyWorldBottomClearance = true,
                     )
                     if (showBottomDock) {
                         val dockPillRadius = 999.dp
@@ -961,6 +962,13 @@ internal fun MetroPivotShell(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
+                        val metroInlineIconSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+                        val metroPerTabBadgeExtraWidthDp = state.navLayout.compactItems.associateWith { dest ->
+                            rememberInlineBadgedTabIconExtraWidthDp(
+                                badgeCount = state.badgeCount(dest),
+                                iconSize = 16.dp,
+                            )
+                        }
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -974,6 +982,8 @@ internal fun MetroPivotShell(
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                            overflowInlineIconReservedWidthDp = 16.dp + metroInlineIconSpacing,
+                            overflowPerTabInlineReservedWidthDp = { dest -> metroPerTabBadgeExtraWidthDp[dest] ?: 0.dp },
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val badgeCount = state.badgeCount(dest)

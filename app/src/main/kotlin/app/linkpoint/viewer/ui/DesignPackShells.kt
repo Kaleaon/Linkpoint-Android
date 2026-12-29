@@ -625,6 +625,7 @@ internal fun LiquidGlassShell(
                 startOffsetDp = startOverlayInsetDp,
             ),
             windowInsets = snackbarWindowInsets,
+            applyWorldBottomClearance = true,
         )
 
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)

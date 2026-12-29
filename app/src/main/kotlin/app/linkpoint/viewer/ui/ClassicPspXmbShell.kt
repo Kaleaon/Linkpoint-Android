@@ -217,6 +217,13 @@ internal fun PspXmbShell(
                                                 .testTag("shell_psp_xmb_pivot_strip"),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
+                                            val xmbBadgeGap = LocalLinkpointLook.current.densityTokens.microSpacing
+                                            val xmbPerTabBadgeWidthDp = state.navLayout.pivotItems.associateWith { dest ->
+                                                rememberInlineTabBadgeReservedWidthDp(
+                                                    badgeCount = state.badgeCount(dest),
+                                                    gap = xmbBadgeGap,
+                                                )
+                                            }
                                             AdaptiveCompactNavBar(
                                                 items = state.navLayout.pivotItems,
                                                 selectedItem = state.selectedDestination.takeIf { it in state.navLayout.pivotItems },
@@ -233,6 +240,7 @@ internal fun PspXmbShell(
                                                     letterSpacing = layout.headerLetterSpacing.sp,
                                                 ),
                                                 overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                                                overflowPerTabInlineReservedWidthDp = { dest -> xmbPerTabBadgeWidthDp[dest] ?: 0.dp },
                                             ) { dest, itemModifier, isScrollable ->
                                                 val active = state.isDestinationActive(dest)
                                                 val badgeCount = state.badgeCount(dest)

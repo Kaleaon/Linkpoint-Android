@@ -630,6 +630,9 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowTabHorizontalPadding: Dp = 2.dp,
     overflowActivePrefix: String = "",
     leadingReservedWidthDp: Dp = 0.dp,
+    overflowInlineIconReservedWidthDp: Dp = 0.dp,
+    overflowInlineBadgeReservedWidthDp: Dp = 0.dp,
+    overflowPerTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
     preferNonScrollWhenLabelsFit: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
@@ -648,6 +651,9 @@ internal fun <T> AdaptiveCompactNavBar(
             activePrefix = overflowActivePrefix,
             availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
             leadingReservedWidthDp = leadingReservedWidthDp,
+            inlineIconReservedWidthDp = overflowInlineIconReservedWidthDp,
+            inlineBadgeReservedWidthDp = overflowInlineBadgeReservedWidthDp,
+            perTabInlineReservedWidthDp = overflowPerTabInlineReservedWidthDp,
         )
     } else {
         false

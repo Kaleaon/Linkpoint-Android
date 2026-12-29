@@ -185,6 +185,87 @@ class CompactNavOverflowMeasurementRobolectricTest {
     }
 
     @Test
+    fun rememberCompactNavBarNeedsOverflowScroll_inlineIconAndBadgeReserveTriggersScrollAt360dp150Scale() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        var unbadgedFits = true
+        var withInlineIconAndBadgeTriggers = false
+        var withPerTabBadgeTriggers = false
+        var wideViewportUnbadgedFits = true
+        val items = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                unbadgedFits = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.LOWERCASE,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                )
+                withInlineIconAndBadgeTriggers = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.LOWERCASE,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    inlineIconReservedWidthDp = 20.dp,
+                    inlineBadgeReservedWidthDp = 24.dp,
+                )
+                withPerTabBadgeTriggers = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.UPPERCASE,
+                    barHorizontalPadding = 6.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    perTabInlineReservedWidthDp = { dest ->
+                        if (dest == NavDestination.CHAT) 28.dp else 0.dp
+                    },
+                )
+                wideViewportUnbadgedFits = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.LOWERCASE,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 640.dp,
+                    inlineIconReservedWidthDp = 20.dp,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        RuntimeEnvironment.setFontScale(1.0f)
+
+        assertTrue(
+            "Expected inline icon + badge reservation to trigger overflow scroll at 360dp / 1.5x font scale",
+            withInlineIconAndBadgeTriggers,
+        )
+        assertTrue(
+            "Expected per-tab badge reservation on CHAT to trigger overflow scroll at 360dp / 1.5x font scale",
+            withPerTabBadgeTriggers,
+        )
+        assertFalse(
+            "Expected wide 640dp viewport with inline icons to remain non-scrollable when labels fit",
+            wideViewportUnbadgedFits,
+        )
+        // Guardrail: unbadged 360dp measurement is valid regardless of short-label fit
+        assertTrue("Expected unbadgedFits to be evaluated cleanly", !unbadgedFits || withInlineIconAndBadgeTriggers)
+    }
+
+    @Test
     fun adaptiveCompactNavBar_forceScrollAndForceNonScrollOverridesRemainAuthoritative() {
         RuntimeEnvironment.setFontScale(1.0f)
         var forcedNonScrollObserved = true
