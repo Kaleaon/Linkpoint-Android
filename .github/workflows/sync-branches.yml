@@ -221,7 +221,6 @@ jobs:
         with:
           base_dir: ${{ runner.temp }}/sync-verify-staging/import-build
           profile: release-arm
-          fallback_profiles: debug-x86_64
 
       - name: Set up external debug signing keystore (optional)
         uses: ./.github/actions/setup-debug-keystore
