@@ -49,6 +49,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -104,23 +106,179 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
 internal val SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+private val SPLIT_WIPE_HANDLE_ORB_SIZE = 32.dp
+private val SPLIT_WIPE_HANDLE_VERTICAL_PADDING = 8.dp
+private const val SPLIT_WIPE_RATIO_EPSILON = 1e-4f
+
+internal data class SplitWipeLocalHingeBandPx(
+    val startPx: Float,
+    val endPx: Float,
+    val leadingPaneSizePx: Float,
+    val trailingPaneSizePx: Float,
+)
+
+internal fun resolveSplitWipeLocalHingeBandPx(
+    posture: WindowPostureState,
+    containerSizePx: Float,
+    containerOriginPx: Float,
+    density: Float,
+): SplitWipeLocalHingeBandPx? {
+    if (!containerSizePx.isFinite() || containerSizePx <= 0f) return null
+    val bounds = posture.hingeBoundsPx ?: return null
+    val safeOrigin = if (containerOriginPx.isFinite()) containerOriginPx else 0f
+    val safeDensity = if (density.isFinite()) density.coerceAtLeast(0f) else 0f
+    val minHingeGapPx = resolveMinHingeGapDp(posture) * safeDensity
+    val geometry = when {
+        posture.isBook -> computeHingeSplitGeometry(
+            containerOriginPx = safeOrigin,
+            containerSizePx = containerSizePx,
+            hingeStartPx = bounds.left.toFloat(),
+            hingeEndPx = bounds.right.toFloat(),
+            minHingeGapPx = minHingeGapPx,
+        )
+
+        posture.isTabletop -> computeHingeSplitGeometry(
+            containerOriginPx = safeOrigin,
+            containerSizePx = containerSizePx,
+            hingeStartPx = bounds.top.toFloat(),
+            hingeEndPx = bounds.bottom.toFloat(),
+            minHingeGapPx = minHingeGapPx,
+        )
+
+        else -> null
+    } ?: return null
+
+    return SplitWipeLocalHingeBandPx(
+        startPx = geometry.leadingSizePx,
+        endPx = geometry.leadingSizePx + geometry.hingeGapPx,
+        leadingPaneSizePx = geometry.leadingSizePx,
+        trailingPaneSizePx = geometry.trailingSizePx,
+    )
+}
+
+internal fun resolveSplitWipeHandleCenterYPx(
+    containerHeightPx: Float,
+    posture: WindowPostureState,
+    density: Float,
+    containerOriginYPx: Float = 0f,
+    handleOrbSizePx: Float = SPLIT_WIPE_HANDLE_ORB_SIZE.value * density,
+    handleVerticalPaddingPx: Float = SPLIT_WIPE_HANDLE_VERTICAL_PADDING.value * density,
+): Float {
+    if (!containerHeightPx.isFinite() || containerHeightPx <= 0f) return 0f
+    val defaultCenterY = containerHeightPx * 0.5f
+    if (!posture.isTabletop) return defaultCenterY
+    val hingeBand = resolveSplitWipeLocalHingeBandPx(
+        posture = posture,
+        containerSizePx = containerHeightPx,
+        containerOriginPx = containerOriginYPx,
+        density = density,
+    ) ?: return defaultCenterY
+
+    val safeOrbSizePx = if (handleOrbSizePx.isFinite()) handleOrbSizePx.coerceAtLeast(0f) else 0f
+    val safePaddingPx = if (handleVerticalPaddingPx.isFinite()) handleVerticalPaddingPx.coerceAtLeast(0f) else 0f
+    val minRequiredUpperHeightPx = safeOrbSizePx + safePaddingPx * 2f
+    val upperPaneHeightPx = hingeBand.leadingPaneSizePx
+    val lowerPaneHeightPx = hingeBand.trailingPaneSizePx
+
+    val resolvedCenterY = when {
+        upperPaneHeightPx >= minRequiredUpperHeightPx -> upperPaneHeightPx * 0.5f
+        lowerPaneHeightPx > upperPaneHeightPx -> hingeBand.endPx + lowerPaneHeightPx * 0.5f
+        else -> upperPaneHeightPx * 0.5f
+    }
+    return resolvedCenterY.coerceIn(0f, containerHeightPx)
+}
+
+internal fun resolveHingeSafeSplitRatio(
+    splitRatio: Float,
+    containerWidthPx: Float,
+    posture: WindowPostureState,
+    density: Float,
+    containerOriginXPx: Float = 0f,
+    handleStripWidthPx: Float = 48f * density,
+    preferredDirection: Int = 0,
+): Float {
+    val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
+    if (!posture.isBook || !containerWidthPx.isFinite() || containerWidthPx <= 0f) {
+        return clampedRatio
+    }
+    val hingeBand = resolveSplitWipeLocalHingeBandPx(
+        posture = posture,
+        containerSizePx = containerWidthPx,
+        containerOriginPx = containerOriginXPx,
+        density = density,
+    ) ?: return clampedRatio
+
+    val halfStripPx = if (handleStripWidthPx.isFinite()) {
+        handleStripWidthPx.coerceAtLeast(0f) * 0.5f
+    } else {
+        0f
+    }
+    val safeLeftCenterPx = floor(hingeBand.startPx - halfStripPx)
+    val safeRightCenterPx = ceil(hingeBand.endPx + halfStripPx)
+    val currentCenterPx = containerWidthPx * clampedRatio
+
+    if (currentCenterPx <= safeLeftCenterPx || currentCenterPx >= safeRightCenterPx) {
+        return clampedRatio
+    }
+
+    val minPx = containerWidthPx * CinematicLook.MIN_SPLIT_WIPE_RATIO
+    val maxPx = containerWidthPx * CinematicLook.MAX_SPLIT_WIPE_RATIO
+    val leftValid = safeLeftCenterPx >= minPx
+    val rightValid = safeRightCenterPx <= maxPx
+    val leftRatio = CinematicLook.clampSplitRatio(safeLeftCenterPx / containerWidthPx)
+    val rightRatio = CinematicLook.clampSplitRatio(safeRightCenterPx / containerWidthPx)
+
+    return when {
+        preferredDirection < 0 -> when {
+            leftValid -> leftRatio
+            rightValid -> rightRatio
+            else -> clampedRatio
+        }
+
+        preferredDirection > 0 -> when {
+            rightValid -> rightRatio
+            leftValid -> leftRatio
+            else -> clampedRatio
+        }
+
+        leftValid && rightValid -> {
+            val distLeft = currentCenterPx - safeLeftCenterPx
+            val distRight = safeRightCenterPx - currentCenterPx
+            if (distLeft <= distRight) leftRatio else rightRatio
+        }
+
+        leftValid -> leftRatio
+
+        rightValid -> rightRatio
+
+        else -> clampedRatio
+    }
+}
 
 internal fun computeSplitWipeHandleExclusionRect(
     stripSize: IntSize,
     maxVerticalHalfSpanPx: Float,
+    centerYPx: Float = stripSize.height * 0.5f,
 ): Rect {
     if (stripSize.width <= 0 || stripSize.height <= 0 || !maxVerticalHalfSpanPx.isFinite() || maxVerticalHalfSpanPx <= 0f) {
         return Rect.Zero
     }
     val width = stripSize.width.toFloat()
     val height = stripSize.height.toFloat()
-    val centerY = height * 0.5f
-    val top = (centerY - maxVerticalHalfSpanPx).coerceIn(0f, height)
-    val bottom = (centerY + maxVerticalHalfSpanPx).coerceIn(0f, height)
+    val resolvedCenterY = if (centerYPx.isFinite()) {
+        centerYPx.coerceIn(0f, height)
+    } else {
+        height * 0.5f
+    }
+    val top = (resolvedCenterY - maxVerticalHalfSpanPx).coerceIn(0f, height)
+    val bottom = (resolvedCenterY + maxVerticalHalfSpanPx).coerceIn(0f, height)
     if (bottom <= top) {
         return Rect.Zero
     }
@@ -488,10 +646,14 @@ private fun SplitWipeDividerChrome(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
+    val posture = LocalWindowPosture.current
+    var overlayOriginInWindow by remember { mutableStateOf<IntOffset?>(null) }
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
     val splitRange = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO
     val currentRatio by rememberUpdatedState(clampedRatio)
     val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+    val currentPosture by rememberUpdatedState(posture)
+    val currentOverlayOriginInWindow by rememberUpdatedState(overlayOriginInWindow)
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val hapticTracker = remember {
@@ -517,17 +679,54 @@ private fun SplitWipeDividerChrome(
     val dividerState = stringResource(R.string.phototools_compare_divider_state, percentBefore)
 
     BoxWithConstraints(
-        modifier = modifier.testTag(overlayTestTag),
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val nextOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                if (overlayOriginInWindow != nextOrigin) {
+                    overlayOriginInWindow = nextOrigin
+                }
+            }
+            .testTag(overlayTestTag),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val splitXPx = (widthPx * clampedRatio).roundToInt()
         val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val handleOrbSizePx = with(density) { SPLIT_WIPE_HANDLE_ORB_SIZE.toPx() }
+        val handleVerticalPaddingPx = with(density) { SPLIT_WIPE_HANDLE_VERTICAL_PADDING.toPx() }
         val maxHandleExclusionHalfHeightPx = with(density) {
             SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT.toPx()
         }
         val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
         val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
+        val currentHandleStripWidthPx by rememberUpdatedState(handleStripWidthPx.toFloat())
+        val currentDensity by rememberUpdatedState(density.density)
+        val handleCenterYPx = resolveSplitWipeHandleCenterYPx(
+            containerHeightPx = heightPx,
+            posture = posture,
+            density = density.density,
+            containerOriginYPx = overlayOriginInWindow?.y?.toFloat() ?: 0f,
+            handleOrbSizePx = handleOrbSizePx,
+            handleVerticalPaddingPx = handleVerticalPaddingPx,
+        )
+
+        LaunchedEffect(posture, widthPx, overlayOriginInWindow?.x, handleStripWidthPx, density.density) {
+            val origin = overlayOriginInWindow ?: return@LaunchedEffect
+            if (!posture.isBook) return@LaunchedEffect
+            val safeRatio = resolveHingeSafeSplitRatio(
+                splitRatio = currentRatio,
+                containerWidthPx = widthPx,
+                posture = posture,
+                density = density.density,
+                containerOriginXPx = origin.x.toFloat(),
+                handleStripWidthPx = handleStripWidthPx.toFloat(),
+            )
+            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_RATIO_EPSILON) {
+                currentOnSplitRatioChange(safeRatio)
+            }
+        }
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
@@ -573,6 +772,18 @@ private fun SplitWipeDividerChrome(
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
         // without blocking camera orbit or pinch-to-zoom outside the strip.
+        val snapRatioClearOfBookHinge: (Float, Int) -> Float = { targetRatio, preferredDirection ->
+            resolveHingeSafeSplitRatio(
+                splitRatio = targetRatio,
+                containerWidthPx = widthPx,
+                posture = currentPosture,
+                density = currentDensity,
+                containerOriginXPx = currentOverlayOriginInWindow?.x?.toFloat() ?: 0f,
+                handleStripWidthPx = currentHandleStripWidthPx,
+                preferredDirection = preferredDirection,
+            )
+        }
+
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
@@ -583,6 +794,7 @@ private fun SplitWipeDividerChrome(
                     computeSplitWipeHandleExclusionRect(
                         stripSize = layoutCoordinates.size,
                         maxVerticalHalfSpanPx = maxHandleExclusionHalfHeightPx,
+                        centerYPx = handleCenterYPx,
                     )
                 }
                 .linkpointDpadCapture(
@@ -592,12 +804,14 @@ private fun SplitWipeDividerChrome(
                         if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                         when (event.key) {
                             Key.DirectionLeft -> {
-                                dispatchUserSplitRatioChange(currentRatio - SPLIT_KEYBOARD_STEP)
+                                val nextRatio = snapRatioClearOfBookHinge(currentRatio - SPLIT_KEYBOARD_STEP, -1)
+                                dispatchUserSplitRatioChange(nextRatio)
                                 true
                             }
 
                             Key.DirectionRight -> {
-                                dispatchUserSplitRatioChange(currentRatio + SPLIT_KEYBOARD_STEP)
+                                val nextRatio = snapRatioClearOfBookHinge(currentRatio + SPLIT_KEYBOARD_STEP, 1)
+                                dispatchUserSplitRatioChange(nextRatio)
                                 true
                             }
 
@@ -606,7 +820,20 @@ private fun SplitWipeDividerChrome(
                     },
                 )
                 .pointerInput(widthPx) {
-                    detectHorizontalDragGestures { change, dragAmount ->
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val safeRatio = snapRatioClearOfBookHinge(currentRatio, 0)
+                            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_RATIO_EPSILON) {
+                                dispatchUserSplitRatioChange(safeRatio)
+                            }
+                        },
+                        onDragCancel = {
+                            val safeRatio = snapRatioClearOfBookHinge(currentRatio, 0)
+                            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_RATIO_EPSILON) {
+                                dispatchUserSplitRatioChange(safeRatio)
+                            }
+                        },
+                    ) { change, dragAmount ->
                         change.consume()
                         dispatchUserSplitRatioChange(currentRatio + dragAmount / widthPx)
                     }
@@ -619,15 +846,29 @@ private fun SplitWipeDividerChrome(
                         range = splitRange,
                     )
                     setProgress { target ->
-                        dispatchUserSplitRatioChange(target)
+                        val preferredDirection = when {
+                            target > currentRatio -> 1
+                            target < currentRatio -> -1
+                            else -> 0
+                        }
+                        dispatchUserSplitRatioChange(snapRatioClearOfBookHinge(target, preferredDirection))
                         true
                     }
                 }
                 .testTag(handleTestTag),
-            contentAlignment = Alignment.Center,
+            contentAlignment = if (posture.isTabletop) Alignment.TopCenter else Alignment.Center,
         ) {
+            val orbOffsetModifier = if (posture.isTabletop) {
+                val maxOrbTopPx = (heightPx - handleOrbSizePx).roundToInt().coerceAtLeast(0)
+                val orbTopPx = (handleCenterYPx - handleOrbSizePx * 0.5f).roundToInt().coerceIn(0, maxOrbTopPx)
+                Modifier.absoluteOffset { IntOffset(0, orbTopPx) }
+            } else {
+                Modifier
+            }
             ThemedSurface(
-                modifier = Modifier.size(32.dp),
+                modifier = orbOffsetModifier
+                    .size(SPLIT_WIPE_HANDLE_ORB_SIZE)
+                    .testTag("${handleTestTag}_orb"),
                 shape = look.badgeShape,
                 containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,

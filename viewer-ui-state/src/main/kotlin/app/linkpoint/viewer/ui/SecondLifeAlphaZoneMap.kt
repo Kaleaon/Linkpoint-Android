@@ -9,8 +9,10 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -387,6 +389,78 @@ object SecondLifeAlphaZoneMap {
         AlphaBodyView.FRONT -> FRONT_SILHOUETTE_POLYGONS
         AlphaBodyView.BACK -> BACK_SILHOUETTE_POLYGONS
     }
+
+    /**
+     * Coerce [zone] to a visible anatomical zone in [view] when switching between
+     * [AlphaBodyView.FRONT] and [AlphaBodyView.BACK].
+     */
+    fun coerceZoneForView(view: AlphaBodyView, zone: AlphaBodyZone): AlphaBodyZone = when (view) {
+        AlphaBodyView.BACK -> when (zone) {
+            AlphaBodyZone.CHEST, AlphaBodyZone.ABDOMEN -> AlphaBodyZone.BACK
+            else -> zone
+        }
+
+        AlphaBodyView.FRONT -> when (zone) {
+            AlphaBodyZone.BACK -> AlphaBodyZone.CHEST
+            else -> zone
+        }
+    }
+
+    /**
+     * Return the nearest silhouette zone in [view] from [current] along the requested screen
+     * direction `(dx, dy)` (positive `dx` = right, positive `dy` = down), or the view-coerced
+     * [current] zone if no candidate lies further in that direction.
+     */
+    fun nextZoneInDirection(
+        view: AlphaBodyView,
+        current: AlphaBodyZone,
+        dx: Int,
+        dy: Int,
+    ): AlphaBodyZone {
+        val originZone = coerceZoneForView(view, current)
+        if (dx == 0 && dy == 0) return originZone
+        val polygons = silhouettePolygonsFor(view)
+        val originEntry = polygons.firstOrNull { it.zone == originZone } ?: return originZone
+        val length = hypot(dx.toFloat(), dy.toFloat())
+        val dirX = dx.toFloat() / length
+        val dirY = dy.toFloat() / length
+
+        val (originX, originY) = polygonCentroidAspectCorrected(originEntry.polygon)
+        var bestZone = originZone
+        var bestScore = Float.POSITIVE_INFINITY
+
+        for (candidate in polygons) {
+            if (candidate.zone == originZone) continue
+            val (candX, candY) = polygonCentroidAspectCorrected(candidate.polygon)
+            val vx = candX - originX
+            val vy = candY - originY
+            val forward = vx * dirX + vy * dirY
+            if (forward <= DIRECTION_EPSILON) continue
+            val lateral = abs(vx * dirY - vy * dirX)
+            val weightedLateral = lateral * LATERAL_WEIGHT
+            val score = forward * forward + weightedLateral * weightedLateral
+            if (score < bestScore) {
+                bestScore = score
+                bestZone = candidate.zone
+            }
+        }
+        return bestZone
+    }
+
+    private fun polygonCentroidAspectCorrected(polygon: UvPolygon): Pair<Float, Float> {
+        var sumU = 0f
+        var sumV = 0f
+        val pts = polygon.points
+        for (pt in pts) {
+            sumU += pt.u
+            sumV += pt.v
+        }
+        val invCount = 1f / pts.size.toFloat()
+        return (sumU * invCount * SILHOUETTE_ASPECT_RATIO) to (sumV * invCount)
+    }
+
+    private const val DIRECTION_EPSILON: Float = 1e-4f
+    private const val LATERAL_WEIGHT: Float = 2.0f
 
     /** Hit-test normalized `[0..1]` silhouette coordinates in [view] and return the tapped zone. */
     fun hitTestBodyMap(view: AlphaBodyView, normX: Float, normY: Float): AlphaBodyZone? {

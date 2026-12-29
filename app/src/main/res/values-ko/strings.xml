@@ -7,6 +7,9 @@
     <string name="action_close">닫기</string>
     <string name="action_retry">다시 시도</string>
     <string name="action_undo">실행 취소</string>
+    <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
+    <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
+    <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
     <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
@@ -46,6 +49,28 @@
     <string name="alpha_body_map_view_back">뒷면</string>
     <string name="alpha_body_map_view_front">앞면</string>
     <string name="alpha_body_map_wearable_name_label">알파 웨어러블 이름</string>
+    <string name="alpha_body_map_zone_abdomen">복부</string>
+    <string name="alpha_body_map_zone_back">등</string>
+    <string name="alpha_body_map_zone_calf_left">왼쪽 종아리</string>
+    <string name="alpha_body_map_zone_calf_right">오른쪽 종아리</string>
+    <string name="alpha_body_map_zone_chest">가슴</string>
+    <string name="alpha_body_map_zone_foot_left">왼발</string>
+    <string name="alpha_body_map_zone_foot_right">오른발</string>
+    <string name="alpha_body_map_zone_forearm_left">왼쪽 팔뚝</string>
+    <string name="alpha_body_map_zone_forearm_right">오른쪽 팔뚝</string>
+    <string name="alpha_body_map_zone_hand_left">왼손</string>
+    <string name="alpha_body_map_zone_hand_right">오른손</string>
+    <string name="alpha_body_map_zone_head">머리</string>
+    <string name="alpha_body_map_zone_neck">목</string>
+    <string name="alpha_body_map_zone_pelvis">골반</string>
+    <string name="alpha_body_map_zone_shoulder_left">왼쪽 어깨</string>
+    <string name="alpha_body_map_zone_shoulder_right">오른쪽 어깨</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, 숨김</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, 표시됨</string>
+    <string name="alpha_body_map_zone_thigh_left">왼쪽 허벅지</string>
+    <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
+    <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
+    <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
     <string name="alt_monitor_accept">수락</string>
     <string name="alt_monitor_close_cd">부계정 모니터 닫기</string>
     <string name="alt_monitor_decline">거절</string>
@@ -4986,6 +5011,7 @@
     <string name="offline_build_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="offline_build_advisory_li_summary">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">추정 랜드 임팩트(참고): ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">오프라인 탐색은 로컬 텍스처만 지원합니다.</string>
     <string name="offline_build_budget_apply">적용</string>
     <string name="offline_build_budget_button">구획 예산</string>
     <string name="offline_build_budget_button_active">예산: %1$d LI</string>
@@ -9586,7 +9612,14 @@
     <string name="shell_dest_local_grid_running">실행 중 (%1$s)</string>
     <string name="shell_dest_local_grid_starting">시작 중</string>
     <string name="shell_dest_local_grid_stopped">중지됨</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="other">상위 순환 참조 %1$d건 해제</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR 내보내기 실패: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="other">중첩 프림 %1$d개 평탄화</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">링크셋 정규화됨: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
     </plurals>
@@ -14087,6 +14120,7 @@
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>
     <string name="world_build_studio_pbr_base_material_uuid">기본 물자 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">빈 머티리얼</string>
     <string name="world_build_studio_pbr_blue">(주)</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR 재료 편집은 현재 지역에서 사용할 수 없습니다 (ModifyMaterialParams 기능 누락).</string>
     <string name="world_build_studio_pbr_clear">지우기</string>
@@ -17049,10 +17083,6 @@
     <string name="world_tools_snapshot">스냅샷</string>
     <string name="world_tools_stats">통계 정보</string>
     <string name="world_tools_stats_on">통계 · ON</string>
-    <string name="world_tools_teleport_history_back">뒤로</string>
-    <string name="world_tools_teleport_history_open_full">전체 기록 열기</string>
-    <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
-    <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_tools_teleports">텔레포트</string>
     <string name="world_tools_terrain_sculpt">지형 조각</string>
     <string name="world_tools_visual_comfort">시각 보호</string>

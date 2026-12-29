@@ -7,6 +7,9 @@
     <string name="action_close">Chiudi</string>
     <string name="action_retry">Riprova</string>
     <string name="action_undo">Annulla</string>
+    <string name="alpha_body_map_action_next_zone">Zona corporea successiva</string>
+    <string name="alpha_body_map_action_previous_zone">Zona corporea precedente</string>
+    <string name="alpha_body_map_action_toggle_zone">Attiva o disattiva %1$s</string>
     <string name="alpha_body_map_canvas_cd">Mappa 2D interattiva delle zone corporee dell\'avatar</string>
     <string name="alpha_body_map_channel_eyes">Alpha occhi</string>
     <string name="alpha_body_map_channel_hair">Alpha capelli</string>
@@ -48,6 +51,28 @@
     <string name="alpha_body_map_view_back">Retro</string>
     <string name="alpha_body_map_view_front">Fronte</string>
     <string name="alpha_body_map_wearable_name_label">Nome maschera alpha</string>
+    <string name="alpha_body_map_zone_abdomen">Addome</string>
+    <string name="alpha_body_map_zone_back">Schiena</string>
+    <string name="alpha_body_map_zone_calf_left">Polpaccio sinistro</string>
+    <string name="alpha_body_map_zone_calf_right">Polpaccio destro</string>
+    <string name="alpha_body_map_zone_chest">Petto</string>
+    <string name="alpha_body_map_zone_foot_left">Piede sinistro</string>
+    <string name="alpha_body_map_zone_foot_right">Piede destro</string>
+    <string name="alpha_body_map_zone_forearm_left">Avambraccio sinistro</string>
+    <string name="alpha_body_map_zone_forearm_right">Avambraccio destro</string>
+    <string name="alpha_body_map_zone_hand_left">Mano sinistra</string>
+    <string name="alpha_body_map_zone_hand_right">Mano destra</string>
+    <string name="alpha_body_map_zone_head">Testa</string>
+    <string name="alpha_body_map_zone_neck">Collo</string>
+    <string name="alpha_body_map_zone_pelvis">Bacino</string>
+    <string name="alpha_body_map_zone_shoulder_left">Spalla sinistra</string>
+    <string name="alpha_body_map_zone_shoulder_right">Spalla destra</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, nascosta</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, visibile</string>
+    <string name="alpha_body_map_zone_thigh_left">Coscia sinistra</string>
+    <string name="alpha_body_map_zone_thigh_right">Coscia destra</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Braccio superiore sinistro</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Braccio superiore destro</string>
     <string name="alt_monitor_accept">Accetta</string>
     <string name="alt_monitor_close_cd">Chiudi monitor alt</string>
     <string name="alt_monitor_decline">Rifiuta</string>
@@ -5314,6 +5339,7 @@
     <string name="offline_build_advisory_li_note">Stima indicativa: GetObjectCost del simulatore è autorevole quando connesso.</string>
     <string name="offline_build_advisory_li_summary">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Land Impact stimato (indicativo): ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">La navigazione offline supporta solo texture locali.</string>
     <string name="offline_build_budget_apply">Applica</string>
     <string name="offline_build_budget_button">Budget parcella</string>
     <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
@@ -10194,7 +10220,18 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">In esecuzione (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Avvio in corso</string>
     <string name="shell_dest_local_grid_stopped">Arrestato</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d ciclo padre interrotto</item>
+        <item quantity="many">%1$d cicli padre interrotti</item>
+        <item quantity="other">%1$d cicli padre interrotti</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">Esportazione OAR non riuscita: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d prim annidato appiattito</item>
+        <item quantity="many">%1$d prim annidati appiattiti</item>
+        <item quantity="other">%1$d prim annidati appiattiti</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linkset normalizzati: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Esportato %1$d prim (%2$s).</item>
         <item quantity="many">Esportati %1$d prim (%2$s).</item>
@@ -15065,6 +15102,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_pbr_base_color">Colore base</string>
     <string name="world_build_studio_pbr_base_material">Materiale base</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID materiale base</string>
+    <string name="world_build_studio_pbr_blank_material">Materiale vuoto</string>
     <string name="world_build_studio_pbr_blue">Blu</string>
     <string name="world_build_studio_pbr_capability_unavailable">La modifica dei materiali PBR non è disponibile nella regione corrente (capacità ModifyMaterialParams mancante).</string>
     <string name="world_build_studio_pbr_clear">Cancella</string>
@@ -18207,10 +18245,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>
     <string name="world_tools_stats_on">Statistiche · ON</string>
-    <string name="world_tools_teleport_history_back">Indietro</string>
-    <string name="world_tools_teleport_history_open_full">Apri cronologia completa</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teletrasporto non disponibile offline o bloccato da RLVa</string>
-    <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_terrain_sculpt">Scultura terreno</string>
     <string name="world_tools_visual_comfort">Comfort visivo</string>

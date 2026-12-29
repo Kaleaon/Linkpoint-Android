@@ -347,20 +347,49 @@ object HopItineraryReducer {
         val updated = (listOf(imported) + snapshot.itineraries).take(MAX_ITINERARIES)
         return snapshot.copy(itineraries = updated) to imported
     }
+
+    /**
+     * Atomically removes any existing itinerary matching [name] (case-insensitive), creates a new
+     * itinerary with up to [MAX_STOPS_PER_ITINERARY] [stops], caps the list to [MAX_ITINERARIES],
+     * and marks the new itinerary active and unpaused.
+     */
+    fun replaceAndStartItinerary(
+        snapshot: HopItinerarySnapshot,
+        name: String,
+        stops: List<HopItineraryStop>,
+        nowMs: Long,
+        id: String = UUID.randomUUID().toString(),
+    ): Pair<HopItinerarySnapshot, HopItinerary> {
+        val cleanName = name.trim().ifEmpty { "Hop Tour" }
+        val remaining = snapshot.itineraries.filterNot { it.name.equals(cleanName, ignoreCase = true) }
+        val created = HopItinerary(
+            id = id,
+            name = cleanName,
+            stops = stops.take(MAX_STOPS_PER_ITINERARY),
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs,
+        )
+        val updated = (listOf(created) + remaining).take(MAX_ITINERARIES)
+        return snapshot.copy(
+            itineraries = updated,
+            activeItineraryId = created.id,
+            activePaused = false,
+        ) to created
+    }
 }
 
 /**
  * File-backed JSON persistence store for multi-stop hop itineraries scoped by canonical
  * account + grid key under `<storageDir>/<gridCacheKey>/<accountHash>/itineraries.json`.
  */
-class HopItineraryStore(
+open class HopItineraryStore(
     private val storageDir: File,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
 
     private val lock = Any()
 
-    fun load(accountScope: String): HopItinerarySnapshot = synchronized(lock) {
+    open fun load(accountScope: String): HopItinerarySnapshot = synchronized(lock) {
         val resolved = resolveFiles(accountScope) ?: return HopItinerarySnapshot()
         if (!resolved.primaryFile.isFile && resolved.legacyFile.isFile) {
             migrateLegacyFileLocked(resolved.legacyFile, resolved.primaryFile)
@@ -374,7 +403,7 @@ class HopItineraryStore(
         return decode(raw) ?: HopItinerarySnapshot()
     }
 
-    fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
+    open fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
         synchronized(lock) {
             val resolved = resolveFiles(accountScope) ?: return
             if (snapshot.itineraries.isEmpty() && snapshot.activeItineraryId == null) {
@@ -410,7 +439,7 @@ class HopItineraryStore(
     }
 
     /** Delete canonical/flat itinerary files and any legacy flat file for [accountScope], pruning empty parents. */
-    fun clearAccount(accountScope: String) {
+    open fun clearAccount(accountScope: String) {
         val resolved = resolveFiles(accountScope) ?: return
         synchronized(lock) {
             val accountDir = resolved.primaryFile.parentFile
@@ -429,7 +458,7 @@ class HopItineraryStore(
      * Delete all hop itineraries stored under `<storageDir>/<safeGrid>/`.
      * Rejects blank grid keys so [GridCacheKey.DEFAULT] is never accidentally purged.
      */
-    fun clearGrid(gridCacheKey: String) {
+    open fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
         synchronized(lock) {
             val _ = AccountGridStorageHelper.clearCanonicalGridDir(storageDir, gridCacheKey, rejectBlank = true)

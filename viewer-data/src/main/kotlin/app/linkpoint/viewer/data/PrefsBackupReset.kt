@@ -27,6 +27,16 @@ fun Prefs.captureSettingsSnapshot(
         val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
         result[resolved.category]?.set(key, typed)
     }
+    if (blobStore.isFileBacked) {
+        for (namespace in PrefsBlobNamespace.forBackupCategories(categories)) {
+            for ((scopeKey, payload) in blobStore.listEntries(namespace)) {
+                val prefKey = "${namespace.legacyPrefix}$scopeKey"
+                val resolved = PrefsKeyRegistry.resolve(prefKey) ?: continue
+                if (resolved.category !in categories) continue
+                result[resolved.category]?.set(prefKey, TypedPrefValue.StringVal(payload))
+            }
+        }
+    }
     if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories && localeSp.contains(Prefs.KEY_APP_LANGUAGE_TAG)) {
         val tag = localeSp.getString(Prefs.KEY_APP_LANGUAGE_TAG, "") ?: ""
         result[SettingsCategory.APPEARANCE_UI]?.set(Prefs.KEY_APP_LANGUAGE_TAG, TypedPrefValue.StringVal(tag))
@@ -142,13 +152,37 @@ fun Prefs.importSettingsBackup(
     } else {
         null
     }
+    val legacyBlobKeysToRemove = LinkedHashSet<String>()
+    if (blobStore.isFileBacked) {
+        val iter = validatedEntries.entries.iterator()
+        while (iter.hasNext()) {
+            val (key, typed) = iter.next()
+            val match = PrefsBlobNamespace.fromBackupKey(key) ?: continue
+            val stringVal = typed as? TypedPrefValue.StringVal ?: continue
+            val (namespace, scopeKey) = match
+            if (blobStore.write(namespace, scopeKey, stringVal.value)) {
+                iter.remove()
+                if (sp.contains(key)) {
+                    legacyBlobKeysToRemove += key
+                }
+            }
+        }
+    }
     if (importedLocaleEntry != null) {
         localeSp.edit(commit = commit) { putString(Prefs.KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
     }
-    if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
+    if (validatedEntries.isNotEmpty() ||
+        legacyBlobKeysToRemove.isNotEmpty() ||
+        clearLegacyLocaleKey ||
+        importedLocaleEntry != null ||
+        clearChatTranslationTargetLang
+    ) {
         editPrefs(commit = commit) {
             for ((key, typed) in validatedEntries) {
                 writeTypedPref(key, typed)
+            }
+            for (legacyKey in legacyBlobKeysToRemove) {
+                remove(legacyKey)
             }
             if (importedLocaleEntry != null) {
                 remove(Prefs.KEY_APP_LANGUAGE_TAG)
@@ -196,6 +230,12 @@ fun Prefs.resetSettingsCategories(
             keysToRemove += storedKey
         }
     }
+    if (blobStore.isFileBacked) {
+        val blobNamespaces = PrefsBlobNamespace.forBackupCategories(categories)
+        if (blobNamespaces.isNotEmpty()) {
+            val _ = blobStore.deleteAll(blobNamespaces)
+        }
+    }
     if (keysToRemove.isNotEmpty()) {
         sp.edit {
             for (key in keysToRemove) {
@@ -233,6 +273,12 @@ fun Prefs.restoreSettingsRollback(
             keysToRemove += storedKey
         }
     }
+    if (blobStore.isFileBacked) {
+        val blobNamespaces = PrefsBlobNamespace.forBackupCategories(snapshot.categories)
+        if (blobNamespaces.isNotEmpty()) {
+            val _ = blobStore.deleteAll(blobNamespaces)
+        }
+    }
     editPrefs {
         for (key in keysToRemove) {
             if (!PrefsKeyRegistry.isExcludedKey(key)) {
@@ -245,7 +291,12 @@ fun Prefs.restoreSettingsRollback(
                 if (localeSp !== sp && key == Prefs.KEY_APP_LANGUAGE_TAG) continue
                 val resolved = PrefsKeyRegistry.resolve(key) ?: continue
                 if (resolved.category == cat && resolved.valueType == typed.type) {
-                    writeTypedPref(key, typed)
+                    val blobMatch = if (blobStore.isFileBacked) PrefsBlobNamespace.fromBackupKey(key) else null
+                    if (blobMatch != null && typed is TypedPrefValue.StringVal) {
+                        val _ = blobStore.write(blobMatch.first, blobMatch.second, typed.value)
+                    } else {
+                        writeTypedPref(key, typed)
+                    }
                 }
             }
         }

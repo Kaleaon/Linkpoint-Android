@@ -7,6 +7,9 @@
     <string name="action_close">Cerrar</string>
     <string name="action_retry">Reintentar</string>
     <string name="action_undo">Deshacer</string>
+    <string name="alpha_body_map_action_next_zone">Siguiente zona corporal</string>
+    <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
+    <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
     <string name="alpha_body_map_canvas_cd">Mapa 2D interactivo de zonas corporales del avatar</string>
     <string name="alpha_body_map_channel_eyes">Alfa ojos</string>
     <string name="alpha_body_map_channel_hair">Alfa cabello</string>
@@ -48,6 +51,28 @@
     <string name="alpha_body_map_view_back">Espalda</string>
     <string name="alpha_body_map_view_front">Frente</string>
     <string name="alpha_body_map_wearable_name_label">Nombre de prenda alfa</string>
+    <string name="alpha_body_map_zone_abdomen">Vientre</string>
+    <string name="alpha_body_map_zone_back">Espalda</string>
+    <string name="alpha_body_map_zone_calf_left">Pantorrilla izquierda</string>
+    <string name="alpha_body_map_zone_calf_right">Pantorrilla derecha</string>
+    <string name="alpha_body_map_zone_chest">Pecho</string>
+    <string name="alpha_body_map_zone_foot_left">Pie izquierdo</string>
+    <string name="alpha_body_map_zone_foot_right">Pie derecho</string>
+    <string name="alpha_body_map_zone_forearm_left">Antebrazo izquierdo</string>
+    <string name="alpha_body_map_zone_forearm_right">Antebrazo derecho</string>
+    <string name="alpha_body_map_zone_hand_left">Mano izquierda</string>
+    <string name="alpha_body_map_zone_hand_right">Mano derecha</string>
+    <string name="alpha_body_map_zone_head">Cabeza</string>
+    <string name="alpha_body_map_zone_neck">Cuello</string>
+    <string name="alpha_body_map_zone_pelvis">Cadera</string>
+    <string name="alpha_body_map_zone_shoulder_left">Hombro izquierdo</string>
+    <string name="alpha_body_map_zone_shoulder_right">Hombro derecho</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, oculta</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, mostrada</string>
+    <string name="alpha_body_map_zone_thigh_left">Muslo izquierdo</string>
+    <string name="alpha_body_map_zone_thigh_right">Muslo derecho</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Brazo superior izquierdo</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Brazo superior derecho</string>
     <string name="alt_monitor_accept">Aceptar</string>
     <string name="alt_monitor_close_cd">Cerrar monitor de alts</string>
     <string name="alt_monitor_decline">Rechazar</string>
@@ -5314,6 +5339,7 @@
     <string name="offline_build_advisory_li_note">Estimación orientativa: GetObjectCost del simulador es la fuente oficial al conectarse.</string>
     <string name="offline_build_advisory_li_summary">Impacto en terreno est. (orientativo): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Impacto en terreno est. (orientativo): ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">La exploración sin conexión solo admite texturas locales.</string>
     <string name="offline_build_budget_apply">Aplicar</string>
     <string name="offline_build_budget_button">Presupuesto de parcela</string>
     <string name="offline_build_budget_button_active">Presupuesto: %1$d LI</string>
@@ -10194,7 +10220,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">En ejecución (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Iniciando</string>
     <string name="shell_dest_local_grid_stopped">Detenido</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d ciclo de padres roto</item>
+        <item quantity="many">%1$d ciclos de padres rotos</item>
+        <item quantity="other">%1$d ciclos de padres rotos</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">Error al exportar OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d prim anidado aplanado</item>
+        <item quantity="many">%1$d prims anidados aplanados</item>
+        <item quantity="other">%1$d prims anidados aplanados</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Conjuntos normalizados: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Exportado %1$d prim (%2$s).</item>
         <item quantity="many">Exportados %1$d prims (%2$s).</item>
@@ -15065,6 +15102,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_pbr_base_color">Color base</string>
     <string name="world_build_studio_pbr_base_material">Material de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Material base UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Material en blanco</string>
     <string name="world_build_studio_pbr_blue">Azul</string>
     <string name="world_build_studio_pbr_capability_unavailable">La edición de material PBR no está disponible en la región actual (información de ModifyMaterialParams que falta).</string>
     <string name="world_build_studio_pbr_clear">Despejado</string>
@@ -18207,10 +18245,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estadísticas</string>
     <string name="world_tools_stats_on">Estatas · EN</string>
-    <string name="world_tools_teleport_history_back">Atrás</string>
-    <string name="world_tools_teleport_history_open_full">Abrir historial completo</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teletransporte no disponible sin conexión o bloqueado por RLVa</string>
-    <string name="world_tools_teleport_history_title">Historial de teletransportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Esculpido de terreno</string>
     <string name="world_tools_visual_comfort">Confort visual</string>

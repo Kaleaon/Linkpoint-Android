@@ -196,16 +196,20 @@ private fun SkinSwitchIndicatorContent(
         SwitchControlStyle.LCARS_PILL -> {
             // LCARS pill ON/OFF toggle matching approved Stitch design
             val pillShape = resolved.controlTrackShape
-            val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
-            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, resolved.textFloor)
+            val lcarsSwitchColors = resolveLcarsSwitchColors(
+                look = resolved,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                enabled = enabled,
+            )
             Row(
                 modifier = modifier
                     .testTag("skin_switch_lcars")
-                    .alpha(disabledAlpha)
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
-                    .background(trackBg)
-                    .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .background(lcarsSwitchColors.trackFill)
+                    .border(resolved.controlBorderWidth, lcarsSwitchColors.border, pillShape)
                     .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
@@ -216,7 +220,7 @@ private fun SkinSwitchIndicatorContent(
                         modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = trackFg,
+                        color = lcarsSwitchColors.foreground,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -225,21 +229,21 @@ private fun SkinSwitchIndicatorContent(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(trackFg),
+                            .background(lcarsSwitchColors.foreground),
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(trackFg),
+                            .background(lcarsSwitchColors.foreground),
                     )
                     Text(
                         text = stringResource(R.string.shell_skin_switch_off),
                         modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = trackFg,
+                        color = lcarsSwitchColors.foreground,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,

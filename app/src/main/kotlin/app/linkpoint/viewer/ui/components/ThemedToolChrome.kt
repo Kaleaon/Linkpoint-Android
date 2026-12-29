@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -40,7 +39,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,9 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -66,13 +61,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -641,6 +634,27 @@ internal fun frostedPanelCompositeEnvelope(
     )
 }
 
+internal fun resolveToolPanelCloseIconTint(
+    tint: Color,
+    closeEnabled: Boolean,
+    closeStyle: PanelCloseStyle,
+    stateTokens: ThemedControlStateTokens,
+    hostBackgroundColor: Color? = null,
+): Color {
+    if (closeEnabled) return tint
+    val rawDisabled = tint.copy(alpha = stateTokens.disabledAlpha)
+    if (closeStyle != PanelCloseStyle.ICON_BUTTON) return rawDisabled
+    val hostBg = hostBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f) ?: return rawDisabled
+    val composited = ColorContrast.compositeOver(rawDisabled, hostBg)
+    return ColorContrast.ensureMinContrast(
+        fg = composited,
+        bg = hostBg,
+        minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+    )
+}
+
 @Composable
 internal fun ToolPanelCloseButton(
     onClose: () -> Unit,
@@ -651,11 +665,18 @@ internal fun ToolPanelCloseButton(
     closeTestTag: String? = null,
     playInteractionSound: Boolean = true,
     closeEnabled: Boolean = true,
+    hostBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)
+    val effectiveTint = resolveToolPanelCloseIconTint(
+        tint = tint,
+        closeEnabled = closeEnabled,
+        closeStyle = closeStyle,
+        stateTokens = stateTokens,
+        hostBackgroundColor = hostBackgroundColor,
+    )
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
@@ -1489,6 +1510,7 @@ internal fun PanelChromeHeader(
                     closeTestTag = closeTestTag,
                     playInteractionSound = playCloseSound,
                     closeEnabled = closeEnabled,
+                    hostBackgroundColor = style.headerBackground.takeIf { !style.useMacAquaPinstripeHeader },
                 )
             }
         }
@@ -1871,209 +1893,5 @@ fun ThemedArtDecoRuleHeader(
             showSteppedTicks = false,
             surfaceBackground = cs.surface,
         )
-    }
-}
-
-/** A single proportional segment rendered inside [ThemedStackedTrack]. */
-@Immutable
-data class TrackSegment(
-    val fraction: Float,
-    val color: Color,
-)
-
-/**
- * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
- * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
- * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
- *
- * Exposes determinate [ProgressBarRangeInfo] semantics in `0f..1f` by default (WCAG 2.2
- * SC 4.1.2, SC 1.3.1), with optional [contentDescription] and [stateDescription]. Set
- * [decorative] to `true` to suppress progress semantics on purely ornamental bars.
- */
-@Composable
-fun ThemedLinearTrack(
-    progress: Float,
-    modifier: Modifier = Modifier,
-    fillColor: Color = MaterialTheme.colorScheme.primary,
-    trackFillColor: Color = LocalLinkpoint.current.trackFill,
-    borderColor: Color = LocalLinkpoint.current.trackOutline,
-    height: Dp = 6.dp,
-    shape: Shape? = null,
-    contentDescription: String? = null,
-    stateDescription: String? = null,
-    decorative: Boolean = false,
-) {
-    val look = LocalLinkpointLook.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val resolvedShape = shape ?: look.progressTrackShape
-    val borderWidth = look.controlBorderWidth
-    val clamped = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
-    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
-    val recessedWellBrush = if (isSkeuomorphBevel) {
-        skeuomorphRecessedWellBrush(
-            resolveSkeuomorphRecessedLighting(
-                isLight = lp.isLight,
-                scrim = cs.scrim,
-                surfaceContainerLowest = cs.surfaceContainerLowest,
-                specularHighlight = lp.specularHighlight,
-            ),
-        )
-    } else {
-        null
-    }
-    val fillSheenBrush = if (isSkeuomorphBevel) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
-        )
-    } else {
-        null
-    }
-    val semanticsModifier = if (decorative) {
-        Modifier.clearAndSetSemantics {}
-    } else {
-        Modifier.semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(current = clamped, range = 0f..1f)
-            if (!contentDescription.isNullOrBlank()) {
-                this.contentDescription = contentDescription
-            }
-            if (!stateDescription.isNullOrBlank()) {
-                this.stateDescription = stateDescription
-            }
-        }
-    }
-    Box(
-        modifier = modifier
-            .then(semanticsModifier)
-            .fillMaxWidth()
-            .height(height)
-            .clip(resolvedShape)
-            .background(trackFillColor)
-            .then(
-                if (recessedWellBrush != null) {
-                    Modifier
-                        .background(recessedWellBrush)
-                        .roundedTactileBevel(
-                            cornerRadius = grooveCornerRadius,
-                            raised = false,
-                            drawRim = false,
-                        )
-                } else {
-                    Modifier
-                },
-            )
-            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
-    ) {
-        if (clamped > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction = clamped)
-                    .background(fillColor)
-                    .then(
-                        if (fillSheenBrush != null) {
-                            Modifier.background(fillSheenBrush)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-        }
-    }
-}
-
-/**
- * Theme-adapted multi-segment stacked bar with a recessed [LinkpointColors.trackFill]
- * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
- * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
- */
-@Composable
-fun ThemedStackedTrack(
-    segments: List<TrackSegment>,
-    modifier: Modifier = Modifier,
-    trackFillColor: Color = LocalLinkpoint.current.trackFill,
-    borderColor: Color = LocalLinkpoint.current.trackOutline,
-    height: Dp = 16.dp,
-    shape: Shape? = null,
-    minSegmentWidth: Dp = 3.dp,
-) {
-    val look = LocalLinkpointLook.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val resolvedShape = shape ?: look.progressTrackShape
-    val borderWidth = look.controlBorderWidth
-    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
-    val recessedWellBrush = if (isSkeuomorphBevel) {
-        skeuomorphRecessedWellBrush(
-            resolveSkeuomorphRecessedLighting(
-                isLight = lp.isLight,
-                scrim = cs.scrim,
-                surfaceContainerLowest = cs.surfaceContainerLowest,
-                specularHighlight = lp.specularHighlight,
-            ),
-        )
-    } else {
-        null
-    }
-    val segmentSheenBrush = if (isSkeuomorphBevel) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
-        )
-    } else {
-        null
-    }
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(resolvedShape)
-            .background(trackFillColor)
-            .then(
-                if (recessedWellBrush != null) {
-                    Modifier
-                        .background(recessedWellBrush)
-                        .roundedTactileBevel(
-                            cornerRadius = grooveCornerRadius,
-                            raised = false,
-                            drawRim = false,
-                        )
-                } else {
-                    Modifier
-                },
-            )
-            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
-    ) {
-        var cursorX = 0f
-        val minNonZeroPx = minSegmentWidth.toPx()
-        for (segment in segments) {
-            if (segment.fraction <= 0f || cursorX >= size.width) continue
-            val rawW = segment.fraction.coerceIn(0f, 1f) * size.width
-            val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
-            if (w > 0f) {
-                drawRect(
-                    color = segment.color,
-                    topLeft = Offset(cursorX, 0f),
-                    size = Size(w, size.height),
-                )
-                if (segmentSheenBrush != null) {
-                    drawRect(
-                        brush = segmentSheenBrush,
-                        topLeft = Offset(cursorX, 0f),
-                        size = Size(w, size.height),
-                    )
-                }
-                cursorX += w
-            }
-        }
     }
 }

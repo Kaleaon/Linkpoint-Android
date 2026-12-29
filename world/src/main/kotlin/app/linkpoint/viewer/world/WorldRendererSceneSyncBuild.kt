@@ -867,9 +867,19 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         var skinningSlice: AvatarSkinningAtlas.SliceHandle<SkinningBuffer>? = null
         var skinningBufferOffset = 0
         val skinningBuffer = if (allowSkinningAndMorphs) {
-            if (isRiggedAttachment && !isAnimesh && ownerAvatarLocalId != null && riggedSkin != null) {
-                val acquired = avatarRenderer.acquireAttachmentSkinningSlice(
-                    avatarLocalId = ownerAvatarLocalId,
+            val poolKey = AvatarSkinningAtlas.resolvePoolKey(
+                isAvatar = o.isAvatar,
+                isRiggedAttachment = isRiggedAttachment,
+                isAnimesh = isAnimesh,
+                objectLocalId = o.localId,
+                ownerAvatarLocalId = ownerAvatarLocalId,
+                animeshRootLocalId = animeshRootLocalId,
+                hasSkin = riggedSkin != null,
+            )
+            if (poolKey != null && riggedSkin != null) {
+                val acquired = avatarRenderer.acquireSkinningSlice(
+                    ownerKind = poolKey.kind,
+                    ownerLocalId = poolKey.ownerLocalId,
                     skin = riggedSkin,
                     activeJointIndices = activeJointIndices,
                     boneCount = boneCount,

@@ -7,6 +7,9 @@
     <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>
     <string name="action_undo">撤销</string>
+    <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
+    <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
+    <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
     <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
     <string name="alpha_body_map_channel_eyes">眼部透明</string>
     <string name="alpha_body_map_channel_hair">头发透明</string>
@@ -46,6 +49,28 @@
     <string name="alpha_body_map_view_back">背面</string>
     <string name="alpha_body_map_view_front">正面</string>
     <string name="alpha_body_map_wearable_name_label">透明穿戴物名称</string>
+    <string name="alpha_body_map_zone_abdomen">腹部</string>
+    <string name="alpha_body_map_zone_back">背部</string>
+    <string name="alpha_body_map_zone_calf_left">左小腿</string>
+    <string name="alpha_body_map_zone_calf_right">右小腿</string>
+    <string name="alpha_body_map_zone_chest">胸部</string>
+    <string name="alpha_body_map_zone_foot_left">左脚</string>
+    <string name="alpha_body_map_zone_foot_right">右脚</string>
+    <string name="alpha_body_map_zone_forearm_left">左前臂</string>
+    <string name="alpha_body_map_zone_forearm_right">右前臂</string>
+    <string name="alpha_body_map_zone_hand_left">左手</string>
+    <string name="alpha_body_map_zone_hand_right">右手</string>
+    <string name="alpha_body_map_zone_head">头部</string>
+    <string name="alpha_body_map_zone_neck">颈部</string>
+    <string name="alpha_body_map_zone_pelvis">骨盆</string>
+    <string name="alpha_body_map_zone_shoulder_left">左肩</string>
+    <string name="alpha_body_map_zone_shoulder_right">右肩</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s，已隐藏</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s，可见</string>
+    <string name="alpha_body_map_zone_thigh_left">左大腿</string>
+    <string name="alpha_body_map_zone_thigh_right">右大腿</string>
+    <string name="alpha_body_map_zone_upper_arm_left">左上臂</string>
+    <string name="alpha_body_map_zone_upper_arm_right">右上臂</string>
     <string name="alt_monitor_accept">接受</string>
     <string name="alt_monitor_close_cd">关闭小号监控</string>
     <string name="alt_monitor_decline">拒绝</string>
@@ -4986,6 +5011,7 @@
     <string name="offline_build_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="offline_build_advisory_li_summary">估算土地影响（参考）：~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">估算土地影响（参考）：~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
     <string name="offline_build_budget_apply">应用</string>
     <string name="offline_build_budget_button">地块预算</string>
     <string name="offline_build_budget_button_active">预算：%1$d LI</string>
@@ -9586,7 +9612,14 @@
     <string name="shell_dest_local_grid_running">运行中（%1$s）</string>
     <string name="shell_dest_local_grid_starting">正在启动</string>
     <string name="shell_dest_local_grid_stopped">已停止</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="other">已断开 %1$d 个父级循环</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR 导出失败：%1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="other">已展平 %1$d 个嵌套图元</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">已规范化链接集：%1$s。</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>
     </plurals>
@@ -14087,6 +14120,7 @@
     <string name="world_build_studio_pbr_base_color">基色</string>
     <string name="world_build_studio_pbr_base_material">基础材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
     <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
     <string name="world_build_studio_pbr_clear">清除</string>
@@ -17049,10 +17083,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleport_history_back">返回</string>
-    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
-    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
-    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>

@@ -7,6 +7,9 @@
     <string name="action_close">Закрыть</string>
     <string name="action_retry">Повторить</string>
     <string name="action_undo">Отменить</string>
+    <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
+    <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
+    <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
     <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара</string>
     <string name="alpha_body_map_channel_eyes">Альфа глаз</string>
     <string name="alpha_body_map_channel_hair">Альфа волос</string>
@@ -49,6 +52,28 @@
     <string name="alpha_body_map_view_back">Сзади</string>
     <string name="alpha_body_map_view_front">Спереди</string>
     <string name="alpha_body_map_wearable_name_label">Название альфа-маски</string>
+    <string name="alpha_body_map_zone_abdomen">Живот</string>
+    <string name="alpha_body_map_zone_back">Спина</string>
+    <string name="alpha_body_map_zone_calf_left">Левая голень</string>
+    <string name="alpha_body_map_zone_calf_right">Правая голень</string>
+    <string name="alpha_body_map_zone_chest">Грудь</string>
+    <string name="alpha_body_map_zone_foot_left">Левая стопа</string>
+    <string name="alpha_body_map_zone_foot_right">Правая стопа</string>
+    <string name="alpha_body_map_zone_forearm_left">Левое предплечье</string>
+    <string name="alpha_body_map_zone_forearm_right">Правое предплечье</string>
+    <string name="alpha_body_map_zone_hand_left">Левая кисть</string>
+    <string name="alpha_body_map_zone_hand_right">Правая кисть</string>
+    <string name="alpha_body_map_zone_head">Голова</string>
+    <string name="alpha_body_map_zone_neck">Шея</string>
+    <string name="alpha_body_map_zone_pelvis">Таз</string>
+    <string name="alpha_body_map_zone_shoulder_left">Левое плечо</string>
+    <string name="alpha_body_map_zone_shoulder_right">Правое плечо</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, скрыто</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, видно</string>
+    <string name="alpha_body_map_zone_thigh_left">Левое бедро</string>
+    <string name="alpha_body_map_zone_thigh_right">Правое бедро</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Левое предплечье (верх)</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Правое предплечье (верх)</string>
     <string name="alt_monitor_accept">Принять</string>
     <string name="alt_monitor_close_cd">Закрыть монитор альтов</string>
     <string name="alt_monitor_decline">Отклонить</string>
@@ -5478,6 +5503,7 @@
     <string name="offline_build_advisory_li_note">Ориентировочная оценка — при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="offline_build_advisory_li_summary">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Оценка Land Impact (справочно): ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
     <string name="offline_build_budget_apply">Применить</string>
     <string name="offline_build_budget_button">Бюджет участка</string>
     <string name="offline_build_budget_button_active">Бюджет: %1$d LI</string>
@@ -10498,7 +10524,20 @@
     <string name="shell_dest_local_grid_running">Работает (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Запуск</string>
     <string name="shell_dest_local_grid_stopped">Остановлено</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">разорван %1$d цикл родителей</item>
+        <item quantity="few">разорвано %1$d цикла родителей</item>
+        <item quantity="many">разорвано %1$d циклов родителей</item>
+        <item quantity="other">разорвано %1$d цикла родителей</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">Ошибка экспорта OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">выровнен %1$d вложенный прим</item>
+        <item quantity="few">выровнено %1$d вложенных прима</item>
+        <item quantity="many">выровнено %1$d вложенных примов</item>
+        <item quantity="other">выровнено %1$d вложенного прима</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Связанные объекты нормализованы: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Экспортирован %1$d прим (%2$s).</item>
         <item quantity="few">Экспортировано %1$d прима (%2$s).</item>
@@ -15554,6 +15593,7 @@
     <string name="world_build_studio_pbr_base_color">Базовый цвет</string>
     <string name="world_build_studio_pbr_base_material">Базовый материал</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID базового материала</string>
+    <string name="world_build_studio_pbr_blank_material">Пустой материал</string>
     <string name="world_build_studio_pbr_blue">Синий</string>
     <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов недоступно в текущем регионе (отсутствует возможность ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">Очистить</string>
@@ -18786,10 +18826,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleport_history_back">Назад</string>
-    <string name="world_tools_teleport_history_open_full">Открыть полную историю</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
-    <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>

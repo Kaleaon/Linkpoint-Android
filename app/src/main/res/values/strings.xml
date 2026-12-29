@@ -7,6 +7,9 @@
     <string name="action_close">Close</string>
     <string name="action_retry">Retry</string>
     <string name="action_undo">Undo</string>
+    <string name="alpha_body_map_action_next_zone">Next body zone</string>
+    <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
+    <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
     <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map</string>
     <string name="alpha_body_map_channel_eyes">Eyes Alpha</string>
     <string name="alpha_body_map_channel_hair">Hair Alpha</string>
@@ -47,6 +50,28 @@
     <string name="alpha_body_map_view_back">Back</string>
     <string name="alpha_body_map_view_front">Front</string>
     <string name="alpha_body_map_wearable_name_label">Alpha wearable name</string>
+    <string name="alpha_body_map_zone_abdomen">Abdomen</string>
+    <string name="alpha_body_map_zone_back">Back</string>
+    <string name="alpha_body_map_zone_calf_left">Left calf</string>
+    <string name="alpha_body_map_zone_calf_right">Right calf</string>
+    <string name="alpha_body_map_zone_chest">Chest</string>
+    <string name="alpha_body_map_zone_foot_left">Left foot</string>
+    <string name="alpha_body_map_zone_foot_right">Right foot</string>
+    <string name="alpha_body_map_zone_forearm_left">Left forearm</string>
+    <string name="alpha_body_map_zone_forearm_right">Right forearm</string>
+    <string name="alpha_body_map_zone_hand_left">Left hand</string>
+    <string name="alpha_body_map_zone_hand_right">Right hand</string>
+    <string name="alpha_body_map_zone_head">Head</string>
+    <string name="alpha_body_map_zone_neck">Neck</string>
+    <string name="alpha_body_map_zone_pelvis">Pelvis</string>
+    <string name="alpha_body_map_zone_shoulder_left">Left shoulder</string>
+    <string name="alpha_body_map_zone_shoulder_right">Right shoulder</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, hidden</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, visible</string>
+    <string name="alpha_body_map_zone_thigh_left">Left thigh</string>
+    <string name="alpha_body_map_zone_thigh_right">Right thigh</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Left upper arm</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Right upper arm</string>
     <string name="alt_monitor_accept">Accept</string>
     <string name="alt_monitor_close_cd">Close Alt Monitor</string>
     <string name="alt_monitor_decline">Decline</string>
@@ -5195,6 +5220,7 @@
     <string name="offline_build_advisory_li_note">Advisory estimate — simulator GetObjectCost is authoritative when connected.</string>
     <string name="offline_build_advisory_li_summary">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Advisory est. Land Impact: ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
     <string name="offline_build_budget_apply">Apply</string>
     <string name="offline_build_budget_button">Parcel budget</string>
     <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
@@ -10040,7 +10066,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">Running (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Starting</string>
     <string name="shell_dest_local_grid_stopped">Stopped</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d parent cycle broken</item>
+        <item quantity="other">%1$d parent cycles broken</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR export failed: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d nested prim flattened</item>
+        <item quantity="other">%1$d nested prims flattened</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linksets normalized: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Exported %1$d prim (%2$s).</item>
         <item quantity="other">Exported %1$d prims (%2$s).</item>
@@ -11930,6 +11965,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_setenv">Lock Environment</string>
     <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
     <string name="social_rlva_desc_share">Block Sharing</string>
+    <string name="social_rlva_desc_showhovertext">Hide Hovertext</string>
+    <string name="social_rlva_desc_showhovertextall">Hide All Hovertext</string>
+    <string name="social_rlva_desc_showhovertexthud">Hide HUD Hovertext</string>
+    <string name="social_rlva_desc_showhovertextworld">Hide World Hovertext</string>
     <string name="social_rlva_desc_showhud">Hide HUDs</string>
     <string name="social_rlva_desc_showinv">Lock Inventory</string>
     <string name="social_rlva_desc_showloc">Hide Location</string>
@@ -11957,6 +11996,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_env_locked">Env locked</string>
     <string name="social_rlva_flag_fly_locked">Fly locked</string>
     <string name="social_rlva_flag_ground_sit_locked">Ground sit locked</string>
+    <string name="social_rlva_flag_hovertext_hidden">Hovertext hidden</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">HUD hovertext hidden</string>
     <string name="social_rlva_flag_hud_touch_locked">HUD touch locked</string>
     <string name="social_rlva_flag_huds_hidden">HUDs hidden</string>
     <string name="social_rlva_flag_inventory_locked">Inventory locked</string>
@@ -11970,6 +12011,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_flag_viewnote_locked">Notecards locked</string>
     <string name="social_rlva_flag_viewscript_locked">Scripts locked</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">World hovertext hidden</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Cam ≥ %1$s</string>
@@ -14148,6 +14190,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
@@ -14163,6 +14207,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
+        <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
@@ -14819,6 +14868,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_pbr_base_color">Base Color</string>
     <string name="world_build_studio_pbr_base_material">Base Material</string>
     <string name="world_build_studio_pbr_base_material_uuid">Base Material UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Blank Material</string>
     <string name="world_build_studio_pbr_blue">Blue</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR material editing is unavailable on the current region (ModifyMaterialParams capability missing).</string>
     <string name="world_build_studio_pbr_clear">Clear</string>
@@ -17939,10 +17989,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_teleport_history_back">Back</string>
-    <string name="world_tools_teleport_history_open_full">Open Full History</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
-    <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_visual_comfort">Visual Comfort</string>

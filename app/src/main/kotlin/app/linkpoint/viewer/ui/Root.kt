@@ -840,6 +840,19 @@ internal fun Main(
                             splitCockpitFocusNonce++
                             currentPerformUiAudio(sound)
                         },
+                        onOpenDesktopFloater = openDesktopFloater,
+                        onToggleDesktopFloater = { floaterId ->
+                            if (desktopMoreModalOpen) {
+                                dismissDesktopMoreModal()
+                            }
+                            toggleDesktopFloaterInWorkspace(
+                                floaterId = floaterId,
+                                host = host,
+                                isDesktopFloatersMode = currentDesktopFloatersMode,
+                                onPinWorldDestination = { destination = NavDestination.WORLD },
+                                onSelectDestination = { destination = it },
+                            )
+                        },
                         viewportFocusReturnNonce = viewportFocusReturnNonce,
                         onFirstViewportFrameReady = onFirstViewportFrameReady,
                         desktopCameraHudVisible = desktopCameraHudVisible,

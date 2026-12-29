@@ -7,6 +7,9 @@
     <string name="action_close">Schließen</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_undo">Rückgängig</string>
+    <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
+    <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
+    <string name="alpha_body_map_action_toggle_zone">%1$s umschalten</string>
     <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars</string>
     <string name="alpha_body_map_channel_eyes">Augen-Alpha</string>
     <string name="alpha_body_map_channel_hair">Haar-Alpha</string>
@@ -47,6 +50,28 @@
     <string name="alpha_body_map_view_back">Hinten</string>
     <string name="alpha_body_map_view_front">Vorne</string>
     <string name="alpha_body_map_wearable_name_label">Name der Alpha-Maske</string>
+    <string name="alpha_body_map_zone_abdomen">Bauch</string>
+    <string name="alpha_body_map_zone_back">Rücken</string>
+    <string name="alpha_body_map_zone_calf_left">Linke Wade</string>
+    <string name="alpha_body_map_zone_calf_right">Rechte Wade</string>
+    <string name="alpha_body_map_zone_chest">Brust</string>
+    <string name="alpha_body_map_zone_foot_left">Linker Fuß</string>
+    <string name="alpha_body_map_zone_foot_right">Rechter Fuß</string>
+    <string name="alpha_body_map_zone_forearm_left">Linker Unterarm</string>
+    <string name="alpha_body_map_zone_forearm_right">Rechter Unterarm</string>
+    <string name="alpha_body_map_zone_hand_left">Linke Hand</string>
+    <string name="alpha_body_map_zone_hand_right">Rechte Hand</string>
+    <string name="alpha_body_map_zone_head">Kopf</string>
+    <string name="alpha_body_map_zone_neck">Hals</string>
+    <string name="alpha_body_map_zone_pelvis">Becken</string>
+    <string name="alpha_body_map_zone_shoulder_left">Linke Schulter</string>
+    <string name="alpha_body_map_zone_shoulder_right">Rechte Schulter</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, ausgeblendet</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, sichtbar</string>
+    <string name="alpha_body_map_zone_thigh_left">Linker Oberschenkel</string>
+    <string name="alpha_body_map_zone_thigh_right">Rechter Oberschenkel</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Linker Oberarm</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Rechter Oberarm</string>
     <string name="alt_monitor_accept">Annehmen</string>
     <string name="alt_monitor_close_cd">Alt-Monitor schließen</string>
     <string name="alt_monitor_decline">Ablehnen</string>
@@ -5150,6 +5175,7 @@
     <string name="offline_build_advisory_li_note">Unverbindliche Schätzung — bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="offline_build_advisory_li_summary">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Geschätzter Land Impact (Hinweis): ~%1$d / %2$d LI</string>
+    <string name="offline_build_asset_picker_textures_only">Offline-Durchsuchen unterstützt nur lokale Texturen.</string>
     <string name="offline_build_budget_apply">Übernehmen</string>
     <string name="offline_build_budget_button">Parzellenbudget</string>
     <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
@@ -9890,7 +9916,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">Läuft (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Startet</string>
     <string name="shell_dest_local_grid_stopped">Gestoppt</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d Eltern-Zyklus aufgelöst</item>
+        <item quantity="other">%1$d Eltern-Zyklen aufgelöst</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR-Export fehlgeschlagen: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d verschachteltes Prim abgeflacht</item>
+        <item quantity="other">%1$d verschachtelte Prims abgeflacht</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linksets normalisiert: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d Prim exportiert (%2$s).</item>
         <item quantity="other">%1$d Prims exportiert (%2$s).</item>
@@ -14576,6 +14611,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_pbr_base_color">Grundfarbe</string>
     <string name="world_build_studio_pbr_base_material">Grundmaterial</string>
     <string name="world_build_studio_pbr_base_material_uuid">Grundmaterial UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Leeres Material</string>
     <string name="world_build_studio_pbr_blue">Blau</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR Materialbearbeitung ist in der aktuellen Region nicht verfügbar (ModifyMaterialParams-Fähigkeit fehlt).</string>
     <string name="world_build_studio_pbr_clear">klar</string>
@@ -17628,10 +17664,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Schnappschuss</string>
     <string name="world_tools_stats">Statistik</string>
     <string name="world_tools_stats_on">Statistik · EIN</string>
-    <string name="world_tools_teleport_history_back">Zurück</string>
-    <string name="world_tools_teleport_history_open_full">Vollständigen Verlauf öffnen</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
-    <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_terrain_sculpt">Geländeformung</string>
     <string name="world_tools_visual_comfort">Sehkomfort</string>
