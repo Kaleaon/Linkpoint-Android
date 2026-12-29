@@ -243,4 +243,66 @@ class UnifiedVisualPresetCodecTest {
         assertEquals(PhototoolsSkyState(), PhototoolsSkyStateCodec.decode("{corrupt"))
         assertEquals(PhototoolsSkyState(), PhototoolsSkyStateCodec.decode("""{"v":2,"activePreset":"Midday"}"""))
     }
+
+    @Test
+    fun unifiedSkySnapshotRoundTripsActiveAssetGridKeyAndDecodesLegacyPayloads() {
+        val assetId = UUID.fromString("12345678-1234-5678-9abc-def012345678")
+        val taggedPreset = UnifiedVisualPreset(
+            id = "tagged-sky",
+            name = "Tagged Sky",
+            sky = UnifiedSkySnapshot(
+                activePreset = "Grid A Custom Sky",
+                sunAzimuthDeg = 190f,
+                sunElevationDeg = 24f,
+                activeAssetId = assetId,
+                weatherPreset = WeatherPreset.CLEAR,
+                activeAssetGridKey = "osgrid",
+            ),
+        )
+        val encoded = UnifiedVisualPresetCodec.encode(listOf(taggedPreset))
+        assertTrue(encoded.contains("\"activeAssetGridKey\":\"osgrid\""))
+        val decoded = UnifiedVisualPresetCodec.decode(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals(assetId, decoded.single().sky?.activeAssetId)
+        assertEquals("osgrid", decoded.single().sky?.activeAssetGridKey)
+
+        // Legacy payload with activeAssetId and no activeAssetGridKey must decode cleanly with null grid key.
+        val legacyRaw = """
+            {
+              "v": 1,
+              "items": [
+                {
+                  "id": "legacy-sky",
+                  "name": "Legacy Sky",
+                  "sky": {
+                    "activePreset": "Old Grid Sky",
+                    "sunAzimuthDeg": 120.0,
+                    "sunElevationDeg": 30.0,
+                    "activeAssetId": "$assetId",
+                    "weatherPreset": "CLEAR"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyDecoded = UnifiedVisualPresetCodec.decode(legacyRaw)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(assetId, legacyDecoded.single().sky?.activeAssetId)
+        assertNull(legacyDecoded.single().sky?.activeAssetGridKey)
+
+        // Blank grid key or null activeAssetId normalizes activeAssetGridKey to null.
+        val builtInSnapshot = UnifiedSkySnapshot.from(
+            skyState = PhototoolsSkyState(activePreset = "Golden Hour", activeAssetId = null),
+            weatherPreset = WeatherPreset.CLEAR,
+            activeAssetGridKey = "osgrid",
+        )
+        assertNull(builtInSnapshot.activeAssetGridKey)
+        assertNull(
+            UnifiedSkySnapshot(
+                activePreset = "Blank Key",
+                activeAssetId = assetId,
+                activeAssetGridKey = "   ",
+            ).sanitized().activeAssetGridKey,
+        )
+    }
 }

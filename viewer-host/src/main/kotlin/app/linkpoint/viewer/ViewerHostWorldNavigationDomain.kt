@@ -529,7 +529,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
         ioDispatcher = persistenceIoDispatcher,
     )
 
-    override val hypergridPassportStore = HypergridPassportStore(app)
+    override val hypergridPassportStore = HypergridPassportStore(app).also { runtime.hypergridPassportStoreRef = it }
 
     override val hypergridPassportController = HypergridPassportController(
         store = hypergridPassportStore,
