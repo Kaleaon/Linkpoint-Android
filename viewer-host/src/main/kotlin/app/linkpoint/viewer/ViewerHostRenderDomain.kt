@@ -50,11 +50,13 @@ import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -106,6 +108,10 @@ interface ViewerHostRenderDomain {
     val maxTextureDimension: MutableStateFlow<Int>
     val maxAvatarComplexity: MutableStateFlow<Int>
     val maxNonImpostorAvatars: MutableStateFlow<Int>
+    val avatarLodFactor: MutableStateFlow<Float>
+    val avatarPbrMaterialsMode: MutableStateFlow<AvatarPbrMaterialsMode>
+    val avatarDrawDistanceMeters: MutableStateFlow<Float>
+    val maxAttachmentsPerAvatar: MutableStateFlow<Int>
     val renderFriendsOnly: MutableStateFlow<Boolean>
     val shadowResolutionScale: MutableStateFlow<Float>
     val lodFactor: MutableStateFlow<Float>
@@ -196,6 +202,10 @@ interface ViewerHostRenderDomain {
     fun setMaxTextureDimension(dimension: Int)
     fun setMaxAvatarComplexity(arc: Int)
     fun setMaxNonImpostorAvatars(limit: Int)
+    fun setAvatarLodFactor(factor: Float)
+    fun setAvatarPbrMaterialsMode(mode: AvatarPbrMaterialsMode)
+    fun setAvatarDrawDistanceMeters(meters: Float)
+    fun setMaxAttachmentsPerAvatar(limit: Int)
     fun setRenderFriendsOnly(enabled: Boolean)
     fun toggleRenderFriendsOnly()
     fun derenderTemporary(
@@ -233,8 +243,12 @@ interface ViewerHostRenderDomain {
     fun dismissRenderFallbackNotice()
     fun dismissPersistedRenderFallbackNotice()
     fun retryFilamentOrVulkanRenderer()
+    val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot>
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot
-    fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot)
+    fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    )
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
     fun setHighlightTransparent(enabled: Boolean)
     fun setShowRenderStats(enabled: Boolean)
@@ -449,6 +463,18 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
     override val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
+
+    /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    override val avatarLodFactor = MutableStateFlow(prefs.avatarLodFactor)
+
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    override val avatarPbrMaterialsMode = MutableStateFlow(prefs.avatarPbrMaterialsMode)
+
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
+    override val avatarDrawDistanceMeters = MutableStateFlow(prefs.avatarDrawDistanceMeters)
+
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
+    override val maxAttachmentsPerAvatar = MutableStateFlow(prefs.maxAttachmentsPerAvatar)
 
     /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally (default false). */
     override val renderFriendsOnly = MutableStateFlow(prefs.renderFriendsOnly)
@@ -1076,6 +1102,34 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
+    override fun setAvatarLodFactor(factor: Float) {
+        with(host) {
+            prefs.avatarLodFactor = factor
+            avatarLodFactor.value = prefs.avatarLodFactor
+        }
+    }
+
+    override fun setAvatarPbrMaterialsMode(mode: AvatarPbrMaterialsMode) {
+        with(host) {
+            prefs.avatarPbrMaterialsMode = mode
+            avatarPbrMaterialsMode.value = prefs.avatarPbrMaterialsMode
+        }
+    }
+
+    override fun setAvatarDrawDistanceMeters(meters: Float) {
+        with(host) {
+            prefs.avatarDrawDistanceMeters = meters
+            avatarDrawDistanceMeters.value = prefs.avatarDrawDistanceMeters
+        }
+    }
+
+    override fun setMaxAttachmentsPerAvatar(limit: Int) {
+        with(host) {
+            prefs.maxAttachmentsPerAvatar = limit
+            maxAttachmentsPerAvatar.value = prefs.maxAttachmentsPerAvatar
+        }
+    }
+
     override fun setRenderFriendsOnly(enabled: Boolean) {
         with(host) {
             prefs.renderFriendsOnly = enabled
@@ -1535,12 +1589,21 @@ internal class ViewerHostRenderDomainImpl(
         retryFilamentOrVulkanRendererImpl()
     }
 
+    override val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot> by lazy {
+        with(host) {
+            createGraphicsQualitySnapshotFlow()
+        }
+    }
+
     override fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = with(host) {
         currentGraphicsSnapshotImpl()
     }
 
-    override fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) = with(host) {
-        applyGraphicsSnapshotImpl(snapshot)
+    override fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope,
+    ) = with(host) {
+        applyGraphicsSnapshotImpl(snapshot, scope = scope)
     }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

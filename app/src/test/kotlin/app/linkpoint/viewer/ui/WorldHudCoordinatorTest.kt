@@ -7618,6 +7618,206 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solve2dClusterLayoutAndDesktopCameraClearActiveSideToolbarRailsAcrossViewports() {
+        val viewports = listOf(
+            360.dp to 780.dp,
+            390.dp to 844.dp,
+            844.dp to 390.dp,
+            1024.dp to 768.dp,
+        )
+        for ((vpW, vpH) in viewports) {
+            val reserves = resolveWorldSideToolbarEdgeBandReserves(
+                visible = true,
+                viewportWidthDp = vpW,
+                viewportHeightDp = vpH,
+                leftButtonCount = 3,
+                rightButtonCount = 3,
+                sideToolbarScale = 1.0f,
+                topClearanceDp = 64.dp,
+                bottomClearanceDp = 88.dp,
+                edgePaddingDp = 8.dp,
+            )
+            val leftRail = requireNotNull(reserves.leftRailBounds)
+            val rightRail = requireNotNull(reserves.rightRailBounds)
+            val chatMaxW = computeChatBarMaxWidthDp(
+                viewportWidthDp = vpW,
+                viewportHeightDp = vpH,
+                hasDesktopTaskbar = false,
+                sideToolbarStartClearanceDp = reserves.leftReservedWidthDp,
+                sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+            )
+            val clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.TOP_ESSENTIALS, 180f, 48f),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MOVEMENT_PAD, 96f, 96f),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 84f, 96f),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, chatMaxW.value, 48f),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 104f, 104f),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f),
+            )
+
+            for (placement in ThumbstickPlacement.entries) {
+                val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = vpW.value,
+                    viewportHeightDp = vpH.value,
+                    clusters = clusters,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                    thumbstickPlacement = placement,
+                    fixedObstacles = reserves.activeRailObstacleRects,
+                    sideToolbarStartClearanceDp = reserves.leftReservedWidthDp.value,
+                    sideToolbarEndClearanceDp = reserves.rightReservedWidthDp.value,
+                )
+                for ((clusterId, resolved) in solved) {
+                    val rect = resolved.bounds
+                    assertFalse(
+                        "$clusterId ($rect) must not overlap left rail ($leftRail) at ${vpW}x$vpH placement=$placement",
+                        rect.overlaps(leftRail),
+                    )
+                    assertFalse(
+                        "$clusterId ($rect) must not overlap right rail ($rightRail) at ${vpW}x$vpH placement=$placement",
+                        rect.overlaps(rightRail),
+                    )
+                }
+            }
+
+            if (vpW >= 840.dp && vpH >= 480.dp) {
+                val desktopCam = computeDesktopCameraHudPlacement(
+                    viewportWidthDp = vpW,
+                    viewportHeightDp = vpH,
+                    hudTopClearance = 64.dp,
+                    hudBottomClearance = 88.dp,
+                    sideToolbarStartClearanceDp = reserves.leftReservedWidthDp,
+                    sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+                )
+                val camRight = vpW.value - desktopCam.panelEndPaddingDp.value
+                val camLeft = camRight - DESKTOP_CAMERA_HUD_WIDTH.value.coerceAtMost(desktopCam.maxPanelWidthDp.value)
+                val camBottom = vpH.value - desktopCam.panelBottomPaddingDp.value
+                val camTop = camBottom - DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+                val camRect = HudRect(camLeft, camTop, camRight, camBottom)
+                assertFalse("Desktop Camera HUD must not overlap left rail", camRect.overlaps(leftRail))
+                assertFalse("Desktop Camera HUD must not overlap right rail", camRect.overlaps(rightRail))
+            }
+        }
+
+    @Test
+    fun reverseTransitionsClearBoth2dAnd3dHudEditModes() {
+        val editingStates = listOf(
+            "2D HUD edit mode" to WorldHudOverlayState().enterHud2dEditLayoutMode(),
+            "3D HUD edit mode" to WorldHudOverlayState().enterHudEditLayoutMode(),
+        )
+
+        for ((label, state) in editingStates) {
+            // 1. openTool clears both edit modes for every non-NONE tool
+            for (tool in ActiveWorldTool.entries.filter { it != ActiveWorldTool.NONE }) {
+                val afterTool = state.openTool(tool)
+                assertEquals("$label -> openTool($tool) must activate tool", tool, afterTool.activeTool)
+                assertFalse("$label -> openTool($tool) must clear hud2dEditLayoutMode", afterTool.hud2dEditLayoutMode)
+                assertFalse("$label -> openTool($tool) must clear hudEditLayoutMode", afterTool.hudEditLayoutMode)
+            }
+
+            // toggleTool opening a tool also clears both edit modes
+            val afterToggle = state.toggleTool(ActiveWorldTool.QUICK_PREFS)
+            assertEquals(ActiveWorldTool.QUICK_PREFS, afterToggle.activeTool)
+            assertFalse("$label -> toggleTool must clear hud2dEditLayoutMode", afterToggle.hud2dEditLayoutMode)
+            assertFalse("$label -> toggleTool must clear hudEditLayoutMode", afterToggle.hudEditLayoutMode)
+
+            // 2. openPick clears both edit modes
+            val afterPick = state.openPick()
+            assertTrue("$label -> openPick must set hasSelectedPick", afterPick.hasSelectedPick)
+            assertFalse("$label -> openPick must clear hud2dEditLayoutMode", afterPick.hud2dEditLayoutMode)
+            assertFalse("$label -> openPick must clear hudEditLayoutMode", afterPick.hudEditLayoutMode)
+
+            // 3. setCameraControlsExpanded(true) clears both edit modes
+            val afterCam = state.setCameraControlsExpanded(true)
+            assertTrue("$label -> setCameraControlsExpanded(true) must expand camera controls", afterCam.camControlsExpanded)
+            assertFalse("$label -> setCameraControlsExpanded(true) must clear hud2dEditLayoutMode", afterCam.hud2dEditLayoutMode)
+            assertFalse("$label -> setCameraControlsExpanded(true) must clear hudEditLayoutMode", afterCam.hudEditLayoutMode)
+
+            // 4. setChatMiniFeedExpanded(true) clears both edit modes
+            val afterChat = state.setChatMiniFeedExpanded(true)
+            assertTrue("$label -> setChatMiniFeedExpanded(true) must expand chat mini-feed", afterChat.chatMiniFeedExpanded)
+            assertFalse("$label -> setChatMiniFeedExpanded(true) must clear hud2dEditLayoutMode", afterChat.hud2dEditLayoutMode)
+            assertFalse("$label -> setChatMiniFeedExpanded(true) must clear hudEditLayoutMode", afterChat.hudEditLayoutMode)
+        }
+    }
+
+    @Test
+    fun enterAndExitHudEditLayoutModeClears2dEditModeAndConflictingOverlays() {
+        val initial = WorldHudOverlayState(
+            activeTool = ActiveWorldTool.QUICK_PREFS,
+            hasSelectedPick = true,
+            camControlsExpanded = true,
+            showHoverPopover = true,
+            hudMenuOpen = true,
+            hud2dEditLayoutMode = true,
+            diagnosticPickMode = true,
+            chatMiniFeedExpanded = true,
+        )
+
+        val editing3d = initial.enterHudEditLayoutMode()
+        assertTrue(editing3d.hudEditLayoutMode)
+        assertFalse("Entering 3D HUD adjust must clear hud2dEditLayoutMode", editing3d.hud2dEditLayoutMode)
+        assertEquals(ActiveWorldTool.NONE, editing3d.activeTool)
+        assertFalse(editing3d.hasSelectedPick)
+        assertFalse(editing3d.camControlsExpanded)
+        assertFalse(editing3d.showHoverPopover)
+        assertFalse(editing3d.hudMenuOpen)
+        assertFalse(editing3d.diagnosticPickMode)
+        assertFalse(editing3d.chatMiniFeedExpanded)
+        assertTrue(editing3d.anyTransientOverlayOpen)
+
+        val exited = editing3d.exitHudEditLayoutMode()
+        assertFalse(exited.hudEditLayoutMode)
+        assertFalse(exited.anyTransientOverlayOpen)
+    }
+
+    @Test
+    fun shouldShowHud2dSnapGridOverlaySuppressesGridWhenConflictingOverlaysAreActive() {
+        assertTrue(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+        assertFalse(shouldShowHud2dSnapGridOverlay(zenMode = true, hud2dEditLayoutMode = true))
+        assertFalse(shouldShowHud2dSnapGridOverlay(zenMode = false, hud2dEditLayoutMode = false))
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                hudEditLayoutMode = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                activeTool = ActiveWorldTool.QUICK_PREFS,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                hasSelectedPick = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                camControlsExpanded = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                chatMiniFeedExpanded = true,
+            ),
+        )
+    }
+
+    @Test
     fun oneHandedUnifiedSolverWithReleaseKeysAndMcpKillSwitchPreventsBannerAndSoundRadarOverlap() {
         val viewportWidth = 390f
         val viewportHeight = 844f

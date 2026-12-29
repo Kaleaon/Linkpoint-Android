@@ -646,40 +646,46 @@ class OrbitalHudFrostedContrastTest {
     @Test
     fun orbitalSnackbarStyle_meetsWcagAaInFrostedAndOpaqueModesAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
+        val overlayRegressionPalettes = setOf(
+            "liquid_glass",
+            "liquid_sky",
+            "aero",
+            "solarpunk",
+        )
         val auditRegressionPalettes = setOf(
             "retro_os",
             "metro_zune",
             "liquid_glass_dark",
-            "liquid_glass",
             "metro_magenta",
             "lcars_picard",
             "aurora",
-        )
+        ) + overlayRegressionPalettes
         var checkedRegressions = 0
 
         for (palette in Palettes.ALL) {
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
-            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra, palette.effects)
+            if (palette.key in overlayRegressionPalettes) {
+                assertTrue(
+                    "${palette.key} must have paletteOverlayEnabled = true for overlay calibration test",
+                    look.paletteOverlayEnabled,
+                )
+            }
             val style = resolveLinkpointSnackbarStyle(look, scheme)
 
-            val opaqueContainer = style.containerColor.copy(alpha = 1f)
-            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = opaqueContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = style.containerColor,
+                isLight = ColorContrast.isLightSurface(style.containerColor),
+                colorScheme = scheme,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
             )
-            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedTint,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            assertEquals(4, envelope.size)
+            val envelope = frostedSpec.compositeEnvelope
+            assertEquals(5, envelope.size)
 
             // Opaque inverseSurface contrast
             assertMinContrast(

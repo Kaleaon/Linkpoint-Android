@@ -1044,6 +1044,7 @@ class LocalizedContextAndStringsTest {
             "ui/PlacesCreateLandmarkDialog.kt",
             "ui/PlacesHomeActionsBar.kt",
             "ui/PlacesLandmarkCardHeader.kt",
+            "ui/PlacesDrawerTileGrid.kt",
             "ui/PlacesCreateFolderDialog.kt",
             "ui/PlacesMoveLandmarkDialog.kt",
             "ui/UriGroupInspectorDialog.kt",

@@ -697,7 +697,7 @@ internal fun UploadStudioStatusAndReceiptsSection(
             liveRegionMode = if (announceUploadError) {
                 LiveRegionMode.Polite
             } else {
-                LiveRegionMode.Off
+                null
             },
             modifier = Modifier.testTag("upload_error_text"),
         )

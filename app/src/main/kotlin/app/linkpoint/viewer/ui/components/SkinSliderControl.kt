@@ -115,6 +115,21 @@ fun SkinSlider(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
     val stateTokens = rememberThemedControlStateTokens()
+    val useLcarsThumbPalette = profile.sliderThumbStyle == SliderThumbStyle.LCARS_PILL
+    val useLcarsTrackPalette = resolved.sliderTrackStyle == SliderTrackStyle.SEGMENTED_PILLS
+    val lcarsSliderColors = if (useLcarsThumbPalette || useLcarsTrackPalette) {
+        resolveLcarsSliderColors(
+            look = resolved,
+            colorScheme = cs,
+            trackFill = lp.trackFill,
+            trackOutline = lp.trackOutline,
+            stateTokens = stateTokens,
+            enabled = enabled,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val isDragged by interactionSource.collectIsDraggedAsState()
@@ -142,7 +157,13 @@ fun SkinSlider(
                 Box(
                     modifier = Modifier
                         .testTag("skin_slider_thumb_overlay")
-                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .then(
+                            if (useLcarsThumbPalette) {
+                                Modifier
+                            } else {
+                                Modifier.themedEnabledState(enabled, stateTokens.disabledAlpha)
+                            },
+                        )
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
                             shape = resolved.controlThumbShape,
@@ -179,13 +200,14 @@ fun SkinSlider(
 
                         SliderThumbStyle.LCARS_PILL -> {
                             val shape = resolved.controlThumbShape
+                            val sliderColors = requireNotNull(lcarsSliderColors)
                             Box(
                                 modifier = Modifier
                                     .size(width = 16.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
-                                    .background(cs.primary)
-                                    .border(resolved.controlBorderWidth, cs.background, shape)
+                                    .background(sliderColors.thumbFill)
+                                    .border(resolved.controlBorderWidth, sliderColors.thumbBorder, shape)
                                     .testTag("skin_slider_thumb_lcars"),
                             )
                         }
@@ -475,7 +497,13 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
-                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .then(
+                            if (useLcarsTrackPalette) {
+                                Modifier
+                            } else {
+                                Modifier.themedEnabledState(enabled, stateTokens.disabledAlpha)
+                            },
+                        )
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {
@@ -537,6 +565,7 @@ fun SkinSlider(
 
                         SliderTrackStyle.SEGMENTED_PILLS -> {
                             // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
+                            val sliderColors = lcarsSliderColors ?: return@Canvas
                             val geometry = resolveSegmentedPillTrackGeometry(
                                 trackWidthPx = size.width,
                                 trackHeightPx = size.height,
@@ -553,7 +582,11 @@ fun SkinSlider(
                                 val x = geometry.leftPxFor(i)
                                 val isFilled = geometry.isFilled(i)
                                 drawRoundRect(
-                                    color = if (isFilled) cs.primary else lp.trackFill,
+                                    color = if (isFilled) {
+                                        sliderColors.filledSegmentFill
+                                    } else {
+                                        sliderColors.unfilledSegmentFill
+                                    },
                                     topLeft = Offset(x, top),
                                     size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
                                     cornerRadius = r,
@@ -564,7 +597,7 @@ fun SkinSlider(
                                     )
                                     if (insetStroke > 0f) {
                                         drawRoundRect(
-                                            color = lp.trackOutline,
+                                            color = sliderColors.unfilledSegmentOutline,
                                             topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
                                             size = Size(
                                                 (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),

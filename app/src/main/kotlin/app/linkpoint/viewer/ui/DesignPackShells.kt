@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -196,14 +197,28 @@ internal fun LiquidGlassShell(
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = NavChrome.LIQUID_GLASS,
+        keypadActive = keypadActive,
+    )
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
-    val useBookCompactRail = bookLeadingPaneWidthDp != null &&
-        state.isCompactHeight &&
-        !compactPolicy.useStartRail
+    val useBookCompactRail = shouldUseLiquidGlassBookCompactRail(
+        effectiveNavChrome = effectiveNavChrome,
+        keypadActive = keypadActive,
+        hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+        isCompactHeight = state.isCompactHeight,
+        compactPolicy = compactPolicy,
+    )
     val useStartRail = compactPolicy.useStartRail || useBookCompactRail
+    val renderedNavChromeMode = if (useStartRail) {
+        RenderedNavChromeMode.START_RAIL
+    } else {
+        RenderedNavChromeMode.COMPACT_BAR
+    }
     val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
     val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
     val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
@@ -327,6 +342,7 @@ internal fun LiquidGlassShell(
             CompositionLocalProvider(
                 LocalShellOverlayInsets provides overlayInsets,
                 LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                LocalRenderedNavChromeMode provides renderedNavChromeMode,
             ) {
                 content()
             }

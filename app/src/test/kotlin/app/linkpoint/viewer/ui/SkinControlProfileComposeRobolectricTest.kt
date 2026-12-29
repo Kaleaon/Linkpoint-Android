@@ -31,6 +31,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -93,9 +95,12 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
+import app.linkpoint.viewer.ui.components.resolveArtDecoRuleHeaderColors
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveLcarsRadioColors
+import app.linkpoint.viewer.ui.components.resolveLcarsSliderColors
 import app.linkpoint.viewer.ui.components.resolveLcarsSwitchColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
@@ -510,6 +515,267 @@ class SkinControlProfileComposeRobolectricTest {
                 headerBounds.right <= 360.dp,
             )
         }
+    }
+
+    @Test
+    fun artDecoLoginHeaderUsesCanonicalRuleHeadFramingWithoutDuplicateCardTopRule() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.RULE_RAIL.key)
+        app.host.setPalette("deco")
+
+        composeRule.setContent {
+            Column(modifier = Modifier.width(360.dp)) {
+                LinkpointApp(app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_header_artdeco").assertExists()
+        composeRule.onNodeWithTag("login_card_shell_top_rule", useUnmergedTree = true).assertDoesNotExist()
+
+        val topDivider = composeRule.onNodeWithTag("art_deco_rule_header_top_divider", useUnmergedTree = true)
+        val eyebrow = composeRule.onNodeWithTag("art_deco_rule_header_eyebrow", useUnmergedTree = true)
+        val subtitle = composeRule.onNodeWithTag("art_deco_rule_header_subtitle", useUnmergedTree = true)
+        val bottomDivider = composeRule.onNodeWithTag("art_deco_rule_header_bottom_divider", useUnmergedTree = true)
+
+        val _ = topDivider.assertExists()
+        val _ = eyebrow.assertExists()
+        val _ = subtitle.assertExists()
+        val _ = bottomDivider.assertExists()
+
+        val topBounds = topDivider.getBoundsInRoot()
+        val eyebrowBounds = eyebrow.getBoundsInRoot()
+        val subtitleBounds = subtitle.getBoundsInRoot()
+        val bottomBounds = bottomDivider.getBoundsInRoot()
+
+        assertTrue(
+            "Top double-hairline Art Deco divider should be ~6dp tall (got ${topBounds.bottom - topBounds.top})",
+            (topBounds.bottom - topBounds.top) >= 5.dp,
+        )
+        assertTrue(
+            "Bottom single hairline divider should be <= 2dp tall (got ${bottomBounds.bottom - bottomBounds.top})",
+            (bottomBounds.bottom - bottomBounds.top) <= 2.dp,
+        )
+        assertTrue(
+            "Top divider ($topBounds) must sit above eyebrow ($eyebrowBounds)",
+            topBounds.bottom <= eyebrowBounds.top + 0.5.dp,
+        )
+        assertTrue(
+            "Eyebrow ($eyebrowBounds) must stack above subtitle ($subtitleBounds)",
+            eyebrowBounds.bottom <= subtitleBounds.top + 0.5.dp,
+        )
+        assertTrue(
+            "Subtitle ($subtitleBounds) must sit above bottom hairline ($bottomBounds)",
+            subtitleBounds.bottom <= bottomBounds.top + 0.5.dp,
+        )
+
+        val subtitleResults = mutableListOf<TextLayoutResult>()
+        val _ = subtitle
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(subtitleResults)
+        assertEquals(1, subtitleResults.size)
+        assertEquals(TextAlign.Center, subtitleResults.single().layoutInput.style.textAlign)
+    }
+
+    @Test
+    fun artDecoLoginHeaderStacksEyebrowAndSubtitleWithoutTruncationAcrossLocalesAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("deco")
+        var currentLocaleTag by mutableStateOf("en")
+        var currentFontScale by mutableFloatStateOf(1.0f)
+
+        fun localizedContextFor(tag: String) = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            },
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val localizedContext = localizedContextFor(currentLocaleTag)
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.RULE_RAIL) {
+                    val look = LocalLinkpointLook.current
+                    Column(modifier = Modifier.width(360.dp)) {
+                        LoginCardShell(
+                            layout = LayoutPacks.RULE_RAIL,
+                            look = look,
+                            glassEnabled = false,
+                        ) {
+                            LoginBrandHeader(brandHeader = "Linkpoint")
+                        }
+                    }
+                }
+            }
+        }
+
+        val locales = listOf("en", "es")
+        val fontScales = listOf(1.0f, 1.5f, 2.0f)
+
+        for (localeTag in locales) {
+            val expectedCtx = localizedContextFor(localeTag)
+            val expectedEyebrow = expectedCtx.getString(R.string.settings_theme_pack_rule_rail_name).uppercase()
+            val expectedSubtitle = expectedCtx.getString(R.string.shell_login_tab_sign_in).uppercase()
+            for (scale in fontScales) {
+                composeRule.runOnUiThread {
+                    currentLocaleTag = localeTag
+                    currentFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val ctx = "locale=$localeTag fontScale=$scale"
+                composeRule.onNodeWithTag("login_card_shell_top_rule", useUnmergedTree = true).assertDoesNotExist()
+
+                val headerNode = composeRule.onNodeWithTag("login_header_artdeco", useUnmergedTree = true)
+                val _ = headerNode.assertExists()
+                val headerBounds = headerNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx header width must fit within 360.dp (right=${headerBounds.right})",
+                    headerBounds.right <= 360.dp + 0.5.dp,
+                )
+
+                val eyebrowNode = composeRule.onNodeWithTag("art_deco_rule_header_eyebrow", useUnmergedTree = true)
+                val subtitleNode = composeRule.onNodeWithTag("art_deco_rule_header_subtitle", useUnmergedTree = true)
+                val _ = eyebrowNode.assert(hasText(expectedEyebrow))
+                val _ = subtitleNode.assert(hasText(expectedSubtitle))
+
+                val eyebrowResults = mutableListOf<TextLayoutResult>()
+                val _ = eyebrowNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(eyebrowResults)
+                assertEquals("$ctx eyebrow expected single TextLayoutResult", 1, eyebrowResults.size)
+                val eyebrowLayout = eyebrowResults.single()
+                assertEquals("$ctx eyebrow must stay on one line", 1, eyebrowLayout.lineCount)
+                assertFalse("$ctx eyebrow '$expectedEyebrow' must not overflow", eyebrowLayout.hasVisualOverflow)
+                assertFalse("$ctx eyebrow '$expectedEyebrow' must not ellipsize", eyebrowLayout.isLineEllipsized(0))
+                assertTrue(
+                    "$ctx eyebrow tracking must be capped at <= ${LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING}sp (got ${eyebrowLayout.layoutInput.style.letterSpacing})",
+                    eyebrowLayout.layoutInput.style.letterSpacing.value <= LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING + 0.01f,
+                )
+
+                val subtitleResults = mutableListOf<TextLayoutResult>()
+                val _ = subtitleNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(subtitleResults)
+                assertEquals("$ctx subtitle expected single TextLayoutResult", 1, subtitleResults.size)
+                val subtitleLayout = subtitleResults.single()
+                assertEquals("$ctx subtitle must stay on one line", 1, subtitleLayout.lineCount)
+                assertFalse("$ctx subtitle '$expectedSubtitle' must not overflow", subtitleLayout.hasVisualOverflow)
+                assertFalse("$ctx subtitle '$expectedSubtitle' must not ellipsize", subtitleLayout.isLineEllipsized(0))
+                assertEquals("$ctx subtitle must be centered", TextAlign.Center, subtitleLayout.layoutInput.style.textAlign)
+                assertTrue(
+                    "$ctx subtitle tracking must be capped at <= ${LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING}sp (got ${subtitleLayout.layoutInput.style.letterSpacing})",
+                    subtitleLayout.layoutInput.style.letterSpacing.value <= LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING + 0.01f,
+                )
+
+                val eyebrowBounds = eyebrowNode.getBoundsInRoot()
+                val subtitleBounds = subtitleNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx eyebrow ($eyebrowBounds) must stack above subtitle ($subtitleBounds)",
+                    eyebrowBounds.bottom <= subtitleBounds.top + 0.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun artDecoLoginHeaderMeetsWcagAaContrastAgainstBackgroundAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.RULE_RAIL
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val colors = resolveArtDecoRuleHeaderColors(
+                colorScheme = cs,
+                surfaceBackground = cs.background,
+            )
+            val eyebrowRatio = ColorContrast.contrastRatio(colors.eyebrow, cs.background)
+            if (eyebrowRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                failures += "${palette.key} eyebrow contrast ${"%.2f".format(eyebrowRatio)}:1 < 4.5:1 against background"
+            }
+            val subtitleRatio = ColorContrast.contrastRatio(colors.subtitle, cs.background)
+            if (subtitleRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                failures += "${palette.key} subtitle contrast ${"%.2f".format(subtitleRatio)}:1 < 4.5:1 against background"
+            }
+
+            val standardMetallic = resolveArtDecoMetallicStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = cs.background,
+            )
+            val solidRatio = ColorContrast.contrastRatio(standardMetallic.solidColor, cs.background)
+            if (solidRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                failures += "${palette.key} metallic solidColor contrast ${"%.2f".format(solidRatio)}:1 < 3.0:1 against background"
+            }
+            val subtleRatio = ColorContrast.contrastRatio(standardMetallic.subtleColor, cs.background)
+            if (subtleRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                failures += "${palette.key} metallic subtleColor contrast ${"%.2f".format(subtleRatio)}:1 < 3.0:1 against background"
+            }
+
+            val highContrastMetallic = resolveArtDecoMetallicStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = true,
+                isFocused = true,
+                surfaceBackground = cs.background,
+            )
+            val hcSolidRatio = ColorContrast.contrastRatio(highContrastMetallic.solidColor, cs.background)
+            if (hcSolidRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                failures += "${palette.key} high-contrast metallic solidColor contrast ${"%.2f".format(hcSolidRatio)}:1 < 4.5:1 against background"
+            }
+        }
+        assertTrue("Art Deco login header contrast failures:\n${failures.joinToString("\n")}", failures.isEmpty())
+
+        val decoPalette = Palettes.byKey("deco")
+        val decoCs = buildLinkpointColorScheme(decoPalette, layout)
+        assertNotEquals("deco background and surface should be distinct", decoCs.background, decoCs.surface)
+        val expectedColors = resolveArtDecoRuleHeaderColors(
+            colorScheme = decoCs,
+            surfaceBackground = decoCs.background,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = decoPalette, layout = layout) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    LoginBrandHeader(brandHeader = "Linkpoint")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val eyebrowResults = mutableListOf<TextLayoutResult>()
+        val _ = composeRule
+            .onNodeWithTag("art_deco_rule_header_eyebrow", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(eyebrowResults)
+        assertEquals(expectedColors.eyebrow, eyebrowResults.single().layoutInput.style.color)
+
+        val subtitleResults = mutableListOf<TextLayoutResult>()
+        val _ = composeRule
+            .onNodeWithTag("art_deco_rule_header_subtitle", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(subtitleResults)
+        assertEquals(expectedColors.subtitle, subtitleResults.single().layoutInput.style.color)
     }
 
     @Test
@@ -1920,6 +2186,188 @@ class SkinControlProfileComposeRobolectricTest {
                 assertTrue("Expected positive width for disabled $tag (checked=$checked)", (bounds.right - bounds.left) > 0.dp)
                 assertTrue("Expected positive height for disabled $tag (checked=$checked)", (bounds.bottom - bounds.top) > 0.dp)
             }
+        }
+    }
+
+    @Test
+    fun lcarsSliderDisabledContrastClampedAcrossAll64Palettes() {
+        assertEquals("Expected canonical 64-palette sweep", 64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    scheme = colorScheme,
+                    highContrast = highContrast,
+                )
+                val resolved = LookResolver.resolve(LayoutPacks.LCARS, colorScheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    resolved,
+                    colorScheme,
+                    extra.trackFill,
+                    highContrast = highContrast,
+                )
+                val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+                val opaqueOverSurface: (Color) -> Color = { color ->
+                    if (color.alpha < 1f) {
+                        ColorContrast.blend(surfaceOpaque, color, color.alpha)
+                    } else {
+                        color.copy(alpha = 1f)
+                    }
+                }
+                val surfaceEnvelope = listOf(
+                    "cardSurface" to opaqueOverSurface(resolved.cardSurface),
+                    "background" to opaqueOverSurface(colorScheme.background),
+                    "surface" to surfaceOpaque,
+                    "surfaceContainer" to opaqueOverSurface(colorScheme.surfaceContainer),
+                    "surfaceContainerHigh" to opaqueOverSurface(colorScheme.surfaceContainerHigh),
+                    "surfaceContainerHighest" to opaqueOverSurface(colorScheme.surfaceContainerHighest),
+                )
+                val cardSurfaceOpaque = surfaceEnvelope.first().second
+                val ctx = "${palette.key} highContrast=$highContrast"
+
+                // Enabled LCARS slider colors must stay unchanged.
+                val enabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    highContrast = highContrast,
+                )
+                assertEquals("Enabled LCARS slider thumbFill changed for $ctx", colorScheme.primary, enabledColors.thumbFill)
+                assertEquals("Enabled LCARS slider thumbBorder changed for $ctx", colorScheme.background, enabledColors.thumbBorder)
+                assertEquals("Enabled LCARS slider filledSegmentFill changed for $ctx", colorScheme.primary, enabledColors.filledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentFill changed for $ctx", extra.trackFill, enabledColors.unfilledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentOutline changed for $ctx", extra.trackOutline, enabledColors.unfilledSegmentOutline)
+
+                // Disabled LCARS slider colors must be opaque, visually muted, and contrast-clamped.
+                val disabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = false,
+                    highContrast = highContrast,
+                )
+                assertEquals("Disabled LCARS slider thumbFill must be opaque for $ctx", 1f, disabledColors.thumbFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider thumbBorder must be opaque for $ctx", 1f, disabledColors.thumbBorder.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider filledSegmentFill must be opaque for $ctx", 1f, disabledColors.filledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentFill must be opaque for $ctx", 1f, disabledColors.unfilledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentOutline must be opaque for $ctx", 1f, disabledColors.unfilledSegmentOutline.alpha, 0.0001f)
+
+                if (enabledColors.filledSegmentFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                    assertNotEquals(
+                        "Disabled LCARS slider filledSegmentFill must be muted vs enabled for $ctx",
+                        enabledColors.filledSegmentFill,
+                        disabledColors.filledSegmentFill,
+                    )
+                    assertNotEquals(
+                        "Disabled LCARS slider thumbFill must be muted vs enabled for $ctx",
+                        enabledColors.thumbFill,
+                        disabledColors.thumbFill,
+                    )
+                }
+
+                for ((surfaceName, surfaceColor) in surfaceEnvelope) {
+                    val filledRatio = ColorContrast.contrastRatio(disabledColors.filledSegmentFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider filledSegmentFill contrast ($filledRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        filledRatio >= chromeFloor,
+                    )
+                    val thumbRatio = ColorContrast.contrastRatio(disabledColors.thumbFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider thumbFill contrast ($thumbRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        thumbRatio >= chromeFloor,
+                    )
+                    val outlineRatio = ColorContrast.contrastRatio(disabledColors.unfilledSegmentOutline, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        outlineRatio >= chromeFloor,
+                    )
+                }
+
+                val outlineVsUnfilledRatio = ColorContrast.contrastRatio(
+                    disabledColors.unfilledSegmentOutline,
+                    disabledColors.unfilledSegmentFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineVsUnfilledRatio) over unfilledSegmentFill must be >= $chromeFloor for $ctx",
+                    outlineVsUnfilledRatio >= chromeFloor,
+                )
+
+                val thumbBorderVsFillRatio = ColorContrast.contrastRatio(
+                    disabledColors.thumbBorder,
+                    disabledColors.thumbFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider thumbBorder contrast ($thumbBorderVsFillRatio) over thumbFill must be >= $chromeFloor for $ctx",
+                    thumbBorderVsFillRatio >= chromeFloor,
+                )
+            }
+        }
+
+        var highContrastOverride by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LCARS,
+                highContrast = highContrastOverride,
+            ) {
+                Box(modifier = Modifier.width(220.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("lcars_disabled_slider"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                highContrastOverride = hc
+            }
+            composeRule.waitForIdle()
+            val sliderNode = composeRule.onNodeWithTag("lcars_disabled_slider")
+            val _ = sliderNode.assertExists().assertIsNotEnabled()
+            val thumbBounds = composeRule.onNodeWithTag("skin_slider_thumb_lcars", useUnmergedTree = true)
+                .assertExists()
+                .getBoundsInRoot()
+            assertTrue("Expected positive width for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.right - thumbBounds.left) > 0.dp)
+            assertTrue("Expected positive height for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.bottom - thumbBounds.top) > 0.dp)
+
+            val disabledAlphas = mutableListOf<Float>()
+            val queue = ArrayDeque<LayoutInfo>()
+            queue.add(sliderNode.fetchSemanticsNode().layoutInfo)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                current.getModifierInfo().forEach { info ->
+                    val mod = info.modifier
+                    val alphaField = mod.javaClass.declaredFields.firstOrNull {
+                        it.name == "alpha" && (it.type == Float::class.javaPrimitiveType || it.type == Float::class.java)
+                    }
+                    if (alphaField != null) {
+                        alphaField.isAccessible = true
+                        val alphaValue = alphaField.get(mod) as? Float
+                        if (alphaValue != null && alphaValue < 1f) {
+                            disabledAlphas.add(alphaValue)
+                        }
+                    }
+                }
+                queue.addAll(current.children)
+            }
+            assertTrue(
+                "Disabled LCARS SkinSlider must not apply raw disabled alpha dimming (hc=$hc), found $disabledAlphas",
+                disabledAlphas.isEmpty(),
+            )
         }
     }
 

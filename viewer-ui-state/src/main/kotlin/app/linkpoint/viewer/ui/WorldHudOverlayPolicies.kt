@@ -67,6 +67,8 @@ fun computeMinimapAndBannerClearance(
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
     leadingOcclusionWidthDp: Dp = 0.dp,
     topStripHeightDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
     movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     actionClusterScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     isSeated: Boolean = false,
@@ -181,14 +183,22 @@ fun computeMinimapAndBannerClearance(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
         topStripHeightDp = topStripHeightDp,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
+    val minimapEndPaddingForBanner = if (sideToolbarEndClearanceDp > 0.dp) {
+        maxOf(10.dp + extraHorizontalInsetDp, sideToolbarEndClearanceDp)
+    } else {
+        10.dp
+    }
     val topBannerLayout = computeTopBannerSlotLayout(
         viewportWidthDp = viewportWidthDp,
         minimapVisible = !zenMode && minimapVisible && !anyBottomSheetExpanded,
         minimapWidthDp = minimapBudget.widthDp,
-        trailingOcclusionWidthDp = trailingDrawerClearance,
+        minimapEndPadding = minimapEndPaddingForBanner,
+        trailingOcclusionWidthDp = maxOf(trailingDrawerClearance, sideToolbarEndClearanceDp),
         safePaneWidthDp = topSafePaneWidthDp,
-        leadingOcclusionWidthDp = leadingOcclusionWidthDp,
+        leadingOcclusionWidthDp = maxOf(leadingOcclusionWidthDp, sideToolbarStartClearanceDp),
     )
     return WorldMinimapAndBannerClearance(
         minimapTopClearance = minimapTopClearance,
@@ -781,6 +791,8 @@ data class WorldHudOverlayState(
             hasSelectedPick = false,
             camControlsExpanded = false,
             showHoverPopover = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
             chatMiniFeedExpanded = false,
         )
     }
@@ -796,6 +808,8 @@ data class WorldHudOverlayState(
         activeTool = ActiveWorldTool.NONE,
         camControlsExpanded = false,
         showHoverPopover = false,
+        hudEditLayoutMode = false,
+        hud2dEditLayoutMode = false,
         chatMiniFeedExpanded = false,
     )
 
@@ -804,6 +818,8 @@ data class WorldHudOverlayState(
             camControlsExpanded = true,
             activeTool = ActiveWorldTool.NONE,
             hasSelectedPick = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
             chatMiniFeedExpanded = false,
         )
     } else {
@@ -820,10 +836,26 @@ data class WorldHudOverlayState(
             hasSelectedPick = false,
             camControlsExpanded = false,
             showHoverPopover = false,
+            hudEditLayoutMode = false,
+            hud2dEditLayoutMode = false,
         )
     } else {
         copy(chatMiniFeedExpanded = false)
     }
+
+    fun enterHudEditLayoutMode(): WorldHudOverlayState = copy(
+        hudEditLayoutMode = true,
+        hud2dEditLayoutMode = false,
+        activeTool = ActiveWorldTool.NONE,
+        hasSelectedPick = false,
+        camControlsExpanded = false,
+        showHoverPopover = false,
+        hudMenuOpen = false,
+        diagnosticPickMode = false,
+        chatMiniFeedExpanded = false,
+    )
+
+    fun exitHudEditLayoutMode(): WorldHudOverlayState = copy(hudEditLayoutMode = false)
 
     fun enterHud2dEditLayoutMode(): WorldHudOverlayState = copy(
         hud2dEditLayoutMode = true,
@@ -839,6 +871,22 @@ data class WorldHudOverlayState(
 
     fun exitHud2dEditLayoutMode(): WorldHudOverlayState = copy(hud2dEditLayoutMode = false)
 }
+
+fun shouldShowHud2dSnapGridOverlay(
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    hudEditLayoutMode: Boolean = false,
+    activeTool: ActiveWorldTool = ActiveWorldTool.NONE,
+    hasSelectedPick: Boolean = false,
+    camControlsExpanded: Boolean = false,
+    chatMiniFeedExpanded: Boolean = false,
+): Boolean = !zenMode &&
+    hud2dEditLayoutMode &&
+    !hudEditLayoutMode &&
+    activeTool == ActiveWorldTool.NONE &&
+    !hasSelectedPick &&
+    !camControlsExpanded &&
+    !chatMiniFeedExpanded
 
 /**
  * Single-item priority banner kinds rendered in the Top-Center HUD slot of [WorldScreen].

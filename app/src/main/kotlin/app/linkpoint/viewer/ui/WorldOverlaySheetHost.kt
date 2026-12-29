@@ -491,8 +491,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             visibleHudIds = renderer.visibleHudIds
                             displayedHud = renderer.displayedHudId
                             hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                            hudEditLayoutMode = true
-                            hudMenuOpen = false
+                            enterHudEditLayoutMode()
                         },
                         loupeModeEnabled = hudLoupeModeEnabled,
                         macroRecordModeEnabled = hudMacroRecordModeEnabled,
