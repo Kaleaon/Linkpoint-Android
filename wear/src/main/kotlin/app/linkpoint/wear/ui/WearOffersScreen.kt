@@ -1,6 +1,6 @@
 package app.linkpoint.wear.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +29,7 @@ import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.wear.R
+import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun WearOffersScreen(
@@ -206,6 +207,7 @@ internal fun WearOffersScreen(
                                 contentColor = palette.onVoiceLive,
                             ),
                             transformation = SurfaceTransformation(transformationSpec),
+                            audioCue = if (offer.requiresAcceptConfirmation) null else WearUiAudioCue.CLICK,
                             label = {
                                 Text(
                                     text = stringResource(R.string.wear_action_accept),
@@ -253,6 +255,7 @@ internal fun WearOffersScreen(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -270,8 +273,13 @@ internal fun WearOffersScreen(
 
     val offer = confirmOffer
     // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
-    BackHandler(enabled = offer != null) {
-        pendingConfirmOfferId = null
+    PredictiveBackHandler(enabled = offer != null) { progressFlow ->
+        try {
+            progressFlow.collect {}
+            pendingConfirmOfferId = null
+        } catch (e: CancellationException) {
+            throw e
+        }
     }
     WearAudioAlertDialog(
         visible = offer != null,
@@ -328,6 +336,7 @@ internal fun WearOffersScreen(
                         containerColor = palette.voiceLive,
                         contentColor = palette.onVoiceLive,
                     ),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_accept),
@@ -344,6 +353,7 @@ internal fun WearOffersScreen(
                 WearAudioCompactButton(
                     onClick = { pendingConfirmOfferId = null },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    audioCue = null,
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_cancel),

@@ -2292,6 +2292,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Espacios de la barra compacta</string>
     <string name="settings_nav_layout_description">Reordena, intercambia u oculta destinos de navegación. Mundo 3D y Más (Ajustes) permanecen accesibles para recuperación.</string>
+    <string name="settings_nav_layout_desktop_notice_body">El modo de ventanas flotantes de escritorio usa la barra de menús y la barra de tareas. Los cambios se guardan para los diseños móvil y de riel.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Espacio de trabajo de escritorio activo</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Mover %1$s hacia abajo</string>
@@ -2313,6 +2315,7 @@
     <string name="settings_nav_layout_reset_action">Restablecer a predeterminado</string>
     <string name="settings_nav_layout_reset_undo">Diseño de navegación restablecido a los valores predeterminados</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Vista previa del diseño guardado no de escritorio</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
@@ -2321,6 +2324,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">Más y riel ancho</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Guardado · compacto y riel</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
     <string name="settings_nav_layout_status_wide_rail">Riel ancho</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
@@ -3276,8 +3282,10 @@
     <string name="sound_ui_copy_uuid_cd">Copiar UUID de sonido</string>
     <string name="sound_ui_event_alert">Alerta del mundo</string>
     <string name="sound_ui_event_chat_message">Mensaje de chat</string>
+    <string name="sound_ui_event_conference_chat_message">Chat de conferencia</string>
     <string name="sound_ui_event_friend_offline">Amigo desconectado</string>
     <string name="sound_ui_event_friend_online">Amigo conectado</string>
+    <string name="sound_ui_event_group_chat_message">Chat de grupo</string>
     <string name="sound_ui_event_group_notice">Aviso de grupo</string>
     <string name="sound_ui_event_im_received">Mensaje instantáneo</string>
     <string name="sound_ui_event_inventory_unpacked">Inventario desempaquetado</string>
@@ -3288,6 +3296,7 @@
     <string name="sound_ui_event_preview_cd">Reproducir vista previa de %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">Obturador de foto</string>
     <string name="sound_ui_event_teleport">Teletransporte</string>
+    <string name="sound_ui_event_vip_friend_im">MI de amigo VIP</string>
     <string name="sound_ui_filter_clear">Limpiar filtro</string>
     <string name="sound_ui_filter_empty">Ningún sonido de interfaz coincide con el filtro.</string>
     <string name="sound_ui_filter_placeholder">Filtrar sonidos de interfaz</string>
@@ -3315,11 +3324,13 @@
     <string name="sound_ui_preview_teleport">Teletransporte</string>
     <string name="sound_ui_reset_button">Restablecer</string>
     <string name="sound_ui_source_android_tone">Tono de Android</string>
+    <string name="sound_ui_source_android_tone_silent">Tono de Android · Silencio</string>
     <string name="sound_ui_source_custom">Sonido de SL personalizado</string>
     <string name="sound_ui_source_custom_named">Sonido de SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Tono predeterminado</string>
     <string name="sound_ui_source_muted">Silenciado</string>
     <string name="sound_ui_source_parent_muted">Silenciado por categoría</string>
+    <string name="sound_ui_source_silent_notification_tone">Tono de notificación silencioso</string>
     <string name="sound_ui_uuid_error_malformed">Introduce un UUID válido de 36 caracteres</string>
     <string name="sound_ui_uuid_error_sentinel">Los UUID nulos o de marcador no pueden usarse como sonidos de interfaz</string>
     <string name="sound_ui_uuid_field_label">UUID del recurso de sonido</string>

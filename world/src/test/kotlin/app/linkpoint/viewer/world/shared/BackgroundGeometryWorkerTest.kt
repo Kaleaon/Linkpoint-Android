@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
@@ -14,15 +15,19 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.world.Geometry
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -576,5 +581,318 @@ class BackgroundGeometryWorkerTest {
             "Mirrored planar sculpt UVs must differ from project-before-mirror order",
             anySculptDiffFromWrongOrder,
         )
+    }
+
+    @Test
+    fun `workerCountForDeviceTier scales concurrency by tier and available processors`() {
+        assertEquals(1, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.CONSTRAINED, availableProcessors = 1))
+        assertEquals(1, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.CONSTRAINED, availableProcessors = 8))
+
+        assertEquals(1, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.STANDARD, availableProcessors = 1))
+        assertEquals(1, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.STANDARD, availableProcessors = 2))
+        assertEquals(2, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.STANDARD, availableProcessors = 4))
+        assertEquals(2, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.STANDARD, availableProcessors = 8))
+
+        assertEquals(2, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.HIGH_END, availableProcessors = 2))
+        assertEquals(2, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.HIGH_END, availableProcessors = 4))
+        assertEquals(3, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.HIGH_END, availableProcessors = 6))
+        assertEquals(4, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.HIGH_END, availableProcessors = 8))
+        assertEquals(4, BackgroundGeometryWorker.workerCountForDeviceTier(DeviceTier.HIGH_END, availableProcessors = 16))
+    }
+
+    @Test
+    fun `runs up to workerCount distinct jobs simultaneously and reports multi-flight stats`() {
+        val workerCount = 3
+        val allStartedLatch = CountDownLatch(workerCount)
+        val releaseLatch = CountDownLatch(1)
+        val enteredThreads = ConcurrentHashMap.newKeySet<String>()
+        val registeredTids = ConcurrentHashMap.newKeySet<Int>()
+        val nextTid = AtomicInteger(1000)
+
+        val worker = BackgroundGeometryWorker(
+            threadName = "test-geom-parallel-barrier",
+            workerCount = workerCount,
+            tidProvider = { nextTid.incrementAndGet() },
+            onWorkerThreadStarted = { tid -> val _ = registeredTids.add(tid) },
+            facePacker = { face, tScratch, bScratch ->
+                val _ = enteredThreads.add(Thread.currentThread().name)
+                allStartedLatch.countDown()
+                val _ = releaseLatch.await(5, TimeUnit.SECONDS)
+                Geometry.packStaticFace(face, tangentScratch = tScratch, bitangentScratch = bScratch)
+            },
+        )
+        try {
+            assertEquals(workerCount, worker.stats().workerCount)
+            assertFalse(worker.hasPendingWork())
+
+            assertTrue(worker.enqueue(boxKey(detail = 8), boxSpec(detail = 8), distanceSq = 1f, localId = 1L))
+            assertTrue(worker.enqueue(boxKey(detail = 10), boxSpec(detail = 10), distanceSq = 4f, localId = 2L))
+            assertTrue(worker.enqueue(boxKey(detail = 12), boxSpec(detail = 12), distanceSq = 9f, localId = 3L))
+
+            assertTrue(
+                "All $workerCount distinct jobs must execute concurrently on separate workers",
+                allStartedLatch.await(5, TimeUnit.SECONDS),
+            )
+            assertEquals(workerCount, enteredThreads.size)
+            assertEquals(workerCount, registeredTids.size)
+
+            val activeStats = worker.stats()
+            assertTrue(activeStats.inFlight)
+            assertEquals(workerCount, activeStats.inFlightCount)
+            assertEquals(workerCount, activeStats.workerCount)
+            assertTrue(worker.hasPendingWork())
+
+            releaseLatch.countDown()
+            assertTrue(worker.awaitIdleForTest(5_000L))
+
+            val doneStats = worker.stats()
+            assertFalse(doneStats.inFlight)
+            assertEquals(0, doneStats.inFlightCount)
+            assertEquals(workerCount, doneStats.readyCount)
+            assertEquals(workerCount.toLong(), doneStats.completedCount)
+            assertTrue(worker.hasPendingWork())
+
+            repeat(workerCount) {
+                assertNotNull(worker.pollReady())
+            }
+            assertNull(worker.pollReady())
+            assertFalse(worker.hasPendingWork())
+        } finally {
+            releaseLatch.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `deduplicates and upgrades specific in-flight key without affecting concurrent jobs`() {
+        val bothStartedLatch = CountDownLatch(2)
+        val releaseLatch = CountDownLatch(1)
+        val worker = BackgroundGeometryWorker(
+            threadName = "test-geom-parallel-upgrade",
+            workerCount = 2,
+            facePacker = { face, tScratch, bScratch ->
+                bothStartedLatch.countDown()
+                val _ = releaseLatch.await(5, TimeUnit.SECONDS)
+                Geometry.packStaticFace(face, tangentScratch = tScratch, bitangentScratch = bScratch)
+            },
+        )
+        try {
+            val keyA = boxKey(detail = 8)
+            val keyB = boxKey(detail = 12)
+
+            assertTrue(worker.enqueue(keyA, boxSpec(detail = 8), distanceSq = 100f, localId = 1L, includeCpuFaces = false))
+            assertTrue(worker.enqueue(keyB, boxSpec(detail = 12), distanceSq = 50f, localId = 2L, includeCpuFaces = false))
+            assertTrue("Both jobs should be in flight concurrently", bothStartedLatch.await(5, TimeUnit.SECONDS))
+
+            // Upgrade keyA while both keyA and keyB are in flight; keyB must remain unchanged.
+            assertFalse(worker.enqueue(keyA, boxSpec(detail = 8), distanceSq = 2f, localId = 3L, includeCpuFaces = true))
+            assertFalse(worker.enqueue(keyB, boxSpec(detail = 12), distanceSq = 80f, localId = 4L, includeCpuFaces = false))
+
+            releaseLatch.countDown()
+            assertTrue(worker.awaitIdleForTest(5_000L))
+
+            val first = worker.pollReady()!!
+            val second = worker.pollReady()!!
+            assertNull(worker.pollReady())
+
+            // keyA was upgraded to distanceSq=2f so it drains first and retains cpuFaces.
+            assertEquals(keyA, first.key)
+            assertEquals(2f, first.distanceSq, 0f)
+            assertNotNull("Upgraded in-flight keyA must retain cpuFaces", first.cpuFaces)
+
+            // keyB must remain unaffected (distanceSq=50f, no cpuFaces).
+            assertEquals(keyB, second.key)
+            assertEquals(50f, second.distanceSq, 0f)
+            assertNull("Unmodified concurrent keyB must not retain cpuFaces", second.cpuFaces)
+        } finally {
+            releaseLatch.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `concurrent static and rigged packing produces identical buffers to single-threaded packing`() {
+        val staticKeys = (0 until 12).map { i -> boxKey(detail = 8 + (i % 4) * 4, mirrorMask = i % 2) }
+        val staticSpecs = (0 until 12).map { i -> boxSpec(detail = 8 + (i % 4) * 4, mirrorMask = i % 2) }
+
+        val riggedKeys = (0 until 6).map { i ->
+            SharedGeometryKey.RiggedMesh(
+                assetId = UUID(0L, (100 + i).toLong()),
+                lod = "high",
+                maxBoneIndex = 7,
+                maxBonesLimit = 64,
+                meshLevelCompacted = true,
+            )
+        }
+        val riggedSpecs = (0 until 6).map { i ->
+            val offset = i * 0.25f
+            val face = MeshFace(
+                faceIndex = 0,
+                positions = floatArrayOf(
+                    0f + offset, 0f, 0f,
+                    1f + offset, 0f, 0f,
+                    1f + offset, 1f, 0f,
+                    0f + offset, 1f, 0f,
+                ),
+                normals = floatArrayOf(
+                    0f, 0f, 1f,
+                    0f, 0f, 1f,
+                    0f, 0f, 1f,
+                    0f, 0f, 1f,
+                ),
+                uvs = floatArrayOf(
+                    0f,
+                    0f,
+                    1f,
+                    0f,
+                    1f,
+                    1f,
+                    0f,
+                    1f,
+                ),
+                indices = intArrayOf(0, 1, 2, 0, 2, 3),
+                skinJoints = intArrayOf(
+                    i % 4, (i + 1) % 4, 0, 0,
+                    i % 4, (i + 1) % 4, 0, 0,
+                    (i + 1) % 4, (i + 2) % 4, 0, 0,
+                    (i + 1) % 4, (i + 2) % 4, 0, 0,
+                ),
+                skinWeights = floatArrayOf(
+                    0.75f, 0.25f, 0f, 0f,
+                    0.5f, 0.5f, 0f, 0f,
+                    0.6f, 0.4f, 0f, 0f,
+                    0.8f, 0.2f, 0f, 0f,
+                ),
+            )
+            GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(face),
+                skinJointCount = 8,
+                maxBones = 64,
+                compactJoints = true,
+            )
+        }
+
+        val singleWorker = BackgroundGeometryWorker(threadName = "test-geom-ref-single", workerCount = 1)
+        val parallelWorker = BackgroundGeometryWorker(threadName = "test-geom-ref-parallel", workerCount = 4)
+        try {
+            for (i in staticKeys.indices) {
+                val _ = singleWorker.enqueue(staticKeys[i], staticSpecs[i], distanceSq = (i + 1).toFloat())
+                val _ = parallelWorker.enqueue(staticKeys[i], staticSpecs[i], distanceSq = (i + 1).toFloat())
+            }
+            for (i in riggedKeys.indices) {
+                val _ = singleWorker.enqueue(riggedKeys[i], riggedSpecs[i], distanceSq = (100 + i).toFloat())
+                val _ = parallelWorker.enqueue(riggedKeys[i], riggedSpecs[i], distanceSq = (100 + i).toFloat())
+            }
+
+            assertTrue(singleWorker.awaitIdleForTest(5_000L))
+            assertTrue(parallelWorker.awaitIdleForTest(5_000L))
+
+            val singleResults = LinkedHashMap<SharedGeometryKey, ReadyPackedGeometry>()
+            while (true) {
+                val item = singleWorker.pollReady() ?: break
+                singleResults[item.key] = item
+            }
+            val parallelResults = LinkedHashMap<SharedGeometryKey, ReadyPackedGeometry>()
+            while (true) {
+                val item = parallelWorker.pollReady() ?: break
+                parallelResults[item.key] = item
+            }
+
+            assertEquals(singleResults.keys, parallelResults.keys)
+            for ((key, expected) in singleResults) {
+                val actual = parallelResults[key]!!
+                assertEquals(expected.packedFaces.size, actual.packedFaces.size)
+                assertEquals(expected.boneCount, actual.boneCount)
+                assertEquals(expected.meshLevelCompacted, actual.meshLevelCompacted)
+                assertArrayEquals(expected.activeJointIndices, actual.activeJointIndices)
+                for (faceIdx in expected.packedFaces.indices) {
+                    val expFace = expected.packedFaces[faceIdx]
+                    val actFace = actual.packedFaces[faceIdx]
+                    assertEquals(expFace.vertexCount, actFace.vertexCount)
+                    assertEquals(expFace.indexCount, actFace.indexCount)
+                    assertEquals(expFace.vertexLayout, actFace.vertexLayout)
+                    assertArrayEquals(bufferBytes(expFace.vertexBuffer), bufferBytes(actFace.vertexBuffer))
+                    assertArrayEquals(bufferBytes(expFace.indexBuffer), bufferBytes(actFace.indexBuffer))
+                    assertEquals(expFace.skinBuffer == null, actFace.skinBuffer == null)
+                    if (expFace.skinBuffer != null && actFace.skinBuffer != null) {
+                        assertArrayEquals(bufferBytes(expFace.skinBuffer), bufferBytes(actFace.skinBuffer))
+                    }
+                    assertArrayEquals(expFace.boundsCenter, actFace.boundsCenter, 0f)
+                    assertArrayEquals(expFace.boundsHalfExtents, actFace.boundsHalfExtents, 0f)
+                }
+            }
+        } finally {
+            singleWorker.shutdown()
+            parallelWorker.shutdown()
+        }
+    }
+
+    @Test
+    fun `invalidate and trimMemory drop stale completions and release per-worker scratch buffers`() {
+        val phase1Started = CountDownLatch(2)
+        val phase1Release = CountDownLatch(1)
+        val phase1Scratches = ConcurrentHashMap<String, Pair<FloatArray, FloatArray>>()
+        val phase2Scratches = ConcurrentHashMap<String, Pair<FloatArray, FloatArray>>()
+        val phase = AtomicInteger(1)
+
+        val worker = BackgroundGeometryWorker(
+            threadName = "test-geom-scratch-release",
+            workerCount = 2,
+            facePacker = { face, tScratch, bScratch ->
+                val threadName = Thread.currentThread().name
+                if (tScratch != null && bScratch != null) {
+                    if (phase.get() == 1) {
+                        phase1Scratches.putIfAbsent(threadName, tScratch to bScratch)
+                    } else {
+                        phase2Scratches.putIfAbsent(threadName, tScratch to bScratch)
+                    }
+                }
+                if (phase.get() == 1) {
+                    phase1Started.countDown()
+                    val _ = phase1Release.await(5, TimeUnit.SECONDS)
+                }
+                Geometry.packStaticFace(face, tangentScratch = tScratch, bitangentScratch = bScratch)
+            },
+        )
+        try {
+            // Phase 1: 2 workers start packing concurrently, then invalidate() is called mid-flight.
+            assertTrue(worker.enqueue(boxKey(detail = 8), boxSpec(detail = 8), distanceSq = 1f))
+            assertTrue(worker.enqueue(boxKey(detail = 10), boxSpec(detail = 10), distanceSq = 2f))
+            assertTrue(phase1Started.await(5, TimeUnit.SECONDS))
+
+            worker.invalidate()
+            phase1Release.countDown()
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertFalse("Stale completions from all active workers must be dropped", worker.hasReady())
+            assertEquals(2, phase1Scratches.size)
+
+            // Phase 2: trimMemory + fresh jobs on the same pool threads must allocate new scratch arrays.
+            phase.set(2)
+            worker.trimMemory(aggressive = true)
+            for (i in 0 until 6) {
+                val _ = worker.enqueue(boxKey(detail = 8 + i * 2), boxSpec(detail = 8 + i * 2), distanceSq = (i + 1).toFloat())
+            }
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertTrue(worker.hasReady())
+
+            var verifiedThreadCount = 0
+            for ((tid, afterPair) in phase2Scratches) {
+                val beforePair = phase1Scratches[tid] ?: continue
+                assertNotSame("Tangent scratch must be released after invalidate/trimMemory", beforePair.first, afterPair.first)
+                assertNotSame("Bitangent scratch must be released after invalidate/trimMemory", beforePair.second, afterPair.second)
+                verifiedThreadCount++
+            }
+            assertTrue("At least one reused worker thread must have replaced its scratch buffers", verifiedThreadCount >= 1)
+        } finally {
+            phase1Release.countDown()
+            worker.shutdown()
+        }
+    }
+
+    private fun bufferBytes(buffer: ByteBuffer): ByteArray {
+        val dup = buffer.duplicate()
+        val out = ByteArray(dup.remaining())
+        val _ = dup.get(out)
+        return out
     }
 }

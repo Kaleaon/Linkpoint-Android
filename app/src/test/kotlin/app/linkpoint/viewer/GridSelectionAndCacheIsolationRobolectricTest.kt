@@ -17,10 +17,13 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildSyncManifest
@@ -2533,10 +2536,10 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val customAccount = host.prefs.canonicalAccountScope(customGrid.key, "Blob Resident")
 
             val muteRaw = "1 $peerId InactiveSpammer|0\n"
-            host.prefs.saveCachedMuteList(agentId, muteRaw, app.linkpoint.core.model.MuteListCodec.crc32(muteRaw), customScope)
+            host.prefs.saveCachedMuteList(agentId, muteRaw, MuteListCodec.crc32(muteRaw), customScope)
             host.prefs.saveContacts(
                 listOf(
-                    app.linkpoint.core.tools.Contact(
+                    Contact(
                         id = peerId.toString(),
                         name = "Blob Friend",
                         note = "Preserved",
@@ -2549,12 +2552,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.prefs.saveAssetBlacklist(
                 customAccount,
                 listOf(
-                    app.linkpoint.core.scene.AssetBlacklistEntry(
-                        assetId = peerId,
+                    AssetBlacklistEntry(
+                        id = peerId,
                         name = "Blocked Prim",
-                        type = app.linkpoint.core.scene.AssetBlacklistType.OBJECT,
+                        type = AssetBlacklistType.OBJECT,
                         regionName = "Sandbox",
-                        addedEpochSec = 10L,
+                        timestampMs = 10_000L,
                     ),
                 ),
             )

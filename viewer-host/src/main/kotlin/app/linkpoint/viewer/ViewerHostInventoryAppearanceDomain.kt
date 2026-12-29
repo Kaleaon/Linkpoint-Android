@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cancelAllGesturePlayback
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -159,6 +161,11 @@ interface ViewerHostInventoryAppearanceDomain {
     )
     fun consumeInventoryReveal(requestId: Long)
     fun setShowPhysicsShapes(enabled: Boolean)
+    fun setRenderMetadataOverlayEnabled(
+        overlay: app.linkpoint.core.diagnostics.RenderMetadataOverlay,
+        enabled: Boolean,
+    )
+    fun setRenderMetadataRangeMeters(rangeMeters: Float)
     fun syncUserProtectedFoldersFromPrefs()
     fun setFolderProtected(folderId: UUID, protected: Boolean): Boolean
     fun togglePinnedOutfit(folderId: UUID): Boolean
@@ -1039,6 +1046,25 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun setShowPhysicsShapes(enabled: Boolean) {
         with(host) {
             renderDebugFilter.value = renderDebugFilter.value.copy(showPhysicsShapes = enabled)
+        }
+    }
+
+    override fun setRenderMetadataOverlayEnabled(
+        overlay: RenderMetadataOverlay,
+        enabled: Boolean,
+    ) {
+        with(host) {
+            renderDebugFilter.value = renderDebugFilter.value.withRenderMetadataOverlay(overlay, enabled)
+        }
+    }
+
+    override fun setRenderMetadataRangeMeters(rangeMeters: Float) {
+        with(host) {
+            val clamped = rangeMeters.coerceIn(
+                RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS,
+                RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+            )
+            renderDebugFilter.value = renderDebugFilter.value.copy(renderMetadataRangeMeters = clamped)
         }
     }
 

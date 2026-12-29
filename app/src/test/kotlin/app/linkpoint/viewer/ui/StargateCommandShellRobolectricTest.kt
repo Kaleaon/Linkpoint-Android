@@ -795,7 +795,6 @@ class StargateCommandShellRobolectricTest {
                             onSelect = {},
                             isCompactHeight = true,
                             viewportWidthDp = 640.dp,
-                            viewportHeightDp = 360.dp,
                         ),
                     ) {
                         Text("Stargate compact landscape trailing destination")
@@ -844,7 +843,6 @@ class StargateCommandShellRobolectricTest {
                             onSelect = {},
                             isCompactHeight = true,
                             viewportWidthDp = 640.dp,
-                            viewportHeightDp = 360.dp,
                         ),
                     ) {
                         Text("Stargate compact landscape top destination")

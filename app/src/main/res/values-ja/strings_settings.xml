@@ -2178,6 +2178,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">コンパクトバーのスロット数</string>
     <string name="settings_nav_layout_description">ナビゲーション項目の並べ替え、入れ替え、非表示を設定します。3Dワールドとその他（設定）は復旧のため常にアクセス可能です。</string>
+    <string name="settings_nav_layout_desktop_notice_body">デスクトップフローターモードではデスクトップのメニューバーとタスクバーを使用します。ここでの変更はモバイルおよびレールレイアウト用に保存されます。</string>
+    <string name="settings_nav_layout_desktop_notice_title">デスクトップワークスペースが有効</string>
     <string name="settings_nav_layout_destinations_title">移動先</string>
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
     <string name="settings_nav_layout_move_down_cd">%1$sを下に移動</string>
@@ -2197,6 +2199,7 @@
     <string name="settings_nav_layout_reset_action">デフォルトにリセット</string>
     <string name="settings_nav_layout_reset_undo">ナビゲーションレイアウトをデフォルトにリセットしました</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">保存済みの非デスクトップレイアウトプレビュー</string>
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
@@ -2205,6 +2208,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
@@ -3126,8 +3132,10 @@
     <string name="sound_ui_copy_uuid_cd">サウンドUUIDをコピー</string>
     <string name="sound_ui_event_alert">ワールドアラート</string>
     <string name="sound_ui_event_chat_message">チャットメッセージ</string>
+    <string name="sound_ui_event_conference_chat_message">カンファレンスチャット</string>
     <string name="sound_ui_event_friend_offline">フレンドがオフライン</string>
     <string name="sound_ui_event_friend_online">フレンドがオンライン</string>
+    <string name="sound_ui_event_group_chat_message">グループチャット</string>
     <string name="sound_ui_event_group_notice">グループ通知</string>
     <string name="sound_ui_event_im_received">IM受信</string>
     <string name="sound_ui_event_inventory_unpacked">インベントリ展開</string>
@@ -3138,6 +3146,7 @@
     <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
     <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
     <string name="sound_ui_event_teleport">テレポート</string>
+    <string name="sound_ui_event_vip_friend_im">VIPフレンドIM</string>
     <string name="sound_ui_filter_clear">絞り込みをクリア</string>
     <string name="sound_ui_filter_empty">条件に一致するUIサウンドがありません。</string>
     <string name="sound_ui_filter_placeholder">UIサウンドを絞り込み</string>
@@ -3165,11 +3174,13 @@
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_reset_button">リセット</string>
     <string name="sound_ui_source_android_tone">Android通知音</string>
+    <string name="sound_ui_source_android_tone_silent">Android通知音 · サイレント</string>
     <string name="sound_ui_source_custom">カスタムSLサウンド</string>
     <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
     <string name="sound_ui_source_default_chime">既定のチャイム</string>
     <string name="sound_ui_source_muted">ミュート中</string>
     <string name="sound_ui_source_parent_muted">カテゴリによりミュート中</string>
+    <string name="sound_ui_source_silent_notification_tone">サイレント通知音</string>
     <string name="sound_ui_uuid_error_malformed">有効な36文字のUUIDを入力してください</string>
     <string name="sound_ui_uuid_error_sentinel">空またはプレースホルダーUUIDはUIサウンドに使用できません</string>
     <string name="sound_ui_uuid_field_label">サウンドアセットUUID</string>

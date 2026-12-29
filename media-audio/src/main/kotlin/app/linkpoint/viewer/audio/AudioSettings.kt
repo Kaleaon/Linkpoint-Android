@@ -15,6 +15,7 @@ import app.linkpoint.viewer.data.masterVolume
 import app.linkpoint.viewer.data.mediaFilterEnabled
 import app.linkpoint.viewer.data.mediaOn
 import app.linkpoint.viewer.data.mediaVolume
+import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
 import app.linkpoint.viewer.data.soundOn
@@ -173,8 +174,10 @@ data class AudioSettings(
 
     fun effectiveCategoryVolume(category: UiSoundCategory): Float = if (effectiveUiOn && isCategoryEnabled(category)) effectiveUiVolume else 0f
 
-    fun isEffectEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
-        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category)) &&
+    fun isEffectParentEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
+        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category))
+
+    fun isEffectEnabled(effect: UiSoundEffect): Boolean = isEffectParentEnabled(effect) &&
         effect !in mutedUiSoundEffects
 
     fun effectiveEffectVolume(effect: UiSoundEffect): Float = if (isEffectEnabled(effect)) effectiveUiVolume else 0f
@@ -238,54 +241,66 @@ data class AudioSettings(
         const val DEFAULT_HEALTH_REDUCTION_THRESHOLD: Float = 10f
         const val DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD: Int = 10
 
-        fun load(p: Prefs) = AudioSettings(
-            masterMuted = p.masterMuted,
-            masterVolume = p.masterVolume,
-            soundOn = p.soundOn,
-            soundVolume = p.soundVolume,
-            musicOn = p.musicOn,
-            musicVolume = p.musicVolume,
-            mediaOn = p.mediaOn,
-            mediaVolume = p.mediaVolume,
-            mediaFilterEnabled = p.mediaFilterEnabled,
-            uiSoundsOn = p.uiSoundsOn,
-            uiSoundsVolume = p.uiSoundsVolume,
-            chatSoundsOn = p.uiSoundsChatOn,
-            imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
-            inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
-            worldEventSoundsOn = p.uiSoundsWorldEventsOn,
-            damageAlertSoundOn = p.damageAlertSoundOn,
-            healthReductionThreshold = p.healthReductionThreshold,
-            cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
-            mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
-                UiSoundEffect.entries.firstOrNull { it.name == name }
-            },
-            customUiSoundUuids = buildMap {
-                for ((name, rawUuid) in p.uiSoundCustomUuids) {
-                    val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
-                    val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
-                    put(effect, uuid)
-                }
-            },
-            moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
-            uiInteractionSoundsOn = p.uiInteractionSoundsOn,
-            uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
-            earsAtCamera = p.earsAtCamera,
-            headTrackedSpatialAudio = p.headTrackedSpatialAudio,
-            environmentAcousticsEnabled = p.environmentAcousticsEnabled,
-            rolloffFactor = p.audioRolloffFactor,
-            underwaterRolloffFactor = p.audioUnderwaterRolloffFactor,
-            dopplerFactor = p.audioDopplerFactor,
-            soundRadarMode = p.soundRadarMode,
-            spokenReadoutEnabled = p.spokenReadoutEnabled,
-            spokenReadoutVolume = p.spokenReadoutVolume,
-            spokenReadoutRate = p.spokenReadoutRate,
-            spokenReadoutHeadsetOnly = p.spokenReadoutHeadsetOnly,
-            spokenReadoutLocalChat = p.spokenReadoutLocalChat,
-            spokenReadoutPrivateIm = p.spokenReadoutPrivateIm,
-            spokenReadoutGroupChat = p.spokenReadoutGroupChat,
-            spokenReadoutRadarAlerts = p.spokenReadoutRadarAlerts,
-            spokenReadoutScriptDialogs = p.spokenReadoutScriptDialogs,
+        private val LEGACY_IM_SPLIT_EFFECT_NAMES: List<String> = listOf(
+            UiSoundEffect.VIP_FRIEND_IM.name,
+            UiSoundEffect.GROUP_CHAT_MESSAGE.name,
+            UiSoundEffect.CONFERENCE_CHAT_MESSAGE.name,
         )
+
+        fun load(p: Prefs): AudioSettings {
+            val _ = p.migrateLegacyImUiSoundSettingsOnce(
+                legacyEffectName = UiSoundEffect.IM_RECEIVED.name,
+                splitEffectNames = LEGACY_IM_SPLIT_EFFECT_NAMES,
+            )
+            return AudioSettings(
+                masterMuted = p.masterMuted,
+                masterVolume = p.masterVolume,
+                soundOn = p.soundOn,
+                soundVolume = p.soundVolume,
+                musicOn = p.musicOn,
+                musicVolume = p.musicVolume,
+                mediaOn = p.mediaOn,
+                mediaVolume = p.mediaVolume,
+                mediaFilterEnabled = p.mediaFilterEnabled,
+                uiSoundsOn = p.uiSoundsOn,
+                uiSoundsVolume = p.uiSoundsVolume,
+                chatSoundsOn = p.uiSoundsChatOn,
+                imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
+                inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
+                worldEventSoundsOn = p.uiSoundsWorldEventsOn,
+                damageAlertSoundOn = p.damageAlertSoundOn,
+                healthReductionThreshold = p.healthReductionThreshold,
+                cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
+                mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
+                    UiSoundEffect.entries.firstOrNull { it.name == name }
+                },
+                customUiSoundUuids = buildMap {
+                    for ((name, rawUuid) in p.uiSoundCustomUuids) {
+                        val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
+                        val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
+                        put(effect, uuid)
+                    }
+                },
+                moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
+                uiInteractionSoundsOn = p.uiInteractionSoundsOn,
+                uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
+                earsAtCamera = p.earsAtCamera,
+                headTrackedSpatialAudio = p.headTrackedSpatialAudio,
+                environmentAcousticsEnabled = p.environmentAcousticsEnabled,
+                rolloffFactor = p.audioRolloffFactor,
+                underwaterRolloffFactor = p.audioUnderwaterRolloffFactor,
+                dopplerFactor = p.audioDopplerFactor,
+                soundRadarMode = p.soundRadarMode,
+                spokenReadoutEnabled = p.spokenReadoutEnabled,
+                spokenReadoutVolume = p.spokenReadoutVolume,
+                spokenReadoutRate = p.spokenReadoutRate,
+                spokenReadoutHeadsetOnly = p.spokenReadoutHeadsetOnly,
+                spokenReadoutLocalChat = p.spokenReadoutLocalChat,
+                spokenReadoutPrivateIm = p.spokenReadoutPrivateIm,
+                spokenReadoutGroupChat = p.spokenReadoutGroupChat,
+                spokenReadoutRadarAlerts = p.spokenReadoutRadarAlerts,
+                spokenReadoutScriptDialogs = p.spokenReadoutScriptDialogs,
+            )
+        }
     }
 }

@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -347,7 +348,7 @@ class AvatarRenderSettingsComposeRobolectricTest {
             assertEquals(25, host.maxNonImpostorAvatars.value)
         } finally {
             host.latestWorldStats.value = WorldStats()
-            host.setMaxNonImpostorAvatars(app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
+            host.setMaxNonImpostorAvatars(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
         }
     }
 }

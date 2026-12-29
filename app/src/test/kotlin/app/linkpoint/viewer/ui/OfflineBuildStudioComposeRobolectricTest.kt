@@ -2333,8 +2333,8 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.waitForIdle()
         val uuidField = composeRule.onNodeWithTag("build_pbr_base_uuid")
         val _ = uuidField.performScrollTo()
-        val _ = uuidField.performTextClearance()
-        val _ = uuidField.performTextInput(syntheticLocalUuid.toString())
+        uuidField.performTextClearance()
+        uuidField.performTextInput(syntheticLocalUuid.toString())
         val _ = composeRule.onNodeWithTag("build_pbr_apply_material").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -2346,8 +2346,8 @@ class OfflineBuildStudioComposeRobolectricTest {
         // Applying a valid non-local material UUID succeeds and unlocks PBR surface overrides and texture slot Browse
         val validMaterialUuid = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
         val _ = uuidField.performScrollTo()
-        val _ = uuidField.performTextClearance()
-        val _ = uuidField.performTextInput(validMaterialUuid.toString())
+        uuidField.performTextClearance()
+        uuidField.performTextInput(validMaterialUuid.toString())
         val _ = composeRule.onNodeWithTag("build_pbr_apply_material").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -2374,7 +2374,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertTrue(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_TEXTURE))
         assertFalse(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_MATERIAL))
 
-        val textureStore = StudioLocalAssetStore()
+        val textureStore = StudioLocalAssetStore(java.io.File(app.cacheDir, "offline_asset_picker_test_${System.nanoTime()}"))
         val unsupportedMsg = app.getString(R.string.offline_build_asset_picker_textures_only)
         var currentRequest by mutableStateOf<OfflineAssetPickerRequest?>(
             OfflineAssetPickerRequest(
