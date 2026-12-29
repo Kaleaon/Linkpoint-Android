@@ -308,6 +308,12 @@ class AreaSearchPanelBehaviorTest {
         assertNull(parseOptionalDistanceMeters("Infinity"))
         assertEquals(0f, parseOptionalDistanceMeters("0")!!, 0.001f)
         assertEquals(12.5f, parseOptionalDistanceMeters(" 12.5 ")!!, 0.001f)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1,5", java.util.Locale.GERMANY)!!, 0.001f)
+        assertEquals(1.5f, parseOptionalDistanceMeters("1.5", java.util.Locale.US)!!, 0.001f)
+        assertEquals("1,5", sanitizeDistanceInput("1,5", java.util.Locale.GERMANY))
+        assertEquals("1.5", sanitizeDistanceInput("1.5", java.util.Locale.US))
+        assertEquals("1,52", sanitizeDistanceInput("1,5.2m", java.util.Locale.GERMANY))
+        assertEquals("12.59", sanitizeDistanceInput("-12.5,9", java.util.Locale.US))
 
         val selfId = UUID(50L, 1L)
         val objA = AreaSearchItem(

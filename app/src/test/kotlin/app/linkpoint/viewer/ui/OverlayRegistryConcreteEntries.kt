@@ -3,17 +3,25 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -30,6 +38,8 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
@@ -51,14 +61,19 @@ import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
 import app.linkpoint.core.model.RegionDebugConsoleState
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.KeyframeAnim
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
+import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -85,9 +100,14 @@ import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.PreTeleportRequest
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -96,6 +116,7 @@ import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensScanState
 import app.linkpoint.viewer.lens.VisualLensSourceKind
@@ -109,6 +130,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheetContent
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import app.linkpoint.viewer.ui.lens.VisualLensSheet
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
@@ -118,10 +140,19 @@ import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
 private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): ConcreteOverlayEntry = ConcreteOverlayEntry(
@@ -3454,6 +3485,625 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     host = host,
                     url = "https://example.invalid/parcel-stream.mp4",
                     volume = 0.75f,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 147. Hud2dSnapGridOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_2d_snap_grid_overlay",
+            displayName = "HUD 2D Snap Grid Overlay",
+            relativeFilePath = "Hud2dSnapGridOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_2d_snap_grid_overlay",
+            content = { _ ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = HudOverlayLayoutSettings(),
+                        activeDragGuide = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Hud2dLayoutEditBanner(
+                        hasCustomPositions = true,
+                        onResetLayout = {},
+                        onDone = {},
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(12.dp),
+                    )
+                }
+            },
+        ),
+        // 148. HudMacroStripOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_macro_strip_overlay",
+            displayName = "HUD Macro Strip Overlay",
+            relativeFilePath = "HudMacroStripOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_macro_strip_overlay",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    HudMacroStripOverlay(
+                        macros = listOf(
+                            HudTapMacro(
+                                id = "macro_ao_stand",
+                                label = "Stand",
+                                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000901")),
+                                hudLabel = "Vista AO",
+                            ),
+                            HudTapMacro(
+                                id = "macro_dance",
+                                label = "Dance",
+                                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000902")),
+                                hudLabel = "Dance HUD",
+                            ),
+                        ),
+                        canShowHuds = true,
+                        recordModeEnabled = false,
+                        onTriggerMacro = {},
+                        onToggleRecordMode = {},
+                        onCollapse = {},
+                    )
+                }
+            },
+        ),
+        // 149. HudPrecisionLoupeOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_precision_loupe_overlay",
+            displayName = "HUD Precision Loupe Overlay",
+            relativeFilePath = "HudPrecisionLoupeOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_precision_loupe_overlay",
+            content = { _ ->
+                val sampleBitmap = remember {
+                    Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                }
+                HudPrecisionLoupeOverlay(
+                    snapshotBitmap = sampleBitmap,
+                    reticleX = 0.5f,
+                    reticleY = 0.5f,
+                    pinOnRelease = false,
+                    onTogglePinOnRelease = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
+        // 150. LoginStartupOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "login_startup_overlay",
+            displayName = "Login Startup Overlay",
+            relativeFilePath = "LoginStartupOverlay.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "login_startup_overlay",
+            content = { host ->
+                LoginStartupOverlay(
+                    host = host,
+                    startupOverlay = StartupOverlay.OFFLINE_HUB,
+                    gridKey = "secondlife",
+                    name = "Test Resident",
+                    onBack = {},
+                    onNavigateOverlay = {},
+                    onOpenDiagnosticsFromDev = {},
+                    onOpenMcpFromDev = {},
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            },
+        ),
+        // 151. LookCompareOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "look_compare_overlay",
+            displayName = "Look Compare Overlay",
+            relativeFilePath = "LookCompareOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "look_compare_overlay",
+            content = { _ ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ViewportLookCompareOverlay(
+                        visible = true,
+                        splitRatio = 0.5f,
+                        beforeLabel = "Original",
+                        onSplitRatioChange = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    PhototoolsLookCompareBar(
+                        comparison = CinematicLookComparisonState(splitWipeEnabled = true),
+                        compareEnabled = true,
+                        liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                        onBypassChange = {},
+                        onSplitWipeToggle = {},
+                        onTogglePinReference = {},
+                        onResetLook = {},
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(12.dp),
+                    )
+                }
+            },
+        ),
+        // 152. SoundRadarOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "sound_radar_overlay",
+            displayName = "Sound Radar Overlay",
+            relativeFilePath = "SoundRadarOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "sound_radar_overlay",
+            content = { _ ->
+                val blipsFlow = remember {
+                    MutableStateFlow(
+                        listOf(
+                            SoundRadarBlip(
+                                id = "blip_voice_1",
+                                kind = SoundRadarBlipKind.VOICE,
+                                azimuthRad = 0.4f,
+                                elevationRad = 0f,
+                                distanceMeters = 8.5f,
+                                intensity = 0.85f,
+                                label = "Maren Resident",
+                            ),
+                            SoundRadarBlip(
+                                id = "blip_obj_1",
+                                kind = SoundRadarBlipKind.OBJECT_SOUND,
+                                azimuthRad = -1.2f,
+                                elevationRad = 0.1f,
+                                distanceMeters = 14.0f,
+                                intensity = 0.55f,
+                                label = "Plaza Fountain",
+                            ),
+                        ),
+                    )
+                }
+                SoundRadarOverlay(
+                    blipsFlow = blipsFlow,
+                    visible = true,
+                    hudTopClearance = 56.dp,
+                    hudBottomClearance = 72.dp,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
+        // 153. WorldCameraPassthroughOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_camera_passthrough_overlay",
+            displayName = "World Camera Passthrough Overlay",
+            relativeFilePath = "WorldCameraPassthroughOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_camera_passthrough_overlay",
+            content = { _ ->
+                WorldCameraPassthroughOverlay(
+                    state = CameraPassthroughState(requested = true, active = true),
+                    notice = null,
+                    captureMode = PhototoolsCaptureMode.PHOTO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
+        // 154. WorldInlineSubViewOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_inline_sub_view_overlay",
+            displayName = "World Inline Sub-View Overlay",
+            relativeFilePath = "WorldInlineSubViewOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_inline_sub_view_overlay",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    WorldInlineSubViewOverlay(
+                        worldSubView = "camera",
+                        camMode = CameraMode.ORBIT,
+                        drawDistanceMeters = 128f,
+                        qualityPreset = GraphicsPreset.MID,
+                        frameRateCap = FrameRateCap.FPS_60,
+                        shadowDetail = 2,
+                        batterySaverEnabled = false,
+                        onSelectSubView = {},
+                        onSnapFront = {},
+                        onSelectOrbit = {},
+                        onSelectMouselook = {},
+                        onCycleDrawDistance = {},
+                        onCycleQuality = {},
+                        onCycleFrameRateCap = {},
+                        onCycleShadowDetail = {},
+                        onToggleBatterySaver = {},
+                    )
+                }
+            },
+        ),
+        // 155. WorldLagMeterOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_lag_meter_overlay",
+            displayName = "World Lag Meter Overlay",
+            relativeFilePath = "WorldLagMeterOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_lag_meter_overlay",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    WorldLagMeterOverlay(
+                        worldStats = WorldStats(fps = 58, drawn = 142, objectsInRegion = 320, vramUsedMb = 180),
+                        simTelemetry = SimTelemetry(
+                            simFps = 44.8f,
+                            timeDilation = 0.99f,
+                            physicsFps = 45.0f,
+                            pingRttMs = 42L,
+                            packetLossRatio = 0.002f,
+                            updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        ),
+                        regionName = "Ahern",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = true,
+                        nowMsOverride = OverlayFixtureFactory.BASE_EPOCH_MS + 1_000L,
+                    )
+                }
+            },
+        ),
+        // 156. WorldMinimapOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_minimap_overlay",
+            displayName = "World Minimap Overlay",
+            relativeFilePath = "WorldMinimapOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_minimap_overlay",
+            content = { _ ->
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    val isCompactHeight = maxHeight < 480.dp
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 24f),
+                        selfId = UUID.fromString("00000000-0000-0000-0000-000000000101"),
+                        cameraYawRad = 0f,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        compact = isCompactHeight,
+                        showHintLine = !isCompactHeight,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            },
+        ),
+        // 157. WorldPerformanceOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_performance_overlay",
+            displayName = "World Performance Overlay",
+            relativeFilePath = "WorldPerformanceOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_performance_overlay",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    WorldPerformanceMonitorOverlay(
+                        stats = WorldStats(fps = 60, drawn = 180, objectsInRegion = 420, vramUsedMb = 210),
+                        vramBudgetMb = 512,
+                        preloadTelemetry = PredictivePreloadTelemetry(),
+                        diagnosticHudEnabled = true,
+                        onDisableOverlay = {},
+                    )
+                }
+            },
+        ),
+        // 158. WorldStatsOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_stats_overlay",
+            displayName = "World Stats Overlay",
+            relativeFilePath = "WorldStatsOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_stats_overlay",
+            content = { _ ->
+                val statsFlow = remember {
+                    MutableStateFlow(WorldStats(fps = 59, drawn = 160, objectsInRegion = 380, vramUsedMb = 195))
+                }
+                val preloadFlow = remember { MutableStateFlow(PredictivePreloadTelemetry()) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = true,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = true,
+                        onDisablePerfMonitor = {},
+                        regionName = "Ahern",
+                    )
+                }
+            },
+        ),
+        // 159. lens/VisualLensCropOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "visual_lens_crop_overlay",
+            displayName = "Visual Lens Crop Overlay",
+            relativeFilePath = "lens/VisualLensCropOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "visual_lens_crop_overlay",
+            content = { _ ->
+                val sampleImage: ImageBitmap = remember {
+                    Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).asImageBitmap()
+                }
+                VisualLensCropOverlay(
+                    snapshotImage = sampleImage,
+                    cropRect = NormalizedCropRect(0.2f, 0.2f, 0.8f, 0.8f),
+                    onCropChange = {},
+                    onConfirmScan = {},
+                    onRecapture = {},
+                    onCancel = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
+        // 160. PlacesDrawerModalOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "places_drawer_modal_overlay",
+            displayName = "Places Drawer Modal Overlay",
+            relativeFilePath = "PlacesDrawerModalOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "places_drawer_overlay",
+            content = { _ ->
+                PlacesDrawerModalOverlay(
+                    placesTitle = "Places",
+                    isFullWidth = false,
+                    onDismiss = {},
+                ) { _ ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Places",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "Ahern Plaza — 128, 128, 24",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            },
+        ),
+        // 161. WorldHudTopOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_hud_top_overlay",
+            displayName = "World HUD Top Overlay",
+            relativeFilePath = "WorldHudTopOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_screen_hud_root",
+            content = { host ->
+                val selection = remember(host) { FakeWorldRenderEngine() to RenderBackendStatus() }
+                WorldScreenHudTestHost(
+                    host = host,
+                    selection = selection,
+                )
+            },
+        ),
+        // 162. WorldHudBottomControlsOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_hud_bottom_controls_overlay",
+            displayName = "World HUD Bottom Controls Overlay",
+            relativeFilePath = "WorldHudBottomControlsOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_screen_hud_root",
+            content = { host ->
+                val selection = remember(host) { FakeWorldRenderEngine() to RenderBackendStatus() }
+                WorldScreenHudTestHost(
+                    host = host,
+                    selection = selection,
+                )
+            },
+        ),
+        // 163. WorldMovementPadOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_movement_pad_overlay",
+            displayName = "World Movement Pad Overlay",
+            relativeFilePath = "WorldMovementPadOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_movement_pad_overlay",
+            content = { host ->
+                val fwdInteraction = remember { MutableInteractionSource() }
+                val leftInteraction = remember { MutableInteractionSource() }
+                val rightInteraction = remember { MutableInteractionSource() }
+                val backInteraction = remember { MutableInteractionSource() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldMovementPadOverlay(
+                        host = host,
+                        isConnected = true,
+                        bottomSlots = WorldHudBottomSlots(
+                            movementPadAlignment = Alignment.BottomStart,
+                            movementPadHorizontalAlignment = Alignment.Start,
+                            camFlyAlignment = Alignment.BottomEnd,
+                            camFlyHorizontalAlignment = Alignment.End,
+                            autoHideWhenIdle = false,
+                        ),
+                        extraHudPadH = 8.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 16.dp,
+                        hudEditLayoutMode = false,
+                        hardwareInputEnabled = false,
+                        chatMiniFeedExpanded = false,
+                        movementPadRevealed = true,
+                        onMovementPadRevealedChange = {},
+                        movementControlStyle = MovementControlStyle.DPAD,
+                        camMode = CameraMode.ORBIT,
+                        alwaysRun = false,
+                        rlvaCanAlwaysRun = true,
+                        hapticsEnabled = false,
+                        joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                        isNarrowActionStack = false,
+                        joystickDiameter = 112.dp,
+                        dpadButtonSize = 48.dp,
+                        movementButtonSize = 48.dp,
+                        movementSpacing = 6.dp,
+                        onTouchJoystickStateChange = {},
+                        onPulseForwardStep = {},
+                        onPulseTurnStep = {},
+                        onPulseStrafeStep = {},
+                        fwdInteraction = fwdInteraction,
+                        leftInteraction = leftInteraction,
+                        rightInteraction = rightInteraction,
+                        backInteraction = backInteraction,
+                        onSizeChanged = { _, _ -> },
+                    )
+                }
+            },
+        ),
+        // 164. GriefGuardOverlays.kt#GriefGuardHudBanner
+        ConcreteOverlayEntry(
+            surfaceId = "grief_guard_hud_banner",
+            displayName = "Grief Guard HUD Banner",
+            relativeFilePath = "GriefGuardOverlays.kt",
+            composableSymbol = "GriefGuardHudBanner",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_grief_guard_banner",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = true),
+                        griefGuardState = GriefGuardState(),
+                        onOpenQuarantineTray = {},
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = {},
+                        onDismissBanner = {},
+                    )
+                }
+            },
+        ),
+        // 165. McpHudOverlays.kt#McpHudKillSwitchChip
+        ConcreteOverlayEntry(
+            surfaceId = "mcp_hud_kill_switch_chip",
+            displayName = "MCP HUD Kill Switch Chip",
+            relativeFilePath = "McpHudOverlays.kt",
+            composableSymbol = "McpHudKillSwitchChip",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "mcp_hud_kill_switch_chip",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    McpHudKillSwitchChip(
+                        killSwitchEngaged = false,
+                        pendingCount = 2,
+                        onKillSwitch = {},
+                        onOpenCenter = {},
+                    )
+                }
+            },
+        ),
+        // 166. McpHudOverlays.kt#McpApprovalOverlayCard
+        ConcreteOverlayEntry(
+            surfaceId = "mcp_approval_overlay_card",
+            displayName = "MCP Approval Overlay Card",
+            relativeFilePath = "McpHudOverlays.kt",
+            composableSymbol = "McpApprovalOverlayCard",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "mcp_approval_card",
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    McpApprovalOverlayCard(
+                        pending = McpPendingApproval(
+                            id = "mcp_req_001",
+                            clientName = "Claude Desktop",
+                            toolName = "teleport_to_region",
+                            toolTitle = "Teleport to Ahern",
+                            category = McpToolCategory.entries.first(),
+                            argumentsSummary = "region=Ahern, x=128, y=128, z=24",
+                            createdAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            expiresAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 60_000L,
+                            canApproveForSession = true,
+                        ),
+                        queueCount = 1,
+                        onDecision = { _, _ -> },
+                        onKillSwitch = {},
+                        onExtend = {},
+                    )
+                }
+            },
+        ),
+        // 167. WorldTheaterAndSnapshotOverlays.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_theater_and_snapshot_overlays",
+            displayName = "World Theater and Snapshot Overlays",
+            relativeFilePath = "WorldTheaterAndSnapshotOverlays.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_screen_hud_root",
+            content = { host ->
+                val selection = remember(host) { FakeWorldRenderEngine() to RenderBackendStatus() }
+                WorldScreenHudTestHost(
+                    host = host,
+                    selection = selection,
+                )
+            },
+        ),
+        // 168. InventoryLinkManagerPickerSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_link_manager_picker_sheet",
+            displayName = "Inventory Link Manager Picker Sheet",
+            relativeFilePath = "InventoryLinkManagerPickerSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "link_manager_item_picker_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                LinkManagerItemPickerSheet(
+                    inv = host.session.inventory.value,
+                    title = "Pick Inventory Item",
+                    allowLinks = true,
+                    excludeItemId = null,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    onSelect = {},
                     onDismiss = {},
                 )
             },
