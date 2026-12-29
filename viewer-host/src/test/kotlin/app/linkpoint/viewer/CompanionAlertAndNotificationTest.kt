@@ -1507,7 +1507,7 @@ class CompanionAlertAndNotificationTest {
             ),
         )
         assertEquals(3, playedCompanionEffects.size)
-        assertEquals(scopeAlt to UiSoundEffect.IM_RECEIVED, playedCompanionEffects[2])
+        assertEquals(scopeAlt to UiSoundEffect.VIP_FRIEND_IM, playedCompanionEffects[2])
         assertEquals(2, spokenTexts.size)
         assertTrue(spokenTexts[1].contains("VIP breakthrough spoken and chimed"))
     }

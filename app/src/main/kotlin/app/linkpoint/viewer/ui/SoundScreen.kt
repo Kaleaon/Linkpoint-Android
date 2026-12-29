@@ -44,13 +44,14 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.model.MediaState
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
-import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -519,15 +520,44 @@ fun SoundScreen(host: ViewerHost) {
                             ThemedHorizontalDivider()
                             ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
                             val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
-                            val chatToneSilent = Prefs.isSilentNotificationTone(
-                                notificationToneUris[BackgroundNotificationChannel.LOCAL_CHAT],
+                            val parentMutedLabel = stringResource(R.string.sound_ui_source_parent_muted)
+                            val eventMutedLabel = stringResource(R.string.sound_ui_source_muted)
+                            val chatPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.CHAT_MESSAGE,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
                             )
-                            val imToneSilent = Prefs.isSilentNotificationTone(
-                                notificationToneUris[BackgroundNotificationChannel.PRIVATE_IM],
+                            val imPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.IM_RECEIVED,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
                             )
-                            val offerToneSilent = Prefs.isSilentNotificationTone(
-                                notificationToneUris[BackgroundNotificationChannel.INVENTORY_OFFERS],
+                            val offerPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.OFFER_RECEIVED,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
                             )
+                            val paymentPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.MONEY_INCREASE,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
+                            )
+                            val teleportPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.TELEPORT,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
+                            )
+                            val shutterPreviewState = UiSoundRowEffectiveState.resolve(
+                                effect = UiSoundEffect.SNAPSHOT_SHUTTER,
+                                settings = cfg,
+                                notificationToneUris = notificationToneUris,
+                            )
+                            fun previewChipStateDescription(state: UiSoundRowEffectiveState): String? = when (state.source) {
+                                UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE -> silentToneLabel
+                                UiSoundEffectiveSource.PARENT_MUTED -> parentMutedLabel
+                                UiSoundEffectiveSource.EVENT_MUTED -> eventMutedLabel
+                                else -> null
+                            }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -535,70 +565,73 @@ fun SoundScreen(host: ViewerHost) {
                             ) {
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_chat),
-                                    icon = if (chatToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
+                                    icon = if (chatPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE)
                                     },
-                                    enabled = cfg.effectiveUiOn && !chatToneSilent,
-                                    stateDescription = if (chatToneSilent) silentToneLabel else null,
+                                    enabled = chatPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(chatPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_chat"),
                                 )
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_im),
-                                    icon = if (imToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
+                                    icon = if (imPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)
                                     },
-                                    enabled = cfg.effectiveUiOn && !imToneSilent,
-                                    stateDescription = if (imToneSilent) silentToneLabel else null,
+                                    enabled = imPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(imPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_im"),
                                 )
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_offer),
-                                    icon = if (offerToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
+                                    icon = if (offerPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED)
                                     },
-                                    enabled = cfg.effectiveUiOn && !offerToneSilent,
-                                    stateDescription = if (offerToneSilent) silentToneLabel else null,
+                                    enabled = offerPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(offerPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_offer"),
                                 )
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_payment),
-                                    icon = LinkpointIcons.Media.Play,
+                                    icon = if (paymentPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.MONEY_INCREASE)
                                     },
-                                    enabled = cfg.effectiveUiOn,
+                                    enabled = paymentPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(paymentPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_payment"),
                                 )
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_teleport),
-                                    icon = LinkpointIcons.Media.Play,
+                                    icon = if (teleportPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.TELEPORT)
                                     },
-                                    enabled = cfg.effectiveUiOn,
+                                    enabled = teleportPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(teleportPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_tp"),
                                 )
                                 ThemedChip(
                                     label = stringResource(R.string.sound_ui_preview_shutter),
-                                    icon = LinkpointIcons.Media.Play,
+                                    icon = if (shutterPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                                     onClick = {
                                         host.stopNotificationTonePreview()
                                         host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER)
                                     },
-                                    enabled = cfg.effectiveUiOn,
+                                    enabled = shutterPreviewState.canPreview,
+                                    stateDescription = previewChipStateDescription(shutterPreviewState),
                                     playInteractionSound = false,
                                     modifier = Modifier.testTag("sound_test_shutter"),
                                 )

@@ -122,7 +122,7 @@ object AlertEventClassifier {
         }
         if (isVipIm) {
             return AlertClassification(
-                soundEffect = UiSoundEffect.IM_RECEIVED,
+                soundEffect = UiSoundEffect.VIP_FRIEND_IM,
                 backgroundChannel = AlertBackgroundChannel.VIP_FRIEND_IM,
                 senderId = senderId,
                 respectDoNotDisturb = false,
@@ -149,7 +149,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.GROUP_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
             senderId = entry.fromId,
             priority = AlertPriority.NORMAL,
@@ -172,7 +172,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
             senderId = entry.fromId,
             priority = AlertPriority.HIGH,

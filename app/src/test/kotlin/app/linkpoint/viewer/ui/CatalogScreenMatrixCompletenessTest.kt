@@ -558,9 +558,10 @@ class CatalogScreenMatrixCompletenessTest {
         val CANONICAL_SCREEN_FILE_TO_CATALOG_IDS: Map<String, List<String>> = mapOf(
             "BlockedListScreen.kt" to listOf("mute_list"),
             "ChatScreen.kt" to listOf("chat"),
+            "GridConsoleScreen.kt" to listOf("grid_console"),
             "GridSearchScreen.kt" to listOf("search"),
             "GroupsScreen.kt" to listOf("groups"),
-            "InfoScreens.kt" to listOf("notices", "transactions", "grid_console"),
+            "InfoScreens.kt" to listOf("notices", "transactions"),
             "InventoryScreen.kt" to listOf("inventory"),
             "LoginScreen.kt" to listOf("login"),
             "MapScreen.kt" to listOf("map"),

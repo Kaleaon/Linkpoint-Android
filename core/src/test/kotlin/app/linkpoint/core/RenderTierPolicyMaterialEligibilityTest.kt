@@ -15,6 +15,7 @@ class RenderTierPolicyMaterialEligibilityTest {
         "weather_precip",
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
     )
@@ -35,6 +36,7 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_MIRROR))
@@ -148,6 +150,7 @@ class RenderTierPolicyMaterialEligibilityTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
