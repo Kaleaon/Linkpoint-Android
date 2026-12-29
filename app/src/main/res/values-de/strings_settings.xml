@@ -3255,6 +3255,7 @@
     <string name="sound_ui_source_default_chime">Standardton</string>
     <string name="sound_ui_source_muted">Stummgeschaltet</string>
     <string name="sound_ui_source_parent_muted">Durch Kategorie stummgeschaltet</string>
+    <string name="sound_ui_source_silent_notification_tone">Stummer Benachrichtigungston</string>
     <string name="sound_ui_uuid_error_malformed">Gültige 36-stellige UUID eingeben</string>
     <string name="sound_ui_uuid_error_sentinel">Null- oder Platzhalter-UUIDs können nicht als UI-Klänge verwendet werden</string>
     <string name="sound_ui_uuid_field_label">Klang-Asset-UUID</string>
