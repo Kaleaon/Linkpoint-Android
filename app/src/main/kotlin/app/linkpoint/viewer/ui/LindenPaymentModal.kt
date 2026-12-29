@@ -145,6 +145,9 @@ fun LindenPaymentModal(
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -783,6 +786,9 @@ internal fun BalanceAndPaymentsDialogContent(
     val balanceReplySeq by session.balanceReplySequence.collectAsStateWithLifecycle()
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val context = LocalContext.current
 

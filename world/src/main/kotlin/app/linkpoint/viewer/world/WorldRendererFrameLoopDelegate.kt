@@ -224,6 +224,7 @@ internal class WorldRendererFrameLoopDelegate(
 
     private fun setScreenOverlayLayerEnabled(enabled: Boolean) {
         with(host) {
+            if (!enabled) _visionSphere3dDepthActive.value = false
             if (screenOverlayLayerEnabled == enabled) return
             screenOverlayLayerEnabled = enabled
             view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
@@ -501,7 +502,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = extAspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -912,15 +913,12 @@ internal class WorldRendererFrameLoopDelegate(
                     moderateLoad = moderateLoad,
                 )
 
-            val particleSoftDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
-                postProcessingSupported &&
-                sceneDepthPass.hasViewportSize &&
-                shouldEnableParticleSoftDepthFade(
-                    deviceTier = deviceTier,
-                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
-                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                    hasSceneDepthTexture = true,
-                )
+            val particleSoftDepthAllowed = visionSphereOverlay.resolveSoftDepthAllowed(
+                host = host,
+                hasActiveParticles = hasActiveParticlesThisFrame,
+                effectiveBatterySaver = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+            )
             // Reserve no duplicate depth pass when refraction can redraw. If its optional
             // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
@@ -1109,6 +1107,8 @@ internal class WorldRendererFrameLoopDelegate(
                     hasActiveParticles = hasActiveParticlesThisFrame,
                     hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                    hasBoundVisionSphereSceneDepthTexture = visionSphereOverlay.hasBoundSceneDepth,
+                    hasActiveVisionSphere = visionSphereOverlay.isActive,
                 )
             ) {
                 // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
@@ -1199,11 +1199,16 @@ internal class WorldRendererFrameLoopDelegate(
                             if (params.isMirror) continue
                             val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
                             if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
-                            val probeWeight = if (candidateObj.localId == cameraProbeId) {
-                                ibl.specularCrossFadeWeight
-                            } else {
-                                1f
-                            }
+                            val isCameraProbe = candidateObj.localId == cameraProbeId
+                            val useNativeIbl = LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                                isCameraProbe = isCameraProbe,
+                                iblInstalled = ibl.installed,
+                                boundReflectionsMatchesProbe = ibl.boundReflections === readyProbe.texture,
+                                isReflectionsTransitioning = ibl.isReflectionsTransitioning,
+                                probeHasSh = readyProbe.shIrradiance != null,
+                                isUsingLocalProbeSh = ibl.isUsingLocalProbeSh,
+                            )
+                            val probeWeight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight()
                             val probeIblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(skyProbeScale, params.ambiance)
                             val probeDiffuseSh = LocalBoxProbeBindingLogic.resolveScaledProbeDiffuseSh(
                                 readyProbe.shIrradiance,
@@ -1227,6 +1232,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 iblIntensity = probeIblIntensity,
                                 weight = probeWeight,
                                 isSphere = !params.isBox,
+                                useNativeIbl = useNativeIbl,
                                 diffuseSh12 = probeDiffuseSh,
                             )
                             val _ = boundProbeIds.add(candidateObj.localId)
@@ -1413,13 +1419,13 @@ internal class WorldRendererFrameLoopDelegate(
                             sceneDepthPass.depthTexture != null &&
                             FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                         hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                        hasActiveVisionSphere = visionSphereOverlay.isActive,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
-                        bindParticleSceneDepthMap(null)
-                        bindGodRaysSceneDepthMap(null)
+                        visionSphereOverlay.unbindAllSceneDepthConsumers(host)
                         renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
@@ -1437,8 +1443,7 @@ internal class WorldRendererFrameLoopDelegate(
                         refractionDepthTexture = refractionPass.depthTexture,
                         sceneDepthTexture = sceneDepthPass.depthTexture,
                     )
-                    bindParticleSceneDepthMap(nextParticleDepth)
-                    bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
+                    visionSphereOverlay.syncMainViewSceneDepth(host, nextParticleDepth)
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }
@@ -1873,7 +1878,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 renderer.endFrame()
                             }
                             drainDeferredTrimReclaimSkipFrameIfNeeded()
-                            textureDestroyer.onFrameCompleted()
+                            completePostFrameDeferredDestruction()
                         }
                     }
                 } else if (swapChainCoordinator.headlessSwapChain != null) {
@@ -2323,7 +2328,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = aspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,

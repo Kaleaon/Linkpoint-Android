@@ -626,8 +626,15 @@ internal fun GroupDetailView(
                     )
 
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("group_detail_list"),
-                        contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("group_detail_list"),
+                        contentPadding = if (foldBottomActionsIntoList) {
+                            LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom()
+                        } else {
+                            LocalLinkpointLook.current.densityTokens.screenContentPadding
+                        },
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         when (activeTab) {

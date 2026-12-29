@@ -453,6 +453,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     lastEnvSyncNanos = 0L
     lastInteriorSyncNanos = 0L
     lastStructuralVersion = -1L
+    lastJellyDollStateVersion = -1L
     renderScaleController.reset()
     syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
     renderScaleDirty = true
@@ -571,7 +572,14 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     val makeCurrentStartNs = System.nanoTime()
     when (val makeCurrentStatus = glContext.makeCurrentWindowStatus()) {
-        GlesEglStatus.OK -> Unit
+        GlesEglStatus.OK -> {
+            val _ = glContext.setSwapInterval(
+                GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
+                    decision = decision,
+                    supportsPresentationTime = glContext.supportsPresentationTime,
+                ),
+            )
+        }
 
         GlesEglStatus.CONTEXT_LOST -> {
             handleContextLost()
@@ -811,6 +819,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
+    val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
@@ -824,6 +833,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,
         waterPrimGeometryBytes = waterPrimRenderer.estimatedGeometryBytes,
         parcelOverlayGeometryBytes = parcelOverlayRenderer.estimatedGeometryBytes,
+        physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
@@ -925,12 +935,6 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
     }
     if (syncResult.vsyncDirty) {
         presentationPacing.onVSyncDecisionChanged(syncResult.decision)
-        val _ = glContext.setSwapInterval(
-            GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
-                decision = syncResult.decision,
-                supportsPresentationTime = glContext.supportsPresentationTime,
-            ),
-        )
         applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
         performanceHintController.updateTargetFps(syncResult.decision.targetFps)
         stats = stats.copy(

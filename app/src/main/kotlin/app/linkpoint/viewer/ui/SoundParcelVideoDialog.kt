@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -49,13 +52,14 @@ internal fun ParcelVideoPlayerDialog(
     url: String,
     volume: Float,
     onDismiss: () -> Unit,
+    initialErrorMessage: String? = null,
 ) {
     val ctx = LocalContext.current
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
     val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
-    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
-        mutableStateOf<String?>(null)
+    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration, initialErrorMessage) {
+        mutableStateOf(initialErrorMessage)
     }
     LaunchedEffect(Unit) {
         host.castCoordinator.initializeIfAvailable()
@@ -185,23 +189,38 @@ internal fun ParcelVideoPlayerDialog(
                 testTagPrefix = "parcel_video_cast_strip",
             )
         } else {
-            AndroidView(
-                factory = { context ->
-                    PlayerView(context).apply {
-                        player = exo
-                        useController = true
-                    }
-                },
-                update = { view ->
-                    if (view.player !== exo) {
-                        view.player = exo
-                    }
-                },
-                modifier =
-                Modifier
+            BoxWithConstraints(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            )
+                    .weight(1f, fill = false)
+                    .testTag("parcel_video_player_container"),
+                contentAlignment = Alignment.Center,
+            ) {
+                val aspectRatio = 16f / 9f
+                val boundedWidth = if (constraints.hasBoundedHeight && maxHeight > 0.dp) {
+                    minOf(maxWidth, maxHeight * aspectRatio)
+                } else {
+                    maxWidth
+                }
+                AndroidView(
+                    factory = { context ->
+                        PlayerView(context).apply {
+                            player = exo
+                            useController = true
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== exo) {
+                            view.player = exo
+                        }
+                    },
+                    modifier =
+                    Modifier
+                        .width(boundedWidth)
+                        .aspectRatio(aspectRatio)
+                        .testTag("parcel_video_player_view"),
+                )
+            }
         }
     }
 }

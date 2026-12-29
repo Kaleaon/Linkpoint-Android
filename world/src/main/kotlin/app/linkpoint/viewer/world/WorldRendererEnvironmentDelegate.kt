@@ -92,6 +92,7 @@ internal class WorldRendererEnvironmentDelegate(
             }
             if (depthTexture == null) {
                 environmentRenderer.bindGodRaysSceneDepthMap(null)
+                visionSphereOverlay.bindSceneDepthMap(null)
             }
         }
     }
@@ -1060,12 +1061,13 @@ internal class WorldRendererEnvironmentDelegate(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
+                presetLevel = currentGraphicsPreset().level,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
@@ -1359,7 +1361,7 @@ internal class WorldRendererEnvironmentDelegate(
             )
             val viewQuality = FilamentRenderPolicy.resolveViewQuality(
                 presetLevel = effectiveTier,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 deviceTier = deviceTier,
                 powerPolicy = powerPolicy,
                 dynamicResolutionActive = appliedDynamicResolutionEnabled,
@@ -1372,7 +1374,7 @@ internal class WorldRendererEnvironmentDelegate(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,

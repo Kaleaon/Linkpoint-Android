@@ -66,6 +66,10 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertIn("merge_group", on_cfg)
         self.assertIn("schedule", on_cfg)
         self.assertIn("workflow_dispatch", on_cfg)
+        dispatch_inputs = (on_cfg.get("workflow_dispatch") or {}).get("inputs") or {}
+        self.assertIn("verify_post_cutover", dispatch_inputs)
+        self.assertEqual(dispatch_inputs["verify_post_cutover"].get("type"), "boolean")
+        self.assertIs(dispatch_inputs["verify_post_cutover"].get("default"), False)
 
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
 
@@ -84,15 +88,17 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         precheck_steps = precheck.get("steps") or []
         self.assertEqual(len(precheck_steps), 1)
         precheck_step = precheck_steps[0]
-        self.assertEqual(
-            (precheck_step.get("env") or {}).get("GH_TOKEN"),
-            "${{ github.token }}",
-        )
+        precheck_env = precheck_step.get("env") or {}
+        self.assertEqual(precheck_env.get("GH_TOKEN"), "${{ github.token }}")
+        self.assertIn("VERIFY_POST_CUTOVER", precheck_env)
         precheck_run = str(precheck_step.get("run") or "")
         self.assertNotIn("${{", precheck_run)
         self.assertIn("actions/workflows", precheck_run)
         self.assertIn("dynamic/github-code-scanning/codeql", precheck_run)
         self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", precheck_run)
+        self.assertIn("VERIFY_POST_CUTOVER", precheck_run)
+        self.assertIn("actions/cache/usage", precheck_run)
+        self.assertIn("dependency-submission.yml", precheck_run)
 
         analyze = jobs["analyze"]
         analyze_needs = analyze.get("needs")
@@ -217,6 +223,117 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertEqual(missing_proc.returncode, 0, msg=missing_proc.stderr)
         self.assertEqual(missing_summary, "")
 
+    def test_codeql_post_cutover_verification_check_enforces_all_four_criteria(self) -> None:
+        wf = _load_yaml(CODEQL_WF)
+        precheck_run = str(wf["jobs"]["check-default-setup"]["steps"][0]["run"])
+
+        fake_gh_router = """#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+fixtures = json.loads(Path(os.environ["FAKE_GH_FIXTURES"]).read_text(encoding="utf-8"))
+endpoint = sys.argv[-1]
+if "/actions/workflows?" in endpoint:
+    print(json.dumps(fixtures["workflows"]))
+elif "/actions/runs?status=queued" in endpoint:
+    print(json.dumps(fixtures["queued_runs"]))
+elif "/actions/runs?status=in_progress" in endpoint:
+    print(json.dumps(fixtures["in_progress_runs"]))
+elif "/actions/cache/usage" in endpoint:
+    print(json.dumps(fixtures["cache_usage"]))
+elif "/actions/workflows/codeql.yml/runs" in endpoint:
+    print(json.dumps(fixtures["codeql_smoke"]))
+elif "/actions/workflows/dependency-submission.yml/runs" in endpoint:
+    print(json.dumps(fixtures["dep_sub_smoke"]))
+else:
+    sys.stderr.write(f"unexpected endpoint: {endpoint}\\n")
+    sys.exit(1)
+"""
+
+        def _base_fixtures() -> dict:
+            return {
+                "workflows": [
+                    {
+                        "workflows": [
+                            {"id": 1, "path": ".github/workflows/codeql.yml", "state": "active"},
+                            {"id": 2, "path": "dynamic/github-code-scanning/codeql", "state": "disabled_manually"},
+                            {"id": 3, "path": "dynamic/dependency-graph/auto-submission", "state": "disabled_manually"},
+                        ]
+                    }
+                ],
+                "queued_runs": [{"workflow_runs": [{"id": 10, "path": ".github/workflows/ci.yml"}]}],
+                "in_progress_runs": [{"workflow_runs": [{"id": 11, "path": ".github/workflows/ci.yml"}]}],
+                "cache_usage": {"active_caches_count": 8, "active_caches_size_in_bytes": 4096 * 1024 * 1024},
+                "codeql_smoke": {"workflow_runs": [{"id": 20, "conclusion": "success"}]},
+                "dep_sub_smoke": {"workflow_runs": [{"id": 21, "conclusion": "success"}]},
+            }
+
+        def _run_verify(fixtures: dict) -> tuple[subprocess.CompletedProcess[str], str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                fixtures_path = tmp_path / "fixtures.json"
+                fixtures_path.write_text(json.dumps(fixtures), encoding="utf-8")
+                summary_path = tmp_path / "summary.md"
+
+                fake_gh = tmp_path / "gh"
+                fake_gh.write_text(fake_gh_router, encoding="utf-8")
+                fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+                env = os.environ.copy()
+                env["PATH"] = f"{tmp_path}:{env.get('PATH', '')}"
+                env["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+                env["GITHUB_STEP_SUMMARY"] = str(summary_path)
+                env["FAKE_GH_FIXTURES"] = str(fixtures_path)
+                env["VERIFY_POST_CUTOVER"] = "true"
+                proc = subprocess.run(
+                    ["bash", "-c", precheck_run],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                summary = summary_path.read_text(encoding="utf-8") if summary_path.exists() else ""
+                return proc, summary
+
+        # 1. All 4 criteria met -> exit 0 and PASS table in summary.
+        ok_proc, ok_summary = _run_verify(_base_fixtures())
+        self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stdout + ok_proc.stderr)
+        self.assertIn("Post-cutover verification passed", ok_proc.stdout)
+        self.assertIn("## Post-Cutover Verification Check", ok_summary)
+        self.assertNotIn("FAIL", ok_summary)
+
+        # 2. Active dynamic/dependency-graph/auto-submission -> fail.
+        f_wf = _base_fixtures()
+        f_wf["workflows"][0]["workflows"][2]["state"] = "active"
+        wf_proc, wf_summary = _run_verify(f_wf)
+        self.assertEqual(wf_proc.returncode, 1)
+        self.assertIn("dynamic/dependency-graph/auto-submission", wf_summary)
+
+        # 3. Non-zero queued or in-progress dynamic/* run -> fail.
+        f_runs = _base_fixtures()
+        f_runs["in_progress_runs"] = [
+            {"workflow_runs": [{"id": 99, "path": "dynamic/dependency-graph/auto-submission"}]}
+        ]
+        runs_proc, runs_summary = _run_verify(f_runs)
+        self.assertEqual(runs_proc.returncode, 1)
+        self.assertIn("FAIL (0 queued, 1 in_progress)", runs_summary)
+
+        # 4. Cache usage >= 7,168 MiB -> fail.
+        f_cache = _base_fixtures()
+        f_cache["cache_usage"] = {"active_caches_count": 21, "active_caches_size_in_bytes": 7168 * 1024 * 1024}
+        cache_proc, cache_summary = _run_verify(f_cache)
+        self.assertEqual(cache_proc.returncode, 1)
+        self.assertIn("FAIL (7168 MiB >= 7,168 MiB)", cache_summary)
+
+        # 5. Missing or failed dependency-submission.yml smoke run -> fail.
+        f_smoke = _base_fixtures()
+        f_smoke["dep_sub_smoke"] = {"workflow_runs": [{"id": 21, "conclusion": "failure"}]}
+        smoke_proc, smoke_summary = _run_verify(f_smoke)
+        self.assertEqual(smoke_proc.returncode, 1)
+        self.assertIn("dependency-submission.yml=failure", smoke_summary)
+
     def test_dependency_submission_workflow_triggers_concurrency_permissions_and_cache_safety(
         self,
     ) -> None:
@@ -295,6 +412,8 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
             "state=not-configured",
             "Automatic dependency submission",
             "actions/runs/",
+            "include_in_progress",
+            "verify_post_cutover",
             "prune_actions_caches.py",
             "7,168 MiB",
         ):

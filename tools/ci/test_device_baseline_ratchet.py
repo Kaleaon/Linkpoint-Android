@@ -34,6 +34,16 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                     (False, {"benchmarks": {"renderer.rendererGpuTextureUploadDurationMs.P99": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererTextureDecodeDurationMs.P50": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererMeshDecodeDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererHudRenderDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererHudSyncDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererProjectedLabelsDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererSculptDecodeDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererGpuMediaUploadDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererEventQueuePollDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeMaterialDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeSculptMapDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeAnimationDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAssetDecodeSettingsDurationMs.P50": {}}}, "1"),
                 ):
                     cfg.write_text(json.dumps({k: enabled if k == key else False for k in KEYS}))
                     baseline.write_text(json.dumps(metadata))

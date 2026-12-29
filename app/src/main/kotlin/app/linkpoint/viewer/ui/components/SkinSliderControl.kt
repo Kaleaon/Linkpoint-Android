@@ -85,10 +85,11 @@ internal fun resolveSkinSliderAlpha(
 internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
     trackFill: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     controlBorder,
     trackFill,
-    ColorContrast.WCAG_AA_CHROME,
+    ColorContrast.chromeFloor(highContrast),
 )
 
 // Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
@@ -462,7 +463,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.5.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_polished"),
                             )
                         }
                     }
