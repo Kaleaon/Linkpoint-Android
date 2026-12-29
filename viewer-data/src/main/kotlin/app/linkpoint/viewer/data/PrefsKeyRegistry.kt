@@ -184,6 +184,7 @@ object PrefsKeyRegistry {
         "last_mute_crc",
         Prefs.KEY_NOTIFY_IM_GROUP_LEGACY,
         Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED,
+        Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED,
         Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED,
         Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS,
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
@@ -353,6 +354,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("anti_aliasing_mode", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("ssao_quality", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("ssr_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("graphics_base_preset_level", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec("anisotropy_level", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("terrain_triplanar_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("volumetric_clouds_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("soft_shadow_pcss_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("effects_budget_tier", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("bounce_light_level", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("adaptive_exposure", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))

@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.parcel.ParcelOverlayGeometry
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.tools.RlvaCameraTextureOverride
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_GPU_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
@@ -31,6 +32,20 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * Resolve the effective Filament spotlight projector gobo texture UUID under active RLVa
+ * `@camtextures`. Non-projector lights (`rawProjectionTexture == null`) remain `null` even when
+ * `@camtextures:<uuid>` is active so point lights and plain spotlights are never promoted into
+ * projectors.
+ */
+internal fun resolveFilamentSpotProjectorTextureId(
+    rawProjectionTexture: UUID?,
+    override: RlvaCameraTextureOverride?,
+): UUID? {
+    val rawTex = rawProjectionTexture ?: return null
+    return resolveRlvaSpotProjectorTextureId(rawTex, override)
+}
 
 internal class WorldRendererAvatarEffectsDelegate(
     private val host: WorldRenderer,
@@ -1020,6 +1035,24 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 nowNanos = now,
             )
+            val metaCamPos = Vec3(camPos[0], camPos[1], camPos[2])
+            val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
+                .normalized(1e-6f, Vec3(1f, 0f, 0f))
+            renderMetadataOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                materials = materials,
+                filter = renderDebugFilter,
+                cameraPos = metaCamPos,
+                cameraForward = metaCamForward,
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+                avatarPoseProvider = { avatarRenderer.poseFor(it) },
+                meshFacesProvider = { obj ->
+                    obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                        ?.let { meshes.peek(it.assetId)?.faces }
+                },
+            )
             syncParcelOverlay()
         }
     }
@@ -1524,7 +1557,10 @@ internal class WorldRendererAvatarEffectsDelegate(
             var pendingProjectorTextures = false
             if (effectsBudget.allowProjectorPrefetch) {
                 for (i in 0 until specs.size) {
-                    val tex = specs[i].projectionTexture ?: continue
+                    val tex = resolveFilamentSpotProjectorTextureId(
+                        specs[i].projectionTexture,
+                        rlvaCameraTextureOverride,
+                    ) ?: continue
                     val resident = gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
                     if (resident != null) {
                         residentProjectorTextures[tex] = resident
@@ -1542,9 +1578,18 @@ internal class WorldRendererAvatarEffectsDelegate(
             projectorCandidates.clear()
             for (i in 0 until specs.size) {
                 val spec = specs[i]
-                if (!spec.isSpot || spec.projectionTexture == null) continue
+                if (!spec.isSpot) continue
+                val effectiveProjectionTexture = resolveFilamentSpotProjectorTextureId(
+                    spec.projectionTexture,
+                    rlvaCameraTextureOverride,
+                ) ?: continue
                 val (rotation, scale, image) = projectorInputs[spec.localId] ?: continue
-                projectorCandidates += ProjectorCandidate(spec, image, rotation, scale)
+                val effectiveSpec = if (effectiveProjectionTexture == spec.projectionTexture) {
+                    spec
+                } else {
+                    spec.copy(projectionTexture = effectiveProjectionTexture)
+                }
+                projectorCandidates += ProjectorCandidate(effectiveSpec, image, rotation, scale)
             }
             val maxBoundProjectors = resolveMaxBoundProjectors(
                 deviceTier = deviceTier,

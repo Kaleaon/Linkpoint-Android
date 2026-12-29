@@ -29,6 +29,7 @@ internal fun ViewerSession.canTerraformCurrentParcelImpl(
     parcel: ParcelInfo? = this@canTerraformCurrentParcelImpl._parcel.value,
     region: RegionInfo? = this@canTerraformCurrentParcelImpl._region.value,
 ): Boolean = run {
+    if (!worldInteractionRlvaGate.canModifyLandOrReturnObjects().isAllowed) return@run false
     app.linkpoint.core.model.canTerraformParcel(
         region = region,
         parcel = parcel,
@@ -225,6 +226,7 @@ internal fun ViewerSession.updateParcelExperienceListImpl(blocked: Boolean, expe
 
 /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other, 16=Selected owner list). */
 internal fun ViewerSession.returnParcelObjectsImpl(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
@@ -276,6 +278,7 @@ internal fun ViewerSession.terraformLandImpl(
     target: Vec3? = null,
     height: Float? = null,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     if (!canTerraformCurrentParcel()) return false
     requireConnected()
     val localId = _parcel.value?.localId ?: -1
@@ -306,6 +309,7 @@ internal fun ViewerSession.terraformLandImpl(
 
 /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
 internal fun ViewerSession.undoTerraformImpl() {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     requireConnected()
     circuit!!.send(Messages.undoLand(agentId, sessionId))
     system("Requested undo for last terrain edit")

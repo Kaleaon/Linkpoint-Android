@@ -1,0 +1,12 @@
+        { type : float,  name : uTransmission },
+        { type : float,  name : uThickness },
+        { type : float3, name : uAbsorption },
+        // Channel-masked linear RG transmission/thickness map:
+        // bit 0 (1.0) = R -> material.transmission, bit 1 (2.0) = G -> material.thickness.
+        { type : float,  name : uUseTransmissionThicknessMap },
+        { type : float,  name : uTransmissionThicknessChannelMask },
+        { type : float4, name : uKhrTransmissionXform },
+        { type : float,  name : uKhrTransmissionRotation },
+        { type : float4, name : uKhrThicknessXform },
+        { type : float,  name : uKhrThicknessRotation },
+        { type : sampler2d, name : uTransmissionThicknessMap },

@@ -1076,7 +1076,9 @@ internal fun Main(
     }
 
     val navLayout = rememberRootNavigationLayoutProjection(host)
+    val destinationBadges = rememberShellDestinationBadges(session = session)
     val currentNavLayoutState = rememberUpdatedState(navLayout)
+    val currentDestinationBadgesState = rememberUpdatedState(destinationBadges)
     val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
@@ -1228,6 +1230,7 @@ internal fun Main(
                                                 visibleNavDestinations = activeVisibleNavDestinations,
                                                 onDismiss = dismissDesktopMoreModal,
                                                 onSelectNavDestination = currentHandleSelectDestinationState.value,
+                                                destinationBadges = currentDestinationBadgesState.value,
                                             )
                                         }
                                     } else {
@@ -1309,6 +1312,7 @@ internal fun Main(
                                                 returnDestination = null
                                             },
                                             visibleNavDestinations = currentVisibleNavDestinationsState.value,
+                                            destinationBadges = currentDestinationBadgesState.value,
                                             worldViewport = currentWorldViewportState.value,
                                         )
                                     }
@@ -1525,7 +1529,6 @@ internal fun Main(
                     }
                 }
             } else {
-                val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val shellWindowClass = currentLinkpointWindowClass()
                     val isWide = shellWindowClass.useWideRail
@@ -1679,6 +1682,9 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
+                    val isDesktopShellActive = isWide &&
+                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+                        desktopChrome.enabled
                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                         viewportWidthDp = maxWidth,
                         posture = shellWindowClass.posture,
@@ -1696,10 +1702,20 @@ internal fun Main(
                         useStartRail = useStartRail,
                         isUltraCompact = isUltraCompactWidth || isCompactHeight,
                         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+                        isDesktopShellActive = isDesktopShellActive,
                     )
-                    val isDesktopShellActive = isWide &&
-                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-                        desktopChrome.enabled
+                    val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
+                        resolveVisibleNavDestinations(
+                            navLayout = navLayout,
+                            chromeMode = renderedNavChromeMode,
+                        )
+                    }
+                    val shellDestinationBadges = remember(destinationBadges, shellVisibleNavDestinations) {
+                        resolveShellDestinationBadgesWithMoreRollup(
+                            baseBadges = destinationBadges,
+                            visibleNavDestinations = shellVisibleNavDestinations,
+                        )
+                    }
                     SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,
@@ -1717,7 +1733,7 @@ internal fun Main(
                             isUltraCompactWidth = isUltraCompactWidth,
                             snack = snack,
                             host = host,
-                            destinationBadges = destinationBadges,
+                            destinationBadges = shellDestinationBadges,
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },

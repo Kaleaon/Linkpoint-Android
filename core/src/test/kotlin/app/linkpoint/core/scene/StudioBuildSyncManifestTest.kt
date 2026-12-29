@@ -219,12 +219,52 @@ class StudioBuildSyncManifestTest {
         assertEquals(computeLiveObjectHashV2(liveWood, scene), computeLiveObjectHashV2(liveGlass, scene))
         assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHashV2(liveWood, scene))
 
-        // Current v4 hash tracks both name and description, while legacy v3 hash excludes name.
+        // Current v5 hash tracks both name and description, while legacy v3 hash excludes name.
         val propsA = ObjectPropertiesInfo(objectId = liveWood.fullId!!, name = "Alpha", description = "Desc")
         val propsB = propsA.copy(name = "Beta")
         assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHash(liveWood, scene, propsB))
         assertEquals(computeLiveObjectHashV3(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsB))
         assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsA))
+    }
+
+    @Test
+    fun syncHashesTrackNormalizedSculptStateAndRetainV4Compatibility() {
+        val pos = Vec3(10f, 20f, 30f)
+        val sculptUuidA = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val sculptUuidB = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val primPlain = LocalScenePrim(
+            localId = 1L,
+            name = "Sculpted",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            sculpt = null,
+        )
+        val primSculptA = primPlain.copy(sculpt = SculptInfo(assetId = sculptUuidA, type = 1))
+        val primSculptAHighBits = primPlain.copy(sculpt = SculptInfo(assetId = sculptUuidA, type = 0x101))
+        val primSculptATorus = primPlain.copy(sculpt = SculptInfo(assetId = sculptUuidA, type = 2))
+        val primSculptB = primPlain.copy(sculpt = SculptInfo(assetId = sculptUuidB, type = 1))
+
+        assertNotEquals(computeProjectPrimHash(primPlain, pos), computeProjectPrimHash(primSculptA, pos))
+        assertEquals(computeProjectPrimHash(primSculptA, pos), computeProjectPrimHash(primSculptAHighBits, pos))
+        assertNotEquals(computeProjectPrimHash(primSculptA, pos), computeProjectPrimHash(primSculptATorus, pos))
+        assertNotEquals(computeProjectPrimHash(primSculptA, pos), computeProjectPrimHash(primSculptB, pos))
+
+        val scene = SceneStore()
+        val livePlain = SimObject(localId = 30L, fullId = UUID(0L, 30L), position = pos, sculpt = null)
+        val liveSculptA = livePlain.copy(sculpt = SculptInfo(assetId = sculptUuidA, type = 1))
+        val liveSculptB = livePlain.copy(sculpt = SculptInfo(assetId = sculptUuidB, type = 1))
+        val props = ObjectPropertiesInfo(objectId = livePlain.fullId!!, name = "Sculpted", description = "")
+
+        assertNotEquals(computeLiveObjectHash(livePlain, scene, props), computeLiveObjectHash(liveSculptA, scene, props))
+        assertNotEquals(computeLiveObjectHash(liveSculptA, scene, props), computeLiveObjectHash(liveSculptB, scene, props))
+
+        // Legacy v4 hash omits sculpt state so pre-v5 manifests reconcile without false remote drift.
+        assertEquals(computeLiveObjectHashV4(livePlain, scene, props), computeLiveObjectHashV4(liveSculptA, scene, props))
+        assertNotEquals(computeLiveObjectHash(livePlain, scene, props), computeLiveObjectHashV4(livePlain, scene, props))
     }
 
     @Test

@@ -4,8 +4,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.LegacyAlphaMode
-import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -68,19 +66,6 @@ class GlesAvatarSkinSubsurfaceTest {
         doubleSided = false,
         textures = emptyMap(),
         transforms = emptyMap(),
-    )
-
-    private fun sampleLegacyMaterial(): LegacyMaterial = LegacyMaterial(
-        diffuseAlphaMode = LegacyAlphaMode.NONE,
-        alphaMaskCutoff = 0,
-        normMap = null,
-        specMap = null,
-        specColorR = 1f,
-        specColorG = 1f,
-        specColorB = 1f,
-        specColorA = 1f,
-        specExp = 64,
-        envIntensity = 128,
     )
 
     @Test
@@ -183,33 +168,21 @@ class GlesAvatarSkinSubsurfaceTest {
                     isBom = true,
                     bomSlot = slot,
                     pbr = null,
-                    legacyMaterial = null,
                     hud = false,
                     fullbright = false,
-                    shininess = 0,
                 ),
             )
         }
 
-        // Non-skin bake slots, non-BoM, HUD, fullbright, explicit PBR, legacy RenderMaterials, and glossy shininess are excluded.
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.EYES_BAKED, pbr = null, legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.HAIR_BAKED, pbr = null, legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.SKIRT_BAKED, pbr = null, legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = null, pbr = null, legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = false, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, legacyMaterial = null, hud = true))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, legacyMaterial = null, fullbright = true))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = samplePbr(), legacyMaterial = null))
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, legacyMaterial = sampleLegacyMaterial()))
-        assertFalse(
-            isNonPbrBomSkinFace(
-                isBom = true,
-                bomSlot = AvatarTextureSlots.UPPER_BAKED,
-                pbr = null,
-                legacyMaterial = null,
-                shininess = 1,
-            ),
-        )
+        // Non-skin bake slots, non-BoM, HUD, fullbright, and explicit PBR are excluded.
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.EYES_BAKED, pbr = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.HAIR_BAKED, pbr = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.SKIRT_BAKED, pbr = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = null, pbr = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = false, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, hud = true))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = null, fullbright = true))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = AvatarTextureSlots.UPPER_BAKED, pbr = samplePbr()))
     }
 
     @Test

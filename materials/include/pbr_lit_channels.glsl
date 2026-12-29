@@ -28,8 +28,9 @@
 #endif
             material.ambientOcclusion = 1.0;
 #ifndef PBR_LIT_SUBSURFACE
+            vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
             material.specularFactor = 1.0;
-            material.specularColorFactor = vec3(1.0);
+            material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));
             material.clearCoat = 0.0;
             material.clearCoatRoughness = 0.0;
             material.sheenColor = vec3(0.0);

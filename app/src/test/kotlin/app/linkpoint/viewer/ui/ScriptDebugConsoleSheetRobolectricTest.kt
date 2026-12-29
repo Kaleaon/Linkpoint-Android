@@ -501,14 +501,14 @@ class ScriptDebugConsoleSheetRobolectricTest {
                     position = Vec3(10f, 10f, 20f),
                     message = "Ready",
                     timestampMs = 1_700_000_000_000L,
-                    kind = ScriptDebugMessageKind.ERROR,
+                    kind = ScriptDebugMessageKind.DEBUG_ERROR,
                 ),
             ),
             groups = emptyList(),
             unreadCount = 1,
         )
         var macros by mutableStateOf<List<LslChannelMacro>>(emptyList())
-        val sentCommands = mutableListOf<Triple<Int, String, ChatType>>()
+        val sentCommands = mutableListOf<Triple<Int, String, Int>>()
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -526,13 +526,16 @@ class ScriptDebugConsoleSheetRobolectricTest {
                         onClearObject = {},
                         onClearAll = {},
                         onCopyText = {},
-                        mirrorObjectChatToLocal = true,
-                        onMirrorObjectChatToLocalChange = {},
+                        mirrorToLocalChat = true,
+                        onToggleMirrorToLocalChat = {},
                         clearOnClose = false,
-                        onClearOnCloseChange = {},
+                        onToggleClearOnClose = {},
                         onClose = {},
-                        savedMacros = macros,
-                        onSendChannelCommand = { ch, msg, type -> sentCommands += Triple(ch, msg, type) },
+                        macros = macros,
+                        onSendCommand = { ch, msg, type ->
+                            sentCommands += Triple(ch, msg, type)
+                            true
+                        },
                         onAddMacro = { label, ch, payload, type ->
                             macros = macros + LslChannelMacro(
                                 id = "m_${macros.size + 1}",
@@ -572,8 +575,8 @@ class ScriptDebugConsoleSheetRobolectricTest {
             channelApplyBounds.bottom <= channelDialogBounds.bottom + 1.dp,
         )
 
-        val _ = channelInput.performTextClearance()
-        val _ = channelInput.performTextInput("-99")
+        channelInput.performTextClearance()
+        channelInput.performTextInput("-99")
         val _ = channelApply.performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("script_debug_channel_dialog").assertDoesNotExist()
@@ -587,14 +590,14 @@ class ScriptDebugConsoleSheetRobolectricTest {
         val labelInput = composeRule.onNodeWithTag("script_debug_macro_label_input")
         val _ = labelInput.performScrollTo()
         val _ = labelInput.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = labelInput.performTextClearance()
-        val _ = labelInput.performTextInput("Compact Ping")
+        labelInput.performTextClearance()
+        labelInput.performTextInput("Compact Ping")
 
         val payloadInput = composeRule.onNodeWithTag("script_debug_macro_payload_input")
         val _ = payloadInput.performScrollTo()
         val _ = payloadInput.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = payloadInput.performTextClearance()
-        val _ = payloadInput.performTextInput("ping_compact")
+        payloadInput.performTextClearance()
+        payloadInput.performTextInput("ping_compact")
 
         val macroCancel = composeRule.onNodeWithTag("script_debug_macro_cancel_save")
         val macroConfirm = composeRule.onNodeWithTag("script_debug_macro_confirm_save")

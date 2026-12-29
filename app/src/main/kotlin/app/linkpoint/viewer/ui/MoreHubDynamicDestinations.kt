@@ -59,12 +59,16 @@ private fun hiddenPrimaryMoreSection(destination: NavDestination): MoreSection? 
 @Composable
 internal fun buildHiddenPrimaryMetroTileModel(
     destination: NavDestination,
+    badgeCount: Int = 0,
+    badgeTag: String? = null,
     onClick: () -> Unit,
 ): MetroMoreTileModel = MetroMoreTileModel(
     testTag = "more_item_nav_${destination.testTagKey}",
     title = stringResource(destination.labelRes),
     subtitle = stringResource(destination.railLabelRes),
     icon = destination.icon,
+    badgeCount = badgeCount.coerceAtLeast(0),
+    badgeTag = badgeTag,
     onClick = onClick,
 )
 
@@ -72,12 +76,16 @@ internal fun buildHiddenPrimaryMetroTileModel(
 internal fun buildHiddenPrimaryHubTileModel(
     destination: NavDestination,
     layout: LayoutPack,
+    badgeCount: Int = 0,
+    badgeTag: String? = null,
     onClick: () -> Unit,
 ): MoreHubTileModel = MoreHubTileModel(
     testTag = "more_item_nav_${destination.testTagKey}",
     title = SettingsThemeStyle.formatTitle(stringResource(destination.labelRes), layout),
     subtitle = stringResource(destination.railLabelRes),
     icon = destination.icon,
+    badgeCount = badgeCount.coerceAtLeast(0),
+    badgeTag = badgeTag,
     onClick = onClick,
 )
 
