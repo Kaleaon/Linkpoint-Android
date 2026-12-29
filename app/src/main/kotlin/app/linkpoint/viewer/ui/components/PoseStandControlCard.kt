@@ -166,7 +166,7 @@ fun PoseStandControlCard(
                     val autoStandShape = look.tileShape
                     Row(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(autoStandInteractionSource, shape = autoStandShape)
                             .clip(autoStandShape)
                             .themedInteractiveState(

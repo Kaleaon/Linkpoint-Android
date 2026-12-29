@@ -28,6 +28,7 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.PairingPayload
@@ -977,6 +978,8 @@ internal data class LoginFormViewState(
     val saveProfileFeedbackToken: Long,
     val passwordFocusRequester: FocusRequester,
     val hasOfflineData: Boolean,
+    val gridHealthByKey: Map<String, GridHealthProbeResult> = emptyMap(),
+    val gridHealthRefreshing: Boolean = false,
 )
 
 internal class LoginFormCallbacks(
@@ -1011,6 +1014,7 @@ internal class LoginFormCallbacks(
     val onSaveProfile: () -> Unit,
     val onOpenOfflineHub: () -> Unit,
     val onOpenOfflineBuildStudio: () -> Unit,
+    val onRefreshGridHealth: () -> Unit = {},
 )
 
 @Composable
@@ -1111,10 +1115,13 @@ internal fun LoginFormCard(
                 presetGrids = state.presetGrids,
                 customGrids = state.customGrids,
                 working = state.working,
+                gridHealthByKey = state.gridHealthByKey,
+                gridHealthRefreshing = state.gridHealthRefreshing,
                 onSelectGrid = callbacks.onSelectGrid,
                 onEditCustomGrid = callbacks.onEditCustomGrid,
                 onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
                 onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
+                onRefreshGridHealth = callbacks.onRefreshGridHealth,
             )
 
             LoginSavedAccountsSection(

@@ -63,6 +63,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DialogFooterBackgroundRole
+import app.linkpoint.viewer.theme.DialogFooterChromeTokens
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -123,6 +126,7 @@ val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
 internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
 internal const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
+internal const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -130,8 +134,45 @@ internal data class ThemedDialogFooterChrome(
     val showDivider: Boolean,
     val dividerTestTag: String?,
     val backgroundColor: Color,
+    val horizontalInsetOffset: Dp,
 )
 
+internal fun resolveThemedDialogFooterChrome(
+    tokens: DialogFooterChromeTokens,
+    colorScheme: ColorScheme,
+    chromeProfile: ChromeProfile = ChromeProfile.STANDARD,
+): ThemedDialogFooterChrome {
+    // Tokenized footer chrome (editorial/brutalist/Swiss) from viewer-theme, with the
+    // Terminal CRT footer rule preserved: a terminal profile always shows its divider
+    // over a transparent footer, even though its footer tokens resolve to NONE/tint.
+    val isTerminal = chromeProfile == ChromeProfile.TERMINAL_CRT
+    val tokenDividerTag = when (tokens.dividerKind) {
+        DialogFooterDividerKind.NONE -> null
+        DialogFooterDividerKind.EDITORIAL -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+    }
+    return ThemedDialogFooterChrome(
+        showDivider = tokens.showDivider || isTerminal,
+        dividerTestTag = tokenDividerTag
+            ?: if (isTerminal) THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG else null,
+        backgroundColor = if (isTerminal) {
+            Color.Transparent
+        } else {
+            when (tokens.backgroundRole) {
+                DialogFooterBackgroundRole.TRANSPARENT -> Color.Transparent
+                DialogFooterBackgroundRole.SURFACE_DIM_TINT -> colorScheme.surfaceDim.copy(alpha = 0.22f)
+            }
+        },
+        horizontalInsetOffset = tokens.horizontalInsetOffset,
+    )
+}
+
+/**
+ * Pre-tokenization footer chrome resolution retained for callers/tests keyed on
+ * [HeadStyle]/[ChromeProfile]; the horizontal inset matches the former hardcoded
+ * `dialogPad + 2.dp` footer padding.
+ */
 internal fun resolveThemedDialogFooterChrome(
     headStyle: HeadStyle,
     chromeProfile: ChromeProfile,
@@ -153,6 +194,7 @@ internal fun resolveThemedDialogFooterChrome(
         } else {
             colorScheme.surfaceDim.copy(alpha = 0.22f)
         },
+        horizontalInsetOffset = 2.dp,
     )
 }
 
@@ -1367,9 +1409,9 @@ internal fun ThemedDialog(
                                         .onSizeChanged { measuredFooterHeightPx = it.height },
                                 ) {
                                     val footerChrome = resolveThemedDialogFooterChrome(
-                                        headStyle = pack.look.head,
-                                        chromeProfile = resolvedLook.chromeProfile,
+                                        tokens = resolvedLook.dialogFooterChrome,
                                         colorScheme = cs,
+                                        chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
                                         val footerRule = resolveThemedDividerStyle(
@@ -1398,8 +1440,8 @@ internal fun ThemedDialog(
                                             )
                                             .padding(
                                                 PaddingValues(
-                                                    start = dialogPad + 2.dp,
-                                                    end = dialogPad + 2.dp,
+                                                    start = dialogPad + footerChrome.horizontalInsetOffset,
+                                                    end = dialogPad + footerChrome.horizontalInsetOffset,
                                                     top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                     bottom = dialogPad,
                                                 ),

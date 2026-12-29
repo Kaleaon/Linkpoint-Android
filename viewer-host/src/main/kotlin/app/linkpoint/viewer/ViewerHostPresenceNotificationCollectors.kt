@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationCategory
@@ -9,8 +10,10 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
@@ -218,10 +221,45 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     lindenLedger.bindAccount(activeAccountKey())
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
+    hypergridPassportController.bindAccount(activeAccountKey())
     shoppingWishlistController.bindAccount(activeAccountKey())
     scope.launch {
+        var lastPassportAttemptId = -1L
         session.teleportSession.collect { tpState ->
             hopItineraryController.onTeleportSessionStateChanged(tpState)
+            when (tpState?.phase) {
+                TeleportPhase.COMPLETED -> {
+                    if (tpState.attemptId != lastPassportAttemptId) {
+                        lastPassportAttemptId = tpState.attemptId
+                        val pendingTarget = pendingCrossGridTeleportTarget.value
+                        pendingCrossGridTeleportTarget.value = null
+                        val targetHost = pendingTarget?.gridHost?.trim().orEmpty()
+                        val isOpenSim = !GridInfoClient.isSecondLifeGrid(activeGrid.value) &&
+                            session.gridCapabilityProfile.value.platform != GridPlatform.SECOND_LIFE
+                        if (isOpenSim && targetHost.isNotEmpty()) {
+                            val arrivedRegion = session.region.value?.name?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: pendingTarget?.region.orEmpty()
+                            val pos = session.selfId?.let { session.scene.findByFullId(it) }?.position
+                            val arrivedX = pos?.x?.toInt()?.coerceIn(0, 255) ?: (pendingTarget?.x ?: 128)
+                            val arrivedY = pos?.y?.toInt()?.coerceIn(0, 255) ?: (pendingTarget?.y ?: 128)
+                            val arrivedZ = pos?.z?.toInt()?.coerceIn(0, 4096) ?: (pendingTarget?.z ?: 25)
+                            hypergridPassportController.recordCrossGridArrival(
+                                gridHost = targetHost,
+                                regionName = arrivedRegion,
+                                x = arrivedX,
+                                y = arrivedY,
+                                z = arrivedZ,
+                            )
+                        }
+                    }
+                }
+
+                TeleportPhase.FAILED, TeleportPhase.CANCELLED -> {
+                    pendingCrossGridTeleportTarget.value = null
+                }
+
+                else -> Unit
+            }
         }
     }
     landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)

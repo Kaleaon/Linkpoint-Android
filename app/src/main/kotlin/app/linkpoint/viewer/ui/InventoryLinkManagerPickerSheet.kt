@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -128,6 +129,7 @@ internal fun LinkManagerItemPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -177,86 +179,119 @@ internal fun LinkManagerItemPickerSheet(
                     .testTag("link_manager_picker_search"),
             )
 
-            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            LazyColumn(
-                modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f, fill = false))
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
-            ) {
-                if (scanResult.items.isEmpty()) {
-                    item(key = "picker_empty") {
-                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+            val pickerCardSpacing = LocalLinkpointLook.current.compactCardStackSpacing
+            val capNotice: @Composable () -> Unit = {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .linkpointPoliteStatus()
+                        .testTag("link_manager_picker_cap_notice"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.link_manager_picker_cap_notice,
+                                scanResult.totalMatchCount,
+                                scanResult.items.size,
+                                scanResult.totalMatchCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurface,
+                        )
                     }
-                } else {
-                    if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
-                        item(key = "picker_cap_notice") {
-                            ThemedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics(mergeDescendants = true) {}
-                                    .linkpointPoliteStatus()
-                                    .testTag("link_manager_picker_cap_notice"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.Info,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.link_manager_picker_cap_notice,
-                                            scanResult.totalMatchCount,
-                                            scanResult.items.size,
-                                            scanResult.totalMatchCount,
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
-                                    )
-                                }
-                            }
+                }
+            }
+            val pickerItemRow: @Composable (Pair<InventoryItem, String>) -> Unit = { (item, breadcrumb) ->
+                ThemedCard(
+                    onClick = { onSelect(item) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .testTag("link_manager_picker_item_${item.id}"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Object,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = breadcrumb,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                    items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        ThemedCard(
-                            onClick = { onSelect(item) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("link_manager_picker_item_${item.id}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Inventory.Object,
-                                    contentDescription = null,
-                                    tint = cs.primary,
+                }
+            }
+
+            if (unifiedScroll && scanResult.items.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
+                if (scanResult.items.isNotEmpty() && scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
+                    capNotice()
+                }
+                CompactChromeAdaptiveList(
+                    items = scanResult.items,
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(pickerCardSpacing),
+                    key = { it.first.id },
+                    emptyContent = {
+                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                    },
+                    itemContent = pickerItemRow,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (unifiedScroll) {
+                                Modifier.heightIn(
+                                    min = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MIN_HEIGHT,
+                                    max = LINK_MANAGER_UNIFIED_BOUNDED_LIST_MAX_HEIGHT,
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = breadcrumb,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                            } else {
+                                Modifier.weight(1f, fill = false)
+                            },
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(pickerCardSpacing),
+                ) {
+                    if (scanResult.items.isEmpty()) {
+                        item(key = "picker_empty") {
+                            EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                        }
+                    } else {
+                        if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
+                            item(key = "picker_cap_notice") {
+                                capNotice()
                             }
+                        }
+                        items(items = scanResult.items, key = { it.first.id }) { entry ->
+                            pickerItemRow(entry)
                         }
                     }
                 }

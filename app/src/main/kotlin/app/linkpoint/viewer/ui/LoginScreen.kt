@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.update.LoginUpdateStatusRow
+import kotlinx.coroutines.launch
 
 internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DEBUG_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 internal enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -59,6 +60,8 @@ fun LoginScreen(host: ViewerHost) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
     val savedReports by host.bugReporter.reports.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridHealthByKey by host.gridHealthSnapshots.collectAsStateWithLifecycle()
+    val gridHealthRefreshing by host.gridHealthRefreshing.collectAsStateWithLifecycle()
     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
     val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsStateWithLifecycle()
     val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
@@ -68,6 +71,9 @@ fun LoginScreen(host: ViewerHost) {
     val presetGrids = remember { Grid.ONLINE_PRESETS }
     val onlineCustomGrids = remember(customGrids) { customGrids.filter { it.kind == DestinationKind.LINDEN_GRID } }
     val offlineCustomWorlds = remember(customGrids) { customGrids.filter { it.kind == DestinationKind.LINKPOINT_WORLD } }
+    LaunchedEffect(presetGrids, onlineCustomGrids) {
+        val _ = host.probeAllSavedOnlineGrids(forceRefresh = false)
+    }
     val gridSelection = rememberLoginGridSelectionState(prefs, customGrids)
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
@@ -433,6 +439,8 @@ fun LoginScreen(host: ViewerHost) {
         saveProfileFeedbackToken = saveProfileFeedbackToken,
         passwordFocusRequester = passwordFocusRequester,
         hasOfflineData = hasOfflineData,
+        gridHealthByKey = gridHealthByKey,
+        gridHealthRefreshing = gridHealthRefreshing,
     )
     val formCallbacks = LoginFormCallbacks(
         onShowDisconnectChatSheetChange = { showDisconnectChatSheet = it },
@@ -600,6 +608,11 @@ fun LoginScreen(host: ViewerHost) {
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
         onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
+        onRefreshGridHealth = {
+            credentialScope.launch {
+                val _ = host.probeAllSavedOnlineGrids(forceRefresh = true)
+            }
+        },
     )
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         Column(containerMod) {
