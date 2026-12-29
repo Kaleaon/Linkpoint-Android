@@ -992,6 +992,7 @@ enum class ViewerHostStringKey(
     OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS("Shape parameters"),
     OFFLINE_BUILD_EDIT_KIND_ROTATION("Rotation"),
     OFFLINE_BUILD_EDIT_KIND_SCALE("Scale"),
+    OFFLINE_BUILD_EDIT_KIND_SUB_OBJECT_MESH("Sub-object mesh edit"),
     OFFLINE_BUILD_SHAPE_BOX("Box"),
     OFFLINE_BUILD_SHAPE_CYLINDER("Cylinder"),
     OFFLINE_BUILD_SHAPE_PRISM("Prism"),

@@ -55,8 +55,12 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.PrimMesh
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -329,6 +333,7 @@ internal fun OfflineBuildStudioScreen(
             scene = state.scene,
             localMeshResolver = studioAssetResolver::peekMesh,
             localSculptResolver = studioAssetResolver::peekSculpt,
+            editableMeshProvider = state::peekEditableMesh,
         )
     }
 
@@ -481,7 +486,12 @@ internal fun OfflineBuildStudioScreen(
         measurePointB,
         measureShowAvatarSilhouette,
         measureAvatarHeightMeters,
+        state.subObjectEditLocalId,
+        state.subObjectEditMode,
+        state.selectedSubObjectIds,
+        state.editedMeshRevision,
     ) {
+        val subObjectActive = state.isSubObjectEditActive
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
             mode = gizmoMode,
@@ -503,6 +513,9 @@ internal fun OfflineBuildStudioScreen(
             measurePointB = measurePointB,
             measureShowAvatarSilhouette = measureShowAvatarSilhouette,
             measureAvatarHeightMeters = measureAvatarHeightMeters,
+            subObjectMode = subObjectActive,
+            subObjectLocalId = if (subObjectActive) state.subObjectEditLocalId else null,
+            subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
         )
     }
 
@@ -524,6 +537,12 @@ internal fun OfflineBuildStudioScreen(
                     MeasurePinId.POINT_A -> measurePointA = worldPoint
                     MeasurePinId.POINT_B -> measurePointB = worldPoint
                 }
+            },
+            onSubObjectTranslate = { _, localDelta, isFinal ->
+                val _ = state.applySubObjectTranslation(localDelta, isFinal)
+            },
+            onSubObjectTranslateCancel = {
+                state.cancelSubObjectTranslation()
             },
         )
     }
@@ -775,6 +794,7 @@ internal fun OfflineBuildStudioScreen(
             sculptBytesProvider = exportSculptBytesProvider,
             decodedMeshProvider = studioAssetResolver::peekMesh,
             decodedSculptProvider = studioAssetResolver::peekSculpt,
+            editableMeshProvider = state::peekEditableMesh,
             baseMaterialProvider = exportBaseMaterialProvider,
             materialOverridesProvider = state.scene::overridesFor,
             localTextureExists = effectiveLocalAssetStore::hasPng,
@@ -805,6 +825,7 @@ internal fun OfflineBuildStudioScreen(
                                 sculptBytesProvider = exportSculptBytesProvider,
                                 decodedMeshProvider = studioAssetResolver::peekMesh,
                                 decodedSculptProvider = studioAssetResolver::peekSculpt,
+                                editableMeshProvider = state::peekEditableMesh,
                                 baseMaterialProvider = exportBaseMaterialProvider,
                                 materialOverridesProvider = state.scene::overridesFor,
                                 maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
@@ -1008,11 +1029,24 @@ internal fun OfflineBuildStudioScreen(
                     projectBaseMaterialProvider = projectBaseMaterialProvider,
                     projectMeshBytesProvider = projectMeshBytesProvider,
                     projectSculptBytesProvider = projectSculptBytesProvider,
+                    editableMeshProvider = state::editableMeshFor,
                     assetResolver = studioAssetResolver,
                     lightingPreset = lightingPreset,
                     sceneGeometryVersion = state.sceneGeometryVersion,
                     sceneTransformVersion = state.sceneTransformVersion,
                     projectAssetsVersion = retainedAssetsVersion,
+                    editedMeshRevision = state.editedMeshRevision,
+                    lastEditedMeshLocalId = state.lastEditedMeshLocalId,
+                    subObjectEditLocalId = state.subObjectEditLocalId,
+                    subObjectEditMode = state.subObjectEditMode,
+                    selectedSubObjectIds = state.selectedSubObjectIds,
+                    onSubObjectPick = { elementId ->
+                        if (elementId == null) {
+                            state.clearSubObjectSelection()
+                        } else {
+                            state.selectSubObjectElement(elementId)
+                        }
+                    },
                     paused = arInspectorSubject != null,
                     forceFallback = force2DFallback,
                     requestedBackend = requestedBackend,
@@ -1145,6 +1179,24 @@ internal fun OfflineBuildStudioScreen(
             },
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { faceDropperActive = true },
+            resolveSubObjectMeshForPrim = { obj ->
+                val sculpt = obj.sculpt
+                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                    val assetId = sculpt.assetId
+                    val rawBytes = exportMeshBytesProvider(assetId)
+                    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+                        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
+                    }
+                    if (decoded != null && decoded.faces.isNotEmpty()) {
+                        val isRigged = EditableStudioMesh.isRigged(decoded)
+                        (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
+                    } else {
+                        null to false
+                    }
+                } else {
+                    null to false
+                }
+            },
         )
     }
 

@@ -23,7 +23,10 @@ internal suspend fun buildFallbackPrimforgeProject(
     retainedBundledAssets: Map<UUID, PfsBundledAsset>,
     baseMaterialLookup: (suspend (UUID) -> GltfMaterial?)?,
 ): PrimforgeProject {
-    val snapshotPrims = state.buildLocalScenePrims()
+    val (snapshotPrims, bakedMeshAssets) = bakeEditableMeshesForProject(
+        prims = state.buildLocalScenePrims(),
+        editableMeshes = state.editableMeshSnapshot(),
+    )
     val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials)
     if (baseMaterialLookup != null) {
         for (prim in snapshotPrims) {
@@ -56,10 +59,11 @@ internal suspend fun buildFallbackPrimforgeProject(
         emptyMap()
     }
     val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-        liveRetainedAssets.size + textureAssets.size,
+        liveRetainedAssets.size + textureAssets.size + bakedMeshAssets.size,
     )
     mergedAssets.putAll(liveRetainedAssets)
     mergedAssets.putAll(textureAssets)
+    mergedAssets.putAll(bakedMeshAssets)
     return PrimforgeProject(
         manifest = PfsManifest(projectName = projectName),
         regionName = projectName,

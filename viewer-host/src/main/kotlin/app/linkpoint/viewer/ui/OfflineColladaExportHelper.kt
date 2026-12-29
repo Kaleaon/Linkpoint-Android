@@ -9,6 +9,7 @@ import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
@@ -219,6 +220,7 @@ object OfflineColladaExportHelper {
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
+        editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
         format: OfflineColladaExportFormat? = null,
@@ -235,6 +237,7 @@ object OfflineColladaExportHelper {
             sculptBytesProvider = sculptBytesProvider,
             decodedMeshProvider = decodedMeshProvider,
             decodedSculptProvider = decodedSculptProvider,
+            editableMeshProvider = editableMeshProvider,
             maxMeshInflatedBytes = maxMeshInflatedBytes,
             maxSculptSourcePixels = maxSculptSourcePixels,
             maxSculptCacheBytes = maxSculptCacheBytes,
@@ -301,6 +304,7 @@ object OfflineColladaExportHelper {
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
+        editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
         maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
@@ -314,6 +318,7 @@ object OfflineColladaExportHelper {
             sculptBytesProvider = sculptBytesProvider,
             decodedMeshProvider = decodedMeshProvider,
             decodedSculptProvider = decodedSculptProvider,
+            editableMeshProvider = editableMeshProvider,
             maxMeshInflatedBytes = maxMeshInflatedBytes,
             maxSculptSourcePixels = maxSculptSourcePixels,
             maxSculptCacheBytes = maxSculptCacheBytes,
@@ -395,6 +400,7 @@ object OfflineColladaExportHelper {
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
+        editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
         maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
@@ -425,6 +431,7 @@ object OfflineColladaExportHelper {
                 sculptBytesProvider = sculptBytesProvider,
                 decodedMeshProvider = decodedMeshProvider,
                 decodedSculptProvider = decodedSculptProvider,
+                editableMeshProvider = editableMeshProvider,
                 maxMeshInflatedBytes = maxMeshInflatedBytes,
                 maxSculptSourcePixels = maxSculptSourcePixels,
                 maxSculptCacheBytes = maxSculptCacheBytes,
@@ -549,6 +556,7 @@ object OfflineColladaExportHelper {
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
+        editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
         maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
@@ -589,6 +597,7 @@ object OfflineColladaExportHelper {
                                 sculptBytesProvider = sculptBytesProvider,
                                 decodedMeshProvider = decodedMeshProvider,
                                 decodedSculptProvider = decodedSculptProvider,
+                                editableMeshProvider = editableMeshProvider,
                                 baseMaterialProvider = baseMaterialProvider,
                                 materialOverridesProvider = materialOverridesProvider,
                                 maxMeshInflatedBytes = maxMeshInflatedBytes,
@@ -613,6 +622,7 @@ object OfflineColladaExportHelper {
                                 sculptBytesProvider = sculptBytesProvider,
                                 decodedMeshProvider = decodedMeshProvider,
                                 decodedSculptProvider = decodedSculptProvider,
+                                editableMeshProvider = editableMeshProvider,
                                 baseMaterialProvider = baseMaterialProvider,
                                 materialOverridesProvider = materialOverridesProvider,
                                 maxMeshInflatedBytes = maxMeshInflatedBytes,
@@ -774,6 +784,7 @@ object OfflineColladaExportHelper {
         sculptBytesProvider: ((UUID) -> ByteArray?)?,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)?,
         decodedSculptProvider: ((UUID) -> J2kImage?)?,
+        editableMeshProvider: ((Long) -> EditableStudioMesh?)? = null,
         maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
         maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
         maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
@@ -805,83 +816,88 @@ object OfflineColladaExportHelper {
         }
 
         return { obj, detail ->
-            val sculpt = obj.sculpt
-            if (sculpt == null || sculpt.kind == SculptKind.NONE) {
-                PrimVolume.build(obj.params, detail)
+            val editableMesh = editableMeshProvider?.invoke(obj.localId)
+            if (editableMesh != null) {
+                editableMesh.toPrimMesh()
             } else {
-                val primName = primDisplayName(obj)
-                val assetId = sculpt.assetId
-                when (sculpt.kind) {
-                    SculptKind.MESH -> {
-                        val lodName = lodNameForDetail(detail)
-                        val rawBytes = meshBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
-                        val decoded: LlMesh.Decoded? = if (rawBytes != null) {
-                            runCatching {
-                                LlMesh.decode(
-                                    asset = rawBytes,
-                                    preferred = lodName,
-                                    maxInflatedBytes = safeMaxMeshInflatedBytes,
-                                )
-                            }.getOrNull()
-                        } else {
-                            decodedMeshProvider?.invoke(assetId, lodName)
-                        }
-                        if (decoded != null && decoded.faces.isNotEmpty()) {
-                            PrimMesh(decoded.faces)
-                        } else {
-                            if (warnedAssets.add(obj.localId to assetId)) {
-                                val reason = if (rawBytes != null) "could not be decoded" else "is missing"
-                                warnings += "Prim '$primName' mesh asset $assetId $reason; falling back to parametric prim geometry."
-                            }
-                            PrimVolume.build(obj.params, detail)
-                        }
-                    }
-
-                    SculptKind.SCULPT -> {
-                        var hadRawBytes = false
-                        val cachedEntry = decodedSculptCache[assetId]
-                        val image: J2kImage? = if (cachedEntry != null) {
-                            cachedEntry.image
-                        } else {
-                            val rawBytes = sculptBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
-                            hadRawBytes = rawBytes != null
-                            val resolved = if (rawBytes != null) {
+                val sculpt = obj.sculpt
+                if (sculpt == null || sculpt.kind == SculptKind.NONE) {
+                    PrimVolume.build(obj.params, detail)
+                } else {
+                    val primName = primDisplayName(obj)
+                    val assetId = sculpt.assetId
+                    when (sculpt.kind) {
+                        SculptKind.MESH -> {
+                            val lodName = lodNameForDetail(detail)
+                            val rawBytes = meshBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
+                            val decoded: LlMesh.Decoded? = if (rawBytes != null) {
                                 runCatching {
-                                    val decoded = J2kDecoder.decode(
-                                        bytes = rawBytes,
-                                        discardLevels = J2kHeader.discardLevelsFor(rawBytes, DEFAULT_SCULPT_MAX_DIMENSION),
-                                        maxSourcePixels = safeMaxSculptSourcePixels,
-                                    )
-                                    TextureOps.downsampleToMaxDimension(
-                                        img = decoded,
-                                        targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
-                                        usage = TextureUsage.LINEAR_DATA,
+                                    LlMesh.decode(
+                                        asset = rawBytes,
+                                        preferred = lodName,
+                                        maxInflatedBytes = safeMaxMeshInflatedBytes,
                                     )
                                 }.getOrNull()
                             } else {
-                                decodedSculptProvider?.invoke(assetId)?.let { decoded ->
-                                    TextureOps.downsampleToMaxDimension(
-                                        img = decoded,
-                                        targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
-                                        usage = TextureUsage.LINEAR_DATA,
-                                    )
+                                decodedMeshProvider?.invoke(assetId, lodName)
+                            }
+                            if (decoded != null && decoded.faces.isNotEmpty()) {
+                                PrimMesh(decoded.faces)
+                            } else {
+                                if (warnedAssets.add(obj.localId to assetId)) {
+                                    val reason = if (rawBytes != null) "could not be decoded" else "is missing"
+                                    warnings += "Prim '$primName' mesh asset $assetId $reason; falling back to parametric prim geometry."
                                 }
+                                PrimVolume.build(obj.params, detail)
                             }
-                            putSculptCache(assetId, resolved)
-                            resolved
                         }
-                        if (image != null) {
-                            PrimMesh(listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridForDetail(detail))))
-                        } else {
-                            if (warnedAssets.add(obj.localId to assetId)) {
-                                val reason = if (hadRawBytes) "could not be decoded" else "is missing"
-                                warnings += "Prim '$primName' sculpt map $assetId $reason; falling back to parametric prim geometry."
-                            }
-                            PrimVolume.build(obj.params, detail)
-                        }
-                    }
 
-                    SculptKind.NONE -> PrimVolume.build(obj.params, detail)
+                        SculptKind.SCULPT -> {
+                            var hadRawBytes = false
+                            val cachedEntry = decodedSculptCache[assetId]
+                            val image: J2kImage? = if (cachedEntry != null) {
+                                cachedEntry.image
+                            } else {
+                                val rawBytes = sculptBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
+                                hadRawBytes = rawBytes != null
+                                val resolved = if (rawBytes != null) {
+                                    runCatching {
+                                        val decoded = J2kDecoder.decode(
+                                            bytes = rawBytes,
+                                            discardLevels = J2kHeader.discardLevelsFor(rawBytes, DEFAULT_SCULPT_MAX_DIMENSION),
+                                            maxSourcePixels = safeMaxSculptSourcePixels,
+                                        )
+                                        TextureOps.downsampleToMaxDimension(
+                                            img = decoded,
+                                            targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
+                                            usage = TextureUsage.LINEAR_DATA,
+                                        )
+                                    }.getOrNull()
+                                } else {
+                                    decodedSculptProvider?.invoke(assetId)?.let { decoded ->
+                                        TextureOps.downsampleToMaxDimension(
+                                            img = decoded,
+                                            targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
+                                            usage = TextureUsage.LINEAR_DATA,
+                                        )
+                                    }
+                                }
+                                putSculptCache(assetId, resolved)
+                                resolved
+                            }
+                            if (image != null) {
+                                PrimMesh(listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridForDetail(detail))))
+                            } else {
+                                if (warnedAssets.add(obj.localId to assetId)) {
+                                    val reason = if (hadRawBytes) "could not be decoded" else "is missing"
+                                    warnings += "Prim '$primName' sculpt map $assetId $reason; falling back to parametric prim geometry."
+                                }
+                                PrimVolume.build(obj.params, detail)
+                            }
+                        }
+
+                        SculptKind.NONE -> PrimVolume.build(obj.params, detail)
+                    }
                 }
             }
         }
