@@ -1225,10 +1225,6 @@ class LitMaterialTest {
             "prim_lit_ext_proj_instanced.mat" to "transparent",
             "prim_lit_ext_proj_mask.mat" to "transparent",
             "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
-            "prim_lit_ext_fl2.mat" to "transparent",
-            "prim_lit_ext_fl2_instanced.mat" to "transparent",
-            "prim_lit_ext_fl2_mask.mat" to "transparent",
-            "prim_lit_ext_fl2_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1252,7 +1248,7 @@ class LitMaterialTest {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
             assertNotEquals("$name must write depth", false, parsed.depthWrite)
-            val expectedReflections = if (name == "terrain.mat" || name.startsWith("prim_lit_ext_fl2")) "default" else "screenspace"
+            val expectedReflections = if (name == "terrain.mat") "default" else "screenspace"
             assertEquals("$name reflections policy must match", expectedReflections, parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
@@ -1323,8 +1319,28 @@ class LitMaterialTest {
             assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
         }
 
+        // FL2 extended lit: depth-writing like the FL1 ext set, but default
+        // reflections (probe/projector carry the reflection load at FL2).
+        val featureLevel2LitMaterials = mapOf(
+            "prim_lit_ext_fl2.mat" to "transparent",
+            "prim_lit_ext_fl2_instanced.mat" to "transparent",
+            "prim_lit_ext_fl2_mask.mat" to "transparent",
+            "prim_lit_ext_fl2_mask_instanced.mat" to "transparent",
+        )
+        for ((name, expectedPostBlend) in featureLevel2LitMaterials) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertNotEquals("$name must write depth", false, parsed.depthWrite)
+            assertEquals("$name (FL2) must use default reflections", "default", parsed.reflections)
+            assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+            assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
+        }
+
         val allLitNames = depthWritingPostLightingBlending.keys +
             transparentLitPolicies.keys +
+            featureLevel2LitMaterials.keys +
             lowTierConstrainedLitPostLightingBlending.keys +
             refractiveLitMaterials.keys +
             subsurfaceLitMaterials.keys
