@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.OxpArchive
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -185,6 +188,9 @@ internal fun RezStudioPlanWizardDialog(
     deviceTierDefaults: DeviceTierDefaults? = null,
     trimMemoryEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
+    pngCodec: LocalTexturePngCodec = AndroidLocalTexturePngCodec,
+    transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    coordinatorOverride: StudioPlanRezCoordinator? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
@@ -196,12 +202,14 @@ internal fun RezStudioPlanWizardDialog(
     val pfsReadLimits = resolvedTierDefaults.pfsReadLimits
     val oxpReadLimits = resolvedTierDefaults.oxpReadLimits
     val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
-    val coordinator = remember(
+    val coordinator = coordinatorOverride ?: remember(
         rezSession,
         rezObjectTimeoutMs,
         manifestStore,
         accountScope,
         assetBatchConcurrency,
+        pngCodec,
+        transcodeDispatcher,
     ) {
         StudioPlanRezCoordinator(
             session = rezSession,
@@ -209,8 +217,15 @@ internal fun RezStudioPlanWizardDialog(
             manifestStore = manifestStore,
             accountScope = accountScope,
             assetBatchConcurrency = assetBatchConcurrency,
-            pngCodec = AndroidLocalTexturePngCodec,
+            pngCodec = pngCodec,
+            transcodeDispatcher = transcodeDispatcher,
         )
+    }
+
+    DisposableEffect(coordinator) {
+        onDispose {
+            coordinator.clearTranscodedCache()
+        }
     }
 
     val connectionState by rezSession.state.collectAsStateWithLifecycle()
@@ -482,6 +497,9 @@ internal fun RezStudioPlanWizardDialog(
     LaunchedEffect(effectiveProject) {
         deleteRemovedPrims = false
         confirmInPlaceUpdates = false
+        if (!isRunning) {
+            coordinator.clearTranscodedCache()
+        }
     }
 
     LaunchedEffect(quoteRequestKey) {
@@ -513,6 +531,9 @@ internal fun RezStudioPlanWizardDialog(
         confirmUploadFee = false
         quoteSummary = null
         quoteSummaryKey = null
+        if (!isRunning) {
+            coordinator.clearTranscodedCache()
+        }
     }
 
     fun cancelFileLoad() {
@@ -528,6 +549,7 @@ internal fun RezStudioPlanWizardDialog(
                 val hadPendingFileLoad = isLoadingFile
                 cancelFileLoad()
                 cancelQuoteJob()
+                coordinator.clearTranscodedCache()
                 quoteSummary = null
                 quoteSummaryKey = null
                 quoteError = null
@@ -549,6 +571,7 @@ internal fun RezStudioPlanWizardDialog(
         if (uri == null || isRunning || isQueueing) return@rememberLauncherForActivityResult
         cancelFileLoad()
         cancelQuoteJob()
+        coordinator.clearTranscodedCache()
         quoteSummary = null
         quoteSummaryKey = null
         quoteError = null
@@ -829,7 +852,39 @@ internal fun RezStudioPlanWizardDialog(
                                 )
                             }
                         }
-                        onStatus(summaryMsg + removalSuffix, false)
+                        val warningSuffix = if (result.hasMaterialOrMediaWarnings) {
+                            buildString {
+                                if (result.failedMaterialPrimCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_rez_studio_plan_warning_failed_materials,
+                                            result.failedMaterialPrimCount,
+                                            result.failedMaterialPrimCount,
+                                        ),
+                                    )
+                                }
+                                if (result.failedMediaPrimCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_rez_studio_plan_warning_failed_media,
+                                            result.failedMediaPrimCount,
+                                            result.failedMediaPrimCount,
+                                        ),
+                                    )
+                                }
+                                append(' ')
+                                append(
+                                    resources.getString(
+                                        R.string.world_build_rez_studio_plan_warning_retry_reconcile,
+                                    ),
+                                )
+                            }
+                        } else {
+                            ""
+                        }
+                        onStatus(summaryMsg + removalSuffix + warningSuffix, false)
                     }
                 } finally {
                     progress = null
@@ -1748,7 +1803,7 @@ private fun RezStudioPlanOutcomeSection(
                 }
                 ThemedInlineStatusBanner(
                     message = primaryMsg,
-                    tone = StatusBadgeTone.POSITIVE,
+                    tone = if (outcome.hasWarnings) StatusBadgeTone.WARNING else StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
                 if (outcome.hasLinksetWarnings) {
@@ -1778,6 +1833,29 @@ private fun RezStudioPlanOutcomeSection(
                         message = warningParts.joinToString(" "),
                         tone = StatusBadgeTone.WARNING,
                         modifier = Modifier.testTag("rez_studio_plan_outcome_linkset_warning_banner"),
+                    )
+                }
+                if (outcome.hasMaterialOrMediaWarnings) {
+                    val warningParts = ArrayList<String>(3)
+                    if (outcome.failedMaterialPrimCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_failed_materials,
+                            outcome.failedMaterialPrimCount,
+                            outcome.failedMaterialPrimCount,
+                        )
+                    }
+                    if (outcome.failedMediaPrimCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_failed_media,
+                            outcome.failedMediaPrimCount,
+                            outcome.failedMediaPrimCount,
+                        )
+                    }
+                    warningParts += stringResource(R.string.world_build_rez_studio_plan_warning_retry_reconcile)
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_material_media_warning_banner"),
                     )
                 }
                 if (outcome.deletedCount > 0) {

@@ -103,7 +103,7 @@ internal fun ConferenceSelectionActionBar(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(teleportLabel)
                 }
             }
@@ -118,7 +118,7 @@ internal fun ConferenceSelectionActionBar(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(startLabel)
             }
         }

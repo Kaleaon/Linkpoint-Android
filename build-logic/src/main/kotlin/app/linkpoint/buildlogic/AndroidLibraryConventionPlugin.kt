@@ -4,6 +4,7 @@ import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -31,6 +32,34 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.git-hooks")
         target.pluginManager.apply("linkpoint.spotless")
         target.pluginManager.apply("com.android.library")
+
+        val libs =
+            target.extensions
+                .getByType(VersionCatalogsExtension::class.java)
+                .named("libs")
+        val activityComposeVersion = libs.findVersion("activityCompose").get().requiredVersion
+        val lifecycleVersion = libs.findVersion("lifecycle").get().requiredVersion
+
+        // Align transitive AndroidX artifacts pulled by compose-bom / fragment / core / lifecycle
+        // to the exact versions already verified in gradle/verification-metadata.xml.
+        target.configurations.configureEach { configuration ->
+            configuration.resolutionStrategy.eachDependency { details ->
+                when ("${details.requested.group}:${details.requested.name}") {
+                    "androidx.activity:activity",
+                    "androidx.activity:activity-compose",
+                    "androidx.activity:activity-ktx",
+                    -> details.useVersion(activityComposeVersion)
+
+                    "androidx.core:core-ktx" -> details.useVersion("1.18.0")
+
+                    "androidx.emoji2:emoji2-views-helper" -> details.useVersion("1.4.0")
+
+                    "androidx.lifecycle:lifecycle-service",
+                    "androidx.lifecycle:lifecycle-viewmodel",
+                    -> details.useVersion(lifecycleVersion)
+                }
+            }
+        }
 
         val isImportBuild = isImportBuild(target)
         val hasModuleTestSources =

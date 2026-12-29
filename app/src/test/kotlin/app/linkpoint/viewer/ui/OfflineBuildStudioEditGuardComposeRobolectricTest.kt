@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -93,7 +93,7 @@ class OfflineBuildStudioEditGuardComposeRobolectricTest {
         var marqueeIds: List<Long> = emptyList(),
     ) : BuildStudioViewportRenderer {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
-        override fun attach(surfaceView: SurfaceView) = Unit
+        override fun attach(textureView: TextureView) = Unit
         override fun setPaused(paused: Boolean) = Unit
         override fun updateSettings(settings: StudioRenderSettings) = Unit
         override fun updateCamera(next: BuildStudioCameraState) = Unit

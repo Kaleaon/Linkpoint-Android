@@ -1,7 +1,10 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisLinkRequest
+import app.linkpoint.core.inventory.InventoryMutationGate
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -25,6 +28,8 @@ class InventoryRlvaGuard(
         MOVE("moved"),
         TRASH("moved to Trash"),
         DELETE("deleted"),
+        PURGE("emptied"),
+        SHARE("shared"),
     }
 
     enum class ItemMutationAction(val verb: String) {
@@ -32,6 +37,7 @@ class InventoryRlvaGuard(
         MOVE("moved"),
         TRASH("moved to Trash"),
         DELETE("deleted"),
+        SHARE("shared"),
     }
 
     sealed class Decision {
@@ -108,6 +114,7 @@ class InventoryRlvaGuard(
         item: InventoryItem? = inv.findItem(itemId),
         action: ItemMutationAction,
         destinationFolderId: UUID? = null,
+        parentFolderId: UUID? = null,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val index = inv.rlvSharedFolderIndex
@@ -115,9 +122,15 @@ class InventoryRlvaGuard(
         val itemName = item?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
 
         val srcPaths = LinkedHashSet<String>()
-        val _ = srcPaths.addAll(index.pathsForItemId(inv, itemId))
-        if (item != null) {
+        if (item != null && item.assetType == ViewerSession.AT_LINK) {
             val _ = srcPaths.addAll(index.pathsForFolderId(item.parentId))
+        } else {
+            val _ = srcPaths.addAll(index.pathsForItemId(inv, itemId))
+            if (item != null) {
+                val _ = srcPaths.addAll(index.pathsForFolderId(item.parentId))
+            } else if (parentFolderId != null) {
+                val _ = srcPaths.addAll(index.pathsForFolderId(parentFolderId))
+            }
         }
 
         for (path in srcPaths) {
@@ -288,10 +301,329 @@ class InventoryRlvaGuard(
         return Decision.Allowed
     }
 
+    /**
+     * Evaluate whether updating properties of [itemId] is allowed by RLVa.
+     *
+     * Renaming an item (`update.name` changing the item's name) inside a locked `#RLV` folder is
+     * blocked, while non-rename property edits (such as description or permissions) remain allowed.
+     */
+    fun canUpdateItemProperties(
+        inv: InventoryState,
+        itemId: UUID,
+        currentItem: InventoryItem? = inv.findItem(itemId),
+        update: InventoryItemPropertiesUpdate,
+        fallbackItem: InventoryItem? = null,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val requestedName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() } ?: return Decision.Allowed
+        if (currentItem != null && requestedName == currentItem.name) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = currentItem ?: fallbackItem,
+            action = ItemMutationAction.RENAME,
+        )
+    }
+
+    /**
+     * Evaluate whether sharing [itemId] is allowed under `#RLV` folder locks.
+     *
+     * Sharing a copyable item leaves the original intact in `#RLV` and is allowed when `@share`
+     * permits; sharing a no-copy item removes it from inventory and is blocked if its `#RLV`
+     * folder is locked.
+     */
+    fun canShareItem(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (item == null || item.canOwnerCopy) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = item,
+            action = ItemMutationAction.SHARE,
+        )
+    }
+
+    /**
+     * Evaluate whether sharing [folderId] is allowed under `#RLV` folder locks.
+     *
+     * Folders containing only copyable items remain shareable when `@share` permits; folders
+     * containing any no-copy item inside a locked `#RLV` folder or locked descendant are blocked
+     * because sharing transfers and removes no-copy items from inventory.
+     */
+    fun canShareFolder(
+        inv: InventoryState,
+        folderId: UUID,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val index = inv.rlvSharedFolderIndex
+        if (index.rootFolder == null) return Decision.Allowed
+        var hasNoCopyItem = false
+        for (fid in inv.subtreeFolderIds(folderId)) {
+            for (item in inv.items[fid].orEmpty()) {
+                if (!item.isLink && !item.canOwnerCopy) {
+                    hasNoCopyItem = true
+                    val itemDecision = canMutateItem(
+                        inv = inv,
+                        itemId = item.id,
+                        item = item,
+                        action = ItemMutationAction.SHARE,
+                    )
+                    if (itemDecision is Decision.Blocked) {
+                        return itemDecision
+                    }
+                }
+            }
+        }
+        if (hasNoCopyItem) {
+            return canMutateFolder(
+                inv = inv,
+                folderId = folderId,
+                action = FolderMutationAction.SHARE,
+            )
+        }
+        return Decision.Allowed
+    }
+
+    /** Evaluate whether bulk-deleting [link] is allowed by RLVa. */
+    fun canDeleteLink(
+        inv: InventoryState,
+        link: InventoryItem,
+    ): Decision = canMutateItem(
+        inv = inv,
+        itemId = link.id,
+        item = link,
+        action = ItemMutationAction.DELETE,
+    )
+
+    /** Evaluate whether bulk-replacing [link] with a link to [replacementTarget] is allowed by RLVa. */
+    fun canReplaceLink(
+        inv: InventoryState,
+        link: InventoryItem,
+        replacementTarget: InventoryItem,
+    ): Decision {
+        val deleteDecision = canMutateItem(
+            inv = inv,
+            itemId = link.id,
+            item = link,
+            action = ItemMutationAction.DELETE,
+        )
+        if (deleteDecision is Decision.Blocked) return deleteDecision
+        val resolvedTarget = inv.findItem(replacementTarget.id) ?: replacementTarget
+        return canCreateLink(
+            inv = inv,
+            targetId = replacementTarget.id,
+            source = resolvedTarget,
+            targetFolderId = link.parentId,
+        )
+    }
+
     private fun formatSharedPath(path: String): String = if (path.isEmpty()) {
         RlvaEngine.SHARED_ROOT_NAME
     } else {
         "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+    }
+}
+
+/**
+ * Centralized [InventoryMutationGate] backed by [InventoryRlvaGuard] and live [InventoryState].
+ *
+ * Exempts internal Current Outfit Folder mutations so COF reconciliation and appearance sync are
+ * never falsely blocked by user-level `#RLV` rules.
+ */
+class RlvaInventoryMutationGate(
+    private val guard: InventoryRlvaGuard,
+    private val inventoryProvider: () -> InventoryState,
+    private val onBlocked: (InventoryRlvaGuard.Decision.Blocked) -> Unit = {},
+) : InventoryMutationGate {
+
+    private fun parseUuid(raw: String?): UUID? = raw?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+
+    private fun enforce(decision: InventoryRlvaGuard.Decision) {
+        if (decision is InventoryRlvaGuard.Decision.Blocked) {
+            onBlocked(decision)
+            throw InventoryGuardException(decision.typedReason, decision.reason)
+        }
+    }
+
+    override fun requirePurgeFolderAllowed(folderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.PURGE))
+    }
+
+    override fun requireDeleteFolderAllowed(folderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.DELETE))
+    }
+
+    override fun requireRenameFolderAllowed(folderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.RENAME))
+    }
+
+    override fun requireMoveFolderAllowed(folderId: String, targetFolderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val targetUuid = parseUuid(targetFolderId)
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        val trashId = inv.trashFolderId()
+        val action = if (targetUuid != null && trashId != null && (targetUuid == trashId || inv.isFolderInTrash(targetUuid))) {
+            InventoryRlvaGuard.FolderMutationAction.TRASH
+        } else {
+            InventoryRlvaGuard.FolderMutationAction.MOVE
+        }
+        enforce(guard.canMutateFolder(inv, uuid, action, destinationFolderId = targetUuid))
+    }
+
+    override fun requireCreateFolderAllowed(parentId: String) {
+        val uuid = parseUuid(parentId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canCreateFolder(inv, uuid))
+    }
+
+    override fun requireDestinationAllowed(targetFolderId: String) {
+        val uuid = parseUuid(targetFolderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canUseDestinationFolder(inv, uuid))
+    }
+
+    override fun requireRenameItemAllowed(itemId: String, currentFolderId: String) {
+        val uuid = parseUuid(itemId) ?: return
+        val folderUuid = parseUuid(currentFolderId)
+        val inv = inventoryProvider()
+        if (folderUuid != null && inv.isCurrentOutfitFolder(folderUuid)) return
+        val item = inv.findItem(uuid)
+        if (item != null && inv.isItemInCurrentOutfit(item)) return
+        enforce(
+            guard.canMutateItem(
+                inv = inv,
+                itemId = uuid,
+                item = item,
+                action = InventoryRlvaGuard.ItemMutationAction.RENAME,
+                parentFolderId = folderUuid,
+            ),
+        )
+    }
+
+    override fun requireUpdateItemPropertiesAllowed(
+        updatedItem: InventoryItem,
+        update: InventoryItemPropertiesUpdate,
+    ) {
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(updatedItem.parentId) || inv.isItemInCurrentOutfit(updatedItem)) return
+        val currentItem = inv.findItem(updatedItem.id)
+        if (currentItem != null && inv.isItemInCurrentOutfit(currentItem)) return
+        enforce(
+            guard.canUpdateItemProperties(
+                inv = inv,
+                itemId = updatedItem.id,
+                currentItem = currentItem,
+                update = update,
+                fallbackItem = updatedItem,
+            ),
+        )
+    }
+
+    override fun requireMoveItemAllowed(
+        itemId: String,
+        sourceParentFolderId: String?,
+        targetFolderId: String,
+    ) {
+        val uuid = parseUuid(itemId) ?: return
+        val sourceFolderUuid = parseUuid(sourceParentFolderId)
+        val targetUuid = parseUuid(targetFolderId)
+        val inv = inventoryProvider()
+        if (sourceFolderUuid != null && inv.isCurrentOutfitFolder(sourceFolderUuid)) return
+        if (targetUuid != null && inv.isCurrentOutfitFolder(targetUuid)) return
+        val item = inv.findItem(uuid)
+        if (item != null && inv.isItemInCurrentOutfit(item)) return
+        val trashId = inv.trashFolderId()
+        val action = if (targetUuid != null && trashId != null && (targetUuid == trashId || inv.isFolderInTrash(targetUuid))) {
+            InventoryRlvaGuard.ItemMutationAction.TRASH
+        } else {
+            InventoryRlvaGuard.ItemMutationAction.MOVE
+        }
+        enforce(
+            guard.canMutateItem(
+                inv = inv,
+                itemId = uuid,
+                item = item,
+                action = action,
+                destinationFolderId = targetUuid,
+                parentFolderId = sourceFolderUuid,
+            ),
+        )
+    }
+
+    override fun requireCopyItemAllowed(itemId: String, targetFolderId: String) {
+        val uuid = parseUuid(itemId) ?: return
+        val targetUuid = parseUuid(targetFolderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(targetUuid)) return
+        enforce(guard.canCopyItem(inv, uuid, inv.findItem(uuid), targetUuid))
+    }
+
+    override fun requireDeleteItemAllowed(itemId: String, parentFolderId: String?) {
+        val uuid = parseUuid(itemId) ?: return
+        val folderUuid = parseUuid(parentFolderId)
+        val inv = inventoryProvider()
+        if (folderUuid != null && inv.isCurrentOutfitFolder(folderUuid)) return
+        val item = inv.findItem(uuid)
+        if (item != null && inv.isItemInCurrentOutfit(item)) return
+        enforce(
+            guard.canMutateItem(
+                inv = inv,
+                itemId = uuid,
+                item = item,
+                action = InventoryRlvaGuard.ItemMutationAction.DELETE,
+                parentFolderId = folderUuid,
+            ),
+        )
+    }
+
+    override fun requireCreateLinkAllowed(folderId: String, targetId: String) {
+        val folderUuid = parseUuid(folderId) ?: return
+        val targetUuid = parseUuid(targetId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(folderUuid)) return
+        enforce(
+            guard.canCreateLink(
+                inv = inv,
+                targetId = targetUuid,
+                source = inv.findItem(targetUuid),
+                targetFolderId = folderUuid,
+            ),
+        )
+    }
+
+    override fun requireCreateLinksAllowed(folderId: String, links: List<AisLinkRequest>) {
+        if (links.isEmpty()) return
+        val folderUuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(folderUuid)) return
+        enforce(guard.canUseDestinationFolder(inv, folderUuid))
+        for (link in links) {
+            val targetUuid = parseUuid(link.targetId) ?: continue
+            enforce(
+                guard.canCreateLink(
+                    inv = inv,
+                    targetId = targetUuid,
+                    source = inv.findItem(targetUuid),
+                    targetFolderId = folderUuid,
+                ),
+            )
+        }
     }
 }
 
@@ -416,3 +748,74 @@ internal fun ViewerSession.requireRlvaCreateLinkAllowed(
         throw InventoryGuardException(decision.typedReason, decision.reason)
     }
 }
+
+internal fun ViewerSession.requireRlvaUpdateItemPropertiesAllowed(
+    itemId: UUID,
+    currentItem: InventoryItem?,
+    update: InventoryItemPropertiesUpdate,
+) {
+    val decision = inventoryRlvaGuard.canUpdateItemProperties(
+        inv = _inventory.value,
+        itemId = itemId,
+        currentItem = currentItem,
+        update = update,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaShareItemAllowed(
+    itemId: UUID,
+    item: InventoryItem?,
+) {
+    val decision = inventoryRlvaGuard.canShareItem(
+        inv = _inventory.value,
+        itemId = itemId,
+        item = item,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaShareFolderAllowed(folderId: UUID) {
+    val decision = inventoryRlvaGuard.canShareFolder(
+        inv = _inventory.value,
+        folderId = folderId,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.createInventoryMutationGate(): InventoryMutationGate = RlvaInventoryMutationGate(
+    guard = inventoryRlvaGuard,
+    inventoryProvider = { _inventory.value },
+    onBlocked = { decision ->
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+    },
+)

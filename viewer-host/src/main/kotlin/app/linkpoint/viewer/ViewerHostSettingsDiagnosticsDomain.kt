@@ -39,6 +39,8 @@ import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfile
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -764,6 +766,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
      */
     override fun close() {
         with(host) {
+            val _ = runCatching { studioLocalAssetStore.flushAccessMetadata() }
             val _ = runCatching { layoutPackController.commitLayoutState() }
             val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
             releaseResources()

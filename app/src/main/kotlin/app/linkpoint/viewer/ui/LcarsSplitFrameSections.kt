@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,6 +128,11 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         .testTag("shell_lcars_bar"),
                 ) {
                     val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
+                    val barVerticalPadding = if (isWorldMode) {
+                        LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
+                    } else {
+                        (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
+                    }
                     val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                     val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
                     val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
@@ -147,10 +151,9 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             modifier = navBarModifier,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = barHorizontalPadding,
-                                vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                vertical = barVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
@@ -199,7 +202,10 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                     Box(
                                         modifier = Modifier
                                             .width(24.dp)
-                                            .height(lcars.activeTabIndicatorHeight)
+                                            .heightIn(
+                                                min = lcars.activeTabIndicatorHeight,
+                                                max = lcars.activeTabIndicatorHeight,
+                                            )
                                             .clip(look.badgeShape)
                                             .background(pillFg)
                                             .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -569,7 +575,7 @@ internal fun LcarsStartRailSpine(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(clampedTerminatorHeight)
+                            .heightIn(min = clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground)
                             .padding(
@@ -593,7 +599,7 @@ internal fun LcarsStartRailSpine(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(clampedTerminatorHeight)
+                            .heightIn(min = clampedTerminatorHeight, max = clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground),
                     )
@@ -676,10 +682,11 @@ private fun LcarsRailDestinationItem(
                 ),
             ) {
                 if (active) {
+                    val activeIndicatorHeight = if (isCompactSingleRow) 18.dp else 26.dp
                     Box(
                         modifier = Modifier
                             .width(if (isSlimRail) 3.dp else 4.dp)
-                            .height(if (isCompactSingleRow) 18.dp else 26.dp)
+                            .heightIn(min = activeIndicatorHeight, max = activeIndicatorHeight)
                             .clip(look.badgeShape)
                             .background(fg)
                             .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -851,7 +858,7 @@ private fun LcarsRailSubViewItems(
                                     Box(
                                         modifier = Modifier
                                             .width(if (isSlimRail) 3.dp else 4.dp)
-                                            .height(18.dp)
+                                            .heightIn(min = 18.dp, max = 18.dp)
                                             .clip(look.badgeShape)
                                             .background(segFg)
                                             .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),

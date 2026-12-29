@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -139,6 +140,105 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
                     )
                     assertTrue(
                         "PspXmbShell ${dest.name} 99+ badge ($badgeBounds) must fit inside tab ($tabBounds) at $w / ${scale}x",
+                        badgeBounds.left >= tabBounds.left - 1.dp &&
+                            badgeBounds.right <= tabBounds.right + 1.dp &&
+                            badgeBounds.top >= tabBounds.top - 1.dp &&
+                            badgeBounds.bottom <= tabBounds.bottom + 1.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pspXmbShellStartRailTabsKeepActiveAndInactiveBadgesUnclippedAt1xAnd2x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var heightDp by mutableStateOf(720.dp)
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(960.dp).height(heightDp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = true,
+                                viewportWidthDp = 960.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                destinationBadges = mapOf(
+                                    NavDestination.CHAT to 150,
+                                    NavDestination.FRIENDS to 120,
+                                ),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("World")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Standard (720.dp) and compressed landscape (380.dp) rail heights at 1x and 2x font scale.
+        for (h in listOf(720.dp, 380.dp)) {
+            for (scale in listOf(1.0f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    heightDp = h
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                for (dest in listOf(NavDestination.CHAT, NavDestination.FRIENDS)) {
+                    val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getBoundsInRoot()
+                    val glyphNode = composeRule.onNodeWithTag(
+                        "nav_tab_icon_glyph_${dest.testTagKey}",
+                        useUnmergedTree = true,
+                    )
+                    val badgeNode = composeRule.onNodeWithTag(
+                        "nav_tab_badge_${dest.testTagKey}",
+                        useUnmergedTree = true,
+                    )
+                    val glyphBounds = glyphNode.getBoundsInRoot()
+                    val glyphUnclippedBounds = glyphNode.getUnclippedBoundsInRoot()
+                    val badgeBounds = badgeNode.getBoundsInRoot()
+                    val badgeUnclippedBounds = badgeNode.getUnclippedBoundsInRoot()
+
+                    assertTrue(
+                        "PspXmbShell start rail ${dest.name} glyph ($glyphBounds) must not be clipped ($glyphUnclippedBounds) at $h / ${scale}x",
+                        glyphBounds.left <= glyphUnclippedBounds.left + 1.dp &&
+                            glyphBounds.right >= glyphUnclippedBounds.right - 1.dp &&
+                            glyphBounds.top <= glyphUnclippedBounds.top + 1.dp &&
+                            glyphBounds.bottom >= glyphUnclippedBounds.bottom - 1.dp,
+                    )
+                    assertTrue(
+                        "PspXmbShell start rail ${dest.name} 99+ badge ($badgeBounds) must not be clipped ($badgeUnclippedBounds) at $h / ${scale}x",
+                        badgeBounds.left <= badgeUnclippedBounds.left + 1.dp &&
+                            badgeBounds.right >= badgeUnclippedBounds.right - 1.dp &&
+                            badgeBounds.top <= badgeUnclippedBounds.top + 1.dp &&
+                            badgeBounds.bottom >= badgeUnclippedBounds.bottom - 1.dp,
+                    )
+                    assertTrue(
+                        "PspXmbShell start rail ${dest.name} glyph ($glyphBounds) must fit inside tab ($tabBounds) at $h / ${scale}x",
+                        glyphBounds.left >= tabBounds.left - 1.dp &&
+                            glyphBounds.right <= tabBounds.right + 1.dp &&
+                            glyphBounds.top >= tabBounds.top - 1.dp &&
+                            glyphBounds.bottom <= tabBounds.bottom + 1.dp,
+                    )
+                    assertTrue(
+                        "PspXmbShell start rail ${dest.name} 99+ badge ($badgeBounds) must fit inside tab ($tabBounds) at $h / ${scale}x",
                         badgeBounds.left >= tabBounds.left - 1.dp &&
                             badgeBounds.right <= tabBounds.right + 1.dp &&
                             badgeBounds.top >= tabBounds.top - 1.dp &&

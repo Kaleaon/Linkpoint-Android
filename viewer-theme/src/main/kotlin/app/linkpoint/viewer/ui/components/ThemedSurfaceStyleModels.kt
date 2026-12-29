@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -23,6 +24,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
 
@@ -172,6 +175,63 @@ fun resolveThemedButtonGlossStyle(
     )
 }
 
+fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.background.copy(alpha = 1f)
+
+internal fun isSemanticContainerRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.errorContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.primaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.secondaryContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.tertiaryContainer.copy(alpha = 1f)
+
+internal fun resolveSteppedTonalCardContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    parentTonalTier: TonalSurfaceTier,
+): Color = when (parentTonalTier) {
+    TonalSurfaceTier.HIGH -> colorScheme.surfaceContainer
+    TonalSurfaceTier.STANDARD -> colorScheme.surfaceContainerLow
+    TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> look.cardSurface
+}
+
+/**
+ * Resolves the [TonalSurfaceTier] that a [ThemedSurface] or [ThemedCard] should provide to nested
+ * descendants via [app.linkpoint.viewer.theme.LocalTonalContainerTier].
+ */
+fun resolveThemedSurfaceChildTonalTier(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    role: ThemedSurfaceRole,
+    containerColor: Color?,
+    resolvedContainerColor: Color,
+    parentTonalTier: TonalSurfaceTier,
+): TonalSurfaceTier {
+    if (
+        containerColor == null &&
+        role == ThemedSurfaceRole.CARD &&
+        look.look.card == CardStyle.TONAL &&
+        !look.highContrast
+    ) {
+        return when (parentTonalTier) {
+            TonalSurfaceTier.HIGH -> TonalSurfaceTier.STANDARD
+            TonalSurfaceTier.STANDARD -> TonalSurfaceTier.LOW
+            TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.HIGH
+        }
+    }
+    return resolveTonalSurfaceTier(
+        containerColor = resolvedContainerColor,
+        colorScheme = colorScheme,
+        fallback = parentTonalTier,
+    )
+}
+
 fun resolveThemedSurfaceStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -188,6 +248,7 @@ fun resolveThemedSurfaceStyle(
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
+    parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -201,9 +262,11 @@ fun resolveThemedSurfaceStyle(
         role = role,
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        parentTonalTier = parentTonalTier,
     )
     val usesDefaultCardSurface = role == ThemedSurfaceRole.CARD &&
-        (containerColor == null || resolvedContainer != containerColor)
+        (containerColor == null || resolvedContainer != containerColor) &&
+        resolvedContainer == look.cardSurface
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
         resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)

@@ -771,6 +771,8 @@ class StudioLocalAssetStore(
 
     /** Look up metadata (and resident [TextureData] if hydrated) for [id]. */
     override fun get(id: UUID): LocalTextureEntry? {
+        if (!LocalTextureRegistry.isLocalTextureId(id)) return null
+        ensureLoaded()
         var shouldFlush = false
         var touchedAtMs = 0L
         val entry = synchronized(lock) {
@@ -798,6 +800,7 @@ class StudioLocalAssetStore(
      */
     override fun resolveTextureData(id: UUID): TextureData? {
         if (!LocalTextureRegistry.isLocalTextureId(id)) return null
+        ensureLoaded()
         val meta: StoredMeta
         var cachedResult: TextureData? = null
         var shouldFlush = false
@@ -897,6 +900,7 @@ class StudioLocalAssetStore(
      */
     override fun readPngBytes(id: UUID): ByteArray? {
         if (!LocalTextureRegistry.isLocalTextureId(id)) return null
+        ensureLoaded()
         val meta = synchronized(lock) {
             records[id] ?: return null
         }
@@ -932,6 +936,7 @@ class StudioLocalAssetStore(
      */
     override fun hasPng(id: UUID): Boolean {
         if (!LocalTextureRegistry.isLocalTextureId(id)) return false
+        ensureLoaded()
         val meta = synchronized(lock) { records[id] } ?: return false
         val pngFile = resolveSafePngFile(assetsDir, meta.pngFileName) ?: return false
         val maxInputBytes = maxInputBytesForDimension(_maxDimension)
@@ -949,20 +954,35 @@ class StudioLocalAssetStore(
      */
     override fun streamPngTo(id: UUID, output: OutputStream): Boolean {
         if (!LocalTextureRegistry.isLocalTextureId(id)) return false
+        ensureLoaded()
         val meta = synchronized(lock) {
-            val existing = records[id] ?: return false
-            val touched = existing.copy(
-                lastAccessedAtMs = clockMs(),
-                lastAccessSeq = accessSequence.getAndIncrement(),
-            )
-            records[id] = touched
-            touched
+            records[id] ?: return false
         }
         val pngFile = resolveSafePngFile(assetsDir, meta.pngFileName) ?: return false
         val maxInputBytes = maxInputBytesForDimension(_maxDimension)
-        return synchronized(diskLock) {
+        val streamed = synchronized(diskLock) {
             streamBoundedFileBytes(pngFile, maxInputBytes, output)
         }
+        if (!streamed) return false
+
+        var shouldFlush = false
+        var touchedAtMs = 0L
+        synchronized(lock) {
+            val latestMeta = records[id]
+            if (latestMeta != null) {
+                val nowMs = clockMs()
+                records[id] = latestMeta.copy(
+                    lastAccessedAtMs = nowMs,
+                    lastAccessSeq = accessSequence.getAndIncrement(),
+                )
+                touchedAtMs = nowMs
+                shouldFlush = markAccessMetadataDirtyLocked(nowMs)
+            }
+        }
+        if (shouldFlush) {
+            flushAccessMetadataIfDue(force = false, nowMs = touchedAtMs)
+        }
+        return true
     }
 
     /**
@@ -1127,6 +1147,14 @@ class StudioLocalAssetStore(
             publishLocked()
         }
         LocalTextureTrimResult(evictedTextureIds = evictedIds, faceRestores = emptyList())
+    }
+
+    /**
+     * Immediately persist any pending in-memory LRU access timestamp updates to `manifest.json`.
+     * Safe to invoke on host shutdown; no-op when the store is unloaded or clean.
+     */
+    fun flushAccessMetadata() {
+        flushAccessMetadataIfDue(force = true)
     }
 
     private fun markAccessMetadataDirtyLocked(nowMs: Long): Boolean {
@@ -1300,15 +1328,21 @@ class StudioLocalAssetStore(
             null
         }
         if (parsed == null) {
+            val recovered = recoverValidPngMetasLocked(dir)
             if (reconcileOrphans) {
-                deleteOrphanFilesLocked(dir, emptySet())
-                runCatching {
-                    writeManifestLocked(manifestFile, emptyList())
+                val referenced = recovered.mapTo(HashSet(recovered.size)) { it.pngFileName }
+                deleteOrphanFilesLocked(dir, referenced)
+                val droppedForManifest = runCatching {
+                    writeManifestBoundedLocked(dir, manifestFile, recovered, protectedId = null)
                 }.onFailure {
                     val _ = manifestFile.delete()
+                }.getOrDefault(emptyList())
+                if (droppedForManifest.isNotEmpty()) {
+                    val droppedIds = droppedForManifest.mapTo(HashSet(droppedForManifest.size)) { it.id }
+                    return recovered.filterNot { it.id in droppedIds }
                 }
             }
-            return emptyList()
+            return recovered
         }
 
         val result = ArrayList<StoredMeta>(parsed.entries.size)
@@ -1345,6 +1379,53 @@ class StudioLocalAssetStore(
             deleteOrphanFilesLocked(dir, referenced)
         }
         return result
+    }
+
+    private fun recoverValidPngMetasLocked(dir: File): List<StoredMeta> {
+        if (!dir.isDirectory) return emptyList()
+        val files = dir.listFiles() ?: return emptyList()
+        val sortedFiles = files.sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
+        val activeMaxDim = _maxDimension
+        val maxInputBytes = maxInputBytesForDimension(activeMaxDim)
+        val recovered = ArrayList<StoredMeta>()
+        val seenIds = HashSet<UUID>()
+        for (file in sortedFiles) {
+            if (!file.isFile) continue
+            val name = file.name
+            if (!name.endsWith(".png", ignoreCase = true)) continue
+            val stem = name.substring(0, name.length - 4)
+            val uuid = runCatching { UUID.fromString(stem) }.getOrNull() ?: continue
+            if (!LocalTextureRegistry.isLocalTextureId(uuid)) continue
+            if (uuid in seenIds) continue
+            val safeFile = resolveSafePngFile(dir, name) ?: continue
+            val pngBytes = readBoundedFileBytes(safeFile, maxInputBytes) ?: continue
+            val decoded = runCatching { pngCodec.decodePng(pngBytes, activeMaxDim) }.getOrNull() ?: continue
+            if (decoded.width !in 1..LocalTextureRegistry.MAX_DIMENSION || !LocalTextureRegistry.isPowerOfTwo(decoded.width)) {
+                continue
+            }
+            if (decoded.height !in 1..LocalTextureRegistry.MAX_DIMENSION || !LocalTextureRegistry.isPowerOfTwo(decoded.height)) {
+                continue
+            }
+            val _ = seenIds.add(uuid)
+            val timestampMs = safeFile.lastModified().takeIf { it > 0L } ?: clockMs()
+            val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(decoded.rgbaBottomUp, decoded.hasAlpha)
+            val _ = recovered.add(
+                StoredMeta(
+                    id = uuid,
+                    displayName = "Local Texture",
+                    width = decoded.width,
+                    height = decoded.height,
+                    hasAlpha = decoded.hasAlpha,
+                    isFullyTransparent = isFullyTransparent,
+                    createdAtMs = timestampMs,
+                    pngFileName = safeFile.name,
+                    fileSizeBytes = safeFile.length().coerceAtLeast(0L),
+                    lastAccessedAtMs = timestampMs,
+                    lastAccessSeq = accessSequence.getAndIncrement(),
+                ),
+            )
+        }
+        return recovered
     }
 
     private fun encodeManifestBytes(metas: List<StoredMeta>): ByteArray {

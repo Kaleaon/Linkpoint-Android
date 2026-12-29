@@ -30,8 +30,21 @@ internal class StudioPlanLinksetReconciler(
             primsByLocalId[item.prim.localId] = item.prim
         }
 
-        fun linksetDepth(item: StudioBuildReconcileItem): Int {
-            if (!isInPlaceUpdateItem(item)) return 0
+        fun liveLinksetDepth(item: StudioBuildReconcileItem): Int {
+            val existingLocalId = item.existingLocalId ?: return 0
+            var depth = 0
+            val visited = HashSet<Long>()
+            val _ = visited.add(existingLocalId)
+            var liveId = session.scene.get(existingLocalId)?.parentId ?: 0L
+            while (liveId != 0L && visited.add(liveId) && depth < 8) {
+                depth += 1
+                liveId = session.scene.get(liveId)?.parentId ?: 0L
+            }
+            return depth
+        }
+
+        fun projectLinksetDepth(item: StudioBuildReconcileItem): Int {
+            if (item.existingLocalId == null) return 0
             var depth = 0
             var cur = item.prim
             val visited = HashSet<Long>()
@@ -39,18 +52,10 @@ internal class StudioPlanLinksetReconciler(
                 depth += 1
                 cur = primsByLocalId[cur.parentId] ?: break
             }
-            if (depth == 0) {
-                var liveId = item.existingLocalId?.let { session.scene.get(it)?.parentId } ?: 0L
-                val liveVisited = HashSet<Long>()
-                while (liveId != 0L && liveVisited.add(liveId) && depth < 8) {
-                    depth += 1
-                    liveId = session.scene.get(liveId)?.parentId ?: 0L
-                }
-            }
             return depth
         }
 
-        return items.sortedBy(::linksetDepth)
+        return items.sortedWith(compareBy(::liveLinksetDepth, ::projectLinksetDepth))
     }
 
     fun collectDelinkIds(
