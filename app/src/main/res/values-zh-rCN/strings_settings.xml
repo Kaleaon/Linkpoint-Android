@@ -3174,6 +3174,7 @@
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_reset_button">重置</string>
     <string name="sound_ui_source_android_tone">系统提示音</string>
+    <string name="sound_ui_source_android_tone_silent">系统提示音 · 静音</string>
     <string name="sound_ui_source_custom">自定义 SL 音效</string>
     <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
     <string name="sound_ui_source_default_chime">默认提示音</string>

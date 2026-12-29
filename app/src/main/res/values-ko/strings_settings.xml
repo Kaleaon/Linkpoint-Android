@@ -3174,6 +3174,7 @@
     <string name="sound_ui_preview_teleport">텔레포트</string>
     <string name="sound_ui_reset_button">초기화</string>
     <string name="sound_ui_source_android_tone">Android 알림음</string>
+    <string name="sound_ui_source_android_tone_silent">Android 알림음 · 무음</string>
     <string name="sound_ui_source_custom">사용자 지정 SL 소리</string>
     <string name="sound_ui_source_custom_named">사용자 지정 SL 소리 · %1$s</string>
     <string name="sound_ui_source_default_chime">기본 알림음</string>

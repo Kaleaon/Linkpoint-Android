@@ -3249,6 +3249,7 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Zurücksetzen</string>
     <string name="sound_ui_source_android_tone">Android-Ton</string>
+    <string name="sound_ui_source_android_tone_silent">Android-Ton · Stumm</string>
     <string name="sound_ui_source_custom">Eigener SL-Klang</string>
     <string name="sound_ui_source_custom_named">Eigener SL-Klang · %1$s</string>
     <string name="sound_ui_source_default_chime">Standardton</string>

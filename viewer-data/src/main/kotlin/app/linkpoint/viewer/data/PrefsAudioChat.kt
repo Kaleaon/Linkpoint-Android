@@ -158,8 +158,8 @@ fun Prefs.migrateLegacyImUiSoundSettingsOnce(
     return true
 }
 var Prefs.uiSoundMoneyThreshold: Int
-    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
-    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
+    get() = resolveUnifiedLindenSalesThreshold()
+    set(v) = writeUnifiedLindenSalesThreshold(v)
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }
