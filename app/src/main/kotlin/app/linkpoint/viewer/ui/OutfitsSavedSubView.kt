@@ -247,7 +247,8 @@ internal fun OutfitsSavedSubView(
                 onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
                 onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                 onToggleExpand = {
-                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                    val splitDetailActive = splitSelection?.isSplitDetailPaneActive == true
+                    if (splitDetailActive) {
                         splitSelection.selectOutfitFolder(folder.id)
                     }
                     if (folder.id in expandedOutfitIds) {
@@ -256,7 +257,12 @@ internal fun OutfitsSavedSubView(
                     } else {
                         onExpandedOutfitIdsChange { it + folder.id }
                         onFailedOutfitIdsChange { it - folder.id }
-                        if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
+                        if (
+                            !splitDetailActive &&
+                            isConnected &&
+                            folder.id !in outfitsSnapshot.loadedOutfitFolderIds &&
+                            folder.id !in loadingOutfitIds
+                        ) {
                             onLoadingOutfitIdsChange { it + folder.id }
                             actionScope.launch {
                                 try {
@@ -278,6 +284,9 @@ internal fun OutfitsSavedSubView(
                 onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
                 onRefreshThumbnail = { changeThumbnailTargetFolderId = folder.id.toString() },
                 onWear = {
+                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                        splitSelection.selectOutfitFolder(folder.id)
+                    }
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
                     actionScope.launch {
                         onStatus(
@@ -292,6 +301,9 @@ internal fun OutfitsSavedSubView(
                     }
                 },
                 onAdd = {
+                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                        splitSelection.selectOutfitFolder(folder.id)
+                    }
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
                     actionScope.launch {
                         onStatus(
