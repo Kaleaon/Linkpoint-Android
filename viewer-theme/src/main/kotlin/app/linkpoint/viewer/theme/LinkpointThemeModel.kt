@@ -231,6 +231,12 @@ val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
 
+/** Active color-vision deficiency (CVD) palette remapping mode. */
+val LocalColorVisionMode = staticCompositionLocalOf { ColorVisionMode.OFF }
+
+/** Whether Dyslexia Reading Mode (hyperlegible typeface + expanded spacing) is active. */
+val LocalDyslexiaReadingModeEnabled = staticCompositionLocalOf { false }
+
 /** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
 const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 
@@ -644,6 +650,7 @@ fun buildLinkpointColorScheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
     highContrast: Boolean = false,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
 ): ColorScheme {
     val surfaces = resolveThemeSurfaces(palette, layout, highContrast)
     val forceVoid = surfaces.forceVoid
@@ -723,16 +730,23 @@ fun buildLinkpointColorScheme(
         textFloor,
     )
 
-    val clampedErr = ColorContrast.ensureMinContrastAgainstAll(palette.color("err"), textSurfaces, textFloor)
+    val rawErr = ColorVisionPalette.errorAnchor(colorVisionMode, effectiveLight) ?: palette.color("err")
+    val clampedErr = ColorContrast.ensureMinContrastAgainstAll(rawErr, textSurfaces, textFloor)
     val err = ColorContrast.ensureStatusDistinctFromAnchor(
         status = clampedErr,
         anchor = pri,
         backgrounds = textSurfaces,
         minRatio = textFloor,
     )
-    val preferredOnErr = palette.optionalColor("onerr") ?: if (effectiveLight) Color.White else rawBg
+    val preferredOnErr = if (colorVisionMode.isActive) {
+        if (effectiveLight) Color.White else rawBg
+    } else {
+        palette.optionalColor("onerr") ?: if (effectiveLight) Color.White else rawBg
+    }
     val onErr = ColorContrast.bestOnColor(err, preferredOnErr, ink, textFloor)
-    val rawErrContainer = colorSchemeOverrides?.errorContainer?.let(::Color) ?: if (effectiveLight) {
+    val rawErrContainer = if (!colorVisionMode.isActive && colorSchemeOverrides?.errorContainer != null) {
+        Color(colorSchemeOverrides.errorContainer)
+    } else if (effectiveLight) {
         ColorContrast.blend(err, Color.White, 0.84f)
     } else {
         ColorContrast.blend(err, rawBg, 0.72f)
@@ -742,10 +756,11 @@ fun buildLinkpointColorScheme(
         effectiveLight,
         highContrast,
     )
+    val overrideOnErrContainer = if (!colorVisionMode.isActive) colorSchemeOverrides?.onErrorContainer else null
     val onErrContainer = ColorContrast.bestOnColor(
         errContainer,
-        colorSchemeOverrides?.onErrorContainer?.let(::Color) ?: ink,
-        if (colorSchemeOverrides?.onErrorContainer != null) ink else err,
+        if (overrideOnErrContainer != null) Color(overrideOnErrContainer) else ink,
+        if (overrideOnErrContainer != null) ink else err,
         textFloor,
     )
 
@@ -831,8 +846,14 @@ fun buildLinkpointExtraColors(
     layout: LayoutPack = LayoutPacks.DEFAULT,
     scheme: ColorScheme? = null,
     highContrast: Boolean = false,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
 ): LinkpointColors {
-    val resolvedScheme = scheme ?: buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+    val resolvedScheme = scheme ?: buildLinkpointColorScheme(
+        palette = palette,
+        layout = layout,
+        highContrast = highContrast,
+        colorVisionMode = colorVisionMode,
+    )
     val surfaces = resolveThemeSurfaces(palette, layout, highContrast)
     val forceVoid = surfaces.forceVoid
     val effectiveLight = surfaces.effectiveLight
@@ -849,8 +870,12 @@ fun buildLinkpointExtraColors(
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
 
-    val ok = ColorContrast.ensureMinContrastAgainstAll(palette.color("ok"), textSurfaces, textFloor)
-    val clampedWarn = ColorContrast.ensureMinContrastAgainstAll(palette.color("warn"), textSurfaces, textFloor)
+    val rawOk = ColorVisionPalette.okAnchor(colorVisionMode, effectiveLight) ?: palette.color("ok")
+    val rawWarn = ColorVisionPalette.warnAnchor(colorVisionMode, effectiveLight) ?: palette.color("warn")
+    val rawInfo = ColorVisionPalette.infoAnchor(colorVisionMode, effectiveLight) ?: palette.color("info")
+
+    val ok = ColorContrast.ensureMinContrastAgainstAll(rawOk, textSurfaces, textFloor)
+    val clampedWarn = ColorContrast.ensureMinContrastAgainstAll(rawWarn, textSurfaces, textFloor)
     val warn = ColorContrast.ensureStatusDistinctFromAnchor(
         status = clampedWarn,
         anchor = ok,
@@ -858,12 +883,22 @@ fun buildLinkpointExtraColors(
         minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
         minRatio = textFloor,
     )
-    val info = ColorContrast.ensureMinContrastAgainstAll(palette.color("info"), textSurfaces, textFloor)
+    val info = ColorContrast.ensureMinContrastAgainstAll(rawInfo, textSurfaces, textFloor)
     val badgeFloor = if (highContrast) textFloor else chromeFloor
     val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, badgeFloor)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, textFloor)
-    val onOk = ColorContrast.bestOnColor(ok, palette.optionalColor("onok") ?: bg, ink, textFloor)
-    val onWarn = ColorContrast.bestOnColor(warn, palette.optionalColor("onwarn") ?: bg, ink, textFloor)
+    val onOk = ColorContrast.bestOnColor(
+        ok,
+        if (colorVisionMode.isActive) bg else palette.optionalColor("onok") ?: bg,
+        ink,
+        textFloor,
+    )
+    val onWarn = ColorContrast.bestOnColor(
+        warn,
+        if (colorVisionMode.isActive) bg else palette.optionalColor("onwarn") ?: bg,
+        ink,
+        textFloor,
+    )
     val onInfo = ColorContrast.bestOnColor(info, bg, ink, textFloor)
     val overlayScrim = if (effectiveLight) {
         ColorContrast.blend(ink, Color.Black, 0.65f)
@@ -1089,6 +1124,7 @@ fun buildLinkpointColorScheme(
     isLight: Boolean,
     layout: LayoutPack = LayoutPacks.DEFAULT,
     highContrast: Boolean = false,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
 ): ColorScheme {
     val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout, highContrast)
     val forceVoid = surfaces.forceVoid
@@ -1198,8 +1234,10 @@ fun buildLinkpointColorScheme(
     )
 
     val baseline = Palettes.dynamicFallbackFor(darkTheme = !effectiveLight)
+    val rawDynamicErr = ColorVisionPalette.errorAnchor(colorVisionMode, effectiveLight)
+        ?: dynamicScheme.error.copy(alpha = 1f)
     val clampedErr = ColorContrast.ensureMinContrastAgainstAll(
-        dynamicScheme.error.copy(alpha = 1f),
+        rawDynamicErr,
         textSurfaces,
         textFloor,
     )
@@ -1210,6 +1248,7 @@ fun buildLinkpointColorScheme(
         minRatio = textFloor,
     )
     val err = if (
+        !colorVisionMode.isActive &&
         ColorContrast.hueDistance(ColorContrast.toHsl(shiftedErr).h, ColorContrast.toHsl(pri).h) < ColorContrast.STATUS_ERR_PRIMARY_MIN_HUE_DEG &&
         ColorContrast.contrastRatio(shiftedErr, pri) < ColorContrast.STATUS_LUMINANCE_FALLBACK_RATIO
     ) {
@@ -1228,12 +1267,22 @@ fun buildLinkpointColorScheme(
     }
     val onErr = ColorContrast.bestOnColor(
         err,
-        dynamicScheme.onError.copy(alpha = 1f),
+        if (colorVisionMode.isActive) {
+            if (effectiveLight) Color.White else rawBg
+        } else {
+            dynamicScheme.onError.copy(alpha = 1f)
+        },
         ink,
         textFloor,
     )
     val errContainer = clampHighContrastSurface(
-        if (forceVoid && isLight) {
+        if (colorVisionMode.isActive) {
+            if (effectiveLight) {
+                ColorContrast.blend(err, Color.White, 0.84f)
+            } else {
+                ColorContrast.blend(err, rawBg, 0.72f)
+            }
+        } else if (forceVoid && isLight) {
             ColorContrast.blend(err, rawBg, 0.72f)
         } else {
             dynamicScheme.errorContainer.copy(alpha = 1f)
@@ -1243,8 +1292,8 @@ fun buildLinkpointColorScheme(
     )
     val onErrContainer = ColorContrast.bestOnColor(
         errContainer,
-        dynamicScheme.onErrorContainer.copy(alpha = 1f),
-        ink,
+        if (colorVisionMode.isActive) ink else dynamicScheme.onErrorContainer.copy(alpha = 1f),
+        if (colorVisionMode.isActive) err else ink,
         textFloor,
     )
 
@@ -1317,8 +1366,15 @@ fun buildLinkpointExtraColors(
     layout: LayoutPack = LayoutPacks.DEFAULT,
     scheme: ColorScheme? = null,
     highContrast: Boolean = false,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
 ): LinkpointColors {
-    val resolvedScheme = scheme ?: buildLinkpointColorScheme(dynamicScheme, isLight, layout, highContrast = highContrast)
+    val resolvedScheme = scheme ?: buildLinkpointColorScheme(
+        dynamicScheme = dynamicScheme,
+        isLight = isLight,
+        layout = layout,
+        highContrast = highContrast,
+        colorVisionMode = colorVisionMode,
+    )
     val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout, highContrast)
     val forceVoid = surfaces.forceVoid
     val effectiveLight = surfaces.effectiveLight
@@ -1336,8 +1392,13 @@ fun buildLinkpointExtraColors(
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
 
+    val rawDynamicOk = ColorVisionPalette.okAnchor(colorVisionMode, effectiveLight) ?: baseline.color("ok")
+    val rawDynamicWarn = ColorVisionPalette.warnAnchor(colorVisionMode, effectiveLight) ?: baseline.color("warn")
+    val rawDynamicInfo = ColorVisionPalette.infoAnchor(colorVisionMode, effectiveLight)
+        ?: ColorContrast.blend(baseline.color("info"), dynamicScheme.primary.copy(alpha = 1f), 0.25f)
+
     val clampedOk = ColorContrast.ensureMinContrastAgainstAll(
-        baseline.color("ok"),
+        rawDynamicOk,
         textSurfaces,
         textFloor,
     )
@@ -1349,7 +1410,7 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val clampedWarn = ColorContrast.ensureMinContrastAgainstAll(
-        baseline.color("warn"),
+        rawDynamicWarn,
         textSurfaces,
         textFloor,
     )
@@ -1368,7 +1429,7 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val info = ColorContrast.ensureMinContrastAgainstAll(
-        ColorContrast.blend(baseline.color("info"), dynamicScheme.primary.copy(alpha = 1f), 0.25f),
+        rawDynamicInfo,
         textSurfaces,
         textFloor,
     )

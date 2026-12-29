@@ -980,6 +980,8 @@
     <string name="settings_chat_display_preview_system_message">Du hast Linden Village betreten.</string>
     <string name="settings_chat_display_preview_system_sender">Systemmeldung</string>
     <string name="settings_chat_display_section_title">Chat-Anzeige</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">Wendet Atkinson Hyperlegible mit erweiterten Abständen auf Chat, Notizkarten und Gruppenmitteilungen an.</string>
+    <string name="settings_chat_dyslexia_shortcut_title">Legasthenie-Lesemodus</string>
     <string name="settings_chat_font_size_huge">Sehr groß</string>
     <string name="settings_chat_font_size_label">Chat-Schriftgröße</string>
     <string name="settings_chat_font_size_large">Groß</string>
@@ -1073,6 +1075,21 @@
     <string name="settings_clear_history_summary">Teleports, Suchindex, Chat-Protokolle, Cookies oder gespeicherte Passwörter gezielt entfernen, ohne 3D-Caches zu löschen.</string>
     <string name="settings_clear_history_summary_done">Gelöscht: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Verlauf löschen</string>
+    <string name="settings_color_vision_mode_deuteranopia">Deuteranopie</string>
+    <string name="settings_color_vision_mode_off">Aus</string>
+    <string name="settings_color_vision_mode_protanopia">Protanopie</string>
+    <string name="settings_color_vision_mode_tritanopia">Tritanopie</string>
+    <string name="settings_color_vision_preview_blocked">Blockiert (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">Gesperrter Bereich</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam, blockiert</string>
+    <string name="settings_color_vision_preview_clearance_ok">Freiraum OK</string>
+    <string name="settings_color_vision_preview_label">Live-Vorschau</string>
+    <string name="settings_color_vision_preview_offline">Offline (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam, offline</string>
+    <string name="settings_color_vision_preview_online">Online (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex, online</string>
+    <string name="settings_color_vision_section_summary">Passt Statusmeldungen, Minikarten-Radarpunkte und 3D-Bau-Gizmos mit farbenblindenfreundlichen Paletten sowie Form- und Strichhinweisen an.</string>
+    <string name="settings_color_vision_section_title">Farbsehmodus</string>
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
@@ -1298,6 +1315,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">Anzeige &amp; Barrierefreiheit</string>
     <string name="settings_display_accessibility_subtitle_default">Standarddichte · Standardtext</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">Lesevorschau</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">Willkommen im Hafen von Bellisseria. Bitte halte am Pier mindestens 2,5 m Baufreiraum ein.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">Verwendet Atkinson Hyperlegible mit erweitertem Buchstabenabstand und 1,55-facher Zeilenhöhe für Leseflächen.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">Atkinson-Hyperlegible-Schrift mit erweitertem Buchstabenabstand und 1,55-facher Zeilenhöhe in Chat, Notizkarten und Gruppenmitteilungen.</string>
+    <string name="settings_dyslexia_reading_mode_title">Legasthenie-Lesemodus</string>
     <string name="settings_enable_rlva_title">RLVa aktivieren (RestrainedLove-API)</string>
     <string name="settings_estate_admin_add_btn">+ Hinzufügen</string>
     <string name="settings_estate_admin_confirm_ban_action">Estate-Sperre</string>

@@ -958,14 +958,23 @@ fun ThemedToolPanel(
     val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
+    val inheritedDyslexiaMode = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
         mutableStateOf(inheritedLargeType)
+    }
+    var readerDyslexiaMode by rememberSaveable(enableReaderTypographyToggle, inheritedDyslexiaMode) {
+        mutableStateOf(inheritedDyslexiaMode)
     }
     val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
         {
             ReaderTypographyToggle(
                 largeText = readerLargeText,
                 onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            ReaderDyslexiaToggle(
+                dyslexiaEnabled = readerDyslexiaMode,
+                onToggle = { readerDyslexiaMode = it },
                 playInteractionSound = playToggleSound,
             )
             headerActions?.invoke()
@@ -1105,6 +1114,7 @@ fun ThemedToolPanel(
                     ReaderTypographyScopedBody(
                         enabled = enableReaderTypographyToggle,
                         largeText = readerLargeText,
+                        dyslexiaReadingModeEnabled = readerDyslexiaMode,
                     ) {
                         content()
                     }

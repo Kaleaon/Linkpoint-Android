@@ -2006,6 +2006,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
     <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
     <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
+    <string name="shell_reader_dyslexia_label">Hiperlegible</string>
+    <string name="shell_reader_dyslexia_state_off">Modo de lectura para dislexia desactivado</string>
+    <string name="shell_reader_dyslexia_state_on">Modo de lectura para dislexia activado</string>
+    <string name="shell_reader_dyslexia_toggle_cd">Modo de lectura para dislexia</string>
     <string name="shell_reader_typography_large">Aa GRANDE</string>
     <string name="shell_reader_typography_normal">Aa ESTÁNDAR</string>
     <string name="shell_reader_typography_state_large">Texto grande</string>

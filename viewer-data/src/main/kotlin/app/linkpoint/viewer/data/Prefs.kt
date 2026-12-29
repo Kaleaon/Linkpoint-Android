@@ -228,6 +228,16 @@ class Prefs(
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = editPrefs { putBoolean("large_type_enabled", v) }
 
+    /** Active color-vision deficiency palette remapping mode key (`off`, `protanopia`, `deuteranopia`, `tritanopia`). */
+    var colorVisionModeKey: String
+        get() = sp.getString("color_vision_mode", "off") ?: "off"
+        set(v) = editPrefs { putString("color_vision_mode", v) }
+
+    /** Dyslexia Reading Mode toggle switching long-form text to Atkinson Hyperlegible Next with expanded spacing. */
+    var dyslexiaReadingModeEnabled: Boolean
+        get() = sp.getBoolean("dyslexia_reading_mode_enabled", false)
+        set(v) = editPrefs { putBoolean("dyslexia_reading_mode_enabled", v) }
+
     /** Compact Density Mode override applying tighter margins and list spacing across all layout packs while keeping 48dp touch targets. */
     var compactDensityEnabled: Boolean
         get() = sp.getBoolean(KEY_COMPACT_DENSITY_ENABLED, false)

@@ -133,6 +133,11 @@ fun LinkpointApp(
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
+    val colorVisionMode = remember(colorVisionModeKey) {
+        app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
+    }
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val customTheme by host.customTheme.collectAsStateWithLifecycle()
     val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
@@ -192,6 +197,8 @@ fun LinkpointApp(
             largeTypeEnabled = largeTypeEnabled,
             compactDensityEnabled = compactDensityEnabled,
             uiEffectsState = uiEffects,
+            colorVisionMode = colorVisionMode,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
         ) {
             ThemedSurface(
                 modifier = Modifier

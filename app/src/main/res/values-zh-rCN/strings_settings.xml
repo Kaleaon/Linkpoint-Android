@@ -954,6 +954,8 @@
     <string name="settings_chat_display_preview_system_message">您已进入林登村。</string>
     <string name="settings_chat_display_preview_system_sender">系统</string>
     <string name="settings_chat_display_section_title">聊天显示</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">为聊天、记事卡和群组通知应用 Atkinson Hyperlegible 字体与扩展间距。</string>
+    <string name="settings_chat_dyslexia_shortcut_title">阅读障碍阅读模式</string>
     <string name="settings_chat_font_size_huge">特大</string>
     <string name="settings_chat_font_size_label">聊天字体大小</string>
     <string name="settings_chat_font_size_large">大</string>
@@ -1040,6 +1042,21 @@
     <string name="settings_clear_history_summary">在不清除 3D 缓存的情况下，按需清除传送历史、搜索索引、聊天记录、Cookie 或已保存密码。</string>
     <string name="settings_clear_history_summary_done">已清除 %1$s（%2$s）。</string>
     <string name="settings_clear_history_title">清除历史记录</string>
+    <string name="settings_color_vision_mode_deuteranopia">绿色盲</string>
+    <string name="settings_color_vision_mode_off">关闭</string>
+    <string name="settings_color_vision_mode_protanopia">红色盲</string>
+    <string name="settings_color_vision_mode_tritanopia">蓝色盲</string>
+    <string name="settings_color_vision_preview_blocked">已屏蔽 (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">受阻区域</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam，已屏蔽</string>
+    <string name="settings_color_vision_preview_clearance_ok">净空正常</string>
+    <string name="settings_color_vision_preview_label">实时预览</string>
+    <string name="settings_color_vision_preview_offline">离线 (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam，离线</string>
+    <string name="settings_color_vision_preview_online">在线 (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex，在线</string>
+    <string name="settings_color_vision_section_summary">将状态提示、小地图雷达点和 3D 建造控件重新映射为色盲友好配色，并附带形状与虚线提示。</string>
+    <string name="settings_color_vision_section_title">色觉辅助模式</string>
     <string name="settings_compact_density_summary_off">布局默认间距 — 开启后可在所有布局中使用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_summary_on">已开启 — 在保持 48dp 触控目标的同时，对所有布局应用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_title">紧凑密度模式</string>
@@ -1263,6 +1280,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">显示与无障碍</string>
     <string name="settings_display_accessibility_subtitle_default">标准密度 · 默认字体</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">阅读预览</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">欢迎来到贝利塞里亚港。请在码头附近保持 2.5 米以上的建造净空。</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">在阅读界面使用 Atkinson Hyperlegible 字体、更宽字距和 1.55 倍行高。</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">在聊天、记事卡和群组通知中使用 Atkinson Hyperlegible 字体、更宽字距与 1.55 倍行高。</string>
+    <string name="settings_dyslexia_reading_mode_title">阅读障碍阅读模式</string>
     <string name="settings_enable_rlva_title">启用 RLVa（RestrainedLove API）</string>
     <string name="settings_estate_admin_add_btn">+ 添加</string>
     <string name="settings_estate_admin_confirm_ban_action">庄园封禁</string>

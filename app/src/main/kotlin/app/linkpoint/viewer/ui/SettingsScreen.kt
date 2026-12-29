@@ -445,6 +445,9 @@ internal fun SettingsScreen(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
+    val colorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
@@ -744,6 +747,8 @@ internal fun SettingsScreen(
                                             largeTypeEnabled = largeTypeEnabled,
                                             desktopFloatersEnabled = desktopFloatersEnabled,
                                             reduceMotionEnabled = reduceMotionEnabled,
+                                            colorVisionMode = colorVisionMode,
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
                                         ),
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -807,6 +812,14 @@ internal fun SettingsScreen(
                                             checked = reduceMotionEnabled,
                                             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                                        )
+                                        DisplayAccessibilityColorVisionSection(
+                                            colorVisionMode = colorVisionMode,
+                                            onSelectMode = { mode -> host.setColorVisionModeKey(mode.storageKey) },
+                                        )
+                                        DisplayAccessibilityDyslexiaSection(
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                                            onToggle = { enabled -> host.setDyslexiaReadingModeEnabled(enabled) },
                                         )
                                         VisualComfortSettingsSection(host = host)
                                     }
