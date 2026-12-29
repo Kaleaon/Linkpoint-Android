@@ -481,7 +481,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">Новая заметка</string>
     <string name="inventory_action_sheet_close_cd">Закрыть %1$s</string>
+    <string name="inventory_action_tags_and_label">Теги и метка</string>
+    <string name="inventory_action_tags_and_label_subtitle">Добавить локальные теги или цветовую метку</string>
     <string name="inventory_action_upload_local_asset">Загрузить локальный ресурс</string>
+    <string name="inventory_color_label_blue">Синий</string>
+    <string name="inventory_color_label_gray">Серый</string>
+    <string name="inventory_color_label_green">Зелёный</string>
+    <string name="inventory_color_label_none">Нет</string>
+    <string name="inventory_color_label_orange">Оранжевый</string>
+    <string name="inventory_color_label_pink">Розовый</string>
+    <string name="inventory_color_label_purple">Фиолетовый</string>
+    <string name="inventory_color_label_red">Красный</string>
+    <string name="inventory_color_label_yellow">Жёлтый</string>
     <string name="inventory_create_bulk_upload_assets">Пакетная загрузка ресурсов</string>
     <string name="inventory_create_menu">Создать</string>
     <string name="inventory_create_menu_title">Создать в %1$s</string>
@@ -537,6 +548,7 @@
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
+    <string name="inventory_filter_section_tags_and_labels">Теги и метки</string>
     <string name="inventory_filter_since_logoff">С момента выхода</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Предыдущего выхода нет; используется время текущего входа.</string>
     <string name="inventory_filter_since_logoff_summary">С окончания предыдущей сессии</string>
@@ -610,6 +622,41 @@
     <string name="inventory_sheet_edit_script">Редактировать скрипт</string>
     <string name="inventory_sheet_view_material">Просмотр материала</string>
     <string name="inventory_sheet_view_script">Просмотреть скрипт</string>
+    <string name="inventory_smart_collection_apply_action">Применить или сбросить умную коллекцию</string>
+    <string name="inventory_smart_collection_delete_button">Удалить набор</string>
+    <string name="inventory_smart_collection_deleted_notice">Умная коллекция «%1$s» удалена.</string>
+    <string name="inventory_smart_collection_limit_reached">Можно сохранить до %1$d умных коллекций на аккаунт.</string>
+    <string name="inventory_smart_collection_manage_action">Переименовать или удалить набор</string>
+    <string name="inventory_smart_collection_manage_title">Управление умной коллекцией</string>
+    <string name="inventory_smart_collection_name_label">Название набора</string>
+    <string name="inventory_smart_collection_name_placeholder">например, Ролевые образы</string>
+    <string name="inventory_smart_collection_rename_button">Переименовать</string>
+    <string name="inventory_smart_collection_renamed_notice">Умная коллекция переименована в «%1$s».</string>
+    <string name="inventory_smart_collection_save_button">Сохранить</string>
+    <string name="inventory_smart_collection_save_helper">Локально сохраняет текущие фильтры и сортировку для этого аккаунта.</string>
+    <string name="inventory_smart_collection_save_preset_button">Сохранить набор</string>
+    <string name="inventory_smart_collection_save_title">Сохранить умную коллекцию</string>
+    <string name="inventory_smart_collection_saved_notice">Умная коллекция «%1$s» сохранена.</string>
+    <string name="inventory_smart_collection_starter_demos">Демо для очистки</string>
+    <string name="inventory_smart_collection_starter_gifts">Передаваемые подарки</string>
+    <string name="inventory_smart_collection_starter_unpacked">Недавно распакованные</string>
+    <string name="inventory_smart_collections_helper">Нажмите, чтобы применить или сбросить. Удерживайте свой набор, чтобы переименовать или удалить.</string>
+    <string name="inventory_smart_collections_section_title">Умные коллекции</string>
+    <string name="inventory_tags_add_button">Добавить</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="one">%1$d из %2$d тега</item>
+        <item quantity="few">%1$d из %2$d тегов</item>
+        <item quantity="many">%1$d из %2$d тегов</item>
+        <item quantity="other">%1$d из %2$d тегов</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">Теги и метка: %1$s</string>
+    <string name="inventory_tags_input_label">Новый тег</string>
+    <string name="inventory_tags_input_placeholder">например, formal, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">Удалить тег %1$s</string>
+    <string name="inventory_tags_section_color_label">Цветовая метка</string>
+    <string name="inventory_tags_section_tags">Теги</string>
+    <string name="inventory_tags_suggestions_label">Существующие теги</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="one">Навсегда удалить %1$d элемент в корзине? Это действие нельзя отменить.</item>
         <item quantity="few">Навсегда удалить %1$d элемента в корзине? Это действие нельзя отменить.</item>
@@ -1550,6 +1597,13 @@
     <string name="social_people_detail_section_social">Общение</string>
     <string name="social_people_detail_section_utilities">Инструменты</string>
     <string name="social_people_follow">Следовать</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">День реза через %1$d день</item>
+        <item quantity="few">День реза через %1$d дня</item>
+        <item quantity="many">День реза через %1$d дней</item>
+        <item quantity="other">День реза через %1$d дня</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">День реза сегодня</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
@@ -1730,6 +1784,18 @@
     <string name="social_profile_edit_classified_listing">Редактировать объявление</string>
     <string name="social_profile_edit_display_name">Изменить отображаемое имя</string>
     <string name="social_profile_edit_pick">Редактировать место</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Встреча %1$d раз · %2$s · %3$s</item>
+        <item quantity="few">Встречи %1$d раза · %2$s · %3$s</item>
+        <item quantity="many">Встреч: %1$d · %2$s · %3$s</item>
+        <item quantity="other">Встреч: %1$d · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Встреча %1$d раз · %2$s</item>
+        <item quantity="few">Встречи %1$d раза · %2$s</item>
+        <item quantity="many">Встреч: %1$d · %2$s</item>
+        <item quantity="other">Встреч: %1$d · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Введите корректный UUID фото реальной жизни или оставьте пустым.</string>
     <string name="social_profile_err_sl_portrait_uuid">Введите корректный UUID портрета SL или оставьте пустым.</string>
     <string name="social_profile_error_delete_classified">Не удалось удалить объявление.</string>
@@ -1807,6 +1873,7 @@
         <item quantity="many">%1$d ролей</item>
         <item quantity="other">%1$d роли</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Общая</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Профиль группы недоступен для %1$s.</string>
     <string name="social_profile_groups_empty">Открытых групп нет.</string>
@@ -1849,8 +1916,29 @@
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
     <string name="social_profile_resident_uuid_clip_label">UUID жителя</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Следующий день реза через %1$d день</item>
+        <item quantity="few">Следующий день реза через %1$d дня</item>
+        <item quantity="many">Следующий день реза через %1$d дней</item>
+        <item quantity="other">Следующий день реза через %1$d дня</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Напомнить о дне реза</string>
+    <string name="social_profile_rez_day_remind_active">Напоминание включено</string>
+    <string name="social_profile_rez_day_remind_state_off">Напоминание о дне реза выключено</string>
+    <string name="social_profile_rez_day_remind_state_on">Напоминание о дне реза запланировано</string>
+    <string name="social_profile_rez_day_reminder_canceled">Напоминание о дне реза для %1$s отменено</string>
+    <string name="social_profile_rez_day_reminder_description">Поздравьте %1$s с днём реза.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Ежегодное напоминание о дне реза установлено для %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">День реза: %1$s</string>
+    <string name="social_profile_rez_day_today">Сегодня день реза!</string>
     <string name="social_profile_save_pick">Сохранить место</string>
     <string name="social_profile_share_profile">Поделиться профилем</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d общая группа</item>
+        <item quantity="few">%1$d общие группы</item>
+        <item quantity="many">%1$d общих групп</item>
+        <item quantity="other">%1$d общей группы</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
     <string name="social_profile_status_clipboard_unavailable">Не удалось получить доступ к буферу обмена.</string>
     <string name="social_profile_status_copied_uuid">UUID жителя скопирован в буфер обмена.</string>

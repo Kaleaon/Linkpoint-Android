@@ -36,6 +36,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -146,8 +147,14 @@ data class ScheduledEventReminder(
         get() = readyKit != null && !readyKit.isEmpty
 
     /** Rolls a recurring reminder forward by whole multiples of [recurrenceIntervalMs] past [nowMs]. */
-    fun rolledOverPast(nowMs: Long): ScheduledEventReminder {
+    fun rolledOverPast(nowMs: Long): ScheduledEventReminder = rolledOverPast(nowMs, ZoneId.systemDefault())
+
+    /** Rolls a recurring reminder forward past [nowMs], preserving calendar anniversary dates for rez-day reminders. */
+    fun rolledOverPast(nowMs: Long, zoneId: ZoneId): ScheduledEventReminder {
         if (recurrenceIntervalMs <= 0L || endTimeUtcMs > nowMs) return this
+        if (RezDayReminderSupport.isRezDayReminder(this)) {
+            return RezDayReminderSupport.rollOverRezDayReminder(this, nowMs = nowMs, zoneId = zoneId)
+        }
         val durationMs = (endTimeUtcMs - startTimeUtcMs).coerceAtLeast(MIN_DURATION_MS)
         val elapsedMs = (nowMs - endTimeUtcMs).coerceAtLeast(0L)
         val cycles = (elapsedMs / recurrenceIntervalMs) + 1L
@@ -437,8 +444,18 @@ object EventReminderStore {
                     item
                 }
             }
-            val remaining = normalized.filter { it.endTimeUtcMs > nowMs }
-            if (migrated || remaining.size != current.size) {
+            var rolledOver = false
+            val remaining = buildList(normalized.size) {
+                for (item in normalized) {
+                    if (item.endTimeUtcMs > nowMs) {
+                        add(item)
+                    } else if (item.recurrenceIntervalMs > 0L) {
+                        add(item.rolledOverPast(nowMs))
+                        rolledOver = true
+                    }
+                }
+            }.sortedBy { it.startTimeUtcMs }
+            if (migrated || rolledOver || remaining.size != current.size) {
                 writeToPrefs(sp, remaining)
             }
             val scopedFlow = scopedFlows.getOrPut(scope) {

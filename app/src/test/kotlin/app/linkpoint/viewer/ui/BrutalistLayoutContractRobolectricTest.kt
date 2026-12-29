@@ -3195,8 +3195,7 @@ class BrutalistLayoutContractRobolectricTest {
             highContrast = true,
         )
         val brutalistFooter = resolveThemedDialogFooterChrome(
-            headStyle = brutalistPack.look.head,
-            chromeProfile = hcLook.chromeProfile,
+            tokens = hcLook.dialogFooterChrome,
             colorScheme = cs,
         )
         assertTrue("Brutalist footer chrome must enable divider", brutalistFooter.showDivider)

@@ -12,8 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
@@ -27,39 +25,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
-
-/**
- * Cohesive inbound upload banner and Local Mesh promotion helpers extracted from
- * `LoginScreen.kt` and `MeshUploadDialog.kt` so both legacy files stay within their
- * file-size ratchet budgets.
- */
-@Composable
-internal fun pendingInboundUploadBannerLabel(upload: PendingInboundUpload): String = when (upload) {
-    is PendingInboundUpload.StagedImage ->
-        stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-    is PendingInboundUpload.StagedImageBatch ->
-        pluralStringResource(
-            R.plurals.inbound_share_login_ready_image_batch,
-            upload.items.size,
-            upload.items.size,
-        )
-
-    PendingInboundUpload.OpenTextureMode ->
-        stringResource(R.string.inbound_share_login_ready_texture_mode)
-
-    is PendingInboundUpload.SharedText ->
-        stringResource(R.string.inbound_share_login_ready_text)
-
-    is PendingInboundUpload.LocalTexturePromotion ->
-        stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-    is PendingInboundUpload.LocalPbrMaterialPromotion ->
-        stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
-
-    is PendingInboundUpload.LocalMeshPromotion ->
-        stringResource(R.string.world_local_mesh_promotion_banner, upload.displayName)
-}
 
 internal sealed interface LocalMeshPromotionResolution {
     data class Missing(val errorMessage: String) : LocalMeshPromotionResolution

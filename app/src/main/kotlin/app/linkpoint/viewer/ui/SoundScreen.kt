@@ -79,11 +79,6 @@ import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal const val SOUND_VOICE_PANEL_KEY = "voice_sheet"
-internal const val SOUND_UI_SOUNDS_PANEL_KEY = "local_ui_sounds"
-internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
-internal const val SOUND_LOCAL_3D_PANEL_KEY = "sound_local_3d_panel"
-
 internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
     SOUND_VOICE_PANEL_KEY -> 0
     SOUND_LOCAL_3D_PANEL_KEY -> 3

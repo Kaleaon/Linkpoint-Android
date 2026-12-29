@@ -69,7 +69,7 @@ TIMEOUT_ALLOWLIST_HEADER = """# Shrinking ratchet allowlist of legacy non-hang-p
 APPROVED_TIMEOUT_BASE_CLASSES: frozenset[str] = frozenset({"TimedUnitTest"})
 
 ANDROID_LIBRARY_CONVENTION_RE = re.compile(
-    r'\bid\s*\(\s*"linkpoint\.android-library"\s*\)'
+    r'\bid\s*\(\s*"linkpoint\.android-(?:compose-)?library"\s*\)'
 )
 CONFIGURE_WATCHDOG_CALL_RE = re.compile(r"\bconfigureUnitTestMethodTimeoutWatchdog\s*\(")
 

@@ -553,6 +553,9 @@ jobs:
             :viewer-host:spotlessCheck \
             :viewer-theme:spotlessCheck \
             :viewer-ui-state:spotlessCheck \
+            :viewer-ui-components:spotlessCheck \
+            :feature-build-studio:spotlessCheck \
+            :feature-settings:spotlessCheck \
             :app:spotlessCheck \
             :wear:spotlessCheck \
             :macrobenchmark:spotlessCheck \
@@ -620,7 +623,7 @@ jobs:
           scope: app-compile-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -651,6 +654,9 @@ jobs:
             :viewer-host:compileDebugKotlin \
             :viewer-theme:compileDebugKotlin \
             :viewer-ui-state:compileDebugKotlin \
+            :viewer-ui-components:compileDebugKotlin \
+            :feature-build-studio:compileDebugKotlin \
+            :feature-settings:compileDebugKotlin \
             :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
@@ -804,7 +810,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -847,6 +853,9 @@ jobs:
             :viewer-host:testDebugUnitTest \
             :viewer-theme:testDebugUnitTest \
             :viewer-ui-state:testDebugUnitTest \
+            :viewer-ui-components:testDebugUnitTest \
+            :feature-build-studio:testDebugUnitTest \
+            :feature-settings:testDebugUnitTest \
             :app:compileDebugKotlin \
             :core:compileKotlin \
             :app:compileDebugAndroidTestKotlin \
@@ -883,6 +892,9 @@ jobs:
             --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --results-dir viewer-theme/build/test-results/testDebugUnitTest \
             --results-dir viewer-ui-state/build/test-results/testDebugUnitTest \
+            --results-dir viewer-ui-components/build/test-results/testDebugUnitTest \
+            --results-dir feature-build-studio/build/test-results/testDebugUnitTest \
+            --results-dir feature-settings/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -904,7 +916,13 @@ jobs:
             viewer-theme/build/test-results/testDebugUnitTest/**/*.xml
             viewer-theme/build/reports/tests/testDebugUnitTest/**
             viewer-ui-state/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-ui-components/build/test-results/testDebugUnitTest/**/*.xml
+            feature-build-studio/build/test-results/testDebugUnitTest/**/*.xml
+            feature-settings/build/test-results/testDebugUnitTest/**/*.xml
             viewer-ui-state/build/reports/tests/testDebugUnitTest/**
+            viewer-ui-components/build/reports/tests/testDebugUnitTest/**
+            feature-build-studio/build/reports/tests/testDebugUnitTest/**
+            feature-settings/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-checks)
@@ -1507,6 +1525,9 @@ jobs:
             :viewer-host:lintDebug \
             :viewer-theme:lintDebug \
             :viewer-ui-state:lintDebug \
+            :viewer-ui-components:lintDebug \
+            :feature-build-studio:lintDebug \
+            :feature-settings:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             -Plinkpoint.enableSpotless=false \
@@ -1536,6 +1557,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (lib-lint-debug)
@@ -1660,7 +1684,7 @@ jobs:
           scope: app-lint-release
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1686,6 +1710,9 @@ jobs:
             :viewer-host:lintRelease \
             :viewer-theme:lintRelease \
             :viewer-ui-state:lintRelease \
+            :viewer-ui-components:lintRelease \
+            :feature-build-studio:lintRelease \
+            :feature-settings:lintRelease \
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
@@ -1717,6 +1744,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (app-lint-release)

@@ -318,6 +318,7 @@ internal fun InventoryTexturePickerDialog(
         maxWidth = 520.dp,
         maxHeight = 600.dp,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
         dismissButton = {
             ThemedButton(

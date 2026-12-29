@@ -54,6 +54,8 @@ object OverlayFormFactorMatrixSpec {
     const val CONFIG_TABLET_1280DP = "overlay_matrix_tablet_1280dp"
     const val CONFIG_RTL_360DP = "overlay_matrix_rtl_360dp"
     const val CONFIG_RTL_TABLET_1024DP = "overlay_matrix_rtl_tablet_1024dp"
+    const val CONFIG_FONT_SCALE_1_5X_320DP = "overlay_matrix_font_scale_1.5x_320dp"
+    const val CONFIG_FONT_SCALE_2_0X_320DP = "overlay_matrix_font_scale_2.0x_320dp"
     const val CONFIG_FONT_SCALE_1_5X_360DP = "overlay_matrix_font_scale_1.5x_360dp"
     const val CONFIG_FONT_SCALE_2_0X_360DP = "overlay_matrix_font_scale_2.0x_360dp"
     const val CONFIG_FONT_SCALE_1_5X_TABLET_1024DP = "overlay_matrix_font_scale_1.5x_tablet_1024dp"
@@ -91,6 +93,8 @@ object OverlayFormFactorMatrixSpec {
         CONFIG_TABLET_1280DP,
         CONFIG_RTL_360DP,
         CONFIG_RTL_TABLET_1024DP,
+        CONFIG_FONT_SCALE_1_5X_320DP,
+        CONFIG_FONT_SCALE_2_0X_320DP,
         CONFIG_FONT_SCALE_1_5X_360DP,
         CONFIG_FONT_SCALE_2_0X_360DP,
         CONFIG_FONT_SCALE_1_5X_TABLET_1024DP,
@@ -126,7 +130,7 @@ object OverlayFormFactorMatrixSpec {
  * - Compact-height landscape (`w640dp-h360dp-land`)
  * - Tablets (`w768dp-h1024dp-port`, `w840dp-h1200dp-port`, `w1024dp-h768dp-land`, `w1280dp-h800dp-land`)
  * - RTL (`ldrtl-w360dp-h800dp` and `ldrtl-w1024dp-h768dp-land`)
- * - `1.5x` and `2.0x` font scales via `LocalDensity` at `360dp` phone and `1024dp` tablet
+ * - `1.5x` and `2.0x` font scales via `LocalDensity` at `320dp` small phone, `360dp` phone, and `1024dp` tablet
  * - Foldable `BOOK` (`w600dp-h900dp-port`) and `TABLETOP` (`w600dp-h800dp-port`) postures
  */
 @RunWith(RobolectricTestRunner::class)
@@ -538,6 +542,32 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportWidthDp = 1024f,
                 viewportHeightDp = 768f,
                 layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dpAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_1_5X_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dpAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_2_0X_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 2.0f,
             ),
         )
     }

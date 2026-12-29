@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.ProceduralArrayMode
 import app.linkpoint.core.scene.ProceduralArraySolver
 import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -241,5 +242,43 @@ class BuildStudioArrayComposeRobolectricTest {
 
         composeRule.onNodeWithTag("build_array_blocker_disconnected").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("build_array_generate_btn").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun arrayPreflightAndBlockerPluralsFormatSingularAndPluralCounts() {
+        val resources = ApplicationProvider.getApplicationContext<android.content.Context>().resources
+
+        assertEquals(
+            "Requested 1 prim exceeds the 0 remaining parcel prims.",
+            resources.getQuantityString(R.plurals.world_build_array_blocker_parcel_capacity, 1, 1, 0),
+        )
+        assertEquals(
+            "Requested 12 prims exceeds the 5 remaining parcel prims.",
+            resources.getQuantityString(R.plurals.world_build_array_blocker_parcel_capacity, 12, 12, 5),
+        )
+        assertEquals(
+            "Requested 1 prim exceeds the 256 prim limit.",
+            resources.getQuantityString(R.plurals.world_build_array_blocker_too_many_prims, 1, 1, 256),
+        )
+        assertEquals(
+            "Requested 300 prims exceeds the 256 prim limit.",
+            resources.getQuantityString(R.plurals.world_build_array_blocker_too_many_prims, 300, 300, 256),
+        )
+        assertEquals(
+            "Parcel capacity remaining: 1 prim",
+            resources.getQuantityString(R.plurals.world_build_array_parcel_capacity, 1, 1),
+        )
+        assertEquals(
+            "Parcel capacity remaining: 5 prims",
+            resources.getQuantityString(R.plurals.world_build_array_parcel_capacity, 5, 5),
+        )
+        assertEquals(
+            "1 / 256 prim · 0.0 m max span · Ready",
+            resources.getQuantityString(R.plurals.world_build_array_preflight_summary, 1, 1, 256, "0.0", "Ready"),
+        )
+        assertEquals(
+            "12 / 256 prims · 6.0 m max span · Ready",
+            resources.getQuantityString(R.plurals.world_build_array_preflight_summary, 12, 12, 256, "6.0", "Ready"),
+        )
     }
 }

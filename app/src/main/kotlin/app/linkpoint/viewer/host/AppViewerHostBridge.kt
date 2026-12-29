@@ -115,6 +115,14 @@ object AppViewerHostBridge {
                 },
                 mcpUiInteract = { request -> McpUiAutomation.interact(request) },
             )
+            ViewerResourceBridge.installNamedProviders(
+                stringProvider = AppViewerUiNamedResources::resolveStringRes,
+                pluralProvider = AppViewerUiNamedResources::resolvePluralRes,
+                drawableProvider = AppViewerUiNamedResources::resolveDrawableRes,
+                mipmapProvider = AppViewerUiNamedResources::resolveMipmapRes,
+            )
+            AppFeatureBuildStudioHostBridge.install()
+            AppFeatureSettingsHostBridge.install()
             installed = true
         }
     }

@@ -699,7 +699,7 @@ class OkHttpViewerHttpSecurityTest {
         assertTrue("localhost" in debugPermittedDomains)
         assertTrue("10.0.2.2" in debugPermittedDomains)
 
-        val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
+        val splashSrc = readRepoFile("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
         assertFalse(splashSrc.contains("MIXED_CONTENT_COMPATIBILITY_MODE"))
     }

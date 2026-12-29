@@ -9,6 +9,8 @@ import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
+import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import java.util.UUID
 
@@ -171,6 +173,12 @@ internal class InventoryUiState(
     var showFilterSheet by mutableStateOf(false)
     var showProtectedFoldersSheet by mutableStateOf(false)
     var showInventoryHygieneSheet by mutableStateOf(false)
+    var smartCollections by mutableStateOf<List<InventorySmartCollection>>(emptyList())
+    var activeSmartCollectionId by mutableStateOf<String?>(null)
+    var itemTags by mutableStateOf<Map<UUID, InventoryItemTagEntry>>(emptyMap())
+    var showSaveSmartCollectionDialog by mutableStateOf(false)
+    var managingSmartCollection by mutableStateOf<InventorySmartCollection?>(null)
+    var taggingTarget by mutableStateOf<InventoryTarget?>(null)
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)

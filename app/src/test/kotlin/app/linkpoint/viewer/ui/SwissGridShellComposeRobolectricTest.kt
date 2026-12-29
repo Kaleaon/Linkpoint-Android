@@ -3,14 +3,20 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -22,6 +28,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
@@ -38,6 +45,17 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -785,6 +803,254 @@ class SwissGridShellComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
 
         assertSwissRailBadgeGeometry(badgeBounds, iconBounds, labelBounds, tabBounds, context)
+    }
+
+    @Test
+    fun swissToolPanel_alignsHeaderAndBodyStartEdgesOn16dpGrid() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.size(width = 360.dp, height = 320.dp)) {
+                    ThemedToolPanel(
+                        title = "Swiss Grid Viewport",
+                        subtitle = "Ahern · 128, 128, 25",
+                        onClose = {},
+                    ) {
+                        Text(
+                            text = "Body copy on modular grid",
+                            modifier = Modifier.testTag("swiss_panel_body_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithText("Swiss Grid Viewport").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("swiss_panel_body_text").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(
+            "Swiss ThemedToolPanel header start (${titleBounds.left}) must align with body start (${bodyBounds.left})",
+            bodyBounds.left.value,
+            titleBounds.left.value,
+            0.5f,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun swissBottomSheet_alignsHeaderAndBodyStartEdgesOn16dpGrid() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Region Telemetry",
+                    subtitle = "Ahern · 0.dp Flat Sheet",
+                    sheetState = sheetState,
+                ) {
+                    Text(
+                        text = "Simulator dilation: 1.00",
+                        modifier = Modifier.testTag("swiss_sheet_body_text"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithText("Region Telemetry").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val subtitleBounds = composeRule.onNodeWithText("Ahern · 0.dp Flat Sheet").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("swiss_sheet_body_text").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(
+            "Swiss ThemedBottomSheet header subtitle start (${subtitleBounds.left}) must align with body start (${bodyBounds.left})",
+            bodyBounds.left.value,
+            subtitleBounds.left.value,
+            0.5f,
+        )
+        assertEquals(
+            "Swiss ThemedBottomSheet focusable header title start (${titleBounds.left}) must preserve focus-ring bleed compensation from 16.dp",
+            (bodyBounds.left - AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING).value,
+            titleBounds.left.value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun swissDialogs_alignHeaderBodyAndFooterOn16dpGridWithHairlineRuleAndTransparentFooter() {
+        var renderAlertDialog by mutableStateOf(false)
+        var includeButtons by mutableStateOf(true)
+        var activePack by mutableStateOf(LayoutPacks.SWISS)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = activePack,
+            ) {
+                if (renderAlertDialog) {
+                    ThemedAlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Parcel Permissions") },
+                        text = { Text("Allow group members to rez objects.") },
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier.testTag("swiss_dialog_apply_btn"),
+                            ) {
+                                Text("Apply")
+                            }
+                        },
+                    )
+                } else {
+                    ThemedDialog(
+                        onDismissRequest = {},
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza · 0.dp Flat Modal",
+                        dismissButton = if (includeButtons) {
+                            {
+                                ThemedButton(
+                                    onClick = {},
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        confirmButton = if (includeButtons) {
+                            {
+                                ThemedButton(
+                                    onClick = {},
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                    modifier = Modifier.testTag("swiss_dialog_apply_btn"),
+                                ) {
+                                    Text("Apply")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            modifier = Modifier.testTag("swiss_dialog_body_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Action-bearing Swiss ThemedDialog: 16.dp header/body/footer alignment, 1.dp hairline divider, transparent footer.
+        val titleBounds = composeRule.onNodeWithText("Parcel Permissions").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val subtitleBounds = composeRule.onNodeWithText("Ahern Welcome Plaza · 0.dp Flat Modal").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("swiss_dialog_body_text").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val applyBounds = composeRule.onNodeWithTag("swiss_dialog_apply_btn").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val footerRowBounds = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(
+            "Swiss ThemedDialog header subtitle start (${subtitleBounds.left}) must align with body start (${bodyBounds.left})",
+            bodyBounds.left.value,
+            subtitleBounds.left.value,
+            0.5f,
+        )
+        assertEquals(
+            "Swiss ThemedDialog focusable header title start (${titleBounds.left}) must preserve focus-ring bleed compensation from 16.dp",
+            (bodyBounds.left - AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING).value,
+            titleBounds.left.value,
+            0.5f,
+        )
+        assertEquals(
+            "Swiss ThemedDialog footer trailing inset (${footerRowBounds.right - applyBounds.right}) must be 16.dp",
+            16f,
+            (footerRowBounds.right - applyBounds.right).value,
+            0.5f,
+        )
+
+        val dividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss ThemedDialog footer divider must have >= 1.dp thickness, got ${dividerBounds.height}",
+            dividerBounds.height >= 1.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        val footerNode = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).fetchSemanticsNode()
+        val footerBackgrounds = extractSwissNodeBackgroundColors(footerNode.layoutInfo)
+        assertTrue(
+            "Swiss ThemedDialog footer must be flat transparent with zero surfaceDim tint, got $footerBackgrounds",
+            footerBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // Action-bearing Swiss ThemedAlertDialog delegates to the same hairline divider and flat transparent footer.
+        renderAlertDialog = true
+        composeRule.waitForIdle()
+        val alertDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss ThemedAlertDialog footer divider must have >= 1.dp thickness, got ${alertDividerBounds.height}",
+            alertDividerBounds.height >= 1.dp,
+        )
+        val alertFooterNode = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).fetchSemanticsNode()
+        val alertFooterBackgrounds = extractSwissNodeBackgroundColors(alertFooterNode.layoutInfo)
+        assertTrue(
+            "Swiss ThemedAlertDialog footer must be flat transparent, got $alertFooterBackgrounds",
+            alertFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // Buttonless Swiss ThemedDialog omits the footer divider and action row.
+        renderAlertDialog = false
+        includeButtons = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertDoesNotExist()
+
+        // Art Deco (RULE_RAIL) shares CardStyle.RULE with Swiss but preserves no footer divider and 0.22f surfaceDim tint.
+        includeButtons = true
+        activePack = LayoutPacks.RULE_RAIL
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val artDecoFooterNode = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed().fetchSemanticsNode()
+        val artDecoFooterBackgrounds = extractSwissNodeBackgroundColors(artDecoFooterNode.layoutInfo)
+        assertTrue(
+            "Art Deco dialog footer must preserve 0.22f surfaceDim tint, got $artDecoFooterBackgrounds",
+            artDecoFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+        )
+    }
+
+    private fun extractSwissNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+        colorField?.let { field ->
+            field.isAccessible = true
+            when (val raw = field.get(modifier)) {
+                is Color -> raw
+                is Long -> Color(raw.toULong())
+                else -> null
+            }
+        }
     }
 }
 
