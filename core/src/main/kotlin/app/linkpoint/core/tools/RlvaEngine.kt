@@ -30,9 +30,15 @@ class RlvaEngine(
         val option: String,
     )
 
+    private data class NotifySubscription(
+        val channel: Int,
+        val filter: String,
+    )
+
     /** Thread-safe storage separating active restrictions from per-option exceptions. */
     private val store = RlvaRestrictionStore()
     private val resolvedThisFolderLocks = ConcurrentHashMap<ResolvedThisLockKey, MutableSet<String>>()
+    private val notifySubscriptionsByObject = ConcurrentHashMap<UUID, Set<NotifySubscription>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaObjectSphereState>()
@@ -182,13 +188,16 @@ class RlvaEngine(
                 "clear" -> {
                     val filter = param.ifEmpty { option }
                     if (filter.isEmpty()) {
+                        val _ = notifySubscriptionsByObject.remove(objectId)
                         store.clearObject(objectId)
                         clearResolvedThisLocksForObject(objectId)
                         val _ = sphereParamsByObject.remove(objectId)
                         if (debugSettingObjects.remove(objectId)) {
                             effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId)
                         }
+                        emitNotifyEffects(effects, "/clear")
                     } else {
+                        clearNotifySubscriptionsMatching(objectId, filter)
                         val removedKeys = store.clearMatchingAndCollect(objectId) { it.contains(filter, ignoreCase = true) }
                         clearResolvedThisLocksMatching(objectId, filter, removedKeys)
                         handleFilteredSphereClear(store, sphereParamsByObject, objectId, removedKeys)
@@ -199,6 +208,36 @@ class RlvaEngine(
                         ) {
                             effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId, filter = filter)
                         }
+                        val normFilter = filter.lowercase()
+                        if (normFilter != "notify" && !normFilter.startsWith("notify:")) {
+                            emitNotifyEffects(effects, "/clear=$normFilter")
+                        }
+                    }
+                }
+
+                "notify" -> {
+                    val parsed = parseRlvaNotifyOption(option)
+                    val normParam = param.lowercase()
+                    val supportedParam = normParam == "add" || normParam == "n" || normParam == "rem" || normParam == "y"
+                    if (parsed == null || !supportedParam) {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
+                    }
+                    val (channel, filter) = parsed
+                    if (normParam == "add" || normParam == "n") {
+                        addNotifySubscription(objectId, channel, filter)
+                    } else {
+                        removeNotifySubscription(objectId, channel, filter)
                     }
                 }
 
@@ -232,7 +271,7 @@ class RlvaEngine(
                             effects += RlvaEffect.ForceSit(target, sourceObjectId = objectId)
                         }
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -240,7 +279,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.ForceSitGround(sourceObjectId = objectId)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -248,7 +287,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.ForceUnsit(sourceObjectId = objectId)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -345,7 +384,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = false, replaceExisting = true)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -353,7 +392,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = false, replaceExisting = false)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -361,7 +400,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = true)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -369,7 +408,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = false)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -387,7 +426,7 @@ class RlvaEngine(
                             else -> effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = false)
                         }
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -395,7 +434,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = true)
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -411,7 +450,7 @@ class RlvaEngine(
                             }
                         }
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -426,7 +465,7 @@ class RlvaEngine(
                             }
                         }
                     } else {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     }
                 }
 
@@ -446,7 +485,7 @@ class RlvaEngine(
                 }
 
                 "setsphere" -> {
-                    handleSetSphereCommand(objectId, option, param)
+                    handleSetSphereCommand(effects, objectId, option, param)
                 }
 
                 "setsphere_distmin",
@@ -462,7 +501,7 @@ class RlvaEngine(
                 "camdrawalphamax",
                 "camdrawcolor",
                 -> {
-                    handleSetSphereParam(objectId, behaviour, option, param)
+                    handleSetSphereParam(effects, objectId, behaviour, option, param)
                 }
 
                 "adjustheight" -> {
@@ -503,7 +542,7 @@ class RlvaEngine(
                     } else if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
                         param.lowercase().let { it == "n" || it == "y" || it == "add" || it == "rem" }
                     ) {
-                        applyRestriction(objectId, behaviour, option, param)
+                        applyRestriction(effects, objectId, behaviour, option, param)
                     } else {
                         appendAuditEntry(
                             RlvaAuditEntry(timestampMs, objectId, resolvedName, resolvedOwner, "@$token", category, RlvaAuditOutcome.UNSUPPORTED),
@@ -528,12 +567,35 @@ class RlvaEngine(
         return effects
     }
 
-    private fun handleSetSphereCommand(objectId: UUID, option: String, param: String) {
+    private fun handleSetSphereCommand(
+        effects: MutableList<RlvaEffect>,
+        objectId: UUID,
+        option: String,
+        param: String,
+    ) {
+        val normParam = param.lowercase()
         applySetSphereCommand(store, sphereParamsByObject, objectId, option, param)
+        if (normParam == "n" || normParam == "add" || normParam == "y" || normParam == "rem") {
+            val normOption = normalizeOption(option)
+            val msg = if (normOption.isEmpty()) "/setsphere=$normParam" else "/setsphere:$normOption=$normParam"
+            emitNotifyEffects(effects, msg)
+        }
     }
 
-    private fun handleSetSphereParam(objectId: UUID, behaviour: String, option: String, param: String) {
+    private fun handleSetSphereParam(
+        effects: MutableList<RlvaEffect>,
+        objectId: UUID,
+        behaviour: String,
+        option: String,
+        param: String,
+    ) {
+        val normParam = param.lowercase()
         applySetSphereParam(store, sphereParamsByObject, objectId, behaviour, option, param)
+        if (normParam == "n" || normParam == "add" || normParam == "y" || normParam == "rem") {
+            val normOption = normalizeOption(option)
+            val msg = if (normOption.isEmpty()) "/$behaviour=$normParam" else "/$behaviour:$normOption=$normParam"
+            emitNotifyEffects(effects, msg)
+        }
     }
 
     private fun emitThisFolderLockEffect(
@@ -641,26 +703,107 @@ class RlvaEngine(
         }
     }
 
-    private fun applyRestriction(objectId: UUID, behaviour: String, option: String, param: String) {
-        store.apply(objectId, behaviour, normalizeOption(option), param)
+    private fun addNotifySubscription(objectId: UUID, channel: Int, filter: String) {
+        val sub = NotifySubscription(channel = channel, filter = filter)
+        val _ = notifySubscriptionsByObject.compute(objectId) { _, existing ->
+            val current = existing ?: emptySet()
+            if (sub in current || current.size >= MAX_NOTIFY_SUBSCRIPTIONS_PER_OBJECT) {
+                current
+            } else {
+                LinkedHashSet<NotifySubscription>(current.size + 1).apply {
+                    val _ = addAll(current)
+                    val _ = add(sub)
+                }
+            }
+        }
+    }
+
+    private fun removeNotifySubscription(objectId: UUID, channel: Int, filter: String) {
+        val _ = notifySubscriptionsByObject.computeIfPresent(objectId) { _, existing ->
+            val next = existing.filterTo(LinkedHashSet()) { sub ->
+                if (filter.isEmpty()) {
+                    sub.channel != channel
+                } else {
+                    sub.channel != channel || sub.filter != filter
+                }
+            }
+            next.ifEmpty { null }
+        }
+    }
+
+    private fun clearNotifySubscriptionsMatching(objectId: UUID, filter: String) {
+        val _ = notifySubscriptionsByObject.computeIfPresent(objectId) { _, existing ->
+            val next = existing.filterTo(LinkedHashSet()) { sub ->
+                !"notify:${sub.channel}".contains(filter, ignoreCase = true)
+            }
+            next.ifEmpty { null }
+        }
+    }
+
+    private fun emitNotifyEffects(effects: MutableList<RlvaEffect>, notificationMessage: String) {
+        if (!enabled || notifySubscriptionsByObject.isEmpty()) return
+        for (subs in notifySubscriptionsByObject.values) {
+            for (sub in subs) {
+                if (sub.filter.isEmpty() || notificationMessage.contains(sub.filter, ignoreCase = true)) {
+                    effects += RlvaEffect.ReplyOnChannel(sub.channel, notificationMessage)
+                }
+            }
+        }
+    }
+
+    private fun applyRestriction(
+        effects: MutableList<RlvaEffect>,
+        objectId: UUID,
+        behaviour: String,
+        option: String,
+        param: String,
+    ) {
+        val normOption = normalizeOption(option)
+        val changed = store.applyAndReportChange(objectId, behaviour, normOption, param)
+        if (changed) {
+            val normParam = param.lowercase()
+            val msg = if (normOption.isEmpty()) "/$behaviour=$normParam" else "/$behaviour:$normOption=$normParam"
+            emitNotifyEffects(effects, msg)
+        }
     }
 
     private fun normalizeOption(option: String): String = option.trim().trim('/').lowercase()
 
-    /** Remove all restrictions and exceptions owned by a detached/deleted object. */
+    /** Remove all restrictions, exceptions, and `@notify` subscriptions owned by a detached/deleted object. */
     fun releaseObject(objectId: UUID) {
-        store.clearObject(objectId)
-        clearResolvedThisLocksForObject(objectId)
-        val _ = objectNames.remove(objectId)
-        val _ = objectOwners.remove(objectId)
-        val _ = sphereParamsByObject.remove(objectId)
-        debugSettingBridge?.restoreForObject(objectId)
+        val _ = releaseObjectInternal(objectId, collectEffects = false)
     }
 
-    /** Return all object UUIDs currently holding restrictions, exceptions, metadata, or vision spheres. */
+    /**
+     * Remove all restrictions, exceptions, and `@notify` subscriptions owned by a detached/deleted object,
+     * returning any `@notify` `/clear` effects for remaining subscribers when the released object held
+     * active restrictions or locks.
+     */
+    fun releaseObjectWithEffects(objectId: UUID): List<RlvaEffect> = releaseObjectInternal(objectId, collectEffects = true)
+
+    private fun releaseObjectInternal(objectId: UUID, collectEffects: Boolean): List<RlvaEffect> {
+        val _ = notifySubscriptionsByObject.remove(objectId)
+        val removedFromStore = store.clearObjectAndReport(objectId)
+        val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId == objectId }
+        val _ = objectNames.remove(objectId)
+        val _ = objectOwners.remove(objectId)
+        val removedSphere = sphereParamsByObject.remove(objectId) != null
+        val removedDebug = debugSettingObjects.remove(objectId)
+        debugSettingBridge?.restoreForObject(objectId)
+        val hadActiveLocks = removedFromStore || removedThisLocks || removedSphere || removedDebug
+        if (!collectEffects || !enabled || !hadActiveLocks || notifySubscriptionsByObject.isEmpty()) {
+            return emptyList()
+        }
+        val effects = ArrayList<RlvaEffect>()
+        emitNotifyEffects(effects, "/clear")
+        return effects
+    }
+
+    /** Return all object UUIDs currently holding restrictions, exceptions, `@notify` subscriptions, metadata, or vision spheres. */
     fun trackedObjectIds(): Set<UUID> {
         val out = LinkedHashSet<UUID>()
         val _ = out.addAll(store.trackedObjectIds())
+        val _ = out.addAll(notifySubscriptionsByObject.keys)
         val _ = out.addAll(objectNames.keys)
         val _ = out.addAll(objectOwners.keys)
         val _ = out.addAll(sphereParamsByObject.keys)
@@ -669,7 +812,7 @@ class RlvaEngine(
     }
 
     /**
-     * Remove restrictions, exceptions, object names, owners, and vision spheres owned by
+     * Remove restrictions, exceptions, `@notify` subscriptions, object names, owners, and vision spheres owned by
      * any object in [objectIds], leaving [standOrigin] and all other tracked objects untouched.
      *
      * @return `true` if at least one entry was removed.
@@ -680,6 +823,7 @@ class RlvaEngine(
         val idSet = objectIds.toSet()
         if (resolvedThisFolderLocks.keys.removeIf { it.objectId in idSet }) removed = true
         for (objectId in objectIds) {
+            if (notifySubscriptionsByObject.remove(objectId) != null) removed = true
             if (objectNames.remove(objectId) != null) removed = true
             if (objectOwners.remove(objectId) != null) removed = true
             if (sphereParamsByObject.remove(objectId) != null) removed = true
@@ -690,7 +834,7 @@ class RlvaEngine(
     }
 
     /**
-     * Retain restrictions, exceptions, object names, and vision spheres only for issuing objects in [keepIds],
+     * Retain restrictions, exceptions, `@notify` subscriptions, object names, and vision spheres only for issuing objects in [keepIds],
      * removing all other tracked objects while leaving [standOrigin] untouched.
      *
      * @return `true` if at least one entry was removed.
@@ -699,6 +843,7 @@ class RlvaEngine(
         val dropped = trackedObjectIds().filter { it !in keepIds }
         val removedFromStore = store.retainObjects(keepIds)
         val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId !in keepIds }
+        val removedNotify = notifySubscriptionsByObject.keys.removeIf { it !in keepIds }
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
         val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
@@ -706,13 +851,14 @@ class RlvaEngine(
         for (id in dropped) {
             debugSettingBridge?.restoreForObject(id)
         }
-        return removedFromStore || removedThisLocks || removedObjectNames || removedObjectOwners || removedSpheres || removedDebug
+        return removedFromStore || removedThisLocks || removedNotify || removedObjectNames || removedObjectOwners || removedSpheres || removedDebug
     }
 
-    /** Clear every restriction and exception (e.g. on logout or when user disables RLVa). */
+    /** Clear every restriction, exception, and `@notify` subscription (e.g. on logout or when user disables RLVa). */
     fun clearAll() {
         store.clearAll()
         resolvedThisFolderLocks.clear()
+        notifySubscriptionsByObject.clear()
         objectNames.clear()
         objectOwners.clear()
         sphereParamsByObject.clear()
@@ -1704,6 +1850,7 @@ class RlvaEngine(
     companion object {
         val NULL_UUID: UUID = UUID(0L, 0L)
         const val MAX_AUDIT_LOG_ENTRIES = 100
+        const val MAX_NOTIFY_SUBSCRIPTIONS_PER_OBJECT = 32
         const val SHARED_ROOT_NAME = "#RLV"
         const val RLV_VERSION_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2)"
         const val RLVA_VERSION_NEW_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2.0)"
