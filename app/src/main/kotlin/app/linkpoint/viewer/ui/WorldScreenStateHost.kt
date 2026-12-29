@@ -195,6 +195,11 @@ internal data class WorldHudLayoutMetrics(
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
+    val active2dOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = maxWidth.value,
+        viewportHeightDp = maxHeight.value,
+    ),
+    val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
     val showArPassthroughHud: Boolean = false,
 ) {
     val isOneHandedActive: Boolean
