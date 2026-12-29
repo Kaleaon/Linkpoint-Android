@@ -21,10 +21,10 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
-import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutChannel
-import app.linkpoint.viewer.audio.SpokenReadoutItem
+import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
+import app.linkpoint.viewer.audio.SpokenReadoutItem
 import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
@@ -1506,7 +1506,7 @@ class CompanionAlertAndNotificationTest {
             ),
         )
         assertEquals(3, playedCompanionEffects.size)
-        assertEquals(scopeAlt to UiSoundEffect.IM_RECEIVED, playedCompanionEffects[2])
+        assertEquals(scopeAlt to UiSoundEffect.VIP_FRIEND_IM, playedCompanionEffects[2])
         assertEquals(2, spokenTexts.size)
         assertTrue(spokenTexts[1].contains("VIP breakthrough spoken and chimed"))
     }
