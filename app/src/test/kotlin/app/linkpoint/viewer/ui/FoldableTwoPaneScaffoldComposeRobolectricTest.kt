@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -3021,6 +3022,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         posture: WindowPostureState,
         expectBackdropVisible: Boolean,
         glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var capturedView: View? = null
@@ -3033,6 +3035,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                     palette = Palettes.ALL.first(),
                     layout = layout,
                     glassEffectsEnabled = glassEffectsEnabled,
+                    highContrastOverride = highContrastOverride,
                 ) {
                     Box(
                         modifier = Modifier
@@ -3041,6 +3044,13 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                     ) {
                         if (showWaveBackdrop) {
                             XmbSilkWaveBackdrop(animate = false)
+                            if (highContrastOverride == true) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Magenta),
+                                )
+                            }
                         }
                         NonWorldSplitHost(
                             host = app.host,
@@ -3112,7 +3122,24 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
-    fun nonWorldSplitHost_tabletopHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+    fun nonWorldSplitHost_tabletopHingeTransmitsStaticXmbSilkWaveBackdropWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+            glassEffectsEnabled = false,
+            highContrastOverride = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeFallsBackToOpaqueInHighContrastUnderPspXmb() {
         assertHingeBackdropVisibility(
             layout = LayoutPacks.PSP_XMB,
             splitMode = SplitCockpitMode.TABLETOP,
@@ -3122,7 +3149,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                 isSeparating = true,
             ),
             expectBackdropVisible = false,
-            glassEffectsEnabled = false,
+            highContrastOverride = true,
         )
     }
 
@@ -3158,7 +3185,24 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
-    fun nonWorldSplitHost_bookHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+    fun nonWorldSplitHost_bookHingeTransmitsStaticXmbSilkWaveBackdropWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+            glassEffectsEnabled = false,
+            highContrastOverride = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeFallsBackToOpaqueInHighContrastUnderPspXmb() {
         assertHingeBackdropVisibility(
             layout = LayoutPacks.PSP_XMB,
             splitMode = SplitCockpitMode.BOOK,
@@ -3168,7 +3212,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                 isSeparating = true,
             ),
             expectBackdropVisible = false,
-            glassEffectsEnabled = false,
+            highContrastOverride = true,
         )
     }
 

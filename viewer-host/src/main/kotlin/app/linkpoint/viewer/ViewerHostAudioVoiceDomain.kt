@@ -182,6 +182,8 @@ interface ViewerHostAudioVoiceDomain {
     fun setAuroraProgressiveAvatarStreaming(enabled: Boolean)
     fun setHudVoiceCaptionsScale(scale: Float)
     fun setHudSoundRadarScale(scale: Float)
+
+    fun setHudSideToolbarScale(scale: Float)
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
@@ -906,6 +908,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
+                lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
+            }
             uiSounds.onSettingsChanged(n)
             if (prev.customUiSoundUuids != n.customUiSoundUuids) {
                 uiSounds.preloadConfiguredSounds(n)
@@ -1113,6 +1118,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun setHudSoundRadarScale(scale: Float) = with(host) {
         updateHudOverlayLayoutSettings { it.copy(soundRadarScale = scale) }
+    }
+
+    override fun setHudSideToolbarScale(scale: Float) = with(host) {
+        updateHudOverlayLayoutSettings { it.copy(sideToolbarScale = scale) }
     }
 
     override fun setSoundRadarVisible(visible: Boolean) = with(host) {

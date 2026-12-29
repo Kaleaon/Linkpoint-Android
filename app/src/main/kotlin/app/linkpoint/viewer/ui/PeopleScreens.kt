@@ -214,11 +214,10 @@ fun AutoPilotStatusBanner(
  * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()

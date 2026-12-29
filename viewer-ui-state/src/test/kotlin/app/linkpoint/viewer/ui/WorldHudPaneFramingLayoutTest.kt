@@ -1,8 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudToolbarDisplayMode
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -462,5 +468,278 @@ class WorldHudPaneFramingLayoutTest {
         assertEquals(140.dp - HUD_MIN_TOUCH_TARGET, narrowBookBounds.rightEndPaddingDp)
         assertEquals(HUD_MIN_TOUCH_TARGET, narrowBookBounds.maxRailWidthDp)
         assertTrue(narrowBookBounds.rightEndPaddingDp + narrowBookBounds.maxRailWidthDp <= 140.dp)
+    }
+
+    @Test
+    fun sideToolbarScaledMetricsPreserve48dpTouchFloorAndCompactLabelsWhenNarrow() {
+        val compact = computeWorldSideToolbarScaledMetrics(
+            displayMode = HudToolbarDisplayMode.ICONS_ONLY,
+            sideToolbarScale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            maxRailWidthDp = 120.dp,
+        )
+        assertTrue(
+            "Scaled chip height (${compact.chipMinHeightDp}) must never fall below $HUD_MIN_TOUCH_TARGET",
+            compact.chipMinHeightDp >= HUD_MIN_TOUCH_TARGET,
+        )
+        assertEquals(HudToolbarDisplayMode.ICONS_ONLY, compact.effectiveDisplayMode)
+
+        val large = computeWorldSideToolbarScaledMetrics(
+            displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+            sideToolbarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            maxRailWidthDp = 240.dp,
+        )
+        assertTrue("Larger scale increases chip height", large.chipMinHeightDp > compact.chipMinHeightDp)
+        assertTrue("Larger scale increases spacing", large.itemSpacingDp > compact.itemSpacingDp)
+        assertTrue("Larger scale increases effective width cap", large.effectiveMaxWidthDp > compact.effectiveMaxWidthDp)
+        assertEquals(HudToolbarDisplayMode.ICONS_AND_LABELS, large.effectiveDisplayMode)
+
+        val narrow = computeWorldSideToolbarScaledMetrics(
+            displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+            sideToolbarScale = 1.0f,
+            maxRailWidthDp = HUD_SIDE_TOOLBAR_LABELS_MIN_WIDTH - 4.dp,
+        )
+        assertEquals(
+            "Narrow rail cap must compact ICONS_AND_LABELS to ICONS_ONLY",
+            HudToolbarDisplayMode.ICONS_ONLY,
+            narrow.effectiveDisplayMode,
+        )
+        assertTrue(narrow.effectiveMaxWidthDp >= HUD_MIN_TOUCH_TARGET)
+    }
+
+    @Test
+    fun sideToolbarEdgeBandReservesProvideDeterministicFallbackAndHonorMeasuredBounds() {
+        val hidden = resolveWorldSideToolbarEdgeBandReserves(
+            visible = false,
+            viewportWidthDp = 390.dp,
+            viewportHeightDp = 844.dp,
+            leftButtonCount = 3,
+            rightButtonCount = 3,
+        )
+        assertNull(hidden.leftRailBounds)
+        assertNull(hidden.rightRailBounds)
+        assertEquals(0.dp, hidden.leftReservedWidthDp)
+        assertEquals(0.dp, hidden.rightReservedWidthDp)
+        assertTrue(hidden.activeRailObstacleRects.isEmpty())
+
+        val frame1Fallback = resolveWorldSideToolbarEdgeBandReserves(
+            visible = true,
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            leftButtonCount = 3,
+            rightButtonCount = 2,
+            leftDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+            rightDisplayMode = HudToolbarDisplayMode.ICONS_ONLY,
+            measuredLeftWidthDp = 0.dp,
+            measuredLeftHeightDp = 0.dp,
+            measuredRightWidthDp = 0.dp,
+            measuredRightHeightDp = 0.dp,
+        )
+        val fallbackLeft = frame1Fallback.leftRailBounds
+        val fallbackRight = frame1Fallback.rightRailBounds
+        assertNotNull("Frame-1 fallback must reserve active left rail", fallbackLeft)
+        assertNotNull("Frame-1 fallback must reserve active right rail", fallbackRight)
+        assertEquals(2, frame1Fallback.activeRailObstacleRects.size)
+        assertTrue(frame1Fallback.leftReservedWidthDp > HUD_MIN_TOUCH_TARGET)
+        assertTrue(frame1Fallback.rightReservedWidthDp > HUD_MIN_TOUCH_TARGET)
+
+        val measured = resolveWorldSideToolbarEdgeBandReserves(
+            visible = true,
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            leftButtonCount = 3,
+            rightButtonCount = 2,
+            leftDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+            rightDisplayMode = HudToolbarDisplayMode.ICONS_ONLY,
+            measuredLeftWidthDp = 132.dp,
+            measuredLeftHeightDp = 160.dp,
+            measuredRightWidthDp = 52.dp,
+            measuredRightHeightDp = 104.dp,
+        )
+        val measuredLeft = requireNotNull(measured.leftRailBounds)
+        val measuredRight = requireNotNull(measured.rightRailBounds)
+        assertEquals(132f, measuredLeft.width, 0.01f)
+        assertEquals(160f, measuredLeft.height, 0.01f)
+        assertEquals(52f, measuredRight.width, 0.01f)
+        assertEquals(104f, measuredRight.height, 0.01f)
+    }
+
+    @Test
+    fun activeSideToolbarRailsHaveZeroOverlapWithCoreHudAndSoundRadarAcrossViewports() {
+        val viewports = listOf(
+            360.dp to 780.dp,
+            390.dp to 844.dp,
+            844.dp to 390.dp,
+            1024.dp to 768.dp,
+        )
+        val modes = listOf(
+            HudToolbarDisplayMode.ICONS_ONLY,
+            HudToolbarDisplayMode.ICONS_AND_LABELS,
+        )
+        val scales = listOf(
+            HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+            HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+        )
+
+        for ((vpW, vpH) in viewports) {
+            val isLandscape = vpW > vpH
+            for (mode in modes) {
+                for (scale in scales) {
+                    val reserves = resolveWorldSideToolbarEdgeBandReserves(
+                        visible = true,
+                        viewportWidthDp = vpW,
+                        viewportHeightDp = vpH,
+                        leftButtonCount = 3,
+                        rightButtonCount = 3,
+                        leftDisplayMode = mode,
+                        rightDisplayMode = mode,
+                        sideToolbarScale = scale,
+                        topClearanceDp = 64.dp,
+                        bottomClearanceDp = 88.dp,
+                        edgePaddingDp = 8.dp,
+                    )
+                    val leftRail = requireNotNull(reserves.leftRailBounds)
+                    val rightRail = requireNotNull(reserves.rightRailBounds)
+                    assertFalse(
+                        "Left and right rails must not overlap each other at ${vpW}x$vpH mode=$mode scale=$scale",
+                        leftRail.overlaps(rightRail),
+                    )
+
+                    val chatMaxW = computeChatBarMaxWidthDp(
+                        viewportWidthDp = vpW,
+                        viewportHeightDp = vpH,
+                        hasDesktopTaskbar = false,
+                        sideToolbarStartClearanceDp = reserves.leftReservedWidthDp,
+                        sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+                    )
+                    val clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.TOP_ESSENTIALS, 180f, 48f),
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MOVEMENT_PAD, 96f, 96f),
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 84f, 96f),
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, chatMaxW.value, 48f),
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 104f, 104f),
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f),
+                    )
+                    val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                        viewportWidthDp = vpW.value,
+                        viewportHeightDp = vpH.value,
+                        clusters = clusters,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = scale),
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        fixedObstacles = reserves.activeRailObstacleRects,
+                        sideToolbarStartClearanceDp = reserves.leftReservedWidthDp.value,
+                        sideToolbarEndClearanceDp = reserves.rightReservedWidthDp.value,
+                    )
+                    for ((clusterId, placement) in solved) {
+                        val rect = placement.bounds
+                        assertFalse(
+                            "$clusterId ($rect) must not overlap left rail ($leftRail) at ${vpW}x$vpH mode=$mode scale=$scale",
+                            rect.overlaps(leftRail),
+                        )
+                        assertFalse(
+                            "$clusterId ($rect) must not overlap right rail ($rightRail) at ${vpW}x$vpH mode=$mode scale=$scale",
+                            rect.overlaps(rightRail),
+                        )
+                    }
+
+                    // Minimap default bounds and banner clearance must clear active rails.
+                    val minimapClearance = computeMinimapAndBannerClearance(
+                        viewportWidthDp = vpW,
+                        viewportMaxHeightDp = vpH,
+                        hudTopClearance = 64.dp,
+                        hudBottomClearance = 88.dp,
+                        measuredBannerHeight = 0.dp,
+                        isCompactPhone = vpW < 600.dp,
+                        bannerActive = false,
+                        camFlyOnTrailingEdge = true,
+                        measuredActionClusterHeight = 0.dp,
+                        measuredMovementPadHeight = 0.dp,
+                        isNarrowActionStack = vpW < 600.dp,
+                        useDpad = false,
+                        autoHideWhenIdle = false,
+                        movementPadRevealed = true,
+                        joystickDiameterDp = 96.dp,
+                        zenMode = false,
+                        imeVisible = false,
+                        minimapScale = 1.0f,
+                        extraHorizontalInsetDp = 0.dp,
+                        minimapVisible = true,
+                        minimapPanned = false,
+                        anyBottomSheetExpanded = false,
+                        trailingDrawerClearance = 0.dp,
+                        sideToolbarStartClearanceDp = reserves.leftReservedWidthDp,
+                        sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+                    )
+                    val minimapBounds = computeDefaultMinimapBounds(
+                        viewportWidthDp = vpW,
+                        viewportHeightDp = vpH,
+                        minimapTopClearance = minimapClearance.minimapTopClearance,
+                        minimapBudget = minimapClearance.minimapBudget,
+                        extraHorizontalInsetDp = 0.dp,
+                        sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+                    )
+                    assertFalse(
+                        "Default minimap ($minimapBounds) must not overlap right rail ($rightRail) at ${vpW}x$vpH",
+                        minimapBounds.overlaps(rightRail),
+                    )
+
+                    // Desktop Camera HUD placement must clear active rails when desktop viewport is active.
+                    if (vpW >= 840.dp && vpH >= 480.dp) {
+                        val desktopCam = computeDesktopCameraHudPlacement(
+                            viewportWidthDp = vpW,
+                            viewportHeightDp = vpH,
+                            hudTopClearance = 64.dp,
+                            hudBottomClearance = 88.dp,
+                            extraHorizontalInsetDp = 0.dp,
+                            trailingDrawerClearance = 0.dp,
+                            sideToolbarStartClearanceDp = reserves.leftReservedWidthDp,
+                            sideToolbarEndClearanceDp = reserves.rightReservedWidthDp,
+                        )
+                        val camRight = vpW.value - desktopCam.panelEndPaddingDp.value
+                        val camLeft = camRight - DESKTOP_CAMERA_HUD_WIDTH.value.coerceAtMost(desktopCam.maxPanelWidthDp.value)
+                        val camBottom = vpH.value - desktopCam.panelBottomPaddingDp.value
+                        val camTop = camBottom - DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+                        val camRect = HudRect(camLeft, camTop, camRight, camBottom)
+                        assertFalse(
+                            "Desktop Camera HUD ($camRect) must not overlap right rail ($rightRail) at ${vpW}x$vpH",
+                            camRect.overlaps(rightRail),
+                        )
+                        assertFalse(
+                            "Desktop Camera HUD ($camRect) must not overlap left rail ($leftRail) at ${vpW}x$vpH",
+                            camRect.overlaps(leftRail),
+                        )
+                    }
+
+                    // Centered chat bar width must fit between active left and right rails.
+                    val availableCenterSpan = (vpW - reserves.leftReservedWidthDp - reserves.rightReservedWidthDp)
+                        .coerceAtLeast(0.dp)
+                    if (!isLandscape || availableCenterSpan >= 160.dp) {
+                        assertTrue(
+                            "Chat bar max width ($chatMaxW) must fit within center span ($availableCenterSpan) at ${vpW}x$vpH",
+                            chatMaxW <= availableCenterSpan + 0.01.dp,
+                        )
+                    }
+
+                    // Sound Radar obstacles must include both active side rail rects.
+                    val radarObstacles = collectSoundRadarHudObstacles(
+                        viewportWidthDp = vpW.value,
+                        viewportHeightDp = vpH.value,
+                        minimapTopClearanceDp = 64f,
+                        hudBottomClearanceDp = 88f,
+                        sideToolbarRailObstacles = reserves.activeRailObstacleRects,
+                        sideToolbarStartClearanceDp = reserves.leftReservedWidthDp.value,
+                        sideToolbarEndClearanceDp = reserves.rightReservedWidthDp.value,
+                    )
+                    assertTrue(
+                        "Sound Radar obstacles must include active left rail rect",
+                        radarObstacles.any { it == leftRail },
+                    )
+                    assertTrue(
+                        "Sound Radar obstacles must include active right rail rect",
+                        radarObstacles.any { it == rightRail },
+                    )
+                }
+            }
+        }
     }
 }

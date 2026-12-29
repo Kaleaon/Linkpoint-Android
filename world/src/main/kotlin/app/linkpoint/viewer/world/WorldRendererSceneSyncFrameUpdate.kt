@@ -10,6 +10,7 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_ATTACHMENT_MIN_RADIUS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
@@ -248,6 +250,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
             hudRenderer.invalidateTextures()
         }
+        val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+        if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+            lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+            forceSync = true
+        }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
@@ -322,6 +329,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
             stepDynamicEffects(now)
         }
+        updateDynamicBlendOrders(pose)
         syncBeacon(now)
         val hudSyncStartNs = System.nanoTime()
         CoreTrace.section("Linkpoint.HudSync") {
@@ -378,6 +386,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
                 nowNanos = now,
+                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
             )
         }
         val enclosingProbe = enclosingLocalProbeObj
@@ -609,9 +618,10 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
-                maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+                maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -629,6 +639,32 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
+}
+
+internal fun shouldForceSyncForMovedMeshLod(
+    obj: SimObject,
+    worldPos: Vec3,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    currentMeshLod: String?,
+    effectiveLodFactor: Float,
+    isAvatarAttachment: Boolean,
+): Boolean {
+    if (obj.isAvatar || currentMeshLod == null) return false
+    if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
+    val dx = worldPos.x - camX
+    val dy = worldPos.y - camY
+    val dz = worldPos.z - camZ
+    val dist = sqrt(dx * dx + dy * dy + dz * dz)
+    val baseRadius = SharedWorldPickingSupport.meshRadius(obj)
+    val effectiveRadius = if (isAvatarAttachment) {
+        maxOf(baseRadius, AVATAR_ATTACHMENT_MIN_RADIUS)
+    } else {
+        baseRadius
+    }
+    val desiredLod = MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+    return desiredLod != currentMeshLod
 }
 
 /**
@@ -785,6 +821,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
                 val localId = movedIds[i]
@@ -798,16 +835,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         if (staticInstancePool.needsSpatialCellRelocation(localId, wt.first)) {
                             forceSync = true
                         }
-                        val currentMeshLod = staticInstancePool.meshLodFor(localId)
-                        if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
-                            val dx = wt.first.x - camPos[0]
-                            val dy = wt.first.y - camPos[1]
-                            val dz = wt.first.z - camPos[2]
-                            val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                            val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = currentMeshLod)
-                            if (desiredLod != currentMeshLod) {
-                                forceSync = true
-                            }
+                        if (shouldForceSyncForMovedMeshLod(
+                                obj = o,
+                                worldPos = wt.first,
+                                camX = camPos[0],
+                                camY = camPos[1],
+                                camZ = camPos[2],
+                                currentMeshLod = staticInstancePool.meshLodFor(localId),
+                                effectiveLodFactor = effectiveLodFactor,
+                                isAvatarAttachment = false,
+                            )
+                        ) {
+                            forceSync = true
                         }
                     }
                     continue
@@ -844,17 +883,31 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         isAvatar = true,
                         isAvatarOrAnimeshBounds = true,
                     )
-                } else if (d.ownerAvatarLocalId != null) {
-                    if (localId !in animatedDrawnIds) {
-                        val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
-                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                        val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
-                        val avatarWt = avatarRenderer.applySpatialOffset(
-                            avatarFullId = owner.fullId,
-                            worldPos = rawAvatarWt.first,
-                            worldRot = rawAvatarWt.second,
-                            isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
                         )
+                    ) {
+                        forceSync = true
+                    }
+                } else if (d.ownerAvatarLocalId != null) {
+                    val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
+                    val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                    val avatarWt = avatarRenderer.applySpatialOffset(
+                        avatarFullId = owner.fullId,
+                        worldPos = rawAvatarWt.first,
+                        worldRot = rawAvatarWt.second,
+                        isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    )
+                    var lodWorldPos = avatarWt.first
+                    if (localId !in animatedDrawnIds) {
+                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
                         val tr = avatarRenderer.attachmentWorldTransform(
                             owner,
                             avatarWt.first,
@@ -881,6 +934,20 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             isAvatar = true,
                             isAvatarOrAnimeshBounds = false,
                         )
+                        lodWorldPos = tr.first
+                    }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = lodWorldPos,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
+                            isAvatarAttachment = true,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 } else {
                     val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
@@ -898,15 +965,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         abs(o.scale.z),
                         isAvatar = false,
                     )
-                    if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
-                        val dx = wt.first.x - camPos[0]
-                        val dy = wt.first.y - camPos[1]
-                        val dz = wt.first.z - camPos[2]
-                        val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                        val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = d.meshLod)
-                        if (desiredLod != d.meshLod) {
-                            forceSync = true
-                        }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 }
             }
@@ -946,6 +1016,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
         } else {
             baseFilter
         }
+        val avatarQuality = resolveAvatarQualityPolicy()
         bgPrepWorker.scheduleIfStale(
             cullingParams = cullingParams,
             scene = session.scene,
@@ -974,7 +1045,66 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.updateDynamicBlendOrders(pose: CameraPose) {
+    with(host) {
+        val trackedCount = multiFaceBlendDrawn.size
+        if (trackedCount == 0) return
+        val camX = camPos[0]
+        val camY = camPos[1]
+        val camZ = camPos[2]
+        val rawFwdX = pose.center.x - pose.eye.x
+        val rawFwdY = pose.center.y - pose.eye.y
+        val rawFwdZ = pose.center.z - pose.eye.z
+        val fwdLenSq = rawFwdX * rawFwdX + rawFwdY * rawFwdY + rawFwdZ * rawFwdZ
+        val camFwdX: Float
+        val camFwdY: Float
+        val camFwdZ: Float
+        if (fwdLenSq > 1e-12f) {
+            val invLen = 1f / sqrt(fwdLenSq)
+            camFwdX = rawFwdX * invLen
+            camFwdY = rawFwdY * invLen
+            camFwdZ = rawFwdZ * invLen
+        } else {
+            camFwdX = 0f
+            camFwdY = 1f
+            camFwdZ = 0f
+        }
+        val scratch = blendOrderScratch
+        for (i in 0 until trackedCount) {
+            val d = multiFaceBlendDrawn[i]
+            if (d.isHiddenInScene) continue
+            val targetEntity = d.blendOrderEntity
+            if (targetEntity == 0) continue
+            val faceIndices = d.blendOrderFaceIndices
+            val appliedRanks = d.appliedBlendOrders ?: continue
+            val state = d.blendOrderState ?: continue
+            val inst = rm.getInstance(targetEntity)
+            if (inst == 0) continue
+            val _ = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+                faceIndices = faceIndices,
+                faceLocalSortCenters = d.faceLocalSortCenters,
+                modelMatrix = d.tx,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                camFwdX = camFwdX,
+                camFwdY = camFwdY,
+                camFwdZ = camFwdZ,
+                transformRevision = d.transformRevision,
+                state = state,
+                appliedRanks = appliedRanks,
+                scratch = scratch,
+            ) { primIdx, newBlendOrder ->
+                rm.setBlendOrderAt(inst, primIdx, newBlendOrder)
+            }
+        }
     }
 }

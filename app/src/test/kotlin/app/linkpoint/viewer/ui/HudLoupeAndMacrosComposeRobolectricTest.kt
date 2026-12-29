@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -45,6 +48,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ClickAction
@@ -251,6 +255,160 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             "Pill bottom must stay clear of bottom safe inset",
             bottomRightY + radius + pillClearance <= viewportH - insetBottom - edgeMargin + 0.5f,
         )
+    }
+
+    @Test
+    fun computeHudLoupeCenterStaysDisjointFromBookAndTabletopHingesAndPreservesFlat() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val radius = 72f
+        val widePillHalfExtent = 110f
+        val offsetAbove = 96f
+        val edgeMargin = 12f
+        val pillClearance = 56f
+
+        // 1. BOOK LTR: finger on hinge midpoint picks trailing (physical right) pane and keeps wide pill off hinge.
+        val (bookLtrMidX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK LTR midpoint must keep wide pill right of hinge (left=${bookLtrMidX - widePillHalfExtent})",
+            bookLtrMidX - widePillHalfExtent >= 370f + edgeMargin - 0.5f,
+        )
+
+        // BOOK LTR: finger in left pane stays strictly left of hinge.
+        val (bookLtrLeftX, _) = computeHudLoupeCenterPx(
+            fingerX = 330f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK LTR left pane must keep wide pill left of hinge (right=${bookLtrLeftX + widePillHalfExtent})",
+            bookLtrLeftX + widePillHalfExtent <= 350f - edgeMargin + 0.5f,
+        )
+
+        // 2. BOOK RTL: finger on hinge midpoint picks trailing (physical left) pane.
+        val (bookRtlMidX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Rtl,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertTrue(
+            "BOOK RTL midpoint must keep wide pill left of hinge (right=${bookRtlMidX + widePillHalfExtent})",
+            bookRtlMidX + widePillHalfExtent <= 350f - edgeMargin + 0.5f,
+        )
+
+        // 3. BOOK narrow half-pane (narrower than wide pill): clamps cleanly to pane center without crashing.
+        val (narrowCenterX, _) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = bookPosture,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 1f,
+            horizontalHalfExtentPx = 240f,
+        )
+        assertEquals("Narrow BOOK half-pane must clamp to pane center", (370f + 720f) * 0.5f, narrowCenterX, 0.5f)
+
+        // 4. TABLETOP upper pane: finger near bottom of upper pane keeps lens + action pill above hinge.
+        val (_, tabletopUpperY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 420f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = tabletopPosture,
+            density = 1f,
+        )
+        assertTrue(
+            "TABLETOP upper pane must keep action pill above hinge (bottom=${tabletopUpperY + radius + pillClearance})",
+            tabletopUpperY + radius + pillClearance <= 440f - edgeMargin + 0.5f,
+        )
+
+        // 5. TABLETOP lower pane: finger near top of lower pane flips below fingertip inside lower pane.
+        val (_, tabletopLowerY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 480f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = tabletopPosture,
+            density = 1f,
+        )
+        assertTrue("TABLETOP lower pane near hinge must flip below fingertip", tabletopLowerY > 480f)
+        assertTrue(
+            "TABLETOP lower pane must keep lens top below hinge (top=${tabletopLowerY - radius})",
+            tabletopLowerY - radius >= 460f + edgeMargin - 0.5f,
+        )
+
+        // 6. FLAT posture: finger at center stays centered across full viewport.
+        val (flatX, flatY) = computeHudLoupeCenterPx(
+            fingerX = 360f,
+            fingerY = 450f,
+            viewportWidthPx = 720f,
+            viewportHeightPx = 900f,
+            loupeRadiusPx = radius,
+            offsetAboveFingerPx = offsetAbove,
+            edgeMarginPx = edgeMargin,
+            pillClearancePx = pillClearance,
+            posture = WindowPostureState.FLAT,
+            density = 1f,
+            horizontalHalfExtentPx = widePillHalfExtent,
+        )
+        assertEquals(360f, flatX, 0.5f)
+        assertEquals(450f - offsetAbove, flatY, 0.5f)
     }
 
     @Test
@@ -504,12 +662,12 @@ class HudLoupeAndMacrosComposeRobolectricTest {
 
             val lensGroupBounds = composeRule.onNodeWithTag("world_hud_loupe_lens_group").getUnclippedBoundsInRoot()
             val lensCircleBounds = composeRule.onNodeWithTag("world_hud_loupe_circle").getUnclippedBoundsInRoot()
-            // RTL start rail sits on the right edge (96dp), so maxX = 400 - 96 - 72 - 12 = 220dp and
-            // offsetX = 220 - 72 = 148dp (without double-counting 32dp right safe inset), which
-            // Modifier.offset places from the RTL start edge at right = 400 - 148 = 252dp.
+            // RTL start rail sits on the physical right edge (96dp). With AbsoluteAlignment.TopLeft
+            // and absoluteOffset, the physical right edge of the lens group clamps to
+            // 400 - 96 - 12 = 292dp without double-counting the 32dp right safe inset.
             assertEquals(
                 "RTL covered start edge must clamp to shellOverlayInsets without double-counting right safe inset",
-                252f,
+                292f,
                 lensGroupBounds.right.value,
                 1.5f,
             )
@@ -1696,5 +1854,73 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             macrosFlow.value = originalMacros
             host.setHudMacroStripVisible(originalMacroStripVisible)
         }
+    }
+
+    @Test
+    fun hudMacroStripScalesHintChipTextAndTouchTargetsAt075x100xAnd140x() {
+        var currentScale by mutableFloatStateOf(0.75f)
+        var macros by mutableStateOf<List<HudTapMacro>>(emptyList())
+        val sampleMacro = HudTapMacro(
+            id = "scale-m1",
+            label = "AO Sit",
+            hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+            hudLabel = "AO HUD",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HudMacroStripOverlay(
+                    macros = macros,
+                    canShowHuds = true,
+                    recordModeEnabled = false,
+                    onTriggerMacro = {},
+                    onToggleRecordMode = {},
+                    onCollapse = {},
+                    scale = currentScale,
+                )
+            }
+        }
+
+        fun readFontSize(tag: String): Float {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            return results.first().layoutInput.style.fontSize.value
+        }
+
+        // Empty hint text scaling at 0.75x, 1.0x, 1.40x
+        composeRule.waitForIdle()
+        val hint075 = readFontSize("world_hud_macro_strip_hint")
+        val add075 = composeRule.onNodeWithTag("world_hud_macro_strip_add").getUnclippedBoundsInRoot()
+        assertTrue("0.75x add button must preserve 48dp floor", add075.height >= 48.dp)
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val hint100 = readFontSize("world_hud_macro_strip_hint")
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val hint140 = readFontSize("world_hud_macro_strip_hint")
+        val add140 = composeRule.onNodeWithTag("world_hud_macro_strip_add").getUnclippedBoundsInRoot()
+        assertTrue("1.40x add button (${add140.height}) must scale above 66dp", add140.height >= 66.dp)
+        assertTrue("Hint text must scale from 0.75x ($hint075) to 1.0x ($hint100)", hint075 < hint100)
+        assertTrue("Hint text must scale from 1.0x ($hint100) to 1.40x ($hint140)", hint100 < hint140)
+
+        // Populated macro chip text scaling at 0.75x, 1.0x, 1.40x
+        macros = listOf(sampleMacro)
+        currentScale = 0.75f
+        composeRule.waitForIdle()
+        val chip075 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val chip100 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val chip140 = readFontSize("world_hud_macro_chip_scale-m1")
+
+        assertTrue("Macro chip text must scale from 0.75x ($chip075) to 1.0x ($chip100)", chip075 < chip100)
+        assertTrue("Macro chip text must scale from 1.0x ($chip100) to 1.40x ($chip140)", chip100 < chip140)
     }
 }

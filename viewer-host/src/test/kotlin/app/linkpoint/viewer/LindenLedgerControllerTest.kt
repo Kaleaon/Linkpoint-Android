@@ -7,11 +7,13 @@ import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -345,5 +347,73 @@ class LindenLedgerControllerTest {
 
         controllerScope.advanceUntilIdle()
         assertTrue(store.loadAll(accountB).isEmpty())
+    }
+
+    @Test
+    fun clearAccountAndAwaitAndClearGridAndAwaitDeleteDiskBeforeReturningOnDelayedDispatcher() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controllerScope = TestScope(dispatcher)
+        val root = tempFolder.newFolder("controller_clear_await")
+        val store = LindenLedgerStore(root)
+        val customGridKey = "craft-grid-abcdef0123456789"
+        val accountCustom = canonicalAccount(customGridKey, '7')
+        val accountAgni = canonicalAccount("agni", '8')
+
+        val controller = LindenLedgerController(
+            store = store,
+            loadGuardrails = { LindenSpendGuardrailConfig() },
+            saveGuardrails = { _, _ -> },
+            scope = controllerScope,
+            ioDispatcher = dispatcher,
+        )
+
+        val notice = PaymentNotice(
+            id = 1L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.randomUUID(),
+            targetName = "Delayed Vendor",
+            isResident = false,
+            amount = 100,
+            timestampMs = 1_700_000_400_000L,
+        )
+
+        controller.bindAccount(accountAgni)
+        controller.onSessionNoticesChanged(accountAgni, listOf(notice))
+        controllerScope.advanceUntilIdle()
+        assertTrue(store.perGridBytesOnDisk().containsKey("agni"))
+
+        var accountClearReturned = false
+        val accountJob = launch {
+            controller.clearAccountAndAwait(accountAgni)
+            accountClearReturned = true
+        }
+        // Before dispatcher runs, clearAccountAndAwait has not returned yet.
+        assertFalse(accountClearReturned)
+        advanceUntilIdle()
+        accountJob.join()
+        assertTrue(accountClearReturned)
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        assertTrue(store.loadAll(accountAgni).isEmpty())
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+
+        // Now verify clearGridAndAwait on custom grid.
+        controller.bindAccount(accountCustom)
+        controller.onSessionNoticesChanged(accountCustom, listOf(notice.copy(id = 2L)))
+        controllerScope.advanceUntilIdle()
+        assertTrue(store.perGridBytesOnDisk().containsKey(customGridKey))
+
+        var gridClearReturned = false
+        val gridJob = launch {
+            controller.clearGridAndAwait(customGridKey)
+            gridClearReturned = true
+        }
+        assertFalse(gridClearReturned)
+        advanceUntilIdle()
+        gridJob.join()
+        assertTrue(gridClearReturned)
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        assertTrue(store.loadAll(accountCustom).isEmpty())
+        assertFalse(store.perGridBytesOnDisk().containsKey(customGridKey))
     }
 }

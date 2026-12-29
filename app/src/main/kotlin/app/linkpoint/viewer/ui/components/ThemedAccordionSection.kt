@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -25,13 +28,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.subtleContainerTint
 
 /**
  * Resolves the header surface shape for [ThemedAccordionSection] from [look].
@@ -46,6 +53,188 @@ internal fun resolveThemedAccordionHeaderShape(
     null
 } else {
     fallbackShape
+}
+
+/**
+ * Resolves the header fill for [ThemedAccordionSection].
+ * Danger sections preserve the subtle error container tint; non-danger borderless [CardStyle.TONAL]
+ * headers step up to [ColorScheme.surfaceContainerHighest] so they separate cleanly from
+ * `surfaceContainerHigh` tonal panels and bottom sheets, while non-tonal packs keep
+ * [ColorScheme.surfaceContainerHigh].
+ */
+internal fun resolveThemedAccordionHeaderContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+): Color = when {
+    isDanger -> colorScheme.subtleContainerTint(
+        tone = ContainerTone.ERROR,
+        highContrast = highContrast,
+    )
+
+    look.look.card == CardStyle.TONAL -> colorScheme.surfaceContainerHighest
+
+    else -> colorScheme.surfaceContainerHigh
+}
+
+@Immutable
+internal data class ThemedAccordionBadgeColors(
+    val containerColor: Color,
+    val contentColor: Color,
+)
+
+@Immutable
+internal data class ThemedAccordionHeaderColors(
+    val titleColor: Color,
+    val summaryColor: Color,
+    val accentTint: Color,
+    val chevronTint: Color,
+)
+
+/**
+ * Resolves the explicit border color passed to [ThemedSurface] for [ThemedAccordionSection].
+ * Danger headers pass [ColorScheme.error] (routed into the Frutiger Aero specular rim under
+ * [SurfaceTreatment.GLOSS], hairline rule under [CardStyle.QUIET]/[CardStyle.RULE], or solid
+ * border otherwise); non-danger headers return `null` so each layout pack inherits its default
+ * card border policy and preserves Frutiger Aero's outer specular rim.
+ */
+internal fun resolveThemedAccordionHeaderBorderColor(
+    isDanger: Boolean,
+    colorScheme: ColorScheme,
+): Color? = if (isDanger) colorScheme.error else null
+
+/**
+ * Resolves the container color passed to [ThemedSurface] for [ThemedAccordionSection].
+ * Under [SurfaceTreatment.GLOSS], translucent danger tints are pre-composited onto
+ * [ColorScheme.surfaceContainerHigh] so [ThemedSurface] activates the Frutiger Aero gloss shader
+ * and routes the danger border into the specular rim; all other packs keep the exact
+ * [resolveThemedAccordionHeaderContainerColor] fill.
+ */
+internal fun resolveThemedAccordionHeaderSurfaceContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+): Color {
+    val headerBg = resolveThemedAccordionHeaderContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        isDanger = isDanger,
+        highContrast = highContrast,
+    )
+    return if (isDanger && look.surfaceTreatment == SurfaceTreatment.GLOSS && headerBg.alpha < 1f) {
+        ColorContrast.compositeOver(headerBg, colorScheme.surfaceContainerHigh)
+    } else {
+        headerBg
+    }
+}
+
+/**
+ * Resolves WCAG-calibrated title, summary, leading icon/cap accent, and expand chevron colors
+ * for [ThemedAccordionSection].
+ *
+ * Calibrates against both the opaque base header fill (composited over `surface` and
+ * `surfaceContainerHigh` for translucent danger tints) and, under [SurfaceTreatment.GLOSS],
+ * the peak Frutiger Aero gloss surface ([ColorContrast.aeroGlossCompositedSurface]), enforcing
+ * `textFloor` (`4.5:1` standard, `7.0:1` high-contrast) for title and summary text and
+ * `chromeFloor` (`3.0:1` standard, `4.5:1` high-contrast) for leading icons and chevrons.
+ */
+internal fun resolveThemedAccordionHeaderColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+    specularHighlight: Color = ColorContrast.specularHighlightFor(colorScheme),
+): ThemedAccordionHeaderColors {
+    val headerBg = resolveThemedAccordionHeaderContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        isDanger = isDanger,
+        highContrast = highContrast,
+    )
+    val textFloor = if (highContrast == look.highContrast) {
+        look.textFloor
+    } else {
+        ColorContrast.textFloor(highContrast)
+    }
+    val chromeFloor = if (highContrast == look.highContrast) {
+        look.chromeFloor
+    } else {
+        ColorContrast.chromeFloor(highContrast)
+    }
+    val baseSurfaces = buildList {
+        if (headerBg.alpha < 1f) {
+            add(ColorContrast.compositeOver(headerBg, colorScheme.surfaceContainerHigh))
+            add(ColorContrast.compositeOver(headerBg, colorScheme.surface))
+        } else {
+            val opaqueBase = headerBg.copy(alpha = 1f)
+            add(opaqueBase)
+            if (look.cardSurface == Color.Transparent) {
+                val contrastBg = look.cardContrastSurface.copy(alpha = 1f)
+                if (contrastBg != opaqueBase) {
+                    add(contrastBg)
+                }
+            }
+        }
+    }
+    val backgrounds = if (look.surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast) {
+        baseSurfaces + baseSurfaces.map { base ->
+            ColorContrast.aeroGlossCompositedSurface(base = base, highlight = specularHighlight)
+        }
+    } else {
+        baseSurfaces
+    }
+    return ThemedAccordionHeaderColors(
+        titleColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = if (isDanger) colorScheme.error else colorScheme.onSurface,
+            backgrounds = backgrounds,
+            minRatio = textFloor,
+        ),
+        summaryColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = backgrounds,
+            minRatio = textFloor,
+        ),
+        accentTint = ColorContrast.ensureMinContrastAgainstAll(
+            fg = if (isDanger) colorScheme.error else colorScheme.primary,
+            backgrounds = backgrounds,
+            minRatio = chromeFloor,
+        ),
+        chevronTint = ColorContrast.ensureMinContrastAgainstAll(
+            fg = if (isDanger) colorScheme.error else colorScheme.onSurfaceVariant,
+            backgrounds = backgrounds,
+            minRatio = chromeFloor,
+        ),
+    )
+}
+
+/**
+ * Resolves the count badge container and text colors for [ThemedAccordionSection].
+ * Under [CardStyle.TONAL], non-danger badges use [ColorScheme.secondaryContainer] /
+ * [ColorScheme.onSecondaryContainer] so they remain visually distinct against the
+ * `surfaceContainerHighest` header fill across every palette; non-tonal packs keep
+ * [ColorScheme.surfaceContainerHighest] and danger badges preserve `errorContainer`.
+ */
+internal fun resolveThemedAccordionCountBadgeColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+): ThemedAccordionBadgeColors = when {
+    isDanger -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.errorContainer,
+        contentColor = colorScheme.onErrorContainer,
+    )
+
+    look.look.card == CardStyle.TONAL -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.secondaryContainer,
+        contentColor = colorScheme.onSecondaryContainer,
+    )
+
+    else -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.surfaceContainerHighest,
+        contentColor = colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
@@ -79,13 +268,35 @@ fun ThemedAccordionSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
-    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
-    val accentTint = if (isDanger) cs.error else cs.primary
-    val titleColor = if (isDanger) cs.error else cs.onSurface
+    val headerBg = resolveThemedAccordionHeaderSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+        highContrast = highContrast,
+    )
+    val countBadgeColors = resolveThemedAccordionCountBadgeColors(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+    )
+    val headerColors = resolveThemedAccordionHeaderColors(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+        highContrast = highContrast,
+        specularHighlight = lp.specularHighlight,
+    )
+    val headerBorder = resolveThemedAccordionHeaderBorderColor(
+        isDanger = isDanger,
+        colorScheme = cs,
+    )
+    val accentTint = headerColors.accentTint
+    val titleColor = headerColors.titleColor
     val isLcarsPillCap = look.sectionTitleChrome.leadingIndicator == SectionTitleLeadingIndicator.LCARS_PILL_CAP
     val titleStyle = if (isLcarsPillCap) {
         MaterialTheme.typography.titleSmall.copy(
@@ -160,7 +371,7 @@ fun ThemedAccordionSection(
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = headerColors.summaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -189,14 +400,14 @@ fun ThemedAccordionSection(
                 if (count != null && count > 0) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
+                        containerColor = countBadgeColors.containerColor,
                         shape = look.badgeShape,
                         modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
+                            color = countBadgeColors.contentColor,
                             modifier = Modifier.padding(
                                 horizontal = density.compactSpacing,
                                 vertical = density.microSpacing,
@@ -207,7 +418,7 @@ fun ThemedAccordionSection(
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = if (isDanger) cs.error else cs.onSurfaceVariant,
+                    tint = headerColors.chevronTint,
                     modifier = Modifier.size(20.dp),
                 )
             }

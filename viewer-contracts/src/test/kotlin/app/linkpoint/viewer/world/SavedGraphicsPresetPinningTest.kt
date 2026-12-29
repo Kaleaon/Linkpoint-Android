@@ -1,0 +1,125 @@
+package app.linkpoint.viewer.world
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SavedGraphicsPresetPinningTest {
+
+    private fun baseSnapshot(
+        basePresetLevel: Int = 5,
+        anisotropyLevel: Float = 8f,
+        terrainTriplanarEnabled: Boolean = false,
+        volumetricCloudsEnabled: Boolean = true,
+        softShadowPcssEnabled: Boolean = true,
+        effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.ULTRA,
+    ): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
+        drawDistanceMeters = 192f,
+        maxDrawnObjects = 2000,
+        lodFactor = 1.75f,
+        dynamicResolutionEnabled = false,
+        shadowDetail = 2,
+        shadowResolutionScale = 1.25f,
+        glowOn = true,
+        dynamicSkyIbl = true,
+        gpuSkinningEnabled = true,
+        vramBudgetMb = 512,
+        maxAvatarComplexity = 250_000,
+        antiAliasingMode = AntiAliasingMode.TAA,
+        basePresetLevel = basePresetLevel,
+        anisotropyLevel = anisotropyLevel,
+        terrainTriplanarEnabled = terrainTriplanarEnabled,
+        volumetricCloudsEnabled = volumetricCloudsEnabled,
+        softShadowPcssEnabled = softShadowPcssEnabled,
+        effectsBudgetTier = effectsBudgetTier,
+    )
+
+    @Test
+    fun codecRoundTripsBasePresetLevelAndPromotedFeatureFields() {
+        val snapshot = baseSnapshot()
+        val saved = SavedGraphicsPreset(
+            name = "Custom High",
+            snapshot = snapshot,
+        )
+
+        val encoded = SavedGraphicsPresetCodec.encode(listOf(saved))
+        val decoded = SavedGraphicsPresetCodec.decode(encoded)
+
+        assertEquals(1, decoded.size)
+        val restored = decoded.single().snapshot
+        assertEquals(5, restored.basePresetLevel)
+        assertEquals(8f, restored.anisotropyLevel, 0.001f)
+        assertFalse(restored.terrainTriplanarEnabled)
+        assertTrue(restored.volumetricCloudsEnabled)
+        assertTrue(restored.softShadowPcssEnabled)
+        assertEquals(EffectsBudgetTier.ULTRA, restored.effectsBudgetTier)
+        assertTrue(snapshot.approxEquals(restored))
+    }
+
+    @Test
+    fun codecDecodesLegacyJsonWithoutNewFieldsUsingFallbackDefaults() {
+        val legacyJson = """
+            [
+              {
+                "name": "Legacy High",
+                "draw": 256.0,
+                "objs": 2200,
+                "lod": 2.0,
+                "dynRes": false,
+                "shadows": 2,
+                "shadowScale": 1.25,
+                "glow": true,
+                "bounce": 1,
+                "adaptExp": true,
+                "skyIbl": true,
+                "gpuSkin": true,
+                "vram": 512,
+                "arc": 250000,
+                "aa": "taa",
+                "ssao": "high",
+                "ssr": true,
+                "maxTexDim": 1024
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = SavedGraphicsPresetCodec.decode(legacyJson)
+        assertEquals(1, decoded.size)
+        val snapshot = decoded.single().snapshot
+
+        assertTrue("Expected legacy high snapshot to resolve basePresetLevel >= 4", snapshot.basePresetLevel >= 4)
+        assertEquals(
+            RenderSettingBounds.defaultAnisotropyForPresetLevel(snapshot.basePresetLevel),
+            snapshot.anisotropyLevel,
+            0.001f,
+        )
+        assertEquals(
+            RenderSettingBounds.defaultTerrainTriplanarForPresetLevel(snapshot.basePresetLevel),
+            snapshot.terrainTriplanarEnabled,
+        )
+        assertEquals(
+            RenderSettingBounds.defaultVolumetricCloudsForPresetLevel(snapshot.basePresetLevel),
+            snapshot.volumetricCloudsEnabled,
+        )
+        assertEquals(
+            RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(snapshot.basePresetLevel),
+            snapshot.softShadowPcssEnabled,
+        )
+        assertEquals(
+            EffectsBudgetTier.forPresetLevel(snapshot.basePresetLevel),
+            snapshot.effectsBudgetTier,
+        )
+    }
+
+    @Test
+    fun clampedNormalizesBasePresetLevelAndAnisotropyBounds() {
+        val raw = baseSnapshot(
+            basePresetLevel = 99,
+            anisotropyLevel = 16f,
+        ).clamped()
+
+        assertEquals(RenderSettingBounds.MAX_BASE_PRESET_LEVEL, raw.basePresetLevel)
+        assertEquals(RenderSettingBounds.MAX_ANISOTROPY_LEVEL, raw.anisotropyLevel, 0.001f)
+    }
+}

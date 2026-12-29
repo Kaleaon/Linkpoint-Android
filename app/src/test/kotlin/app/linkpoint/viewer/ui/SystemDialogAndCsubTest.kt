@@ -1457,7 +1457,7 @@ class SystemDialogAndCsubTest {
     fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
         val migratedTabFiles = listOf(
             "DefaultCreationPermissionsDialog.kt",
-            "InventoryLinkManagerSheet.kt",
+            "InventoryLinkManagerComponents.kt",
             "BuildStudioAlignUi.kt",
             "WorldTouchCockpit.kt",
             "GridSplashPanel.kt",
@@ -1515,6 +1515,7 @@ class SystemDialogAndCsubTest {
 
         val removedHelpers = listOf(
             "InventoryLinkManagerSheet.kt" to "fun SegmentedTabButton(",
+            "InventoryLinkManagerComponents.kt" to "fun SegmentedTabButton(",
             "BuildStudioAlignUi.kt" to "fun AlignModeChip(",
             "BuildStudioAlignUi.kt" to "fun AlignAxisButton(",
             "TerrainSculptStudio.kt" to "fun TerrainSegmentButton(",
@@ -1745,7 +1746,7 @@ class SystemDialogAndCsubTest {
             "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
-            "OfflineBuildStudioScreen.kt",
+            "OfflineBuildStudioInspectorPane.kt",
             "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",

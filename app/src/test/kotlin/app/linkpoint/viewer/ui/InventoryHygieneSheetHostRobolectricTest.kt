@@ -24,7 +24,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
-import app.linkpoint.core.rlva.RlvaRestriction
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -398,7 +398,7 @@ class InventoryHygieneSheetHostRobolectricTest {
 
             val recorded = host.inventoryUndoCoordinator.state.value.peekUndo as InventoryUndoCommand.Trash
             assertEquals(listOf(surplusJacket.id), recorded.entries.map { it.id })
-            assertEquals(listOf(keepJacket.id), host.inventoryClipboard.value.map { it.id })
+            assertEquals(listOf(keepJacket.id), host.inventoryClipboard.value.map { it.itemId })
 
             // Dismiss hygiene sheet and verify Lookbook status banner + Undo button.
             val _ = composeRule.onNodeWithTag("inventory_hygiene_close").performClick()

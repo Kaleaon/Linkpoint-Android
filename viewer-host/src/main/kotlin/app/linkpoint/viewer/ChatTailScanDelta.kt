@@ -130,7 +130,7 @@ inline fun List<ConferenceChatEntry>.forEachNewConferenceChatEntry(
  * Find the previous visible live tail by identity instead; if it was evicted, replay retained live
  * candidates to the caller's bounded dedup set. Normal appends still visit only the new suffix.
  */
-internal inline fun List<ChatEntry>.forEachLiveChatAfterTail(
+inline fun List<ChatEntry>.forEachLiveChatAfterTail(
     previousTailId: Long?,
     onEntry: (ChatEntry) -> Unit,
 ): Long? {

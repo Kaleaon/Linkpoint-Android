@@ -91,6 +91,7 @@ internal fun resolveGlesSpotProjectors(
     cameraForward: Vec3? = null,
     previousActiveIds: LongArray? = null,
     previousActiveCount: Int = previousActiveIds?.size ?: 0,
+    rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
 ): GlesResolvedSpotProjectors {
     val maxProjectors = resolveGlesProjectorBudget(effectsBudget, isEs3)
     if (maxProjectors <= 0) {
@@ -169,7 +170,10 @@ internal fun resolveGlesSpotProjectors(
         val seenPrefetch = HashSet<UUID>(maxProjectors * 2)
         for (spec in specs) {
             if (activeProjectors.size >= maxProjectors) break
-            val texId = spec.projectionTexture ?: continue
+            val texId = app.linkpoint.viewer.world.resolveRlvaSpotProjectorTextureId(
+                projectorTextureId = spec.projectionTexture,
+                override = rlvaCameraTextureOverride,
+            ) ?: continue
             val entry = entryById[spec.localId] ?: continue
             val image = entry.lightImage ?: continue
             val handle = resolveTexture(texId)

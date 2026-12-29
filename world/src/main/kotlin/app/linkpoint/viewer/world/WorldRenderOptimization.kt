@@ -22,43 +22,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/**
- * Filament `ColorGrading.Builder` LUT precision tier selected for 3D post-processing.
- *
- * - [MEDIUM]: 32³ 10-bit integer LUT — fallback under Battery Saver or thermal throttling.
- * - [HIGH]: 32³ 16-bit floating-point LUT — default precision to prevent EEP twilight banding.
- * - [ULTRA]: 64³ 16-bit floating-point LUT — highest precision when Phototools grading is active.
- */
-enum class ColorGradingLutQuality {
-    MEDIUM,
-    HIGH,
-    ULTRA,
-}
-
-/**
- * Target display output color space for the Android window and Filament color grading pipeline.
- */
-enum class DisplayOutputColorSpace {
-    SRGB,
-    DISPLAY_P3,
-}
-
-/**
- * Tier-gated cloud shading mode bound to `materials/clouds.mat` via `uCloudQuality`.
- *
- * - [LEGACY_SINGLE_TAP]: 1-tap self-shadow lookup with dual-lobe Henyey-Greenstein scattering
- *   and no cirrus parallax deck (Low through Mid-High presets, [DeviceTier.CONSTRAINED],
- *   Battery Saver, or thermal throttling).
- * - [VOLUMETRIC_CIRRUS]: 3-tap Beer-powder sun-direction optical depth march plus high-altitude
- *   cirrus parallax deck (unconstrained High, High-Ultra, and Ultra presets).
- */
-enum class CloudShadingTier(val shaderParamValue: Float) {
-    LEGACY_SINGLE_TAP(0f),
-    VOLUMETRIC_CIRRUS(1f),
-}
 
 /**
  * Pure, JVM-testable heuristics for mobile Filament 3D rendering optimization:
@@ -253,19 +217,19 @@ object WorldRenderOptimization {
     const val MAX_ANISOTROPY_LEVEL = 8f
     const val THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL = 4f
 
-    fun clampAnisotropyLevel(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY_LEVEL else level.coerceIn(MIN_ANISOTROPY_LEVEL, MAX_ANISOTROPY_LEVEL)
+    fun clampAnisotropyLevel(level: Float): Float = RenderSettingBounds.clampAnisotropyLevel(level)
 
     /**
-     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
-     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
-     * [conserveMode], and [gpuOverloaded] load policy:
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from an explicit
+     * [requestedAnisotropyLevel], Battery Saver toggle, thermal headroom/throttling state,
+     * [deviceTier], [conserveMode], and [gpuOverloaded] load policy:
      * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
      *   [gpuOverloaded] drops anisotropy to `0f`.
      * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
-     * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
+     * - Otherwise returns [requestedAnisotropyLevel] clamped to `0f..8f`.
      */
     fun resolveAnisotropyLevel(
-        preset: GraphicsPreset,
+        requestedAnisotropyLevel: Float,
         batterySaverEnabled: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         thermalThrottling: Boolean = false,
@@ -283,12 +247,35 @@ object WorldRenderOptimization {
         ) {
             return MIN_ANISOTROPY_LEVEL
         }
-        val base = clampAnisotropyLevel(preset.anisotropyLevel)
+        val base = clampAnisotropyLevel(requestedAnisotropyLevel)
         return when (thermalTier) {
             ThermalHeadroomTier.PRE_THROTTLE -> minOf(base, THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
             else -> base
         }
     }
+
+    /**
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
+     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
+     * [conserveMode], and [gpuOverloaded] load policy.
+     */
+    fun resolveAnisotropyLevel(
+        preset: GraphicsPreset,
+        batterySaverEnabled: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
+    ): Float = resolveAnisotropyLevel(
+        requestedAnisotropyLevel = preset.anisotropyLevel,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        conserveMode = conserveMode,
+        gpuOverloaded = gpuOverloaded,
+    )
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = RenderSettingBounds.TEXTURE_RESOLUTION_TIERS
     const val DEFAULT_MAX_TEXTURE_DIMENSION = RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION
@@ -522,6 +509,8 @@ object WorldRenderOptimization {
         conserveMode: Boolean = false,
         hasRefractiveMaterials: Boolean = true,
         cubemapCaptureActive: Boolean = false,
+        terrainTriplanarRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).terrainTriplanarEnabled,
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -610,16 +599,20 @@ object WorldRenderOptimization {
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
             deviceTier != DeviceTier.CONSTRAINED &&
             !directionalContactShadowsActive
-        val terrainTriplanarEnabled = !throttled &&
-            clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
         val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
+        val triplanarBoundsPreset = if (presetForTriplanar.terrainTriplanarFadeEndMeters > 0f) {
+            presetForTriplanar
+        } else {
+            GraphicsPreset.HIGH
+        }
         val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
-            presetForTriplanar.terrainTriplanarFadeStartMeters
+            triplanarBoundsPreset.terrainTriplanarFadeStartMeters
         } else {
             0f
         }
         val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
-            presetForTriplanar.terrainTriplanarFadeEndMeters
+            triplanarBoundsPreset.terrainTriplanarFadeEndMeters
         } else {
             0f
         }
@@ -630,6 +623,7 @@ object WorldRenderOptimization {
             thermalThrottling = thermalThrottling,
             gpuOverloaded = gpuOverloaded,
             postProcessingSupported = postProcessingSupported,
+            volumetricCloudsRequested = volumetricCloudsRequested,
         )
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
@@ -708,22 +702,15 @@ object WorldRenderOptimization {
         thermalThrottling: Boolean = false,
         gpuOverloaded: Boolean = false,
         postProcessingSupported: Boolean = true,
-    ): CloudShadingTier {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val preset = GraphicsPreset.byLevel(clampedPresetLevel)
-        val throttled = batterySaverEnabled ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            deviceTier == DeviceTier.CONSTRAINED ||
-            !tierPolicy.allowHeavyPostAndAa ||
-            !postProcessingSupported
-        return if (!throttled && preset.volumetricCloudsEnabled) {
-            CloudShadingTier.VOLUMETRIC_CIRRUS
-        } else {
-            CloudShadingTier.LEGACY_SINGLE_TAP
-        }
-    }
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
+    ): CloudShadingTier = resolveCloudShadingTierImpl(
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsRequested,
+    )
 
     /**
      * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
@@ -892,6 +879,20 @@ object WorldRenderOptimization {
     }
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+
+    /**
+     * Apply a governor [lodScaleMultiplier] to the user's configured [userLodFactor] without
+     * mutating saved preferences, clamping to the same `0.25f` runtime floor used by renderers.
+     */
+    fun resolveEffectiveLodFactor(
+        userLodFactor: Float,
+        lodScaleMultiplier: Float,
+    ): Float {
+        val clampedUser = clampLodFactor(userLodFactor)
+        val safeScale = if (lodScaleMultiplier.isNaN()) 1.0f else lodScaleMultiplier.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        return (clampedUser * safeScale).coerceAtLeast(0.25f)
+    }
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -1244,49 +1245,37 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
+     * Detect which SL [GraphicsPreset] matches the current settings for [scope], or `null` if
+     * customized. When [excludeAntiAliasing] is `true` (active OpenGL ES backend where
+     * anti-aliasing is a no-op), `antiAliasingMode` is ignored for preset matching.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
-        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-            preset.shadowDetail == snapshot.shadowDetail &&
-            preset.glowOn == snapshot.glowOn &&
-            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
-            preset.antiAliasingMode == snapshot.antiAliasingMode &&
-            preset.ssaoQuality == snapshot.ssaoQuality &&
-            preset.ssrEnabled == snapshot.ssrEnabled &&
-            preset.maxTextureDimension == snapshot.maxTextureDimension
-    }
+    fun matchingPreset(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+        excludeAntiAliasing: Boolean = false,
+    ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
-     * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
+     * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
+     * customized. Runtime rendering paths must use `GraphicsQualitySnapshot.basePresetLevel`
+     * instead of calling this heuristic.
+     *
+     * When [excludeAntiAliasing] is `true` (OpenGL ES active), the no-op `antiAliasingMode`
+     * setting is excluded from the distance score.
      */
-    fun nearestPresetLevel(snapshot: GraphicsQualitySnapshot): Int {
-        matchingPreset(snapshot)?.let { return it.level }
-        var best = GraphicsPreset.MID
-        var bestScore = Float.MAX_VALUE
-        for (p in GraphicsPreset.entries) {
-            val score =
-                abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
-                    abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
-                    abs(p.lodFactor - snapshot.lodFactor) * 1.2f +
-                    abs(p.shadowDetail - snapshot.shadowDetail) * 1.6f +
-                    (if (p.dynamicSkyIbl == snapshot.dynamicSkyIbl) 0f else 1.2f) +
-                    (if (p.glowOn == snapshot.glowOn) 0f else 0.8f) +
-                    (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
-                    (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
-                    abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
-                    (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
-                    (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f)
-            if (score < bestScore) {
-                bestScore = score
-                best = p
-            }
-        }
-        return best.level
-    }
+    fun nearestPresetLevel(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+        excludeAntiAliasing: Boolean = false,
+    ): Int = GraphicsPresetMatching.nearestPresetLevel(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
      * Streaming priority tier for 3D scene candidate ordering:
@@ -1534,12 +1523,20 @@ object WorldRenderOptimization {
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
-     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy], power mode,
+     * [AdaptiveFrameGovernor.BudgetTier], thermal state, and material readiness.
      */
     fun isAvatarSkinSubsurfaceAllowed(
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         materialReady: Boolean = true,
-    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        thermalThrottling: Boolean = false,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface &&
+        materialReady &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        !thermalThrottling
 
     /**
      * Whether attaching the optional or tier-deferred material [materialName] via
@@ -1826,6 +1823,10 @@ object WorldRenderOptimization {
             destroySkinningBuffer()
         }
     }
+
+    /** Dynamic per-primitive `blendOrder` solver for multi-face transparent Filament renderables. */
+    val DynamicBlendOrder: app.linkpoint.viewer.world.DynamicBlendOrder
+        get() = app.linkpoint.viewer.world.DynamicBlendOrder
 
     /**
      * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or

@@ -14,6 +14,13 @@ inputs:
     description: 'System-image revision token included in the GMD cache key to invalidate stale snapshots'
     required: false
     default: 'rev1'
+  use-cache:
+    description: >-
+      Whether to restore/save the GMD system image via actions/cache. Defaults to
+      false so AGP 9.5 :app:pixel6Api34AtdSetup always receives a fresh sdkmanager
+      installation and cannot hit MissingValueException on stale cached images.
+    required: false
+    default: 'false'
 
 outputs:
   dir:
@@ -98,6 +105,7 @@ runs:
     # skip caching.
     - name: Restore validated Android GMD system image and licenses
       id: restore-android-gmd
+      if: inputs.use-cache == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -198,6 +206,9 @@ runs:
         fi
 
         if [ "$cache_valid" != "true" ]; then
+          if [ -d "$AVD_DIR" ]; then
+            find "$AVD_DIR" -name '*.lock' -delete 2>/dev/null || true
+          fi
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
           if [ -L "$IMAGE_DIR" ]; then
             rm -f "$IMAGE_DIR"
@@ -241,7 +252,7 @@ runs:
 
     - name: Save validated Android GMD system image and licenses
       id: save-android-gmd
-      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-android-gmd.outputs.cache-hit != 'true' && steps.install-android-gmd.outputs.validated == 'true'
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.use-cache == 'true' && steps.restore-android-gmd.outputs.cache-hit != 'true' && steps.install-android-gmd.outputs.validated == 'true'
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

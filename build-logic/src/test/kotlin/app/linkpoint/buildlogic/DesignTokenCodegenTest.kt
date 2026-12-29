@@ -1,0 +1,94 @@
+package app.linkpoint.buildlogic
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class DesignTokenCodegenTest {
+    @Test
+    fun renderEmitsCanonicalColorSchemeOverridesForMaterialDesignPalettes() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val registryKt = requireNotNull(generated["GeneratedCanonicalPalettes.kt"])
+        val paletteShards =
+            generated.filterKeys { it.startsWith(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX) }
+        assertTrue("Expected non-empty palette family shards", paletteShards.isNotEmpty())
+        val allPaletteShardSources = paletteShards.values.joinToString("\n")
+
+        assertTrue(
+            "Expected CanonicalPalettes registry to reference material_design factories",
+            registryKt.contains("paletteMaterialDesign(),") &&
+                registryKt.contains("paletteMaterialDesignDark(),"),
+        )
+        assertTrue(
+            "Expected PaletteColorSchemeOverrides block for material_design",
+            allPaletteShardSources.contains("internal fun paletteMaterialDesign(): PaletteDef =") &&
+                allPaletteShardSources.contains("secondaryContainer = 0xFFCAC7D2,") &&
+                allPaletteShardSources.contains("onSecondaryContainer = 0xFF21005D,") &&
+                allPaletteShardSources.contains("tertiaryContainer = 0xFFDBC8CE,") &&
+                allPaletteShardSources.contains("onTertiaryContainer = 0xFF21005D,") &&
+                allPaletteShardSources.contains("errorContainer = 0xFFFFDAD6,") &&
+                allPaletteShardSources.contains("onErrorContainer = 0xFF410002,") &&
+                allPaletteShardSources.contains("surfaceVariant = 0xFFE7E0EC,") &&
+                allPaletteShardSources.contains("outline = 0xFF877A93,"),
+        )
+        assertTrue(
+            "Expected PaletteColorSchemeOverrides block for material_design_dark",
+            allPaletteShardSources.contains("internal fun paletteMaterialDesignDark(): PaletteDef =") &&
+                allPaletteShardSources.contains("secondaryContainer = 0xFF4C3B68,") &&
+                allPaletteShardSources.contains("onSecondaryContainer = 0xFFFFFFFF,") &&
+                allPaletteShardSources.contains("tertiaryContainer = 0xFFB8305B,") &&
+                allPaletteShardSources.contains("onTertiaryContainer = 0xFFFFFFFF,") &&
+                allPaletteShardSources.contains("errorContainer = 0xFF93000A,") &&
+                allPaletteShardSources.contains("onErrorContainer = 0xFFFFDAD6,") &&
+                allPaletteShardSources.contains("surfaceVariant = 0xFF49454F,") &&
+                allPaletteShardSources.contains("outline = 0xFFA7A3AE,"),
+        )
+        for ((fileName, content) in generated) {
+            if (fileName == "GeneratedCanonicalPalettes.kt" ||
+                fileName.startsWith(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX)
+            ) {
+                val lineCount = content.lines().size
+                assertTrue(
+                    "Generated palette file $fileName has $lineCount lines (must stay <= 2000)",
+                    lineCount <= 2000,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun renderOmitsColorSchemeOverridesWhenAbsentFromSnapshot() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val palettes = parsed["palettes"] as List<MutableMap<String, Any?>>
+        for (palette in palettes) {
+            palette.remove("colorScheme")
+        }
+        val tempFile = Files.createTempFile("canonical-tokens-no-cs-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val generated = DesignTokenCodegen.render(tempFile)
+            val allPaletteSources =
+                generated
+                    .filterKeys {
+                        it == "GeneratedCanonicalPalettes.kt" ||
+                            it.startsWith(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX)
+                    }.values
+                    .joinToString("\n")
+            assertFalse(
+                "Palettes without colorScheme must not emit PaletteColorSchemeOverrides",
+                allPaletteSources.contains("colorScheme = PaletteColorSchemeOverrides("),
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+}

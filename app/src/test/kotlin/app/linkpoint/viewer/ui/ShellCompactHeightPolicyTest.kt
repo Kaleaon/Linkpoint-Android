@@ -780,4 +780,111 @@ class ShellCompactHeightPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun shouldUseLiquidGlassBookCompactRail_matchesOnlyCompactHeightNarrowBookLiquidGlassWithoutKeypad() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 376, top = 0, right = 384, bottom = 460),
+            isSeparating = true,
+        )
+        val narrowCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        assertFalse(narrowCompactBookPolicy.useStartRail)
+
+        assertTrue(
+            "Expected Liquid Glass compact-height narrow book foldable to enable book compact rail",
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // All other nav chromes stay on the shared compactPolicy (no book compact rail override).
+        for (chrome in NavChrome.entries.filterNot { it == NavChrome.LIQUID_GLASS }) {
+            assertFalse(
+                "Expected $chrome to keep book compact rail disabled",
+                shouldUseLiquidGlassBookCompactRail(
+                    effectiveNavChrome = chrome,
+                    keypadActive = false,
+                    hasBookLeadingPane = true,
+                    isCompactHeight = true,
+                    compactPolicy = narrowCompactBookPolicy,
+                ),
+            )
+        }
+
+        // Keypad mode forces compact bar even if caller passes LIQUID_GLASS or mapped COMPACT_DOCK.
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = true,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = resolveEffectiveNavChrome(NavChrome.LIQUID_GLASS, keypadActive = true),
+                keypadActive = true,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // Flat / tabletop (no book leading pane) returns false.
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = false,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // Non-compact-height narrow book foldable returns false.
+        val nonCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = false,
+                compactPolicy = nonCompactBookPolicy,
+            ),
+        )
+
+        // Wide book foldable (>= 840dp) already has compactPolicy.useStartRail == true.
+        val wideCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 960.dp,
+            posture = bookPosture,
+        )
+        assertTrue(wideCompactBookPolicy.useStartRail)
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = wideCompactBookPolicy,
+            ),
+        )
+    }
 }

@@ -488,6 +488,51 @@ class HudOverlayLayoutSettingsTest {
         )
         assertTrue(targetPrefs.hudShowDesktopCameraHud)
     }
+
+    @Test
+    fun sideToolbarScaleClampsPreservesAcrossPresetsAndSurvivesBackupRestoreAndReset() {
+        assertFalse(PrefsKeyRegistry.isExcludedKey("hud_scale_side_toolbar"))
+        val spec = PrefsKeyRegistry.resolve("hud_scale_side_toolbar")
+        assertNotNull("Key 'hud_scale_side_toolbar' must be registered", spec)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, spec?.category)
+        assertEquals(PrefValueType.FLOAT, spec?.valueType)
+
+        val low = HudOverlayLayoutSettings(sideToolbarScale = 0.1f).normalized()
+        val high = HudOverlayLayoutSettings(sideToolbarScale = 4.0f).normalized()
+        val nan = HudOverlayLayoutSettings(sideToolbarScale = Float.NaN).normalized()
+        assertEquals(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE, low.sideToolbarScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.MAX_CLUSTER_SCALE, high.sideToolbarScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE, nan.sideToolbarScale, 1e-5f)
+        assertFalse(low.isDefault)
+        assertFalse(high.isDefault)
+        assertTrue(nan.isDefault)
+
+        val scaled = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = 1.25f)
+        val withPreset = scaled.withPreset(HudOverlayPaddingPreset.COMFORTABLE)
+        assertEquals(1.25f, withPreset.sideToolbarScale, 1e-5f)
+
+        val sourcePrefs = Prefs(InMemoryHudSharedPreferences())
+        sourcePrefs.hudOverlayLayoutSettings = scaled
+        val backup = sourcePrefs.exportSettingsBackup(appVersion = "test")
+        val targetPrefs = Prefs(InMemoryHudSharedPreferences())
+        val importResult = targetPrefs.importSettingsBackup(
+            document = backup,
+            selectedCategories = SettingsCategory.entries.toSet(),
+            syncActiveGridCacheKey = false,
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        assertEquals(1.25f, targetPrefs.hudOverlayLayoutSettings.sideToolbarScale, 1e-5f)
+
+        val _ = targetPrefs.resetSettingsCategories(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            syncActiveGridCacheKey = false,
+        )
+        assertEquals(
+            HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+            targetPrefs.hudOverlayLayoutSettings.sideToolbarScale,
+            1e-5f,
+        )
+    }
 }
 
 private class InMemoryHudSharedPreferences : SharedPreferences {

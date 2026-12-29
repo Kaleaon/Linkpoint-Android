@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -567,6 +569,54 @@ class ShellErgonomicsAndA11yContractTest {
                 pendingOffersCount = -1,
             ),
         )
+    }
+
+    @Test
+    fun resolveShellDestinationBadgesWithMoreRollup_handlesPresetsAndHiddenDestinationsWithoutDoubleCountingNotices() {
+        val baseBadges = resolveShellDestinationBadges(
+            chatUnread = ChatUnreadState(localCount = 5),
+            unreadNotices = 4,
+            pendingOffersCount = 2,
+        )
+        assertEquals(5, baseBadges[NavDestination.CHAT])
+        assertEquals(6, baseBadges[NavDestination.FRIENDS])
+        assertEquals(4, baseBadges[NavDestination.GROUPS])
+
+        // Default compact bar keeps CHAT and FRIENDS visible, so unreadNotices must not roll into MORE.
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val defaultCompactVisible = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val defaultCompactRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, defaultCompactVisible)
+        assertEquals(0, defaultCompactRolled[NavDestination.MORE])
+
+        // BUILDER preset keeps CHAT visible but hides FRIENDS and GROUPS: MORE = pendingOffers (2) + unreadNotices (4) = 6 (no double-count).
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val builderCompactVisible = resolveVisibleNavDestinations(builderProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val builderCompactRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, builderCompactVisible)
+        assertEquals(6, builderCompactRolled[NavDestination.MORE])
+
+        // 4-slot compact bar hiding CHAT, FRIENDS, and GROUPS rolls all three without double-counting unreadNotices: 5 + 2 + 4 = 11.
+        val fourSlotProjection = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            compactPrimarySlots = NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS,
+        ).toProjection()
+        val fourSlotVisible = resolveVisibleNavDestinations(fourSlotProjection, RenderedNavChromeMode.COMPACT_BAR)
+        val fourSlotRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, fourSlotVisible)
+        assertEquals(11, fourSlotRolled[NavDestination.MORE])
+
+        // Hidden FRIENDS with visible GROUPS rolls only pendingOffers (2), leaving unreadNotices (4) on GROUPS.
+        val hiddenFriendsVisibleGroups = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.GROUPS,
+            NavDestination.MORE,
+        )
+        val hiddenFriendsRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, hiddenFriendsVisibleGroups)
+        assertEquals(2, hiddenFriendsRolled[NavDestination.MORE])
+
+        // Wide rail shows CHAT, FRIENDS, and GROUPS, so MORE rollup is 0.
+        val wideRailVisible = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.START_RAIL)
+        val wideRailRolled = resolveShellDestinationBadgesWithMoreRollup(baseBadges, wideRailVisible)
+        assertEquals(0, wideRailRolled[NavDestination.MORE])
     }
 
     @Test
@@ -1517,6 +1567,70 @@ class ShellErgonomicsAndA11yContractTest {
                     fadeColor = frostedCs.surfaceContainerHigh,
                     glassEnabled = true,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
+        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
+
+        val pivotNavBarMatch = Regex(
+            """shell_metro_pivot[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.background\b[\s\S]*?bottomBar\s*=""",
+        ).find(metroBody)
+        assertTrue(
+            "MetroPivotShell shell_metro_pivot AdaptiveCompactNavBar must pass overflowFadeColor = cs.background",
+            pivotNavBarMatch != null,
+        )
+
+        val appBarNavBarMatch = Regex(
+            """bottomBar\s*=[\s\S]*?shell_metro_appbar[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.surfaceContainerLow\b""",
+        ).find(metroBody)
+        assertTrue(
+            "MetroPivotShell shell_metro_appbar AdaptiveCompactNavBar must pass overflowFadeColor = cs.surfaceContainerLow",
+            appBarNavBarMatch != null,
+        )
+
+        // Behavioral verification across all Metro palettes and all 64 palettes paired with LayoutPacks.METRO.
+        val metroPaletteKeys = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        for (key in metroPaletteKeys) {
+            val palette = Palettes.byKey(key)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            assertEquals(
+                "Expected Metro palette '$key' background to be pure black",
+                Color(0xFF000000),
+                cs.background,
+            )
+        }
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+            val look = LookResolver.resolve(LayoutPacks.METRO, cs, extra)
+
+            val pivotChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = look.surfaceTreatment,
+                fadeColor = cs.background,
+                glassEnabled = true,
+            )
+            assertTrue(
+                "${palette.key}: Metro pivot overflow chevron must satisfy WCAG_AA_CHROME against cs.background",
+                ColorContrast.contrastRatio(pivotChevronTint, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val appBarChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = look.surfaceTreatment,
+                fadeColor = cs.surfaceContainerLow,
+                glassEnabled = true,
+            )
+            assertTrue(
+                "${palette.key}: Metro compact app bar overflow chevron must satisfy WCAG_AA_CHROME against cs.surfaceContainerLow",
+                ColorContrast.contrastRatio(appBarChevronTint, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

@@ -394,7 +394,11 @@ fun resolveSurfaceAndBorderTokens(
 
         else -> Color.Transparent
     }
-    val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
+    val cardTopRuleWidth = if (look.card == CardStyle.RULE) {
+        resolveHighContrastHairlineWidth(highContrast = highContrast)
+    } else {
+        0.dp
+    }
     val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
@@ -1165,8 +1169,8 @@ fun resolveCardShadowElevation(
     0.dp
 } else {
     when (layout.look.card) {
-        CardStyle.FROSTED -> 6.dp
-        CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+        CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
+        CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
         CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp

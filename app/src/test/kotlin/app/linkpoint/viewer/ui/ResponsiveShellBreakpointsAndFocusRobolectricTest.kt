@@ -259,10 +259,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Compact (360dp): bottom app bar present, vertical wide rail absent, 5 canonical compactPivotSections
+        // Compact (360dp): bottom app bar present, vertical wide rail absent, default pivot items rendered
         val _ = composeRule.onNodeWithTag("shell_metro_appbar").assertExists()
         composeRule.onNodeWithTag("shell_metro_rail").assertDoesNotExist()
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
 
@@ -528,8 +528,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                 } else if (chrome == NavChrome.TOP_PIVOT) {
-                    // Metro compact pivot exposes the 5 canonical compactPivotSections + app bar overflow menu
-                    for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+                    // Metro compact pivot exposes default pivot items + app bar overflow menu
+                    for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
                     val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertExists()
@@ -649,11 +649,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Exactly the 5 canonical compactPivotSections are rendered in the top pivot strip
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        // Exactly the default projected pivot items are rendered in the top pivot strip
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
-        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+        val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavigationLayoutProjection.DEFAULT.pivotItems }
         for (dest in secondaryDestinations) {
             composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertDoesNotExist()
         }
@@ -670,9 +670,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val _ = composeRule.onNodeWithTag("metro_appbar_dest_${dest.testTagKey}").assertExists()
         }
 
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").performClick()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.MAP, selected)
+        assertEquals(NavDestination.OUTFITS, selected)
     }
 
     @Test
@@ -1162,7 +1162,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco shell title must be centered", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco shell title must be start-aligned", TextAlign.Start, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1233,9 +1233,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco compact shell title must be centered", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco compact shell title must be start-aligned", TextAlign.Start, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
-        assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
+        assertEquals("Art Deco compact shell title tracking must be 0.25.em", 0.25.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
         val compactSubtitleBounds = composeRule.onNodeWithTag("shell_rule_rail_subtitle").getUnclippedBoundsInRoot()
         val compactBottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").getUnclippedBoundsInRoot()
@@ -1284,8 +1284,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             compactHeightTitleLayout.layoutInput.text.text,
         )
         assertEquals(
-            "Art Deco compact-height shell title must be centered",
-            TextAlign.Center,
+            "Art Deco compact-height shell title must be start-aligned",
+            TextAlign.Start,
             compactHeightTitleLayout.layoutInput.style.textAlign,
         )
     }
