@@ -1066,6 +1066,7 @@ class LocalizedContextAndStringsTest {
             "ui/ActiveOutfitHeroCard.kt",
             "ui/WornAttachmentActionSheet.kt",
             "ui/AppearanceEditorTab.kt",
+            "ui/AppearanceVisualParamSlider.kt",
             "ui/SavedOutfitLookbookCard.kt",
             "ui/InfoScreens.kt",
             "ui/InventoryScreen.kt",
