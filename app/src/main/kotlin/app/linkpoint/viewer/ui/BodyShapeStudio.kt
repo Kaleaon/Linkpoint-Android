@@ -747,42 +747,42 @@ internal fun BodyShapeHistoryBar(
             onClick = onUndo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canUndo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = undoStateDesc }
                 .testTag("shape_undo"),
         ) {
             Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_undo))
         }
         ThemedButton(
             onClick = onRedo,
             variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canRedo && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = redoStateDesc }
                 .testTag("shape_redo"),
         ) {
             Icon(LinkpointIcons.Action.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_redo))
         }
         ThemedButton(
             onClick = onToggleCompare,
             variant = if (editorState.comparingBaseline) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
             enabled = editorState.canCompare && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { stateDescription = compareStateDesc }
                 .testTag("shape_compare"),
         ) {
             Icon(LinkpointIcons.Action.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(R.string.settings_outfits_appearance_compare))
         }
     }
@@ -814,7 +814,7 @@ private fun BodyShapeActionRow(
                 onClick = onRevert,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.canRevert && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_revert"),
@@ -825,7 +825,7 @@ private fun BodyShapeActionRow(
                 onClick = onResetNeutral,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_reset_defaults"),
@@ -841,7 +841,7 @@ private fun BodyShapeActionRow(
             ThemedButton(
                 onClick = onSyncToGrid,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_sync_grid"),
@@ -855,20 +855,20 @@ private fun BodyShapeActionRow(
                 } else {
                     Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                 Text(text = stringResource(R.string.settings_outfits_appearance_sync_to_grid))
             }
             ThemedButton(
                 onClick = onSaveAsNew,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("shape_save_as_new"),
             ) {
                 Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                 Text(text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
             }
         }
@@ -1112,7 +1112,12 @@ private fun BodyShapeStatusBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = LocalLinkpointDensity.current.microSpacing,
+                        top = LocalLinkpointDensity.current.microSpacing,
+                        bottom = LocalLinkpointDensity.current.microSpacing,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

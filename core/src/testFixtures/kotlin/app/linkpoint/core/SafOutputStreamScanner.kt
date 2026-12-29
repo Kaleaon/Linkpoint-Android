@@ -32,7 +32,7 @@ object SafOutputStreamScanner {
         // BugReportExporter.saveMarkdownToDownloads + saveBytesToDownloads (MediaStore.Downloads IS_PENDING=1)
         "app/linkpoint/viewer/diagnostics/BugReportExporter.kt" to 2,
         // GridConsoleLogic.exportLogsToDownloads (MediaStore.Downloads IS_PENDING=1)
-        "app/linkpoint/viewer/ui/DestinationScreens.kt" to 1,
+        "app/linkpoint/viewer/ui/GridConsoleScreen.kt" to 1,
         // SnapshotCapture.saveImageToMediaStore (MediaStore.Images IS_PENDING=1)
         "app/linkpoint/viewer/world/SnapshotCapture.kt" to 1,
         // ViewportVideoMediaStore.saveVideoFileToMediaStore (MediaStore.Video IS_PENDING=1)

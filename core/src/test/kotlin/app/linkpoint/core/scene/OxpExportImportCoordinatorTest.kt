@@ -23,6 +23,7 @@ import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -3705,6 +3706,347 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import with uploadBundledAssets false skips no-copy Current Outfit and non-droppable inventory items`() = runTest {
+        val personalRootId = UUID.randomUUID()
+        val currentOutfitId = UUID.randomUUID()
+        val currentOutfitSubfolderId = UUID.randomUUID()
+
+        val noCopyOnlyAssetId = UUID.randomUUID()
+        val outfitDirectAssetId = UUID.randomUUID()
+        val outfitNestedAssetId = UUID.randomUUID()
+        val callingCardAssetId = UUID.randomUUID()
+        val sharedCopyableAssetId = UUID.randomUUID()
+        val validCopyableAssetId = UUID.randomUUID()
+
+        val noCopyOnlyItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalRootId,
+            name = "NoCopy Script",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = noCopyOnlyAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val outfitDirectItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = currentOutfitId,
+            name = "Worn Jacket",
+            assetType = 5, // AT_CLOTHING (droppable, copyable, but inside Current Outfit)
+            invType = 5,
+            description = "",
+            assetId = outfitDirectAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+        val outfitNestedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = currentOutfitSubfolderId,
+            name = "Nested Outfit Texture",
+            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = outfitNestedAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+        val callingCardItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalRootId,
+            name = "Friend Card",
+            assetType = 2, // AT_CALLINGCARD (non-task-droppable)
+            invType = 2,
+            description = "",
+            assetId = callingCardAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+        val sharedNoCopyItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalRootId,
+            name = "Shared NoCopy",
+            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = sharedCopyableAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val sharedCopyableItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalRootId,
+            name = "Shared Copyable",
+            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = sharedCopyableAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+        val validCopyableItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalRootId,
+            name = "Safe Script",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = validCopyableAssetId,
+            creatorId = creatorId,
+            ownerId = creatorId,
+        )
+
+        val inventoryState = InventoryState(
+            rootId = personalRootId,
+            folders = mapOf(
+                personalRootId to InventoryFolder(id = personalRootId, parentId = Llsd.NIL_UUID, name = "My Inventory", typeDefault = 8, version = 1),
+                currentOutfitId to InventoryFolder(id = currentOutfitId, parentId = personalRootId, name = "Current Outfit", typeDefault = 46, version = 1),
+                currentOutfitSubfolderId to InventoryFolder(id = currentOutfitSubfolderId, parentId = currentOutfitId, name = "Layers", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(
+                personalRootId to listOf(noCopyOnlyItem, callingCardItem, sharedNoCopyItem, sharedCopyableItem, validCopyableItem),
+                currentOutfitId to listOf(outfitDirectItem),
+                currentOutfitSubfolderId to listOf(outfitNestedItem),
+            ),
+        )
+
+        val archive = OxpArchive(
+            name = "Filtered Personal Inventory Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = noCopyOnlyAssetId, name = "NoCopy Script", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = outfitDirectAssetId, name = "Worn Jacket", assetType = 5, invType = 5),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = outfitNestedAssetId, name = "Nested Outfit Texture", assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE, invType = 0),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = callingCardAssetId, name = "Friend Card", assetType = 2, invType = 2),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = sharedCopyableAssetId, name = "Shared Note", assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD, invType = 7),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = validCopyableAssetId, name = "Safe Script", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false, restoreScriptsAndNotecards = true)
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(2, completed.restoredItemsCount)
+        assertEquals(4, completed.skippedItemsCount)
+        assertEquals(4, completed.skippedContentsCount)
+        assertEquals(listOf(sharedCopyableItem.id, validCopyableItem.id), importSession.copiedTaskItems.map { it.second.id })
+        assertTrue(importSession.copiedTaskItems.all { it.second.canOwnerCopy })
+    }
+
+    @Test
+    fun `import isolates copyInventoryToTask rejection and still links prims and applies deferred flags`() = runTest {
+        val rejectedAssetId = UUID.randomUUID()
+        val goodRootAssetId = UUID.randomUUID()
+        val goodChildAssetId = UUID.randomUUID()
+
+        val archive = OxpArchive(
+            name = "Resilient Multi-Prim Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    flags = StudioPlanFlags(usePhysics = true),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = rejectedAssetId,
+                            name = "Blocked.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = goodRootAssetId,
+                            name = "AllowedRoot.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child Prim",
+                    position = Vec3(0f, 0f, 1f),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = goodChildAssetId,
+                            name = "AllowedChild.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                rejectedAssetId to OxpBundledAsset(
+                    assetId = rejectedAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "Blocked.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+                goodRootAssetId to OxpBundledAsset(
+                    assetId = goodRootAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "AllowedRoot.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+                goodChildAssetId to OxpBundledAsset(
+                    assetId = goodChildAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "AllowedChild.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId)
+        importSession.onCopyInventoryToTask = { _, item ->
+            if (item.name == "Blocked.lsl") {
+                throw IllegalArgumentException("Rezzing objects is blocked by RLVa restrictions.")
+            }
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(2, completed.rezzedPrimsCount)
+        assertEquals(2, completed.restoredItemsCount)
+        assertEquals(1, completed.skippedItemsCount)
+        assertEquals(1, completed.skippedContentsCount)
+        assertTrue("Expected linkset to be linked after Phase 3 rejection", completed.linked)
+        assertEquals(2, importSession.linkedLocalIds.size)
+        assertEquals(listOf("AllowedRoot.lsl", "AllowedChild.lsl"), importSession.copiedTaskItems.map { it.second.name })
+        assertTrue(
+            "Expected warning describing rejected content item, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Blocked.lsl") && it.contains("RLVa") },
+        )
+        assertTrue(
+            "Expected deferred physics flag finalization to run after linking",
+            importSession.flagUpdates.any { it.localId == completed.localIds.first() && it.usePhysics },
+        )
+    }
+
+    @Test
+    fun `import returns Interrupted when copyInventoryToTask throws after disconnect`() = runTest {
+        val archive = OxpArchive(
+            name = "Disconnect During Copy Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptAssetId,
+                            name = "Init.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                scriptAssetId to OxpBundledAsset(
+                    assetId = scriptAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "Init.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId)
+        importSession.onCopyInventoryToTask = { _, _ ->
+            importSession.state.value = ConnectionState.DISCONNECTED
+            throw IllegalStateException("Session disconnected")
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Interrupted outcome, got $outcome", outcome is OxpImportOutcome.Interrupted)
+        val interrupted = outcome as OxpImportOutcome.Interrupted
+        assertEquals("Session disconnected", interrupted.reason)
+        assertEquals(0, interrupted.restoredItemsCount)
+    }
+
+    @Test
+    fun `import returns Cancelled when copyInventoryToTask throws CancellationException`() = runTest {
+        val archive = OxpArchive(
+            name = "Cancel During Copy Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptAssetId,
+                            name = "Init.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                scriptAssetId to OxpBundledAsset(
+                    assetId = scriptAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "Init.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId)
+        importSession.onCopyInventoryToTask = { _, _ ->
+            throw CancellationException("Cancelled during content copy")
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            restoreScriptsAndNotecards = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Cancelled outcome, got $outcome", outcome is OxpImportOutcome.Cancelled)
+        val cancelled = outcome as OxpImportOutcome.Cancelled
+        assertEquals(0, cancelled.restoredItemsCount)
+    }
+
+    @Test
     fun `quote and import skip raw WAV audio without crashing and report unsupported counts`() = runTest {
         val wavAssetId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
         val rawWavBytes = "RIFF\u0024\u0000\u0000\u0000WAVEfmt ".toByteArray(Charsets.ISO_8859_1)
@@ -6039,6 +6381,7 @@ class OxpExportImportCoordinatorTest {
         var rezTargetOverride: Vec3? = null
         var onRezPrim: (() -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
+        var onCopyInventoryToTask: ((Long, InventoryItem) -> Unit)? = null
         var onLinkObjects: ((List<Long>) -> Unit)? = null
         var flushCount = 0
         var flushResult = true
@@ -6277,6 +6620,7 @@ class OxpExportImportCoordinatorTest {
             return onFlushMaterialUpdates?.invoke(batchSize) ?: flushResult
         }
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) {
+            onCopyInventoryToTask?.invoke(localId, item)
             copiedTaskItems += localId to item
             eventLog += "copyContent:$localId:${item.name}"
         }

@@ -1928,8 +1928,8 @@
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
-        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="one">%1$d prim uses a mesh, local, or unuploaded sculpt asset, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use mesh, local, or unuploaded sculpt assets, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
@@ -2073,6 +2073,15 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Material updates failed on %1$d prim.</item>
+        <item quantity="other">Material updates failed on %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Media updates failed on %1$d prim.</item>
+        <item quantity="other">Media updates failed on %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
@@ -3049,6 +3058,11 @@
     <string name="world_command_palette_voice_state_idle">Idle</string>
     <string name="world_command_palette_voice_state_listening">Listening</string>
     <string name="world_command_palette_voice_stop_cd">Stop listening</string>
+    <string name="world_compass_guidance_chip_cd_locked">Compass guidance locked on target. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_off">Compass guidance off. Tap to enable spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_on">Compass guidance on. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_label">Compass</string>
+    <string name="world_compass_guidance_chip_locked">Compass · Locked</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
@@ -5067,6 +5081,33 @@
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
     <string name="world_radial_resident_fallback_id">Resident #%1$d</string>
+    <string name="world_render_metadata_avatar_joints_summary">Display bone hierarchies and joint pivots on nearby avatars</string>
+    <string name="world_render_metadata_avatar_joints_title">Avatar Joints</string>
+    <string name="world_render_metadata_bounding_boxes_summary">Draw 3D oriented bounding boxes around nearby objects</string>
+    <string name="world_render_metadata_bounding_boxes_title">Bounding Boxes</string>
+    <string name="world_render_metadata_collision_skeleton_summary">Visualize fitted-mesh collision volume boxes on nearby avatars</string>
+    <string name="world_render_metadata_collision_skeleton_title">Collision Skeleton</string>
+    <string name="world_render_metadata_group_avatar_rigging">Avatar Rigging</string>
+    <string name="world_render_metadata_group_geometry">Geometry</string>
+    <string name="world_render_metadata_group_lighting_probes">Lighting &amp; Probes</string>
+    <string name="world_render_metadata_group_performance_textures">Performance &amp; Textures</string>
+    <string name="world_render_metadata_lights_summary">Show local point light falloff spheres and spotlight cones</string>
+    <string name="world_render_metadata_lights_title">Lights</string>
+    <string name="world_render_metadata_lod_info_summary">Project active LOD tier badges above nearby objects</string>
+    <string name="world_render_metadata_lod_info_title">LOD Info</string>
+    <string name="world_render_metadata_range_label">Metadata Range</string>
+    <string name="world_render_metadata_raycast_summary">Draw camera raycast probes and hit markers in 3D</string>
+    <string name="world_render_metadata_raycast_title">Raycast</string>
+    <string name="world_render_metadata_reflection_probes_summary">Show PBR reflection probe volumes and influence bounds</string>
+    <string name="world_render_metadata_reflection_probes_title">Reflection Probes</string>
+    <string name="world_render_metadata_section_subtitle">On-demand 3D wireframe overlays and projected technical badges for geometry, rigging, lighting, and performance</string>
+    <string name="world_render_metadata_section_title">Render Metadata</string>
+    <string name="world_render_metadata_surface_normals_summary">Draw surface normal needles on nearby prims and meshes</string>
+    <string name="world_render_metadata_surface_normals_title">Surface Normals</string>
+    <string name="world_render_metadata_texture_density_summary">Project estimated texel density (px/m) badges above nearby objects</string>
+    <string name="world_render_metadata_texture_density_title">Texture Density</string>
+    <string name="world_render_metadata_triangle_count_summary">Project triangle count badges above nearby objects</string>
+    <string name="world_render_metadata_triangle_count_title">Triangle Count</string>
     <string name="world_render_stats_hidden_state">Filament and OpenGL ES render stats hidden</string>
     <string name="world_render_stats_visible_state">Filament and OpenGL ES render stats visible</string>
     <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>

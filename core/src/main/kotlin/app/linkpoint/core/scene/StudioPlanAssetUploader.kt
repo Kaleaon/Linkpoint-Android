@@ -13,10 +13,14 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.util.mapBoundedParallel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 internal class PhaseDisconnectedException(
     val interruptionReason: StudioPlanRezInterruptionReason,
@@ -35,12 +39,14 @@ internal data class PreparedStudioAssetUploads(
     val materialUploadQueue: List<UUID>,
     val missingTextureIds: List<UUID>,
     val missingMaterialIds: List<UUID>,
+    val bundledSculptIds: Set<UUID> = emptySet(),
 )
 
 internal class StudioPlanAssetUploader(
     private val session: StudioPlanRezSession,
     private val assetBatchConcurrency: Int,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
+    private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private class CachedTexturePayload(
         val sourceBundledBytes: ByteArray?,
@@ -50,6 +56,12 @@ internal class StudioPlanAssetUploader(
     )
 
     private val transcodedCache = ConcurrentHashMap<UUID, CachedTexturePayload>()
+    private val cacheGeneration = AtomicLong(0L)
+
+    fun clearTranscodedCache() {
+        val _ = cacheGeneration.incrementAndGet()
+        transcodedCache.clear()
+    }
     private sealed interface AssetQuoteRequest {
         data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest
         data class Material(val localId: UUID) : AssetQuoteRequest
@@ -72,17 +84,26 @@ internal class StudioPlanAssetUploader(
         val referencedTextures = uploadPlan.textureIds.filterNot { it in alreadyPromotedTextures }
         val referencedMaterials = uploadPlan.materialIds.filterNot { it in alreadyPromotedMaterials }
 
-        val missingTextures = ArrayList<UUID>()
-        val quoteRequests = ArrayList<AssetQuoteRequest>(referencedTextures.size + referencedMaterials.size)
-
-        for (texId in referencedTextures) {
-            currentCoroutineContext().ensureActive()
-            val payload = resolveTexturePayload(texId, project)
-            if (payload == null) {
-                missingTextures += texId
-            } else {
-                quoteRequests += AssetQuoteRequest.Texture(texId, payload.name)
+        val (missingTextures, textureQuoteRequests) = if (referencedTextures.isEmpty()) {
+            emptyList<UUID>() to emptyList<AssetQuoteRequest>()
+        } else {
+            withContext(transcodeDispatcher) {
+                val missing = ArrayList<UUID>()
+                val requests = ArrayList<AssetQuoteRequest>(referencedTextures.size)
+                for (texId in referencedTextures) {
+                    currentCoroutineContext().ensureActive()
+                    val payload = resolveTexturePayload(texId, project)
+                    if (payload == null) {
+                        missing += texId
+                    } else {
+                        requests += AssetQuoteRequest.Texture(texId, payload.name)
+                    }
+                }
+                missing to requests
             }
+        }
+        val quoteRequests = ArrayList<AssetQuoteRequest>(textureQuoteRequests.size + referencedMaterials.size).apply {
+            val _ = addAll(textureQuoteRequests)
         }
 
         val missingMaterials = ArrayList<UUID>()
@@ -148,7 +169,7 @@ internal class StudioPlanAssetUploader(
         )
     }
 
-    fun prepareUploads(
+    suspend fun prepareUploads(
         project: PrimforgeProject,
         uploadBundledAssets: Boolean,
         initialPromotedTextures: Map<UUID, UUID>,
@@ -157,6 +178,13 @@ internal class StudioPlanAssetUploader(
         val bundledTextureIds: Set<UUID> = buildSet {
             for ((assetId, asset) in project.assets) {
                 if (asset.kind == PfsAssetKind.TEXTURE) {
+                    val _ = add(assetId)
+                }
+            }
+        }
+        val bundledSculptIds: Set<UUID> = buildSet {
+            for ((assetId, asset) in project.assets) {
+                if (asset.kind == PfsAssetKind.SCULPT) {
                     val _ = add(assetId)
                 }
             }
@@ -175,9 +203,19 @@ internal class StudioPlanAssetUploader(
             includeLegacyMaterials = session.hasRenderMaterialsCapability,
         )
         val texturePayloadsById = if (uploadBundledAssets) {
-            uploadPlan.textureIds
-                .filterNot { it in initialPromotedTextures }
-                .associateWith { id -> resolveTexturePayload(id, project) }
+            val unpromotedTextureIds = uploadPlan.textureIds.filterNot { it in initialPromotedTextures }
+            if (unpromotedTextureIds.isEmpty()) {
+                emptyMap()
+            } else {
+                withContext(transcodeDispatcher) {
+                    val resolved = LinkedHashMap<UUID, StudioPlanLocalTexture?>(unpromotedTextureIds.size)
+                    for (id in unpromotedTextureIds) {
+                        currentCoroutineContext().ensureActive()
+                        resolved[id] = resolveTexturePayload(id, project)
+                    }
+                    resolved
+                }
+            }
         } else {
             emptyMap()
         }
@@ -203,6 +241,7 @@ internal class StudioPlanAssetUploader(
             materialUploadQueue = materialUploadQueue,
             missingTextureIds = missingTextureIds,
             missingMaterialIds = missingMaterialIds,
+            bundledSculptIds = bundledSculptIds,
         )
     }
 
@@ -359,6 +398,7 @@ internal class StudioPlanAssetUploader(
     ): StudioPlanLocalTexture? {
         val bundled = project.assets[texId]
         if (bundled != null && bundled.kind == PfsAssetKind.TEXTURE && bundled.bytes.isNotEmpty()) {
+            val generation = cacheGeneration.get()
             val cached = transcodedCache[texId]
             if (cached != null && cached.sourceBundledBytes === bundled.bytes) {
                 return cached.payload
@@ -369,15 +409,20 @@ internal class StudioPlanAssetUploader(
                 name = "Texture ${texId.toString().take(8)}",
                 imageBytes = j2cBytes,
             )
-            transcodedCache[texId] = CachedTexturePayload(
-                sourceBundledBytes = bundled.bytes,
-                sourceLocalEntry = null,
-                sourceContentVersion = -1L,
-                payload = payload,
+            cacheTranscodedPayload(
+                texId = texId,
+                generation = generation,
+                entry = CachedTexturePayload(
+                    sourceBundledBytes = bundled.bytes,
+                    sourceLocalEntry = null,
+                    sourceContentVersion = -1L,
+                    payload = payload,
+                ),
             )
             return payload
         }
         val entry = session.localTextures.get(texId) ?: return null
+        val generation = cacheGeneration.get()
         val cached = transcodedCache[texId]
         if (cached != null && cached.sourceLocalEntry === entry && cached.sourceContentVersion == entry.contentVersion) {
             return cached.payload
@@ -388,13 +433,29 @@ internal class StudioPlanAssetUploader(
             name = entry.displayName.ifBlank { "Studio Texture" },
             imageBytes = j2cBytes,
         )
-        transcodedCache[texId] = CachedTexturePayload(
-            sourceBundledBytes = null,
-            sourceLocalEntry = entry,
-            sourceContentVersion = entry.contentVersion,
-            payload = payload,
+        cacheTranscodedPayload(
+            texId = texId,
+            generation = generation,
+            entry = CachedTexturePayload(
+                sourceBundledBytes = null,
+                sourceLocalEntry = entry,
+                sourceContentVersion = entry.contentVersion,
+                payload = payload,
+            ),
         )
         return payload
+    }
+
+    private fun cacheTranscodedPayload(
+        texId: UUID,
+        generation: Long,
+        entry: CachedTexturePayload,
+    ) {
+        if (cacheGeneration.get() != generation) return
+        transcodedCache[texId] = entry
+        if (cacheGeneration.get() != generation) {
+            val _ = transcodedCache.remove(texId, entry)
+        }
     }
 
     private fun transcodeLocalEntryToJ2c(entry: LocalTextureEntry): ByteArray? {

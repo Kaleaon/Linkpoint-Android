@@ -34,6 +34,7 @@ DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -104,6 +105,7 @@ class UiTokenExemptionManifest:
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
     circle_shape_exempt_files: frozenset[str] = frozenset()
+    non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -132,6 +134,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
     "circle_shape_exempt_files",
+    "non_ui_module_lcars_contract_files",
 )
 
 
@@ -305,6 +308,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedSurfacesAndCards.kt",
             }
         ),
+        non_ui_module_lcars_contract_files=frozenset(
+            {
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt",
+            }
+        ),
     )
 
 
@@ -411,6 +421,9 @@ def load_ui_token_exemption_manifest(
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
+        non_ui_module_lcars_contract_files=frozenset(
+            parsed_lists["non_ui_module_lcars_contract_files"]
+        ),
     )
     return manifest, errors
 
@@ -3339,13 +3352,54 @@ def _evaluate_ratcheted_count_map(
     label: str,
     display_prefix_for_key,
     strict_manifest_checks: bool,
+    enforce_count_ceiling: bool = False,
 ) -> list[str]:
-    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
-    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+    """Evaluate a per-file allowlist map.
+
+    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
+    enforces exact-count zero-slack ratcheting: unlisted files, growth above
+    budget, stale zero-hit entries, and over-sized budgets all fail.
+    Otherwise, rejects hits in unlisted files while exempting listed files
+    without a count ceiling (preserving commit a8f7389877 policy).
+    """
     violations: list[str] = []
+    if not enforce_count_ceiling:
+        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+        for key, hits in sorted(observed_by_key.items()):
+            if hits and key not in allowlist:
+                violations.extend(hits)
+        return violations
+
     for key, hits in sorted(observed_by_key.items()):
-        if hits and key not in allowlist:
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
             violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
     return violations
 
 
@@ -3833,6 +3887,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3843,6 +3898,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3853,6 +3909,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3903,6 +3960,7 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -3998,7 +4056,8 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
 
-    # --- Non-UI modules: zero LCARS references ---
+    # --- Non-UI modules: zero LCARS references (except explicit UI contract descriptor files) ---
+    matched_non_ui_lcars_contracts: set[str] = set()
     for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
         mod_dir = repo_root / mod_rel
         if not mod_dir.is_dir():
@@ -4007,9 +4066,14 @@ def check_ui_semantic_token_invariants(
             if not kt_file.is_file():
                 continue
             rel_repo = kt_file.relative_to(repo_root).as_posix()
-            violations.extend(
-                find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            lcars_hits = find_module_lcars_reference_violations(
+                kt_file.read_text(encoding="utf-8"), rel_repo
             )
+            if rel_repo in manifest.non_ui_module_lcars_contract_files:
+                if lcars_hits:
+                    matched_non_ui_lcars_contracts.add(rel_repo)
+                continue
+            violations.extend(lcars_hits)
 
     # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
     wear_dir = repo_root / "wear/src/main/kotlin"
@@ -4047,6 +4111,10 @@ def check_ui_semantic_token_invariants(
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            )
+        for rel in sorted(manifest.non_ui_module_lcars_contract_files - matched_non_ui_lcars_contracts):
+            violations.append(
+                f"{rel}:1: stale non_ui_module_lcars_contract_files entry (0 remaining LCARS references; remove exemption)"
             )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:

@@ -168,10 +168,6 @@ internal fun Composer(
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
     val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
-    val dictateMicRequester = rememberMicrophonePermissionRequester(
-        host = host,
-        reason = MicrophonePermissionReason.DICTATION,
-    )
 
     DisposableEffect(lifecycleOwner, dictationController) {
         lifecycleOwner.lifecycle.addObserver(dictationController)
@@ -191,6 +187,16 @@ internal fun Composer(
         performHaptic(HapticEffect.TOGGLE_ON)
         dictationController.startListening()
     }
+
+    val dictateMicRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+        onGranted = { startDictation() },
+        onDenied = {
+            performHaptic(HapticEffect.REJECT)
+            onDictationError?.invoke(micPermissionDeniedMsg)
+        },
+    )
 
     fun sendWithText(outgoingText: String) {
         if (dictationState is DictationState.Listening) {
@@ -376,13 +382,7 @@ internal fun Composer(
                                         performHaptic(HapticEffect.TOGGLE_OFF)
                                         dictationController.stopListening()
                                     } else {
-                                        dictateMicRequester.request(
-                                            onGranted = { startDictation() },
-                                            onDenied = {
-                                                performHaptic(HapticEffect.REJECT)
-                                                onDictationError?.invoke(micPermissionDeniedMsg)
-                                            },
-                                        )
+                                        dictateMicRequester.request()
                                     }
                                 },
                                 testTag = "chat_composer_dictate",
