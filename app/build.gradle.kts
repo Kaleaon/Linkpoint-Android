@@ -293,6 +293,31 @@ if (skipNativeBuild) {
     }
 }
 
+val skipFilamentMaterials =
+    providers
+        .gradleProperty("linkpoint.skipFilamentMaterials")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipFilamentMaterials) {
+    val blockedSkipFilamentMaterialsTaskPattern =
+        Regex(
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|build$)|Atd.*AndroidTest""",
+        )
+    tasks.configureEach {
+        if (blockedSkipFilamentMaterialsTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipFilamentMaterials=true cannot be used with packaging, bundle, APK, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipFilamentMaterials=true so Filament .filamat materials are compiled and staged.",
+                )
+            }
+        }
+    }
+}
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
@@ -749,7 +774,7 @@ androidComponents {
             StageAppFunctionsSchemaAssetsTask::outputAssetsDir,
         )
     }
-    if (compileFilamentMaterials != null) {
+    if (compileFilamentMaterials != null && !skipFilamentMaterials) {
         onVariants { variant ->
             val stageTaskName =
                 "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}FilamentMaterialsAssets"

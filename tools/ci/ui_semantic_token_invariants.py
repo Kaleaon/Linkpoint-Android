@@ -307,7 +307,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldChatBarSupport.kt",
                 "WorldRadialPieMenu.kt",
                 "WorldViewportLabelsAndReticle.kt",
-                "components/FrutigerAeroNativeControls.kt",
                 "components/LiquidGlassShaders.kt",
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",

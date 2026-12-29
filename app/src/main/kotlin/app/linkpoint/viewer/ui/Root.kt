@@ -211,6 +211,7 @@ fun LinkpointApp(
                 shape = RectangleShape,
                 containerColor = MaterialTheme.colorScheme.background,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
             ) {

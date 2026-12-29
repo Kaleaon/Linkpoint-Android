@@ -336,16 +336,30 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureAllowsOutfitsScreenAndAdaptiveGridToExpandTo840dpOnTablet() {
+    fun pressMeasureConstrainsOutfitsWornTo520dpAndAllowsSavedGridToExpandOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
                 OutfitsAppearanceScreen(host = app.host)
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthInRange("outfits_screen_content", 838f, 840f)
-        assertNodeWidthInRange("outfits_content_grid", 838f, 840f)
+        assertNodeWidthAtMost("outfits_screen_content", 520f)
+        assertNodeWidthAtMost("outfits_content_grid", 520f)
+
+        composeRule.runOnIdle {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+        }
+        composeRule.waitForIdle()
+        val savedWidth = composeRule.onNodeWithTag("outfits_content_grid", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Saved Outfits multi-column grid ($savedWidth) to expand past 840.dp on 1024dp tablet",
+            savedWidth > 840.dp,
+        )
     }
 
     @Test
@@ -3027,7 +3041,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureAllowsAreaSearchScreenToExpandFullWorkspaceOn1024dpViewport() {
+    fun pressMeasureConstrainsAreaSearchScreenToReadingMeasureOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -3042,14 +3056,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            val widthDp = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-                .width
-            assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH ($widthDp) to expand past 760.dp under FULL_WORKSPACE",
-                widthDp > 760.dp,
-            )
+            assertNodeWidthAtMost("area_search_panel", 520f)
         } finally {
             app.host.pendingMoreNavigation.value = null
         }
