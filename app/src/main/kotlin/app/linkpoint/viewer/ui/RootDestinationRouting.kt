@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -327,11 +328,13 @@ internal fun ShellBodyWithOverlayInsets(
             if (showParcelAudioBar) {
                 val layout = LocalLinkpointLayout.current
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
-                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
                 } else {
                     0.dp
                 }
+                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
+                    (LocalShellCompactHeightPolicy.current.useStartRail || worldOverlayStart > 0.dp)
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
@@ -344,12 +347,19 @@ internal fun ShellBodyWithOverlayInsets(
                         endEdgeCovered = worldOverlayEnd > 0.dp,
                         onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
                     )
-                        .fillMaxWidth()
                         .padding(
                             top = worldOverlayTop,
                             end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
                         )
-                        .padding(horizontal = audioBarHorizontalMargin),
+                        .padding(horizontal = audioBarHorizontalMargin)
+                        .then(
+                            if (useOrbitalWideCanopyCap) {
+                                Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .fillMaxWidth(),
                 ) {
                     ParcelAudioBar(
                         host = host,

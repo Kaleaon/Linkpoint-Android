@@ -2200,7 +2200,7 @@ class OfflineBuildStudioRendererTest {
         assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitBlend.shader)
         assertEquals(0.45f, unlitBlend.effectiveAlpha, 1e-4f)
 
-        val litTransmissive = resolveBuildStudioFaceDecision(
+        val litTransmissiveThin = resolveBuildStudioFaceDecision(
             faceApp = opaqueFace,
             textureHasAlpha = false,
             textureFullyTransparent = false,
@@ -2208,8 +2208,21 @@ class OfflineBuildStudioRendererTest {
             transmissionFactor = 0.8f,
             allowLitRefraction = true,
             isUnlit = false,
+            thicknessFactor = 0f,
         )
-        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, litTransmissive.shader)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT, litTransmissiveThin.shader)
+
+        val litTransmissiveSolid = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = false,
+            thicknessFactor = 0.25f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, litTransmissiveSolid.shader)
 
         val unlitTransmissiveOpaque = resolveBuildStudioFaceDecision(
             faceApp = opaqueFace,

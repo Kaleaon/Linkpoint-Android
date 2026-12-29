@@ -1365,6 +1365,131 @@ class PrimforgeProjectCodecTest {
         assertEquals(null, PrimforgeProjectCodec.read(ByteArrayInputStream(zeroBudgetZip)).project.workspaceSettings?.targetParcelBudget)
     }
 
+    @Test
+    fun collectLiveAssetReferencesAndPfsRoundTripRetainPbrExtensionTexturesAndMissingAssetChecks() {
+        val defaultMatId = UUID.fromString("aaaaaaaa-0001-4000-8000-000000000001")
+        val faceMatId = UUID.fromString("aaaaaaaa-0002-4000-8000-000000000002")
+        val primMatId = UUID.fromString("aaaaaaaa-0003-4000-8000-000000000003")
+        val specTexId = UUID.fromString("aaaaaaaa-0011-4000-8000-000000000011")
+        val specColorTexId = UUID.fromString("aaaaaaaa-0012-4000-8000-000000000012")
+        val transTexId = UUID.fromString("aaaaaaaa-0013-4000-8000-000000000013")
+        val thickTexId = UUID.fromString("aaaaaaaa-0014-4000-8000-000000000014")
+        val missingTransTexId = UUID.fromString("aaaaaaaa-0015-4000-8000-000000000015")
+
+        val prim = LocalScenePrim(
+            localId = 10L,
+            name = "PBR Ext Prim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = TextureEntry(
+                default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f, materialId = defaultMatId),
+                faces = mapOf(
+                    2 to FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f, materialId = faceMatId),
+                ),
+            ),
+            materialIds = listOf(primMatId),
+        )
+        assertEquals(
+            setOf(defaultMatId, faceMatId, primMatId),
+            PrimforgeProjectCodec.collectReferencedMaterialIds(listOf(prim)),
+        )
+
+        val defaultMat = GltfMaterial(
+            specularFactor = 0.8f,
+            specularTextureId = specTexId,
+            specularColorTextureId = specColorTexId,
+        )
+        val faceMat = GltfMaterial(
+            transmissionFactor = 0.6f,
+            transmissionTextureId = transTexId,
+            thicknessFactor = 0.4f,
+            thicknessTextureId = thickTexId,
+        )
+        val primMat = GltfMaterial(
+            transmissionFactor = 0.5f,
+            transmissionTextureId = missingTransTexId,
+        )
+
+        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+            prims = listOf(prim),
+            pbrMaterials = mapOf(
+                defaultMatId to defaultMat,
+                faceMatId to faceMat,
+                primMatId to primMat,
+            ),
+        )
+        assertTrue(specTexId in liveRefs.referencedAssetIds)
+        assertTrue(specColorTexId in liveRefs.referencedAssetIds)
+        assertTrue(transTexId in liveRefs.referencedAssetIds)
+        assertTrue(thickTexId in liveRefs.referencedAssetIds)
+        assertTrue(missingTransTexId in liveRefs.referencedAssetIds)
+
+        val bundledAssets = mapOf(
+            specTexId to PfsBundledAsset(specTexId, "j2k", byteArrayOf(1, 2), PfsAssetKind.TEXTURE),
+            specColorTexId to PfsBundledAsset(specColorTexId, "j2k", byteArrayOf(3, 4), PfsAssetKind.TEXTURE),
+            transTexId to PfsBundledAsset(transTexId, "j2k", byteArrayOf(5, 6), PfsAssetKind.TEXTURE),
+            thickTexId to PfsBundledAsset(thickTexId, "j2k", byteArrayOf(7, 8), PfsAssetKind.TEXTURE),
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "PBR Ext Export"),
+                regionName = "PBR Ext Export",
+                prims = listOf(prim),
+                pbrMaterials = mapOf(
+                    defaultMatId to defaultMat,
+                    faceMatId to faceMat,
+                    primMatId to primMat,
+                ),
+                assets = bundledAssets,
+            ),
+            output = out,
+        )
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertTrue(specTexId in imported.project.assets)
+        assertTrue(specColorTexId in imported.project.assets)
+        assertTrue(transTexId in imported.project.assets)
+        assertTrue(thickTexId in imported.project.assets)
+        assertEquals(setOf(missingTransTexId), imported.missingAssetIds)
+    }
+
+    @Test
+    fun materialsEqualDetectsDifferencesInPbrExtensionProperties() {
+        val base = GltfMaterial(
+            ior = 1.5f,
+            specularFactor = 0.8f,
+            specularColorFactor = floatArrayOf(1f, 0.9f, 0.8f),
+            specularTextureId = UUID.fromString("bbbbbbbb-0001-4000-8000-000000000001"),
+            transmissionFactor = 0.5f,
+            transmissionTextureId = UUID.fromString("bbbbbbbb-0002-4000-8000-000000000002"),
+            thicknessFactor = 0.3f,
+            thicknessTextureId = UUID.fromString("bbbbbbbb-0003-4000-8000-000000000003"),
+            clearcoatFactor = 0.4f,
+            sheenColorFactor = floatArrayOf(0.5f, 0.5f, 0.5f),
+            anisotropyStrength = 0.25f,
+            attenuationDistance = 3.0f,
+            attenuationColor = floatArrayOf(0.3f, 0.6f, 0.9f),
+        )
+        assertTrue(PrimforgeProjectCodec.materialsEqual(base, base.copy()))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(ior = 1.33f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularFactor = 0.2f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularColorFactor = floatArrayOf(0.5f, 0.9f, 0.8f))))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(specularTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(transmissionFactor = 0.9f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(transmissionTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(thicknessFactor = 0.8f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(thicknessTextureId = null)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(clearcoatFactor = 0.9f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(sheenColorFactor = floatArrayOf(0.1f, 0.5f, 0.5f))))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(anisotropyStrength = 0.75f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationDistance = 1.0f)))
+        assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationColor = floatArrayOf(0.9f, 0.6f, 0.9f))))
+    }
+
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

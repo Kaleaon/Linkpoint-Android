@@ -1311,6 +1311,7 @@ object WorldRenderOptimization {
         MASKED_LIT,
         BLEND_LIT,
         REFRACTIVE_LIT,
+        REFRACTIVE_THIN_LIT,
         UNLIT_OPAQUE,
         UNLIT_MASK,
         UNLIT_BLEND,
@@ -1343,6 +1344,7 @@ object WorldRenderOptimization {
         isUnlit: Boolean = false,
         transmissionFactor: Float = 0f,
         allowLitRefraction: Boolean = false,
+        thicknessFactor: Float = 0f,
     ): FilamentFaceShader {
         if (hud) {
             return when {
@@ -1353,11 +1355,16 @@ object WorldRenderOptimization {
         }
         val canUseRefractive = !fullbright && !isUnlit && allowLit && allowLitRefraction &&
             transmissionFactor.isFinite() && transmissionFactor > 0f
+        val refractiveShader = if (thicknessFactor.isFinite() && thicknessFactor > 0f) {
+            FilamentFaceShader.REFRACTIVE_LIT
+        } else {
+            FilamentFaceShader.REFRACTIVE_THIN_LIT
+        }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
             ResolvedAlphaKind.OPAQUE -> when {
-                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                canUseRefractive -> refractiveShader
                 fullbright || isUnlit || !allowLit -> FilamentFaceShader.UNLIT_OPAQUE
                 else -> FilamentFaceShader.OPAQUE_LIT
             }
@@ -1366,7 +1373,7 @@ object WorldRenderOptimization {
                 if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND -> when {
-                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                canUseRefractive -> refractiveShader
                 !fullbright && !isUnlit && allowLit && allowLitBlend -> FilamentFaceShader.BLEND_LIT
                 else -> FilamentFaceShader.UNLIT_BLEND
             }
@@ -1422,7 +1429,7 @@ object WorldRenderOptimization {
             )
         ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
-            FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
+            FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT, FilamentFaceShader.REFRACTIVE_THIN_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
@@ -1445,6 +1452,7 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    const val SHADER_PATH_PRIM_LIT_REFRACT_THIN = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
@@ -1502,8 +1510,9 @@ object WorldRenderOptimization {
         (!litBlendAllowed || primLitBlend2PassReady)
 
     /**
-     * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
-     * post-processing, power, thermal, frame-budget, device-tier, and material-readiness state.
+     * Whether lit screen-space refraction (`prim_lit_refract` / `prim_lit_refract_thin`) is
+     * permitted under the current post-processing, power, thermal, frame-budget, device-tier,
+     * and material-readiness state.
      */
     fun isLitRefractionAllowed(
         postProcessingSupported: Boolean,
@@ -1512,13 +1521,14 @@ object WorldRenderOptimization {
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitRefractReady: Boolean = true,
         thermalThrottling: Boolean = false,
+        primLitRefractThinReady: Boolean = primLitRefractReady,
     ): Boolean = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
         postProcessingSupported = postProcessingSupported,
         deviceTier = tierPolicy.tier,
         batterySaverEnabled = batterySaverActive,
         thermalThrottling = thermalThrottling,
         conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        hasRefractiveMaterials = primLitRefractReady,
+        hasRefractiveMaterials = primLitRefractReady && primLitRefractThinReady,
     ) && tierPolicy.allowScreenSpaceRefraction
 
     /**
@@ -1963,6 +1973,7 @@ object WorldRenderOptimization {
             FilamentFaceShader.HIDDEN,
             FilamentFaceShader.BLEND_LIT,
             FilamentFaceShader.REFRACTIVE_LIT,
+            FilamentFaceShader.REFRACTIVE_THIN_LIT,
             FilamentFaceShader.UNLIT_BLEND,
             -> true
 

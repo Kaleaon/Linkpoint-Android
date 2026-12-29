@@ -193,8 +193,8 @@ class ReflowAndOverflowUiTest {
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Build studio PBR color cards horizontal strip
             "BuildStudioPbrColorCards.kt" to 1,
-            // 1: Classic app shell navigation strip
-            "ClassicAppShells.kt" to 1,
+            // 1: Classic Win95 menu bar strip
+            "ClassicWin95Shell.kt" to 1,
             // 2: Desktop chrome menu/dock strips
             "DesktopChrome.kt" to 2,
             // 1: Monospace LSL script source code editor (lsl_source_input)

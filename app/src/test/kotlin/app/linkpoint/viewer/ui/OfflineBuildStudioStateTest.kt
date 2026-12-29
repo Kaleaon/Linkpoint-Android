@@ -1922,4 +1922,78 @@ class OfflineBuildStudioStateTest {
         assertNull(decodedById.getValue(6002L).inspectInfo)
         assertEquals(customWorkspace, decoded.workspaceSettings)
     }
+
+    @Test
+    fun buildFallbackPrimforgeProjectResolvesDefaultAndPerFaceMaterialsAndPbrExtensionTextures() = runTest {
+        val tempDir = Files.createTempDirectory("fallback-per-face-materials").toFile()
+        try {
+            val state = OfflineBuildStudioState()
+            val store = StudioLocalAssetStore(
+                projectDir = tempDir,
+                pngCodec = MinimalRgbaPngCodec,
+            )
+            val rgba = ByteArray(2 * 2 * 4) { (-1).toByte() }
+            val (specTexEntry, _) = store.register(
+                displayName = "spec-ext.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val (transTexEntry, _) = store.register(
+                displayName = "trans-ext.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val defaultFaceMatId = UUID.randomUUID()
+            val explicitFaceMatId = UUID.randomUUID()
+            val defaultFaceMat = GltfMaterial(
+                specularFactor = 0.7f,
+                specularTextureId = specTexEntry.id,
+            )
+            val explicitFaceMat = GltfMaterial(
+                transmissionFactor = 0.6f,
+                transmissionTextureId = transTexEntry.id,
+            )
+
+            val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+            val _ = state.updateFaceAppearance(prim.localId, -1) {
+                it.copy(materialId = defaultFaceMatId)
+            }
+            val _ = state.updateFaceAppearance(prim.localId, 2) {
+                it.copy(materialId = explicitFaceMatId)
+            }
+            // Intentionally keep prim.materialIds empty to ensure per-face and default lookup works.
+            state.scene.updateObjectLocal(prim.localId) {
+                it.copy(materialIds = emptyList())
+            }
+
+            val project = buildFallbackPrimforgeProject(
+                projectName = "PerFaceFallbackTest",
+                state = state,
+                textureStore = store,
+                retainedPbrMaterials = emptyMap(),
+                retainedBundledAssets = emptyMap(),
+                baseMaterialLookup = { id ->
+                    when (id) {
+                        defaultFaceMatId -> defaultFaceMat
+                        explicitFaceMatId -> explicitFaceMat
+                        else -> null
+                    }
+                },
+            )
+
+            assertEquals(setOf(defaultFaceMatId, explicitFaceMatId), project.pbrMaterials.keys)
+            assertEquals(defaultFaceMat, project.pbrMaterials[defaultFaceMatId])
+            assertEquals(explicitFaceMat, project.pbrMaterials[explicitFaceMatId])
+            assertTrue(specTexEntry.id in project.assets)
+            assertTrue(transTexEntry.id in project.assets)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
 }

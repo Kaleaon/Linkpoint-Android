@@ -55,6 +55,14 @@ class ShellErgonomicsAndA11yContractTest {
         "LiquidGlassShell",
     ).joinToString("\n", transform = ::uiSymbolSource)
 
+    private fun classicShellSources(): String = listOf(
+        "WinampClassicShell",
+        "Win95ClassicShell",
+        "FrutigerAeroShell",
+        "PspXmbShell",
+        "MacAquaShell",
+    ).joinToString("\n", transform = ::uiSymbolSource)
+
     private fun shellChromeSources(): String = listOf(
         "ShellChromePrimitives.kt",
         "ShellCyberpunkTelemetry.kt",
@@ -679,7 +687,7 @@ class ShellErgonomicsAndA11yContractTest {
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = designPackSources()
-        val classicSrc = uiFile("ClassicAppShells.kt")
+        val classicSrc = classicShellSources()
 
         // Main derives live chat unread counts from session.chatUnreadState and passes ShellChromeState with layout & look tokens to all 21 shells.
         val requiredRootWiring =
@@ -857,7 +865,7 @@ class ShellErgonomicsAndA11yContractTest {
             listOf(
                 "CanonicalPackShells.kt" to canonicalPackSrc,
                 "DesignPackShells.kt" to designPackSrc,
-                "ClassicAppShells.kt" to classicSrc,
+                "ClassicShells" to classicSrc,
             )
         for ((name, src) in shellFiles) {
             assertFalse(
@@ -872,7 +880,7 @@ class ShellErgonomicsAndA11yContractTest {
     fun splitCockpitReopenHeaderVoiceAndShellChromeContractsHold() {
         val rootSrc = rootShellSources()
         val designPackSrc = designPackSources()
-        val classicSrc = uiFile("ClassicAppShells.kt")
+        val classicSrc = classicShellSources()
 
         // 1. Split cockpit reopen button uses themed ThemedHudChip with 48dp touch target, not FilledTonalIconButton.
         val reopenBlock =
@@ -943,7 +951,7 @@ class ShellErgonomicsAndA11yContractTest {
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = designPackSources()
-        val classicSrc = uiFile("ClassicAppShells.kt")
+        val classicSrc = classicShellSources()
         val audioBarSrc = uiFile("components/ParcelAudioBar.kt")
 
         // 1. ShellBottomBarContainer applies safeBottomBarPadding() before heightIn(min = minHeight).
@@ -1437,7 +1445,11 @@ class ShellErgonomicsAndA11yContractTest {
             "RootNavChromeShells.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
-            "ClassicAppShells.kt",
+            "ClassicWinampShell.kt",
+            "ClassicWin95Shell.kt",
+            "ClassicFrutigerAeroShell.kt",
+            "ClassicPspXmbShell.kt",
+            "ClassicMacAquaShell.kt",
             "CanonicalPackShells.kt",
             "DesignPackShells.kt",
             "PipBoyConsoleShell.kt",

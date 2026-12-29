@@ -34,6 +34,7 @@ DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -104,6 +105,7 @@ class UiTokenExemptionManifest:
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
     circle_shape_exempt_files: frozenset[str] = frozenset()
+    non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -132,6 +134,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
     "circle_shape_exempt_files",
+    "non_ui_module_lcars_contract_files",
 )
 
 
@@ -305,6 +308,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedSurfacesAndCards.kt",
             }
         ),
+        non_ui_module_lcars_contract_files=frozenset(
+            {
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt",
+            }
+        ),
     )
 
 
@@ -411,6 +421,9 @@ def load_ui_token_exemption_manifest(
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
+        non_ui_module_lcars_contract_files=frozenset(
+            parsed_lists["non_ui_module_lcars_contract_files"]
+        ),
     )
     return manifest, errors
 
@@ -3998,7 +4011,8 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
 
-    # --- Non-UI modules: zero LCARS references ---
+    # --- Non-UI modules: zero LCARS references (except explicit UI contract descriptor files) ---
+    matched_non_ui_lcars_contracts: set[str] = set()
     for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
         mod_dir = repo_root / mod_rel
         if not mod_dir.is_dir():
@@ -4007,9 +4021,14 @@ def check_ui_semantic_token_invariants(
             if not kt_file.is_file():
                 continue
             rel_repo = kt_file.relative_to(repo_root).as_posix()
-            violations.extend(
-                find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            lcars_hits = find_module_lcars_reference_violations(
+                kt_file.read_text(encoding="utf-8"), rel_repo
             )
+            if rel_repo in manifest.non_ui_module_lcars_contract_files:
+                if lcars_hits:
+                    matched_non_ui_lcars_contracts.add(rel_repo)
+                continue
+            violations.extend(lcars_hits)
 
     # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
     wear_dir = repo_root / "wear/src/main/kotlin"
@@ -4047,6 +4066,10 @@ def check_ui_semantic_token_invariants(
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            )
+        for rel in sorted(manifest.non_ui_module_lcars_contract_files - matched_non_ui_lcars_contracts):
+            violations.append(
+                f"{rel}:1: stale non_ui_module_lcars_contract_files entry (0 remaining LCARS references; remove exemption)"
             )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:

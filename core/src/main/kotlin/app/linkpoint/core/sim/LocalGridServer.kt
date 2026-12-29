@@ -11,6 +11,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.StudioPlanCodec
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -539,13 +540,13 @@ class LocalGridServer(
         output = output,
     )
 
-    /** Imports scene prims from a versioned `.pfs` ZIP package and broadcasts them to connected peers. */
+    /** Imports scene prims from a `.pfs` ZIP package or legacy JSON studio plan and broadcasts them to connected peers. */
     fun importPfs(
         input: InputStream,
         limits: PfsReadLimits = PfsReadLimits(),
         migrations: List<PfsSchemaMigration> = PrimforgeProjectCodec.DEFAULT_MIGRATIONS,
     ): PfsImportResult {
-        val result = PrimforgeProjectCodec.read(
+        val result = StudioPlanCodec.readProjectResult(
             input = input,
             limits = limits,
             migrations = migrations,

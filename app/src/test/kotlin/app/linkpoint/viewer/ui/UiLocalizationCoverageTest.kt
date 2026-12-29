@@ -867,6 +867,10 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureStepEditorDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchInspectorSheets.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupAndSecondarySheetsSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/EventInspectorSheetSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
@@ -4853,7 +4857,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
-            "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
+            "viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
@@ -6023,9 +6027,11 @@ class UiLocalizationCoverageTest {
             "R.string.settings_appearance_preview_chip_groups" in appearanceSrc,
         )
 
-        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt"))
+        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt")) +
+            "\n" +
+            readUtf8(File(uiDir, "ProfileExtrasActionsAndPortrait.kt"))
         assertTrue(
-            "ProfileExtrasDialog should use social_profile_action_im",
+            "ProfileExtrasActionsAndPortrait should use social_profile_action_im",
             "R.string.social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
@@ -6448,21 +6454,22 @@ class UiLocalizationCoverageTest {
         // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
+        val gridConsoleScreenSrc = readUtf8(File(uiDir, "GridConsoleScreen.kt"))
         assertFalse(
             "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
             "notice.status.name" in destinationScreensSrc,
         )
         assertFalse(
-            "DestinationScreens.kt must not render raw [severity.name] in Grid Console rows",
-            "[\${severity.name}]" in destinationScreensSrc,
+            "GridConsoleScreen.kt must not render raw [severity.name] in Grid Console rows",
+            "[\${severity.name}]" in gridConsoleScreenSrc,
         )
         assertTrue(
             "DestinationScreens.kt should format receipt status via labels.statusLabel(notice.status)",
             "labels.statusLabel(notice.status)" in destinationScreensSrc,
         )
         assertTrue(
-            "DestinationScreens.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
-            "GridConsoleLogic.severityLabelRes(severity)" in destinationScreensSrc,
+            "GridConsoleScreen.kt should resolve Grid Console row severity via GridConsoleLogic.severityLabelRes",
+            "GridConsoleLogic.severityLabelRes(severity)" in gridConsoleScreenSrc,
         )
 
         val buyLandSrc = readUtf8(File(uiDir, "BuyLandModal.kt"))
