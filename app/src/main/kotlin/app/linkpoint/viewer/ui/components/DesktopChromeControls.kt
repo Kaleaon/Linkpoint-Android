@@ -1295,8 +1295,9 @@ internal fun resolveDesktopTaskbarControlBorderColors(
 }
 
 /**
- * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
- * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ * Resolves WCAG 2.2 content color for desktop taskbar controls against the base [containerColor]
+ * and, when [applyGlossTreatment] is `true`, the peak Frutiger Aero specular highlight surface,
+ * enforcing [minRatio] (callers should pass [ResolvedLook.textFloor]).
  */
 internal fun resolveDesktopTaskbarControlContentColor(
     containerColor: Color,
@@ -1305,15 +1306,23 @@ internal fun resolveDesktopTaskbarControlContentColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     applyGlossTreatment: Boolean,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
-    if (!applyGlossTreatment) return preferredContentColor
+    if (!applyGlossTreatment) {
+        return ColorContrast.bestOnColor(
+            container = containerColor.copy(alpha = 1f),
+            preferred = preferredContentColor,
+            alternate = alternateContentColor,
+            minRatio = minRatio,
+        )
+    }
     val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
     return ColorContrast.bestOnGlossedColor(
         base = containerColor,
         highlight = highlight,
         preferred = preferredContentColor,
         alternate = alternateContentColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 
@@ -1478,7 +1487,16 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = pillBorderColor,
+                width = pillBorderWidth,
+                containerColor = basePillColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1724,7 +1742,16 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                containerColor = baseContainerColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

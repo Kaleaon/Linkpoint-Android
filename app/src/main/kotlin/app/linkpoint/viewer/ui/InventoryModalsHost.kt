@@ -1442,7 +1442,10 @@ private fun InventoryPreviewAndEditorModalsHost(
             }
             AttachmentPointPickerDialog(
                 itemName = pendingAttach.name,
-                onDismiss = { attachPickerItem = null },
+                onDismiss = {
+                    attachPickerItem = null
+                    attachPickerInitialFilter = AttachmentPointFilter.ALL
+                },
                 pointBlockReason = pointBlockReason,
                 selectionEnabled = canAttach,
                 occupancySnapshot = occupancySnapshot,
@@ -1456,6 +1459,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     )
                     if (preview.exceedsAttachmentCap) {
                         attachPickerItem = null
+                        attachPickerInitialFilter = AttachmentPointFilter.ALL
                         pendingAttachConflict = preview
                         return@AttachmentPointPickerDialog
                     }
@@ -1471,6 +1475,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         onError = ::showOutfitError,
                     )
                     attachPickerItem = null
+                    attachPickerInitialFilter = AttachmentPointFilter.ALL
                 },
             )
         }

@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -1900,68 +1901,89 @@ fun ThemedSectionTitle(
     }
 }
 
-/** Art Deco double-rule header banner with wide-tracked eyebrow and subtitle labels. */
+internal data class ArtDecoRuleHeaderColors(
+    val eyebrow: Color,
+    val subtitle: Color,
+)
+
+internal fun resolveArtDecoRuleHeaderColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+): ArtDecoRuleHeaderColors = ArtDecoRuleHeaderColors(
+    eyebrow = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = surfaceBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    ),
+    subtitle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onSurfaceVariant,
+        bg = surfaceBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    ),
+)
+
+/** Art Deco double-rule header banner matching canonical RuleHead framing. */
 @Composable
 fun ThemedArtDecoRuleHeader(
     eyebrow: String,
     subtitle: String,
     headerLetterSpacing: Float,
     modifier: Modifier = Modifier,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     val metallic = LocalLinkpoint.current.metallic
-    val eyebrowTracking = headerLetterSpacing.sp
+    val eyebrowTracking = headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
+    val colors = resolveArtDecoRuleHeaderColors(
+        colorScheme = cs,
+        surfaceBackground = surfaceBackground,
+    )
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .artDecoSteppedFrame(
-                metallic = metallic,
-                fallbackAccent = cs.primary,
-                outerStrokeWidth = 1.dp,
-                bracketStrokeWidth = 1.5.dp,
-                stepOuterLength = 8.dp,
-                stepInnerLength = 4.dp,
-                stepInset = 2.5.dp,
-                surfaceBackground = cs.surface,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("art_deco_rule_header_top_divider"),
             metallic = metallic,
             fallbackAccent = cs.primary,
             showSteppedTicks = true,
-            surfaceBackground = cs.surface,
+            surfaceBackground = surfaceBackground,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             Text(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
                 fontWeight = FontWeight.Bold,
-                color = cs.primary,
+                color = colors.eyebrow,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .fillMaxWidth()
+                    .testTag("art_deco_rule_header_eyebrow"),
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                    color = colors.subtitle,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art_deco_rule_header_subtitle"),
+                )
+            }
         }
-        ArtDecoRuleHeaderDivider(
-            metallic = metallic,
-            fallbackAccent = cs.primary,
-            showSteppedTicks = false,
-            surfaceBackground = cs.surface,
+        ThemedHorizontalDivider(
+            modifier = Modifier.testTag("art_deco_rule_header_bottom_divider"),
+            style = ThemedDividerStyle.SINGLE,
         )
     }
 }

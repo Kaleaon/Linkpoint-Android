@@ -300,11 +300,16 @@ internal fun resolveParcelAudioBarSurfaceBorder(
     else -> look.panelBorder
 }
 
-/** Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill. */
+/**
+ * Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill or when the active
+ * layout's chrome frame already owns the outer perimeter border (e.g. Art Deco stepped frame or
+ * Stargate tactical frame).
+ */
 internal fun shouldShowParcelAudioBarBottomDivider(
     floatingOverlay: Boolean,
     barCornerRadius: Dp,
-): Boolean = !(floatingOverlay && barCornerRadius > 0.dp)
+    frameOwnsOuterBorder: Boolean = false,
+): Boolean = !frameOwnsOuterBorder && !(floatingOverlay && barCornerRadius > 0.dp)
 
 /**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
@@ -829,7 +834,13 @@ fun ParcelAudioBarContent(
                     }
                 }
 
-                if (shouldShowParcelAudioBarBottomDivider(floatingOverlay = floatingOverlay, barCornerRadius = barCornerRadius)) {
+                if (
+                    shouldShowParcelAudioBarBottomDivider(
+                        floatingOverlay = floatingOverlay,
+                        barCornerRadius = barCornerRadius,
+                        frameOwnsOuterBorder = look.toolPanelChrome.frameOwnsOuterBorder,
+                    )
+                ) {
                     ThemedHorizontalDivider(
                         thickness = ruleWidth,
                         modifier = Modifier.testTag("parcel_audio_bar_divider"),

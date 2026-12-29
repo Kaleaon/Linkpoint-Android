@@ -74,7 +74,6 @@ import java.util.UUID
  * messages separate from direct 1-to-1 resident IMs, and exposes the session's group notices
  * and active participant roster.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupsChat(
     host: ViewerHost,

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -279,7 +280,8 @@ internal fun LocalTexturePickerSheet(
                 .weight(1f, fill = false),
         ) {
             val availableMaxHeight = maxHeight
-            val useUnifiedScroll = constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
+            val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val useUnifiedScroll = !hostUnifiedScroll && constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
             val containerModifier = if (useUnifiedScroll) {
                 Modifier
                     .fillMaxWidth()

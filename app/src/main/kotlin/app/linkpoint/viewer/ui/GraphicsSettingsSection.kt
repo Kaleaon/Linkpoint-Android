@@ -171,6 +171,10 @@ internal fun GraphicsSettingsPanel(
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
@@ -920,6 +924,20 @@ internal fun GraphicsSettingsPanel(
                     effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
                     governorBadgeLabel = maxNonImpostorsBadgeLabel,
                     badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
+                )
+                AvatarQualityBudgetControls(
+                    avatarLodFactor = avatarLodFactor,
+                    onAvatarLodFactorChange = host::setAvatarLodFactor,
+                    avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                    onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                    avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                    onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                    onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                        thermalProtectionActive ||
+                        effectiveBatterySaver,
+                    testTagPrefix = "settings",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),
@@ -1965,32 +1983,4 @@ private fun TelemetryPreviewTile(
             )
         }
     }
-}
-
-@Composable
-private fun GraphicsQualityMasterSlider(
-    exactPreset: GraphicsPreset?,
-    sliderLevel: Int,
-    onApplyPreset: (GraphicsPreset) -> Unit,
-) {
-    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
-    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
-        summary = exactPreset?.let { stringResource(it.summaryRes) }
-            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
-        value = sliderLevel.toFloat(),
-        onValueChange = { raw ->
-            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
-        },
-        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
-        steps = GraphicsPreset.entries.size - 2,
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = { v ->
-            val p = GraphicsPreset.byLevel(v.roundToInt())
-            val pLabel = presetLabels[p] ?: p.label
-            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
-        },
-        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
-    )
 }
