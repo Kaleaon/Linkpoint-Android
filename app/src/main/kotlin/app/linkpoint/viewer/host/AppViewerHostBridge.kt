@@ -9,6 +9,7 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.flushOfflineBuildStudioIfInitialized
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotecardReaderLogic
@@ -71,6 +72,9 @@ object AppViewerHostBridge {
                 },
                 pushPresenceWidgetUpdate = { context: Context ->
                     PresenceGlanceWidget.pushUpdate(context)
+                },
+                processDueScheduledGroupNotices = { context: Context ->
+                    val _ = ScheduledGroupNoticeCoordinator.processDueNotices(context)
                 },
                 resolvePaletteKey = { key -> Palettes.byKey(key).key },
                 isKnownPaletteKey = { key -> key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key } },

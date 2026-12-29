@@ -1734,21 +1734,21 @@ class UiSemanticTokenGuardrailTest {
         )
 
         val allowlistedViolations = findMidAlphaContainerFillViolations(
-            relPath = "LslScriptEditorDialog.kt",
+            relPath = "WorldMovementPadOverlay.kt",
             lines = sampleLines,
         )
         assertEquals(
             "Expected allowlisted files to permit documented guardrail-allow-container-alpha exemptions while still rejecting empty or unguarded fills, got: $allowlistedViolations",
             listOf(
-                "LslScriptEditorDialog.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
-                "LslScriptEditorDialog.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
-                "LslScriptEditorDialog.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
-                "LslScriptEditorDialog.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
-                "LslScriptEditorDialog.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
-                "LslScriptEditorDialog.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
-                "LslScriptEditorDialog.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
-                "LslScriptEditorDialog.kt:12: val k = cs.primaryContainer.copy(",
-                "LslScriptEditorDialog.kt:15: val l = cs.tertiaryContainer.copy(",
+                "WorldMovementPadOverlay.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
+                "WorldMovementPadOverlay.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
+                "WorldMovementPadOverlay.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
+                "WorldMovementPadOverlay.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
+                "WorldMovementPadOverlay.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+                "WorldMovementPadOverlay.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
+                "WorldMovementPadOverlay.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
+                "WorldMovementPadOverlay.kt:12: val k = cs.primaryContainer.copy(",
+                "WorldMovementPadOverlay.kt:15: val l = cs.tertiaryContainer.copy(",
             ),
             allowlistedViolations,
         )
