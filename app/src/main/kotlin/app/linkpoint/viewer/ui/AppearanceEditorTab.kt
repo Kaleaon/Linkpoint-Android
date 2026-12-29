@@ -54,11 +54,9 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,13 +76,12 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -423,14 +421,17 @@ internal fun AppearanceEditorTab(
             BodyShapeEditorLogic.groupedSlidersForSlot(selectedSlot, isMale)
         }
     val shapeSliderCount = remember(groupedSliders) { groupedSliders.values.sumOf { it.size } }
+    val configuration = LocalConfiguration.current
     val trimmedShapeQuery = shapeSearchQuery.trim()
     val visibleShapeSliders =
-        remember(selectedSlot, selectedShapeCategory, trimmedShapeQuery, isMale) {
+        remember(selectedSlot, selectedShapeCategory, trimmedShapeQuery, isMale, configuration) {
             BodyShapeEditorLogic.visibleSliders(
                 slot = selectedSlot,
                 selectedCategory = selectedShapeCategory,
                 query = trimmedShapeQuery,
                 isMale = isMale,
+                labelResolver = { visualParamLabel(ctx, it) },
+                categoryResolver = { appearanceCategoryLabel(ctx, it) },
             )
         }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
@@ -760,42 +761,23 @@ internal fun AppearanceEditorTab(
                             }
                         }
                         if (wearableLoadFailed) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.TILE,
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                                borderColor = cs.error,
-                                modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Status.ErrorOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = cs.error,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onErrorContainer,
-                                        modifier = Modifier.weight(1f).linkpointAssertiveAlert(),
-                                    )
+                            ThemedInlineStatusBanner(
+                                message = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
+                                tone = StatusBadgeTone.ERROR,
+                                icon = LinkpointIcons.Status.ErrorOutline,
+                                modifier = Modifier.testTag("appearance_load_error_banner"),
+                                trailingAction = {
                                     ThemedButton(
                                         onClick = { loadRetryNonce++ },
-                                        modifier =
-                                        Modifier
+                                        modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("appearance_load_retry_button"),
                                         variant = ThemedButtonVariant.TEXT,
                                     ) {
                                         Text(stringResource(R.string.settings_outfits_appearance_retry))
                                     }
-                                }
-                            }
+                                },
+                            )
                         }
                         AppearanceEditorSyncStatusBanner(
                             syncState = syncState,
@@ -1225,12 +1207,7 @@ internal fun AppearanceEditorTab(
                             ) {
                                 for (spec in visibleShapeSliders) {
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val baseLabel =
-                                        if (isWearableHover) {
-                                            stringResource(R.string.appearance_wearable_shape_hover_label)
-                                        } else {
-                                            spec.label
-                                        }
+                                    val baseLabel = visualParamLabel(spec)
                                     AppearanceVisualParamSlider(
                                         host = host,
                                         selfId = selfId,
@@ -1271,10 +1248,16 @@ internal fun AppearanceEditorTab(
                     } else {
                         groupedSliders
                             .mapValues { (category, sliders) ->
-                                if (category.contains(trimmedPhysicsQuery, ignoreCase = true)) {
+                                if (
+                                    category.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                                    appearanceCategoryLabel(ctx, category).contains(trimmedPhysicsQuery, ignoreCase = true)
+                                ) {
                                     sliders
                                 } else {
-                                    sliders.filter { it.label.contains(trimmedPhysicsQuery, ignoreCase = true) }
+                                    sliders.filter { spec ->
+                                        spec.label.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                                            visualParamLabel(ctx, spec).contains(trimmedPhysicsQuery, ignoreCase = true)
+                                    }
                                 }
                             }
                             .filterValues { it.isNotEmpty() }
@@ -1678,7 +1661,7 @@ internal fun AppearanceEditorTab(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = slotSpec.label,
+                                            text = wearableTextureSlotLabel(slotSpec),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -1858,8 +1841,8 @@ internal fun AppearanceVisualParamSlider(
     params: ByteArray,
     spec: ShapeSliderSpec,
     enabled: Boolean,
-    label: String = spec.label,
-    resetStatusLabel: String = spec.label,
+    label: String = visualParamLabel(spec),
+    resetStatusLabel: String = label,
     summary: String? = null,
     isWearableHover: Boolean = false,
     onStatusChanged: (String?) -> Unit,

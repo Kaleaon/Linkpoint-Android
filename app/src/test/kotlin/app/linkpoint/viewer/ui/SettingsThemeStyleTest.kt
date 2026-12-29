@@ -10,6 +10,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SectionTitleColorRole
+import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -31,13 +32,19 @@ class SettingsThemeStyleTest {
     fun `every layout pack and palette preset group produces readable section accents and valid formatting`() {
         for (layout in LayoutPacks.ALL) {
             val formatted = SettingsThemeStyle.formatTitle("Graphics & Quality", layout)
-            if (layout.uppercaseHeaders) {
-                assertEquals("GRAPHICS & QUALITY", formatted)
-            } else {
-                assertEquals("Graphics & Quality", formatted)
+            when {
+                layout.uppercaseHeaders -> assertEquals("GRAPHICS & QUALITY", formatted)
+
+                LookResolver.sectionTitleChromeFor(layout).typographyRole == SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE ->
+                    assertEquals("graphics & quality", formatted)
+
+                else -> assertEquals("Graphics & Quality", formatted)
             }
             assertEquals(LookResolver.densityTokensFor(layout).listSpacing, SettingsThemeStyle.listSpacing(layout))
         }
+        assertEquals("metro", SettingsThemeStyle.formatTitle("Metro", LayoutPacks.METRO))
+        assertEquals("Metro", SettingsThemeStyle.formatTitle("Metro", LayoutPacks.METRO, preserveProperNoun = true))
+        assertEquals("CYBERPUNK", SettingsThemeStyle.formatTitle("Cyberpunk", LayoutPacks.CYBERPUNK, preserveProperNoun = true))
 
         for (palette in Palettes.ALL + Palettes.MATERIAL_YOU) {
             val group = palette.family()

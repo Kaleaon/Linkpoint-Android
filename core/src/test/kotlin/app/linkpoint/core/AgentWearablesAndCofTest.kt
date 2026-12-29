@@ -1780,4 +1780,218 @@ class AgentWearablesAndCofTest {
             }
         }
     }
+
+    @Test
+    fun cofSyncCoordinatorAvoidsDuplicateCofLinksUnderPostCommit503AndIoException() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val shirtId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val pantsId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val shirt = InventoryItem(
+            id = shirtId,
+            parentId = rootId,
+            name = "Silk Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val pants = InventoryItem(
+            id = pantsId,
+            parentId = rootId,
+            name = "Denim Pants",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initialFolders = mapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+        )
+
+        // Scenario 1: AISv3 commits on first attempt, returns 503, then succeeds on retry with identical ?tid=
+        run {
+            val inventoryFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = initialFolders,
+                    items = mapOf(rootId to listOf(shirt), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val seenUrls = mutableListOf<String>()
+            val udpLinkCalls = AtomicInteger(0)
+            val committedLinkId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+            val aisClient = app.linkpoint.core.inventory.AisClient(
+                transport = object : app.linkpoint.core.inventory.AisTransport {
+                    override suspend fun execute(
+                        method: String,
+                        url: String,
+                        body: String?,
+                        headers: Map<String, String>,
+                    ): app.linkpoint.core.inventory.AisHttpResponse {
+                        seenUrls += url
+                        if (seenUrls.size == 1) {
+                            throw app.linkpoint.core.inventory.AisHttpException(503, "Gateway unavailable after commit")
+                        }
+                        return app.linkpoint.core.inventory.AisHttpResponse(
+                            201,
+                            """{"_embedded":{"links":[{"item_id":"$committedLinkId","target_id":"$shirtId"}]}}""",
+                        )
+                    }
+                },
+                capabilityUrl = "https://sim.test/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 0L,
+                delayFn = {},
+                jitterFraction = { 0.0 },
+            )
+            val udpSender = object : UdpInventoryPacketSender {
+                override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun moveFolder(folderId: UUID, targetFolderId: UUID) {}
+                override fun removeFolder(folderId: UUID) {}
+                override fun purgeFolder(folderId: UUID) {}
+                override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {}
+                override fun removeItem(itemId: UUID) {}
+                override suspend fun linkItem(
+                    folderId: UUID,
+                    targetId: UUID,
+                    assetType: Int,
+                    invType: Int,
+                    name: String,
+                    description: String,
+                ): String? {
+                    val _ = udpLinkCalls.incrementAndGet()
+                    return UUID.randomUUID().toString()
+                }
+            }
+            val repo = InventoryRepository(
+                aisClient = aisClient,
+                udpDataSource = UdpInventoryDataSource(packetSender = udpSender),
+                folderReconciler = object : app.linkpoint.core.inventory.FolderReconciler {
+                    override fun snapshotFolder(folderId: String) = app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+                        items = inventoryFlow.value.items[cofId].orEmpty(),
+                    )
+                    override suspend fun refreshFolder(folderId: String) = app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+                        items = inventoryFlow.value.items[cofId].orEmpty(),
+                    )
+                },
+            )
+            val coordinator = CofSyncCoordinator(
+                currentCofId = { cofId },
+                inventoryFlow = inventoryFlow,
+                fetchFolder = {},
+                refreshFolder = {},
+                repositoryProvider = { repo },
+                onSyncFailure = { msg, err -> throw AssertionError("Unexpected sync failure: $msg", err) },
+                canFetchCof = { true },
+            )
+            assertTrue(coordinator.syncAddItems(listOf(shirt)))
+            assertEquals(2, seenUrls.size)
+            assertEquals("Retries must reuse identical ?tid= URL", seenUrls[0], seenUrls[1])
+            assertEquals("Must not fall back to UDP when AISv3 retry succeeds", 0, udpLinkCalls.get())
+            val cofLinks = inventoryFlow.value.items[cofId].orEmpty()
+            assertEquals(1, cofLinks.size)
+            assertEquals(committedLinkId, cofLinks.single().id)
+        }
+
+        // Scenario 2: AISv3 commits link on server, then exhausts retries with IOException -> reconciles COF, 0 UDP links, 0 duplicates
+        run {
+            val committedLinkId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+            val serverCommittedItems = CopyOnWriteArrayList<InventoryItem>()
+            val inventoryFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = initialFolders,
+                    items = mapOf(rootId to listOf(pants), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val seenUrls = mutableListOf<String>()
+            val udpLinkCalls = AtomicInteger(0)
+            val aisClient = app.linkpoint.core.inventory.AisClient(
+                transport = object : app.linkpoint.core.inventory.AisTransport {
+                    override suspend fun execute(
+                        method: String,
+                        url: String,
+                        body: String?,
+                        headers: Map<String, String>,
+                    ): app.linkpoint.core.inventory.AisHttpResponse {
+                        seenUrls += url
+                        if (serverCommittedItems.isEmpty()) {
+                            serverCommittedItems += InventoryItem(
+                                id = committedLinkId,
+                                parentId = cofId,
+                                name = pants.name,
+                                assetType = 24,
+                                invType = 18,
+                                description = "",
+                                assetId = pantsId,
+                            )
+                        }
+                        throw IOException("read timeout after server commit")
+                    }
+                },
+                capabilityUrl = "https://sim.test/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 0L,
+                delayFn = {},
+                jitterFraction = { 0.0 },
+            )
+            val udpSender = object : UdpInventoryPacketSender {
+                override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun moveFolder(folderId: UUID, targetFolderId: UUID) {}
+                override fun removeFolder(folderId: UUID) {}
+                override fun purgeFolder(folderId: UUID) {}
+                override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {}
+                override fun removeItem(itemId: UUID) {}
+                override suspend fun linkItem(
+                    folderId: UUID,
+                    targetId: UUID,
+                    assetType: Int,
+                    invType: Int,
+                    name: String,
+                    description: String,
+                ): String? {
+                    val _ = udpLinkCalls.incrementAndGet()
+                    return UUID.randomUUID().toString()
+                }
+            }
+            val repo = InventoryRepository(
+                aisClient = aisClient,
+                udpDataSource = UdpInventoryDataSource(packetSender = udpSender),
+                folderReconciler = object : app.linkpoint.core.inventory.FolderReconciler {
+                    override fun snapshotFolder(folderId: String) = app.linkpoint.core.inventory.FolderReconciliationSnapshot(
+                        items = inventoryFlow.value.items[cofId].orEmpty(),
+                    )
+                    override suspend fun refreshFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot {
+                        val refreshed = serverCommittedItems.toList()
+                        inventoryFlow.value = inventoryFlow.value.copy(
+                            items = inventoryFlow.value.items + (cofId to refreshed),
+                        )
+                        return app.linkpoint.core.inventory.FolderReconciliationSnapshot(items = refreshed)
+                    }
+                },
+            )
+            val coordinator = CofSyncCoordinator(
+                currentCofId = { cofId },
+                inventoryFlow = inventoryFlow,
+                fetchFolder = {},
+                refreshFolder = {},
+                repositoryProvider = { repo },
+                onSyncFailure = { msg, err -> throw AssertionError("Unexpected sync failure: $msg", err) },
+                canFetchCof = { true },
+            )
+            assertTrue(coordinator.syncAddItems(listOf(pants)))
+            assertEquals("Initial attempt + 2 retries = 3 attempts", 3, seenUrls.size)
+            assertEquals("All retries must share exact same ?tid= URL", 1, seenUrls.toSet().size)
+            assertEquals("Reconciliation must prevent UDP replay of already-committed link", 0, udpLinkCalls.get())
+            val cofLinks = inventoryFlow.value.items[cofId].orEmpty()
+            assertEquals("COF must contain exactly 1 link with no duplicates", 1, cofLinks.size)
+            assertEquals(committedLinkId, cofLinks.single().id)
+        }
+    }
 }

@@ -218,6 +218,7 @@ internal fun InventoryActionLogic.planBulkDemoTrashImpl(
                 val folder = target.folder
                 val baseTrashable = !folder.isProtectedDefault &&
                     !state.isProtectedFolder(folder.id) &&
+                    !state.isInUserProtectedSubtree(folder.id) &&
                     !state.isLibraryFolder(folder.id) &&
                     !state.isCurrentOutfitFolder(folder.id) &&
                     !isProtectedForBulkDelete(state, folder) &&
@@ -236,6 +237,7 @@ internal fun InventoryActionLogic.planBulkDemoTrashImpl(
                 val item = target.item
                 val baseTrashable = !state.isLibraryItem(item) &&
                     !state.isItemInCurrentOutfit(item) &&
+                    !state.isItemInUserProtectedSubtree(item) &&
                     !state.isItemInTrash(item) &&
                     capabilitiesFor(state, target).canMoveToTrash
                 if (!baseTrashable) {
@@ -675,6 +677,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
 internal fun InventoryActionLogic.isProtectedForBulkDeleteImpl(state: InventoryState, folder: InventoryFolder): Boolean {
     val trashId = state.trashFolderId()
     return state.isProtectedFolder(folder.id) ||
+        state.isInUserProtectedSubtree(folder.id) ||
         state.hasProtectedDescendant(folder.id) ||
         state.isLibraryFolder(folder.id) ||
         state.isCurrentOutfitFolder(folder.id) ||

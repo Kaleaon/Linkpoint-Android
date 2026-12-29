@@ -644,6 +644,17 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         videoRecordingStateFlow = renderer.videoRecordingState,
         studioLightThermalCapActive = studioLightThermalCapActive,
         liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
+        tapFocusPickMode = dofTapFocusPickMode,
+        onToggleTapFocusPickMode = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            dofTapFocusPickMode = enabled
+            if (!enabled) {
+                dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+            }
+        },
+        onSelectTapFocusCaptureSlot = { slot ->
+            dofTapFocusCaptureSlot = slot
+        },
         freezeFrameEnabled = freezeFrameEnabled,
         onToggleFreezeFrame = { enabled ->
             performHaptic(HapticEffect.CHIP_TAP)

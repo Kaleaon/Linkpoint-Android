@@ -206,7 +206,7 @@ class TabletAdaptiveSizingGuardrailTest {
                     widthPolicy = if (isGrid) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
                     maxWidth = if (isGrid) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
                 ) {
-                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 156.dp)) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp) {
                         items(items) { Text(it) }
                     }
                 }
@@ -255,5 +255,292 @@ class TabletAdaptiveSizingGuardrailTest {
 
         val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodAdaptiveScreen.kt", goodSource)
         assertTrue("Expected adaptive helpers and allowlisted fixture to pass, got: $violations", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsRawGridCellsAdaptiveInLazyVerticalGrid() {
+        val source =
+            """
+            @Composable
+            fun BadAdaptiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                ) {
+                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 156.dp)) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadAdaptiveGridScreen.kt", source)
+        assertFalse("Expected raw GridCells.Adaptive inside LazyVerticalGrid to fail", violations.isEmpty())
+        assertTrue(
+            "Expected ResponsiveLazyTileGrid guidance, got: $violations",
+            violations.any {
+                it.contains("GridCells.Adaptive") &&
+                    it.contains("ResponsiveLazyTileGrid") &&
+                    it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsResponsiveLazyTileGridAndAllowlistedGridCellsAdaptive() {
+        val source =
+            """
+            @Composable
+            fun GoodAdaptiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                ) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp, maxColumns = 4) {
+                        items(items) { Text(it) }
+                    }
+                    LazyVerticalGrid(
+                        // guardrail-allow-unbounded-adaptive-grid: drawer-clamped width bounds columns
+                        columns = GridCells.Adaptive(minSize = 160.dp),
+                    ) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodAdaptiveGridScreen.kt", source)
+        assertTrue(
+            "Expected ResponsiveLazyTileGrid and allowlisted GridCells.Adaptive to pass, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsHardcoded840DpGridWidthClampWithResponsiveLazyTileGrid() {
+        val source =
+            """
+            @Composable
+            fun ClampedResponsiveGridScreen(items: List<String>) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    maxWidth = 840.dp,
+                ) {
+                    ResponsiveLazyTileGrid(minColumnWidth = 156.dp) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("ClampedResponsiveGridScreen.kt", source)
+        assertFalse("Expected 840.dp clamp with ResponsiveLazyTileGrid to fail", violations.isEmpty())
+        assertTrue(
+            "Expected PanelContentWidthPolicy.WIDE_GRID guidance, got: $violations",
+            violations.any { it.contains("PanelContentWidthPolicy.WIDE_GRID") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsNamedContentLambdaInsideDialogAndSheet() {
+        val source =
+            """
+            @Composable
+            fun BadNamedContentDialog(items: List<String>, onDismiss: () -> Unit) {
+                ThemedDialog(
+                    title = "Named Content",
+                    onDismissRequest = onDismiss,
+                    scrollableBody = false,
+                    content = {
+                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                            items(items) { Text(it) }
+                        }
+                    },
+                )
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadNamedContentDialog.kt", source)
+        assertFalse("Expected named content = { ... } lambda to be scanned", violations.isEmpty())
+        assertTrue(
+            "Expected adaptiveDialogListHeight guidance, got: $violations",
+            violations.any { it.contains("LazyColumn") && it.contains("adaptiveDialogListHeight") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsFixedHeightInThemedToolPanelAndHonorsPanelAllowComment() {
+        val badSource =
+            """
+            @Composable
+            fun BadToolPanel(items: List<String>, onClose: () -> Unit) {
+                ThemedToolPanel(title = "Inspector", onClose = onClose) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadToolPanel.kt", badSource)
+        assertFalse("Expected fixed heightIn inside ThemedToolPanel to fail", violations.isEmpty())
+        assertTrue(
+            "Expected panel allow marker guidance, got: $violations",
+            violations.any { it.contains("ThemedToolPanel") && it.contains("guardrail-allow-fixed-panel-height:") },
+        )
+
+        val allowedSource =
+            """
+            @Composable
+            fun AllowedToolPanel(onClose: () -> Unit) {
+                ThemedToolPanel(title = "Inspector", onClose = onClose) {
+                    ThemedSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // guardrail-allow-fixed-panel-height: bounded preview card
+                            .heightIn(max = 180.dp),
+                    ) {
+                        Text("Preview")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val allowedViolations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("AllowedToolPanel.kt", allowedSource)
+        assertTrue("Expected panel allow comment to pass, got: $allowedViolations", allowedViolations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsScrollableColumnBoundedContainerAndDropdownClamps() {
+        val source =
+            """
+            @Composable
+            fun BadScrollAndDropdown(expanded: Boolean, onDismiss: () -> Unit) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("Scrollable")
+                }
+                ThemedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onDismiss,
+                    modifier = Modifier.heightIn(max = 340.dp),
+                ) {
+                    Text("Item")
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadScrollAndDropdown.kt", source)
+        assertTrue(
+            "Expected scrollable Column violation, got: $violations",
+            violations.any { it.contains("scrollable Column") },
+        )
+        assertTrue(
+            "Expected ThemedDropdownMenu violation, got: $violations",
+            violations.any { it.contains("ThemedDropdownMenu") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsDefaultScrollableThemedDialogWithFixedHeightLazyList() {
+        val source =
+            """
+            @Composable
+            fun BadDefaultDialog(items: List<String>, onDismiss: () -> Unit) {
+                ThemedDialog(
+                    title = "Pick Terrain",
+                    onDismissRequest = onDismiss,
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                        items(items) { Text(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadDefaultDialog.kt", source)
+        assertFalse("Expected default ThemedDialog with fixed-height LazyColumn to fail", violations.isEmpty())
+        assertTrue(
+            "Expected scrollableBody = false guidance, got: $violations",
+            violations.any { it.contains("scrollableBody = false") && it.contains("adaptiveDialogListHeight") },
+        )
+    }
+
+    @Test
+    fun scannerResolvesHelpersAcrossFiles() {
+        val hostFile =
+            """
+            @Composable
+            fun HostPanel(items: List<String>, onClose: () -> Unit) {
+                ThemedToolPanel(title = "Host", onClose = onClose) {
+                    ExtractedPanelList(items = items)
+                }
+            }
+            """.trimIndent()
+        val helperFile =
+            """
+            @Composable
+            internal fun ExtractedPanelList(items: List<String>) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                    items(items) { Text(it) }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSources(
+            mapOf(
+                "HostPanel.kt" to hostFile,
+                "ExtractedPanelList.kt" to helperFile,
+            ),
+        )
+        assertFalse("Expected cross-file helper resolution to flag ExtractedPanelList", violations.isEmpty())
+        assertTrue(
+            "Expected cross-file helper attribution, got: $violations",
+            violations.any { it.contains("ExtractedPanelList.kt") && it.contains("via ExtractedPanelList in ExtractedPanelList.kt") },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsUnifiedScrollGuardAndRejectsElseBranchFixedCap() {
+        val source =
+            """
+            @Composable
+            fun UnifiedScrollCases(items: List<String>, unifiedScroll: Boolean, onDismiss: () -> Unit) {
+                ThemedToolPanel(title = "Good", onClose = onDismiss) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (unifiedScroll) {
+                                    Modifier.heightIn(max = 360.dp)
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
+                            ),
+                    ) {
+                        items(items) { Text(it) }
+                    }
+                }
+                ThemedDialog(title = "Bad Else Branch", onDismissRequest = onDismiss, scrollableBody = false) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (unifiedScroll) Modifier else Modifier.heightIn(max = 380.dp)),
+                    ) {
+                        Text("Capped outside unifiedScroll")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("UnifiedScrollCases.kt", source)
+        assertTrue(
+            "Expected only the else-branch fixed cap to be flagged, got: $violations",
+            violations.size == 1 && violations.single().contains("Bad Else Branch").not() && violations.single().contains("Column"),
+        )
     }
 }

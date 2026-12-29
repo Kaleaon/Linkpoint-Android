@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -682,8 +680,11 @@ fun WorldAoDrawer(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .adaptiveViewportMaxHeight(
+                                viewportFraction = 0.45f,
+                                fallbackMaxHeight = 280.dp,
+                            )
+                            .compactChromeAdaptiveVerticalScroll(),
                     ) {
                         for (item in animItems.take(80)) {
                             val itemAssetId = item.assetId ?: item.id
@@ -808,8 +809,11 @@ fun WorldAoDrawer(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .adaptiveViewportMaxHeight(
+                                viewportFraction = 0.45f,
+                                fallbackMaxHeight = 280.dp,
+                            )
+                            .compactChromeAdaptiveVerticalScroll(),
                     ) {
                         val genericImportError = stringResource(R.string.world_ao_import_generic_error)
                         for (item in notecardItems.take(80)) {
@@ -936,9 +940,7 @@ internal fun AoImportResultDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     for (missingName in missingAnimations) {

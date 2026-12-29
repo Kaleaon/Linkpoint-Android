@@ -1676,8 +1676,9 @@ fun AreaSearchPanel(
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
-            paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
-            delegateHeaderFocus = true,
+            title = stringResource(R.string.world_area_search_build_studio_title),
+            onClose = { editStudioLocalIds = null },
+            scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
@@ -1698,6 +1699,7 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
+                includePanelChrome = false,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),

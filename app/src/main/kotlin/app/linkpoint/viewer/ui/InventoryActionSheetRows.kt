@@ -158,18 +158,36 @@ internal fun InventoryWornWearableActions(
 ) {
     val editLabel = stringResource(R.string.social_info_edit)
     val isMandatory = wornEntry.isMandatoryBodyPart
+    val canEdit = InventoryActionLogic.canMutateOutfit(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitSwapBusy,
+    )
     val canTakeOff = InventoryActionLogic.canTakeOffWearable(
         isConnected = isConnected,
         isOutfitMutationBusy = isOutfitSwapBusy,
         isMandatory = isMandatory,
     )
+    val stateTokens = rememberThemedControlStateTokens()
     SafeListItem(
-        headlineContent = { Text(editLabel) },
+        headlineContent = {
+            Text(
+                text = editLabel,
+                color = if (canEdit) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    stateTokens.listRowDisabledTitleColor
+                },
+            )
+        },
         leadingContent = {
             Icon(
                 LinkpointIcons.Action.Edit,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (canEdit) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    stateTokens.listRowDisabledIconColor
+                },
             )
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -177,10 +195,10 @@ internal fun InventoryWornWearableActions(
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, itemName)
             }
             .testTag("inventory_sheet_edit_wearable"),
+        enabled = canEdit,
         role = Role.Button,
         onClick = onEdit,
     )
-    val stateTokens = rememberThemedControlStateTokens()
     SafeListItem(
         headlineContent = {
             Text(

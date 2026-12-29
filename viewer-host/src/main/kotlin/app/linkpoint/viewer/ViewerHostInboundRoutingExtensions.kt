@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import androidx.annotation.StringRes
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -580,6 +581,26 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
             }
         }
 
+        LauncherShortcutAction.ToggleVoiceMute -> {
+            bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Toggle Voice Mute")
+            if (session.state.value == ConnectionState.CONNECTED) {
+                toggleVoiceMute()
+                val _ = requestAppNavigation(tab = "WORLD")
+            } else {
+                pendingShortcutAction.value = PendingShortcutAction.ToggleVoiceMute
+            }
+        }
+
+        LauncherShortcutAction.OpenOnlineFriends -> {
+            bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Online Friends")
+            if (session.state.value == ConnectionState.CONNECTED) {
+                subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "online")
+                val _ = requestAppNavigation(tab = "PEOPLE")
+            } else {
+                pendingShortcutAction.value = PendingShortcutAction.OpenOnlineFriends
+            }
+        }
+
         is LauncherShortcutAction.SwitchAccount -> {
             bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Switch Account (${action.gridKey})")
             val matched =
@@ -689,8 +710,107 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
 
         is LauncherShortcutAction.RunRoutine -> {
             bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Run Routine (${action.routineId})")
-            val _ = runRoutineFromTrigger(action.routineId, triggerSource = "Launcher Shortcut")
+            val triggerSourceLabel = if (action.viaVoiceAssistant) "Voice Assistant" else "Launcher Shortcut"
+            if (mcpPolicy.killSwitchEngaged.value) {
+                val _ = runRoutineFromTrigger(action.routineId, triggerSource = triggerSourceLabel)
+            } else if (action.viaVoiceAssistant && voiceShortcutsConfirmRoutines.value) {
+                val cleanId = action.routineId.trim()
+                val matched = allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+                val hasDisallowedTool = matched?.steps?.any { !QuickRoutineRunner.isToolAllowedInRoutine(it.toolName) } == true
+                if (hasDisallowedTool) {
+                    val _ = runRoutineFromTrigger(cleanId, triggerSource = triggerSourceLabel)
+                } else {
+                    pendingRoutineTrigger.value = PendingRoutineTrigger(
+                        routineId = matched?.id ?: cleanId,
+                        triggerSource = TriggerSource.VoiceAssistant,
+                        routineName = matched?.name,
+                        routineSummary = matched?.summary,
+                        stepSummaries = matched?.steps?.map { it.label }.orEmpty(),
+                        isBuiltIn = matched?.isBuiltIn == true,
+                    )
+                }
+            } else {
+                val _ = runRoutineFromTrigger(action.routineId, triggerSource = triggerSourceLabel)
+            }
         }
+
+        is LauncherShortcutAction.GetThing -> {
+            bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Get Thing (${action.query})")
+            handleGetThingShortcut(action.query, queueIfUnresolvedOffline = true)
+        }
+    }
+}
+
+private fun ViewerHost.handleGetThingShortcut(
+    query: String,
+    queueIfUnresolvedOffline: Boolean,
+) {
+    val cleanQuery = query.trim()
+    if (cleanQuery.isEmpty()) return
+
+    val matchedLandmark = session.favoriteLandmarks.value.firstOrNull { item ->
+        val assetId = item.assetId
+        assetId != null &&
+            (assetId.mostSignificantBits != 0L || assetId.leastSignificantBits != 0L) &&
+            item.name.trim().equals(cleanQuery, ignoreCase = true)
+    }
+    if (matchedLandmark != null) {
+        handleLauncherShortcutImpl(
+            LauncherShortcutAction.TeleportLandmark(
+                assetId = matchedLandmark.assetId!!,
+                landmarkName = matchedLandmark.name.trim(),
+            ),
+        )
+        return
+    }
+
+    val localizedContext = resolveLocalizedContext(languageTag = appLanguageTag.value, forceTarget = false)
+    val matchedRoutine = allRoutinesState.value.firstOrNull { routine ->
+        routine.id.equals(cleanQuery, ignoreCase = true) ||
+            routine.name.trim().equals(cleanQuery, ignoreCase = true) ||
+            LocalizedQuickRoutines.localizedName(localizedContext, routine).trim().equals(cleanQuery, ignoreCase = true)
+    }
+    if (matchedRoutine != null) {
+        handleLauncherShortcutImpl(
+            LauncherShortcutAction.RunRoutine(
+                routineId = matchedRoutine.id,
+                routineName = matchedRoutine.name,
+                viaVoiceAssistant = true,
+            ),
+        )
+        return
+    }
+
+    val matchedFriend = session.friends.value.firstOrNull { friend ->
+        val name = friend.name?.trim().orEmpty().ifBlank { session.knownName(friend.id).orEmpty() }
+        name.equals(cleanQuery, ignoreCase = true)
+    }
+    if (matchedFriend != null) {
+        val label = matchedFriend.name?.trim().orEmpty().ifBlank { session.knownName(matchedFriend.id) ?: cleanQuery }
+        handleLauncherShortcutImpl(
+            LauncherShortcutAction.OpenFriendIm(
+                agentId = matchedFriend.id,
+                friendName = label,
+            ),
+        )
+        return
+    }
+
+    val matchedOutfit = session.outfitsInventorySnapshot.value.savedOutfitFolders.firstOrNull { folder ->
+        folder.name.trim().equals(cleanQuery, ignoreCase = true)
+    }
+    if (matchedOutfit != null) {
+        handleLauncherShortcutImpl(
+            LauncherShortcutAction.EquipOutfit(
+                folderId = matchedOutfit.id,
+                outfitName = matchedOutfit.name.trim(),
+            ),
+        )
+        return
+    }
+
+    if (queueIfUnresolvedOffline && session.state.value != ConnectionState.CONNECTED) {
+        pendingShortcutAction.value = PendingShortcutAction.GetThing(cleanQuery)
     }
 }
 
@@ -766,6 +886,20 @@ internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
 
         is PendingShortcutAction.OpenFriendProfile -> {
             openProfile(shortcut.agentId, shortcut.friendName)
+        }
+
+        PendingShortcutAction.ToggleVoiceMute -> {
+            toggleVoiceMute()
+            val _ = requestAppNavigation(tab = "WORLD")
+        }
+
+        PendingShortcutAction.OpenOnlineFriends -> {
+            subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "online")
+            val _ = requestAppNavigation(tab = "PEOPLE")
+        }
+
+        is PendingShortcutAction.GetThing -> {
+            handleGetThingShortcut(shortcut.query, queueIfUnresolvedOffline = false)
         }
     }
 }

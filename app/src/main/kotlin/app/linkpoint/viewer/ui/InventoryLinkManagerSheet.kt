@@ -686,7 +686,7 @@ internal fun InventoryLinkManagerSheetContent(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .padding(horizontal = density.screenPadding),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 ) {
                     item(key = "find_source_card") {
                         LinkManagerItemCard(

@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 
 @Composable
@@ -67,6 +68,7 @@ internal fun PlacesMoveLandmarkDialog(
                 val isCurrent = folder.folderId == targetItem.parentId
                 val movedTemplate = stringResource(R.string.world_places_landmark_moved, targetItem.name, folder.name)
                 ThemedClickableSurface(
+                    role = ThemedSurfaceRole.CARD,
                     onClick = {
                         if (runConnectedSessionAction(
                                 session = host.session,

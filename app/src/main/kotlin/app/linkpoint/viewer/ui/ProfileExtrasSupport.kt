@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -58,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -333,6 +334,7 @@ internal fun <T> ProfileSelectableEntryList(
         ) {
             for (item in loadedItems) {
                 ThemedSurface(
+                    onClick = { onSelect(item) },
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isSelected(item)) {
                         cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
@@ -343,7 +345,7 @@ internal fun <T> ProfileSelectableEntryList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) { onSelect(item) }
+                        .semantics { role = Role.Button }
                         .testTag(itemTestTag(item)),
                 ) {
                     Row(

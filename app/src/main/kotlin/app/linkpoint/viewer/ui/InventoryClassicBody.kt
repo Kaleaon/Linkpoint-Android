@@ -158,7 +158,7 @@ internal fun ClassicInventoryBody(
         modifier = Modifier.fillMaxSize(),
         widthPolicy = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
         maxWidth = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
-        respectLookMeasure = false,
+        respectLookMeasure = !isGridLayout,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
