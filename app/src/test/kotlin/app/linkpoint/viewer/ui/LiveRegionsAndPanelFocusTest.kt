@@ -239,8 +239,10 @@ class LiveRegionsAndPanelFocusTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogOfferAndPermissionSheets.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogScriptSheet.kt",
         ).joinToString("\n", transform = ::readAppSource)
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RenderEngineStatusCard.kt")
+        val graphics = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RenderEngineStatusCard.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
         val people = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
