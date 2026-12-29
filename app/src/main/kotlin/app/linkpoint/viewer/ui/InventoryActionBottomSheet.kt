@@ -971,7 +971,7 @@ internal fun InventoryActionBottomSheet(
                                     onClick = { onUnpackAndTryOnBox(resolved) },
                                 )
                             }
-                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                            if (caps.canUseItemActions && inv.isFavoriteWearableItem(item)) {
                                 val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
                                     targetId in favoriteWearablesSnapshot.favoriteTargetIds
                                 if (isFavorited || inv.canCreateLinkTo(resolved)) {
