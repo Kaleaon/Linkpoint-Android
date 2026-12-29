@@ -1296,6 +1296,10 @@
     <string name="world_a11y_role_resident">居民</string>
     <string name="world_a11y_target_label">%1$s，%2$s，%3$s</string>
     <string name="world_accordion_active_badge">已启用</string>
+    <string name="world_accordion_active_count_cd">已启用 %1$d 项</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
     <plurals name="world_action_arc_label">
@@ -5453,6 +5457,15 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_drag_handle_cd">调整停靠工具面板大小</string>
     <string name="world_tool_dock_expand">扩展工具面板</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="other">已启用 %1$d 个工具</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="other">%1$d 个入口</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="other">%1$d 个工具</item>
+    </plurals>
     <string name="world_tools_animation_explorer">动画浏览器</string>
     <string name="world_tools_avatar_health">化身状态</string>
     <string name="world_tools_cache_assets">缓存与资源</string>

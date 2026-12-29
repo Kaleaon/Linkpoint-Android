@@ -94,6 +94,26 @@ class HeadingSemanticsContractTest {
     }
 
     @Test
+    fun themedAccordionSectionAttachesLinkpointHeading() {
+        val uiComponents = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
+        val accordionFn = uiComponents
+            .substringAfter("fun ThemedAccordionSection(")
+            .substringBefore("\n/**")
+        assertTrue(
+            "ThemedAccordionSection must exist in viewer-ui-components",
+            uiComponents.contains("fun ThemedAccordionSection("),
+        )
+        assertTrue(
+            "ThemedAccordionSection must expose isHeading: Boolean = true parameter",
+            accordionFn.contains("isHeading: Boolean = true"),
+        )
+        assertTrue(
+            "ThemedAccordionSection must attach linkpointHeading() to its expandable header",
+            accordionFn.contains(".linkpointHeading()"),
+        )
+    }
+
+    @Test
     fun themedAlertDialogWrapsTitleWithHeadingSemanticsAndEnforcesMinTouchTarget() {
         val themedComponents = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val dialogFn = themedComponents

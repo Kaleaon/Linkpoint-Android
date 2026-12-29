@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -823,13 +824,28 @@ internal fun WorldToolsMenuSheetContent(
             }
 
             // Category 1: Camera & Photo (collapsed by default)
+            val cameraPhotoActiveCount = cameraPhotoChips.count { it.selected }
             ThemedAccordionSection(
                 title = stringResource(R.string.world_tools_category_camera_photo),
                 icon = LinkpointIcons.Media.Camera,
                 expanded = cameraPhotoExpanded,
                 onToggle = { cameraPhotoExpanded = !cameraPhotoExpanded },
                 count = cameraPhotoChips.size,
-                activeCount = cameraPhotoChips.count { it.selected },
+                activeCount = cameraPhotoActiveCount,
+                activeBadgeContentDescription = if (cameraPhotoActiveCount > 0) {
+                    pluralStringResource(
+                        R.plurals.world_tools_accordion_active_tools_cd,
+                        cameraPhotoActiveCount,
+                        cameraPhotoActiveCount,
+                    )
+                } else {
+                    null
+                },
+                countBadgeContentDescription = pluralStringResource(
+                    R.plurals.world_tools_accordion_total_tools_cd,
+                    cameraPhotoChips.size,
+                    cameraPhotoChips.size,
+                ),
                 activeBadgeTestTag = "world_tools_accordion_active_camera_photo",
                 countBadgeTestTag = "world_tools_accordion_count_camera_photo",
                 modifier = Modifier.testTag("world_tools_accordion_camera_photo"),
@@ -839,13 +855,28 @@ internal fun WorldToolsMenuSheetContent(
             }
 
             // Category 2: Avatar & Appearance (collapsed by default)
+            val avatarAppearanceActiveCount = avatarAppearanceChips.count { it.selected }
             ThemedAccordionSection(
                 title = stringResource(R.string.world_tools_category_avatar_appearance),
                 icon = LinkpointIcons.Avatar.Profile,
                 expanded = avatarAppearanceExpanded,
                 onToggle = { avatarAppearanceExpanded = !avatarAppearanceExpanded },
                 count = avatarAppearanceChips.size,
-                activeCount = avatarAppearanceChips.count { it.selected },
+                activeCount = avatarAppearanceActiveCount,
+                activeBadgeContentDescription = if (avatarAppearanceActiveCount > 0) {
+                    pluralStringResource(
+                        R.plurals.world_tools_accordion_active_tools_cd,
+                        avatarAppearanceActiveCount,
+                        avatarAppearanceActiveCount,
+                    )
+                } else {
+                    null
+                },
+                countBadgeContentDescription = pluralStringResource(
+                    R.plurals.world_tools_accordion_total_tools_cd,
+                    avatarAppearanceChips.size,
+                    avatarAppearanceChips.size,
+                ),
                 activeBadgeTestTag = "world_tools_accordion_active_avatar_appearance",
                 countBadgeTestTag = "world_tools_accordion_count_avatar_appearance",
                 modifier = Modifier.testTag("world_tools_accordion_avatar_appearance"),
@@ -855,13 +886,28 @@ internal fun WorldToolsMenuSheetContent(
             }
 
             // Category 3: Navigation & World (collapsed by default)
+            val navigationWorldActiveCount = navigationWorldChips.count { it.selected }
             ThemedAccordionSection(
                 title = stringResource(R.string.world_tools_category_navigation_world),
                 icon = LinkpointIcons.World.Compass,
                 expanded = navigationWorldExpanded,
                 onToggle = { navigationWorldExpanded = !navigationWorldExpanded },
                 count = navigationWorldChips.size,
-                activeCount = navigationWorldChips.count { it.selected },
+                activeCount = navigationWorldActiveCount,
+                activeBadgeContentDescription = if (navigationWorldActiveCount > 0) {
+                    pluralStringResource(
+                        R.plurals.world_tools_accordion_active_tools_cd,
+                        navigationWorldActiveCount,
+                        navigationWorldActiveCount,
+                    )
+                } else {
+                    null
+                },
+                countBadgeContentDescription = pluralStringResource(
+                    R.plurals.world_tools_accordion_total_tools_cd,
+                    navigationWorldChips.size,
+                    navigationWorldChips.size,
+                ),
                 activeBadgeTestTag = "world_tools_accordion_active_navigation_world",
                 countBadgeTestTag = "world_tools_accordion_count_navigation_world",
                 modifier = Modifier.testTag("world_tools_accordion_navigation_world"),
@@ -871,13 +917,28 @@ internal fun WorldToolsMenuSheetContent(
             }
 
             // Category 4: Diagnostics (collapsed by default)
+            val diagnosticsActiveCount = diagnosticsChips.count { it.selected }
             ThemedAccordionSection(
                 title = stringResource(R.string.world_tools_category_diagnostics),
                 icon = LinkpointIcons.System.PerformanceFps,
                 expanded = diagnosticsExpanded,
                 onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
                 count = diagnosticsChips.size,
-                activeCount = diagnosticsChips.count { it.selected },
+                activeCount = diagnosticsActiveCount,
+                activeBadgeContentDescription = if (diagnosticsActiveCount > 0) {
+                    pluralStringResource(
+                        R.plurals.world_tools_accordion_active_tools_cd,
+                        diagnosticsActiveCount,
+                        diagnosticsActiveCount,
+                    )
+                } else {
+                    null
+                },
+                countBadgeContentDescription = pluralStringResource(
+                    R.plurals.world_tools_accordion_total_tools_cd,
+                    diagnosticsChips.size,
+                    diagnosticsChips.size,
+                ),
                 activeBadgeTestTag = "world_tools_accordion_active_diagnostics",
                 countBadgeTestTag = "world_tools_accordion_count_diagnostics",
                 modifier = Modifier.testTag("world_tools_accordion_diagnostics"),
@@ -893,6 +954,11 @@ internal fun WorldToolsMenuSheetContent(
                 expanded = moreExpanded,
                 onToggle = { moreExpanded = !moreExpanded },
                 count = moreLinksCount,
+                countBadgeContentDescription = pluralStringResource(
+                    R.plurals.world_tools_accordion_more_links_cd,
+                    moreLinksCount,
+                    moreLinksCount,
+                ),
                 countBadgeTestTag = "world_tools_accordion_count_more",
                 modifier = Modifier.testTag("world_tools_accordion_more"),
                 containerModifier = Modifier.testTag("world_tools_category_more"),

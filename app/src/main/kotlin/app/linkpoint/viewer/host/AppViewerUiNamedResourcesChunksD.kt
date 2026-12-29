@@ -81,6 +81,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "voice_vip_incoming_channel" -> R.string.voice_vip_incoming_channel
     "voice_vip_missed_channel" -> R.string.voice_vip_missed_channel
     "world_accordion_active_badge" -> R.string.world_accordion_active_badge
+    "world_accordion_active_count_cd" -> R.string.world_accordion_active_count_cd
     "world_action_backup_object_chip" -> R.string.world_action_backup_object_chip
     "world_action_render_override_always_render" -> R.string.world_action_render_override_always_render
     "world_action_render_override_auto" -> R.string.world_action_render_override_auto
