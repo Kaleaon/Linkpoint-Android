@@ -723,10 +723,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 },
                                 onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 onOpenCommandPaletteVoice = {
-                                    selectedPick = null
-                                    camControlsExpanded = false
                                     commandPaletteStartVoice = true
-                                    activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    openTool(ActiveWorldTool.COMMAND_PALETTE)
                                 },
                                 recessed = hudEditLayoutMode,
                                 suppressAccessoryStrips = hud2dEditLayoutMode || isOneHandedActive,
@@ -780,8 +778,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 onHudPanExpandedChange = { hudPanExpanded = it },
                 hudEditLayoutMode = hudEditLayoutMode,
                 onHudEditLayoutModeChange = { next ->
-                    if (next) exitHud2dEditLayoutMode()
-                    hudEditLayoutMode = next
+                    if (next) enterHudEditLayoutMode() else exitHudEditLayoutMode()
                 },
                 onHudScalePercentChange = { hudScalePercent = it },
                 isNarrowActionStack = isNarrowActionStack,
