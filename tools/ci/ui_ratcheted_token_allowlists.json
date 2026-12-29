@@ -306,6 +306,7 @@
     "AutoReplaceSettingsScreen.kt": 1,
     "AvatarRenderSettingsScreen.kt": 2,
     "BlockedListScreen.kt": 1,
+    "ChatLogHistorySheet.kt": 1,
     "ChatTranslationSettingsSection.kt": 1,
     "ConferenceConversation.kt": 1,
     "ContactSetsUi.kt": 1,
