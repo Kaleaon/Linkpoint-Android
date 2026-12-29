@@ -110,6 +110,7 @@ internal fun InventoryActionBottomSheet(
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
+    onManageTags: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
     mutationBusy: Boolean = false,
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -1332,6 +1333,20 @@ internal fun InventoryActionBottomSheet(
                             .testTag("inventory_sheet_properties"),
                         role = Role.Button,
                         onClick = { onProperties(target.item) },
+                    )
+                }
+
+                if (onManageTags != null) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_tags_and_label)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_tags_and_label_subtitle)) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.Tag, contentDescription = null) },
+                        enabled = !inventoryLocked && !mutationBusy,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_sheet_manage_tags"),
+                        role = Role.Button,
+                        onClick = { onManageTags(target) },
                     )
                 }
 
