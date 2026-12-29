@@ -44,8 +44,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -496,6 +496,10 @@ fun AppearanceBottomSheet(
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
+                        val latestCustomizeContent by rememberUpdatedState(customizeContent)
+                        val movableCustomizeContent = remember {
+                            movableContentOf { latestCustomizeContent() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -503,7 +507,7 @@ fun AppearanceBottomSheet(
                                     .padding(sheetPad),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                customizeContent()
+                                movableCustomizeContent()
                             }
                         } else {
                             LazyColumn(
@@ -514,7 +518,7 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "custom_theme_studio_body") {
-                                    customizeContent()
+                                    movableCustomizeContent()
                                 }
                             }
                         }
