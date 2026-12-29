@@ -562,32 +562,45 @@ internal fun LcarsStartRailSpine(
                 } else {
                     0.dp
                 }
-                if (terminatorHeight >= 18.dp) {
+                val clampedTerminatorHeight = terminatorHeight.coerceAtMost(LCARS_TERMINATOR_MAX_HEIGHT)
+                val terminatorMinLabelHeight = resolveLcarsTerminatorMinLabelHeight(
+                    effectiveFontScale = fontScale,
+                    labelSmallLineHeightSp = labelSmallLineHeightSp,
+                )
+                if (clampedTerminatorHeight >= terminatorMinLabelHeight) {
+                    val terminatorLabelStyle = resolveLcarsTerminatorLabelStyle(
+                        baseStyle = MaterialTheme.typography.labelSmall,
+                        fontScale = fontScale,
+                    )
                     Box(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(terminatorHeight.coerceAtMost(48.dp))
+                            .height(clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground)
-                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                vertical = LCARS_TERMINATOR_VERTICAL_PADDING,
+                            ),
                         contentAlignment = Alignment.BottomEnd,
                     ) {
                         LcarsDecorativeText(
                             text = stringResource(R.string.shell_root_47_ok),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = terminatorLabelStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = lcarsColors.lowerSpineForeground,
                             testTagValue = "shell_lcars_lower_spine_terminator",
                             recordDecorativeLabel = true,
+                            recordTextLayout = true,
                         )
                     }
-                } else if (terminatorHeight > 0.dp) {
+                } else if (clampedTerminatorHeight > 0.dp) {
                     Box(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(terminatorHeight)
+                            .height(clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground),
                     )
