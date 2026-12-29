@@ -248,6 +248,16 @@
       "p95": 2.709227,
       "p05": 1.922356
     },
+    "BackgroundGeometryWorkerBenchmarkTest::parallel_enqueue_build_and_pack_24_prims": {
+      "suite": "BackgroundGeometryWorkerBenchmarkTest",
+      "metric": "parallel_enqueue_build_and_pack_24_prims",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 3.542059,
+      "p05": 2.909045,
+      "p95": 4.467131
+    },
     "BeaconClassifierBenchmarkTest::cached_steady_3000_objs": {
       "suite": "BeaconClassifierBenchmarkTest",
       "metric": "cached_steady_3000_objs",

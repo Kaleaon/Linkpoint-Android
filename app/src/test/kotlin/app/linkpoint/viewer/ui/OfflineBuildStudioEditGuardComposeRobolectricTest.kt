@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.view.SurfaceView
+import android.view.TextureView
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,13 +23,20 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -42,8 +53,14 @@ import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +69,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.nio.file.Files
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioEditGuardComposeRobolectricTest {
@@ -73,7 +93,7 @@ class OfflineBuildStudioEditGuardComposeRobolectricTest {
         var marqueeIds: List<Long> = emptyList(),
     ) : BuildStudioViewportRenderer {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
-        override fun attach(surfaceView: SurfaceView) = Unit
+        override fun attach(textureView: TextureView) = Unit
         override fun setPaused(paused: Boolean) = Unit
         override fun updateSettings(settings: StudioRenderSettings) = Unit
         override fun updateCamera(next: BuildStudioCameraState) = Unit
@@ -546,5 +566,287 @@ class OfflineBuildStudioEditGuardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_tab_object").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+    }
+
+    @Test
+    fun linearArrayIsGuardedWhenObjectEditsAreUnsaved() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        dirtyObjectPosX("41.5")
+
+        val arrayBtn = composeRule.onNodeWithTag("offline_build_array_button")
+        val _ = arrayBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_array_apply").assertDoesNotExist()
+
+        // Cancel preserves buffered edit and does not open Linear Array
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_array_apply").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("41.5")
+
+        // Confirm resets buffered edit and opens Linear Array dialog
+        val _ = arrayBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_array_apply").assertIsDisplayed()
+        assertEquals(prim.position.x, state.primarySelectedPrim()!!.position.x, 1e-4f)
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains(baselinePosX)
+    }
+
+    @Test
+    fun exportDaeIsGuardedWhenObjectEditsAreUnsaved() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        dirtyObjectPosX("43.5")
+
+        val exportBtn = composeRule.onNodeWithTag("offline_build_export_dae_button")
+        val _ = exportBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_collada_dialog").assertDoesNotExist()
+
+        // Cancel preserves buffered edit and does not open Export DAE dialog
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_build_collada_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("43.5")
+
+        // Confirm resets buffered edit and opens Export DAE dialog
+        val _ = exportBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("offline_build_collada_cancel").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains(baselinePosX)
+    }
+
+    @Test
+    fun queueToOutboxIsGuardedWhenObjectEditsAreUnsaved() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    accountScope = "agni:alice",
+                    outboxStore = host.offlineOutboxStore,
+                )
+            }
+        }
+
+        dirtyObjectPosX("45.5")
+
+        val queueBtn = composeRule.onNodeWithTag("offline_build_queue_outbox_button")
+        val _ = queueBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertDoesNotExist()
+
+        // Cancel preserves buffered edit and does not open Queue to Outbox dialog
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("45.5")
+
+        // Confirm resets buffered edit and opens Queue to Outbox dialog directly without re-prompting
+        val _ = queueBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_cancel_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains(baselinePosX)
+    }
+
+    @Test
+    fun openPfsIsGuardedWhenObjectEditsAreUnsaved() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        dirtyObjectPosX("47.5")
+
+        val openBtn = composeRule.onNodeWithTag("offline_build_pfs_open_button")
+        val _ = openBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+
+        // Cancel preserves buffered edit and does not open overwrite confirmation
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("47.5")
+
+        // Confirm resets buffered edit and proceeds to the scene-overwrite warning
+        val _ = openBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains(baselinePosX)
+    }
+
+    @Test
+    fun savePfsIsGuardedWhenObjectEditsAreUnsaved() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+        var savePickerLaunchCount = 0
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    savePickerLaunchCount++
+                    val _ = dispatchResult(requestCode, null)
+                }
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(state = state)
+                }
+            }
+        }
+
+        dirtyObjectPosX("49.5")
+
+        val saveBtn = composeRule.onNodeWithTag("offline_build_pfs_save_button")
+        val _ = saveBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        assertEquals(0, savePickerLaunchCount)
+
+        // Cancel preserves buffered edit and does not launch save picker
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        assertEquals(0, savePickerLaunchCount)
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("49.5")
+
+        // Confirm resets buffered edit and launches save picker
+        val _ = saveBtn.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        assertEquals(1, savePickerLaunchCount)
+        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains(baselinePosX)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun recoverPfsIsGuardedWhenObjectEditsAreUnsaved() {
+        val tempDir = Files.createTempDirectory("offline-studio-recover-guard-test").toFile()
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val controllerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val assetStore = StudioLocalAssetStore(
+                projectDir = File(tempDir, "studio_local_assets"),
+                pngCodec = MinimalRgbaPngCodec,
+                autoLoad = false,
+            )
+            val controller = OfflineBuildStudioController(
+                filesDir = tempDir,
+                studioLocalAssetStore = assetStore,
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = controllerScope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                autosaveDebounceMs = 60_000L,
+            )
+            val store = OfflineBuildStudioController.studioProjectStore(tempDir)
+            val _ = store.saveAtomic(
+                PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Saved Recovery"),
+                    prims = emptyList(),
+                ),
+                clearJournal = true,
+            )
+            store.tempFile.writeText("partial-temp")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(controller = controller)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            assertTrue(controller.persistenceState.value.showRecoveryBanner)
+
+            val prim = controller.state.createPrim(preset = OfflinePrimShapePreset.BOX)
+            val baselinePosX = "%.3f".format(Locale.US, prim.position.x)
+            composeRule.waitForIdle()
+
+            dirtyObjectPosX("53.5")
+
+            val recoverBtn = composeRule.onNodeWithTag("offline_build_pfs_recover_button")
+            val _ = recoverBtn.performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+            composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+
+            // Cancel preserves buffered edit and does not open overwrite confirmation
+            val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains("53.5")
+
+            // Confirm resets buffered edit and proceeds to recover overwrite confirmation
+            val _ = recoverBtn.performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().assertTextContains(baselinePosX)
+        } finally {
+            controllerScope.cancel()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }

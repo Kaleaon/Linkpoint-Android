@@ -133,6 +133,17 @@ class ViewportOverlayBorderGuardrailTest {
                 containerColor = recessedColors.surface,
                 borderColor = recessedColors.border,
             ),
+            // 10. WorldMapCanvasAndTiles floating HUD overlays (standard outline + semantic error)
+            OverlayStyleCase(
+                name = "WorldMapCanvasAndTiles.hudOverlay(outline)",
+                containerColor = bannerSurface,
+                borderColor = cs.outlineVariant,
+            ),
+            OverlayStyleCase(
+                name = "WorldMapCanvasAndTiles.map_search_error",
+                containerColor = bannerSurface,
+                borderColor = cs.error,
+            ),
         )
     }
 
@@ -545,13 +556,28 @@ class ViewportOverlayBorderGuardrailTest {
                 borderColor = null,
                 checkTokens = listOf("contentColor"),
             ),
+            // 13. WorldMapCanvasAndTiles floating HUD overlays (standard outline + semantic error)
+            FrostedOverlayContrastCase(
+                name = "WorldMapCanvasAndTiles.hudOverlay(outline)",
+                containerColor = hudSurface,
+                rawContentColor = cs.onSurface,
+                borderColor = cs.outlineVariant,
+                checkTokens = listOf("contentColor", "primary", "onSurface", "onSurfaceVariant"),
+            ),
+            FrostedOverlayContrastCase(
+                name = "WorldMapCanvasAndTiles.map_search_error",
+                containerColor = hudSurface,
+                rawContentColor = cs.onSurface,
+                borderColor = cs.error,
+                checkTokens = listOf("error"),
+            ),
         )
     }
 
     private fun runFrostedOverlayContrastSweep(highContrast: Boolean) {
         val textFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
         val uiFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
-        val frostedPacks = LayoutPacks.ALL.filter { it.look.surface == SurfaceTreatment.FROSTED }
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
         assertTrue("Expected at least LayoutPacks.LIQUID_GLASS in frosted layout packs", LayoutPacks.LIQUID_GLASS in frostedPacks)
 
         val failures = mutableListOf<String>()

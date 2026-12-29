@@ -49,6 +49,8 @@ import app.linkpoint.viewer.ui.components.resolveThemedDropdownSelectorBorder
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerColors
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceChildTonalTier
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
@@ -1171,6 +1173,113 @@ class TonalBorderlessSurfaceContractTest {
     }
 
     @Test
+    fun themedInlineStatusBannerTonalFillsSeparateFromSurfaceContainerLowAndMeetContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(CardStyle.TONAL, m3Pack.look.card)
+
+        val failures = mutableListOf<String>()
+        val opaqueTones = setOf(
+            StatusBadgeTone.WARNING,
+            StatusBadgeTone.POSITIVE,
+            StatusBadgeTone.NEUTRAL,
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val expectedTextFloor = ColorContrast.textFloor(highContrast)
+            val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, m3Pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, m3Pack, highContrast = highContrast)
+                val look = LookResolver.resolve(m3Pack, cs, extra, palette.effects, highContrast = highContrast)
+
+                val stylesByTone = StatusBadgeTone.entries.associateWith { tone ->
+                    resolveThemedInlineStatusBannerStyle(
+                        tone = tone,
+                        look = look,
+                        colorScheme = cs,
+                        linkpointColors = extra,
+                    )
+                }
+
+                for ((tone, style) in stylesByTone) {
+                    val tag = "${palette.key}(hc=$highContrast)/$tone"
+                    assertEquals("$tag must keep TILE role", ThemedSurfaceRole.TILE, style.role)
+                    if (style.containerColor == cs.surfaceContainerLow) {
+                        failures += "$tag containerColor must differ from surfaceContainerLow"
+                    }
+                    if (tone in opaqueTones) {
+                        assertEquals(
+                            "$tag tonal containerColor must remain opaque",
+                            1.0f,
+                            style.containerColor.alpha,
+                            0.001f,
+                        )
+                    }
+
+                    val surfaceStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = style.role,
+                        shape = style.shape,
+                        containerColor = style.containerColor,
+                        borderColor = style.borderColor,
+                    )
+                    if (!highContrast) {
+                        assertNull("$tag must omit borderColor at normal contrast", style.borderColor)
+                        assertNull("$tag ThemedSurface border must be null at normal contrast", surfaceStyle.border)
+                        assertEquals("$tag tonal elevation must be 0.dp", 0.dp, surfaceStyle.tonalElevation)
+                        assertEquals("$tag shadow elevation must be 0.dp", 0.dp, surfaceStyle.shadowElevation)
+                    } else {
+                        assertNotNull("$tag must restore borderColor in high contrast", style.borderColor)
+                        assertNotNull("$tag ThemedSurface border must be restored in high contrast", surfaceStyle.border)
+                    }
+
+                    val effectiveBackgrounds = if (style.containerColor.alpha < 1f) {
+                        listOf(
+                            ColorContrast.compositeOver(style.containerColor, cs.surfaceContainerLow),
+                            ColorContrast.compositeOver(style.containerColor, cs.surface),
+                        )
+                    } else {
+                        listOf(style.containerColor.copy(alpha = 1f))
+                    }
+                    val minTextRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.contentColor, bg)
+                    }
+                    val minIconRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.iconTint, bg)
+                    }
+                    if (minTextRatio < expectedTextFloor) {
+                        failures += "$tag text=${"%.2f".format(minTextRatio)} < ${"%.2f".format(expectedTextFloor)}"
+                    }
+                    if (minIconRatio < expectedChromeFloor) {
+                        failures += "$tag icon=${"%.2f".format(minIconRatio)} < ${"%.2f".format(expectedChromeFloor)}"
+                    }
+                }
+
+                val warningFill = stylesByTone.getValue(StatusBadgeTone.WARNING).containerColor
+                val positiveFill = stylesByTone.getValue(StatusBadgeTone.POSITIVE).containerColor
+                val neutralFill = stylesByTone.getValue(StatusBadgeTone.NEUTRAL).containerColor
+                if (warningFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from NEUTRAL"
+                }
+                if (positiveFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) POSITIVE fill must differ from NEUTRAL"
+                }
+                if (!highContrast && warningFill == positiveFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from POSITIVE"
+                }
+            }
+        }
+
+        assertTrue(
+            "Tonal inline status banner contract failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun centralizedTonalSuppressionRemovesCallerBordersAcrossRolesWhilePreservingOptOutsViewportOverlaysAndHighContrast() {
         val palette = Palettes.ALL.first()
         val m3Pack = LayoutPacks.M3_EXPRESSIVE
@@ -2025,7 +2134,7 @@ class TonalBorderlessSurfaceContractTest {
                 containerColor = normalStyle.containerColor,
                 colorScheme = cs,
             )
-            val dangerContainer = cs.themedSubtleContainerTint(ContainerTone.ERROR)
+            val dangerContainer = cs.subtleContainerTint(ContainerTone.ERROR)
             val (dangerStyle, dangerPolicy) = resolveThemedSurfacePolicy(
                 look = resolved,
                 colorScheme = cs,
@@ -2252,6 +2361,242 @@ class TonalBorderlessSurfaceContractTest {
                         dangerCountBadge.contentColor,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun tonalCardsStepInwardInsideHighHostsAndStayDistinctFromHostAndControls() {
+        val typography = Typography()
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val baseContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.BASE,
+                    )
+                    val lowContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.LOW,
+                    )
+                    val highParentContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val standardParentContainer = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+
+                    assertEquals("$tag BASE canvas card must remain look.cardSurface", resolved.cardSurface, baseContainer)
+                    assertEquals("$tag LOW parent card must remain look.cardSurface", resolved.cardSurface, lowContainer)
+
+                    val (highStyle, highPolicy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.CARD,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val highCardPolicy = resolveThemedCardSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val (nestedStyle, nestedPolicy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.CARD,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+
+                    if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                        assertEquals("$tag tonal BASE card must be surfaceContainerHigh", cs.surfaceContainerHigh, baseContainer)
+                        assertEquals("$tag tonal HIGH-parent card must step to surfaceContainer", cs.surfaceContainer, highParentContainer)
+                        assertEquals("$tag tonal HIGH-parent surface style must step to surfaceContainer", cs.surfaceContainer, highStyle.containerColor)
+                        assertEquals("$tag tonal HIGH-parent card policy must step to surfaceContainer", cs.surfaceContainer, highCardPolicy.surfaceColor)
+                        assertNull("$tag tonal HIGH-parent card must stay borderless", highPolicy.surfaceBorder)
+                        assertNull("$tag tonal HIGH-parent card policy must stay borderless", highCardPolicy.surfaceBorder)
+                        assertEquals("$tag tonal HIGH-parent card tonalElevation must stay 0.dp", 0.dp, highCardPolicy.tonalElevation)
+
+                        assertEquals("$tag tonal STANDARD-parent card must step to surfaceContainerLow", cs.surfaceContainerLow, standardParentContainer)
+                        assertEquals("$tag tonal STANDARD-parent surface style must step to surfaceContainerLow", cs.surfaceContainerLow, nestedStyle.containerColor)
+                        assertNull("$tag tonal STANDARD-parent card must stay borderless", nestedPolicy.surfaceBorder)
+
+                        val modalTokens = modalChromeTokens(
+                            pack = pack,
+                            accentColor = cs.primary,
+                            colorScheme = cs,
+                            typography = typography,
+                            extra = extra,
+                            resolvedLook = resolved,
+                        )
+                        val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+                        val accordionHeaderBg = resolveThemedAccordionHeaderContainerColor(
+                            look = resolved,
+                            colorScheme = cs,
+                            isDanger = false,
+                        )
+
+                        if (cs.surfaceContainer != cs.surfaceContainerHigh) {
+                            assertNotEquals("$tag stepped card must differ from modal host", modalTokens.opaqueSurfaceRef, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from panel host", resolved.panelSurface.copy(alpha = 1f), highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from floater host", activeFloater.windowSurface, highParentContainer)
+                        }
+                        if (cs.surfaceContainer != cs.surfaceContainerHighest) {
+                            assertNotEquals("$tag stepped card must differ from inactive chips", resolved.chipInactiveContainer, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from text inputs", resolved.inputContainer, highParentContainer)
+                            assertNotEquals("$tag stepped card must differ from accordion headers", accordionHeaderBg, highParentContainer)
+                        }
+                        if (cs.surfaceContainerLow != cs.surfaceContainer) {
+                            assertNotEquals("$tag nested card-in-card must differ from parent card", highParentContainer, standardParentContainer)
+                        }
+
+                        assertEquals(
+                            "$tag BASE card child tier must be HIGH",
+                            TonalSurfaceTier.HIGH,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, baseContainer, TonalSurfaceTier.BASE),
+                        )
+                        assertEquals(
+                            "$tag HIGH-parent card child tier must be STANDARD",
+                            TonalSurfaceTier.STANDARD,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, highParentContainer, TonalSurfaceTier.HIGH),
+                        )
+                        assertEquals(
+                            "$tag STANDARD-parent card child tier must be LOW",
+                            TonalSurfaceTier.LOW,
+                            resolveThemedSurfaceChildTonalTier(resolved, cs, ThemedSurfaceRole.CARD, null, standardParentContainer, TonalSurfaceTier.STANDARD),
+                        )
+
+                        val steppedRatio = ColorContrast.contrastRatio(highStyle.contentColor, highStyle.containerColor)
+                        assertTrue(
+                            "$tag stepped surfaceContainer content contrast ${"%.2f".format(steppedRatio)} must meet textFloor ${resolved.textFloor}",
+                            steppedRatio >= resolved.textFloor - 0.01,
+                        )
+                        val nestedRatio = ColorContrast.contrastRatio(nestedStyle.contentColor, nestedStyle.containerColor)
+                        assertTrue(
+                            "$tag nested surfaceContainerLow content contrast ${"%.2f".format(nestedRatio)} must meet textFloor ${resolved.textFloor}",
+                            nestedRatio >= resolved.textFloor - 0.01,
+                        )
+                    } else {
+                        assertEquals("$tag non-tonal or HC HIGH-parent card must keep look.cardSurface", resolved.cardSurface, highParentContainer)
+                        assertEquals("$tag non-tonal or HC STANDARD-parent card must keep look.cardSurface", resolved.cardSurface, standardParentContainer)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tonalParentTierPreservesExplicitSemanticContainersAndNonCardRoles() {
+        val tonalPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.TONAL }
+        assertTrue("Expected at least one CardStyle.TONAL pack", tonalPacks.isNotEmpty())
+        val palette = Palettes.ALL.first()
+        for (pack in tonalPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra, highContrast = false)
+            val semanticColors = listOf(
+                "errorContainer" to cs.errorContainer,
+                "primaryContainer" to cs.primaryContainer,
+                "secondaryContainer" to cs.secondaryContainer,
+                "tertiaryContainer" to cs.tertiaryContainer,
+            )
+            for ((name, semanticColor) in semanticColors) {
+                for (tier in listOf(TonalSurfaceTier.HIGH, TonalSurfaceTier.STANDARD)) {
+                    val actual = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = semanticColor,
+                        parentTonalTier = tier,
+                    )
+                    assertEquals(
+                        "${pack.key}/$name/$tier must preserve explicit semantic containerColor",
+                        semanticColor,
+                        actual,
+                    )
+                }
+            }
+
+            val nonCardRoles = listOf(
+                ThemedSurfaceRole.TILE to resolved.tileSurface,
+                ThemedSurfaceRole.BADGE to resolved.sectionSurface,
+                ThemedSurfaceRole.PANEL to resolved.panelSurface,
+                ThemedSurfaceRole.VIEWPORT_OVERLAY to resolved.viewportOverlaySurface,
+            )
+            for ((role, expected) in nonCardRoles) {
+                val actual = resolveThemedSurfaceContainerColor(
+                    look = resolved,
+                    colorScheme = cs,
+                    role = role,
+                    containerColor = null,
+                    parentTonalTier = TonalSurfaceTier.HIGH,
+                )
+                assertEquals(
+                    "${pack.key}/$role must not step under parentTonalTier=HIGH",
+                    expected,
+                    actual,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tonalModalPanelAndFloaterHostsResolveToHighTonalSurfaceTier() {
+        val typography = Typography()
+        val tonalPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.TONAL }
+        for (palette in Palettes.ALL) {
+            for (pack in tonalPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val tag = "${palette.key}/${pack.key}"
+
+                val modalTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+                assertEquals(
+                    "$tag modal host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(modalTokens.opaqueSurfaceRef, cs),
+                )
+                assertEquals(
+                    "$tag tool panel host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(resolved.panelSurface, cs),
+                )
+                assertEquals(
+                    "$tag floater window host must resolve to TonalSurfaceTier.HIGH",
+                    TonalSurfaceTier.HIGH,
+                    resolveTonalSurfaceTier(activeFloater.windowSurface, cs),
+                )
             }
         }
     }

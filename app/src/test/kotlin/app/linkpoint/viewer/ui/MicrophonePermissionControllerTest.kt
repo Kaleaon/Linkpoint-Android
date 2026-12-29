@@ -3,18 +3,25 @@ package app.linkpoint.viewer.ui
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -43,6 +50,31 @@ class MicrophonePermissionControllerTest {
     private class FakeLifecycleOwner : LifecycleOwner {
         val registry = LifecycleRegistry(this)
         override val lifecycle: Lifecycle get() = registry
+    }
+
+    private class DeferredPermissionRegistry : ActivityResultRegistry() {
+        var lastRequestCode: Int? = null
+        var lastRequestedPermission: String? = null
+        var launchCount: Int = 0
+
+        override fun <I, O> onLaunch(
+            requestCode: Int,
+            contract: ActivityResultContract<I, O>,
+            input: I,
+            options: ActivityOptionsCompat?,
+        ) {
+            launchCount++
+            lastRequestCode = requestCode
+            lastRequestedPermission = input as? String
+        }
+    }
+
+    private class MutableRegistryOwner(
+        initialRegistry: DeferredPermissionRegistry,
+    ) : ActivityResultRegistryOwner {
+        var currentRegistry: DeferredPermissionRegistry = initialRegistry
+        override val activityResultRegistry: ActivityResultRegistry
+            get() = currentRegistry
     }
 
     @Test
@@ -76,15 +108,14 @@ class MicrophonePermissionControllerTest {
                         onResult(true)
                     },
                     openSettings = { error("Should not open Settings when OS prompt is granted") },
+                    onGranted = { grantedCount++ },
+                    onDenied = { deniedCount++ },
                 )
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -133,15 +164,14 @@ class MicrophonePermissionControllerTest {
                         onResult(false)
                     },
                     openSettings = { true },
+                    onGranted = { grantedCount++ },
+                    onDenied = { deniedCount++ },
                 )
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -177,15 +207,14 @@ class MicrophonePermissionControllerTest {
                         onResult(false)
                     },
                     openSettings = { true },
+                    onGranted = { grantedCount++ },
+                    onDenied = { deniedCount++ },
                 )
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -235,16 +264,15 @@ class MicrophonePermissionControllerTest {
                             settingsOpened++
                             true
                         },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -300,16 +328,15 @@ class MicrophonePermissionControllerTest {
                         shouldShowRationale = { false },
                         launchPermissionRequest = { onResult -> onResult(false) },
                         openSettings = { true },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -337,7 +364,7 @@ class MicrophonePermissionControllerTest {
     }
 
     @Test
-    fun `leaving composition clears pending continuation`() {
+    fun `leaving composition detaches lifecycle observer so unmounted caller does not fire`() {
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
@@ -358,6 +385,7 @@ class MicrophonePermissionControllerTest {
                             shouldShowRationale = { false },
                             launchPermissionRequest = { onResult -> onResult(false) },
                             openSettings = { true },
+                            onGranted = { grantedCount++ },
                         )
                     }
                 }
@@ -365,7 +393,7 @@ class MicrophonePermissionControllerTest {
         }
 
         composeRule.runOnIdle {
-            requester!!.request(onGranted = { grantedCount++ })
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -443,13 +471,14 @@ class MicrophonePermissionControllerTest {
                             settingsOpened++
                             true
                         },
+                        onGranted = { grantedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(onGranted = { grantedCount++ })
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -501,16 +530,15 @@ class MicrophonePermissionControllerTest {
                             settingsOpened++
                             true
                         },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -609,6 +637,8 @@ class MicrophonePermissionControllerTest {
                             settingsOpened++
                             true
                         },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
@@ -616,10 +646,7 @@ class MicrophonePermissionControllerTest {
 
         // 1. First denial (rationale becomes true): invokes onDenied without recovery dialog.
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
             shouldShowRationale = true
             pendingRuntimeResult!!.invoke(false)
         }
@@ -634,10 +661,7 @@ class MicrophonePermissionControllerTest {
         // 2. Permanent denial (OS callback returns denied with rationale false): launches prompt first, then shows recovery dialog.
         composeRule.runOnIdle {
             shouldShowRationale = false
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
             pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
@@ -658,10 +682,7 @@ class MicrophonePermissionControllerTest {
 
         // 3. Re-request -> OS callback returns denied without rationale -> Open Settings -> return on ON_RESUME without granting: invokes onDenied and clears pending request.
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
             pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
@@ -683,10 +704,7 @@ class MicrophonePermissionControllerTest {
 
         // 4. Re-request -> OS callback returns denied without rationale -> Open Settings -> grant CAMERA -> ON_RESUME auto-continues.
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
             pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
@@ -727,16 +745,15 @@ class MicrophonePermissionControllerTest {
                         shouldShowRationale = { false },
                         launchPermissionRequest = { onResult -> onResult(false) },
                         openSettings = { true },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -784,16 +801,15 @@ class MicrophonePermissionControllerTest {
                         shouldShowRationale = { false },
                         launchPermissionRequest = { onResult -> onResult(false) },
                         openSettings = { true },
+                        onGranted = { grantedCount++ },
+                        onDenied = { deniedCount++ },
                     )
                 }
             }
         }
 
         composeRule.runOnIdle {
-            requester!!.request(
-                onGranted = { grantedCount++ },
-                onDenied = { deniedCount++ },
-            )
+            requester!!.request()
         }
         composeRule.waitForIdle()
 
@@ -829,5 +845,393 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, grantedCount)
+    }
+
+    @Test
+    fun `ActivityResultContracts RECORD_AUDIO grant survives Activity recreation and dispatches saved action key once`() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val initialRegistry = DeferredPermissionRegistry()
+        val registryOwner = MutableRegistryOwner(initialRegistry)
+        var lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        val grantedKeys = mutableListOf<String>()
+        val deniedKeys = mutableListOf<String>()
+        var requester: MicrophonePermissionRequester? = null
+
+        restorationTester.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberMicrophonePermissionRequester(
+                        reason = MicrophonePermissionReason.VOICE,
+                        hasRequestedPermission = { false },
+                        markPermissionRequested = {},
+                        checkPermissionOverride = { false },
+                        shouldShowRationaleOverride = { false },
+                        openSettingsOverride = { true },
+                        onGranted = { key -> grantedKeys.add(key) },
+                        onDenied = { key -> deniedKeys.add(key) },
+                    )
+                }
+            }
+        }
+
+        // Launch real ActivityResultContracts.RequestPermission(RECORD_AUDIO) with a custom action key.
+        composeRule.runOnIdle {
+            requester!!.request("rejoin_with_microphone")
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, initialRegistry.launchCount)
+        assertEquals(Manifest.permission.RECORD_AUDIO, initialRegistry.lastRequestedPermission)
+        val requestCode = requireNotNull(initialRegistry.lastRequestCode)
+
+        // Emulate Activity recreation while GrantPermissionsActivity is still open:
+        // save/restore ActivityResultRegistry state and recreate composition with a fresh lifecycle owner.
+        val savedRegistryState = Bundle()
+        initialRegistry.onSaveInstanceState(savedRegistryState)
+        val restoredRegistry = DeferredPermissionRegistry().apply {
+            onRestoreInstanceState(savedRegistryState)
+        }
+        registryOwner.currentRegistry = restoredRegistry
+        lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.STARTED
+        }
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        assertTrue(grantedKeys.isEmpty())
+        assertTrue(deniedKeys.isEmpty())
+
+        // OS delivers grant to the recreated ActivityResultRegistry.
+        composeRule.runOnIdle {
+            val _ = restoredRegistry.dispatchResult(requestCode, true)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("rejoin_with_microphone"), grantedKeys)
+        assertTrue(deniedKeys.isEmpty())
+
+        // Resuming the recreated Activity after result delivery must not fire again.
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("rejoin_with_microphone"), grantedKeys)
+    }
+
+    @Test
+    fun `ActivityResultContracts CAMERA grant survives Activity recreation with multi-action key`() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val initialRegistry = DeferredPermissionRegistry()
+        val registryOwner = MutableRegistryOwner(initialRegistry)
+        var lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        val grantedKeys = mutableListOf<String>()
+        val deniedKeys = mutableListOf<String>()
+        var requester: CameraPermissionRequester? = null
+
+        restorationTester.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequesterWithOverrides(
+                        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+                        hasRequestedPermission = { false },
+                        markPermissionRequested = {},
+                        checkPermissionOverride = { false },
+                        shouldShowRationaleOverride = { false },
+                        openSettingsOverride = { true },
+                        onGranted = { key -> grantedKeys.add(key) },
+                        onDenied = { key -> deniedKeys.add(key) },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request("scan_pbr_material")
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, initialRegistry.launchCount)
+        assertEquals(Manifest.permission.CAMERA, initialRegistry.lastRequestedPermission)
+        val requestCode = requireNotNull(initialRegistry.lastRequestCode)
+
+        val savedRegistryState = Bundle()
+        initialRegistry.onSaveInstanceState(savedRegistryState)
+        val restoredRegistry = DeferredPermissionRegistry().apply {
+            onRestoreInstanceState(savedRegistryState)
+        }
+        registryOwner.currentRegistry = restoredRegistry
+        lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.STARTED
+        }
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            val _ = restoredRegistry.dispatchResult(requestCode, true)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("scan_pbr_material"), grantedKeys)
+        assertTrue(deniedKeys.isEmpty())
+    }
+
+    @Test
+    fun `recovery dialog survives Activity recreation with matching copy and cancel invokes re-bound onDenied`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val restorationTester = StateRestorationTester(composeRule)
+        val initialRegistry = DeferredPermissionRegistry()
+        val registryOwner = MutableRegistryOwner(initialRegistry)
+        var lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        val grantedKeys = mutableListOf<String>()
+        val deniedKeys = mutableListOf<String>()
+        var requester: CameraPermissionRequester? = null
+
+        restorationTester.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequesterWithOverrides(
+                        reason = CameraPermissionReason.POSE_CAPTURE,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermissionOverride = { false },
+                        shouldShowRationaleOverride = { false },
+                        openSettingsOverride = { true },
+                        onGranted = { key -> grantedKeys.add(key) },
+                        onDenied = { key -> deniedKeys.add(key) },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request()
+        }
+        composeRule.waitForIdle()
+        val requestCode = requireNotNull(initialRegistry.lastRequestCode)
+
+        // Permanent denial opens the recovery dialog.
+        composeRule.runOnIdle {
+            val _ = initialRegistry.dispatchResult(requestCode, false)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+
+        // Rotate / recreate Activity while the recovery dialog is visible.
+        lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+        assertTrue(grantedKeys.isEmpty())
+        assertTrue(deniedKeys.isEmpty())
+
+        // Tapping Cancel invokes the re-bound onDenied fallback once and clears saved state.
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertTrue(grantedKeys.isEmpty())
+        assertEquals(listOf(RuntimePermissionRequester.DEFAULT_ACTION_KEY), deniedKeys)
+    }
+
+    @Test
+    fun `returning from App Settings after Activity recreation runs onGranted when granted`() {
+        assertSettingsReturnAfterRecreation(grantedInSettings = true)
+    }
+
+    @Test
+    fun `returning from App Settings after Activity recreation runs onDenied when still off`() {
+        assertSettingsReturnAfterRecreation(grantedInSettings = false)
+    }
+
+    private fun assertSettingsReturnAfterRecreation(grantedInSettings: Boolean) {
+        val restorationTester = StateRestorationTester(composeRule)
+        val initialRegistry = DeferredPermissionRegistry()
+        val registryOwner = MutableRegistryOwner(initialRegistry)
+        var lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        var hasMic = false
+        var settingsOpened = 0
+        val grantedKeys = mutableListOf<String>()
+        val deniedKeys = mutableListOf<String>()
+        var requester: MicrophonePermissionRequester? = null
+
+        restorationTester.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberMicrophonePermissionRequester(
+                        reason = MicrophonePermissionReason.DICTATION,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermissionOverride = { hasMic },
+                        shouldShowRationaleOverride = { false },
+                        openSettingsOverride = {
+                            settingsOpened++
+                            true
+                        },
+                        onGranted = { key -> grantedKeys.add(key) },
+                        onDenied = { key -> deniedKeys.add(key) },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request("dictate")
+        }
+        composeRule.waitForIdle()
+        val requestCode = requireNotNull(initialRegistry.lastRequestCode)
+
+        composeRule.runOnIdle {
+            val _ = initialRegistry.dispatchResult(requestCode, false)
+        }
+        composeRule.waitForIdle()
+
+        // Tap Open Settings and pause while user is in ACTION_APPLICATION_DETAILS_SETTINGS.
+        val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, settingsOpened)
+
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+
+        // Emulate Activity recreation while in Settings (restored at STARTED before ON_RESUME).
+        hasMic = grantedInSettings
+        lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.STARTED
+        }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        assertTrue(grantedKeys.isEmpty())
+        assertTrue(deniedKeys.isEmpty())
+
+        // User navigates back from Settings -> ON_RESUME triggers pending action once.
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        if (grantedInSettings) {
+            assertEquals(listOf("dictate"), grantedKeys)
+            assertTrue(deniedKeys.isEmpty())
+        } else {
+            assertTrue(grantedKeys.isEmpty())
+            assertEquals(listOf("dictate"), deniedKeys)
+        }
+
+        // Subsequent ON_PAUSE -> ON_RESUME must not re-fire.
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasMic = true
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        if (grantedInSettings) {
+            assertEquals(listOf("dictate"), grantedKeys)
+            assertTrue(deniedKeys.isEmpty())
+        } else {
+            assertTrue(grantedKeys.isEmpty())
+            assertEquals(listOf("dictate"), deniedKeys)
+        }
+    }
+
+    @Test
+    fun `dismissRecovery clears saved action key across Activity recreation so later ON_RESUME does not fire`() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val initialRegistry = DeferredPermissionRegistry()
+        val registryOwner = MutableRegistryOwner(initialRegistry)
+        var lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        var hasCamera = false
+        val grantedKeys = mutableListOf<String>()
+        val deniedKeys = mutableListOf<String>()
+        var requester: CameraPermissionRequester? = null
+
+        restorationTester.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequesterWithOverrides(
+                        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermissionOverride = { hasCamera },
+                        shouldShowRationaleOverride = { false },
+                        openSettingsOverride = { true },
+                        onGranted = { key -> grantedKeys.add(key) },
+                        onDenied = { key -> deniedKeys.add(key) },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request("eyedropper")
+        }
+        composeRule.waitForIdle()
+        val requestCode = requireNotNull(initialRegistry.lastRequestCode)
+
+        composeRule.runOnIdle {
+            val _ = initialRegistry.dispatchResult(requestCode, false)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+
+        // Explicitly dismiss recovery and recreate Activity; later permission grant on ON_RESUME must not fire.
+        composeRule.runOnIdle {
+            requester!!.dismissRecovery()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+
+        hasCamera = true
+        lifecycleOwner = FakeLifecycleOwner().apply {
+            registry.currentState = Lifecycle.State.STARTED
+        }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(grantedKeys.isEmpty())
+        assertTrue(deniedKeys.isEmpty())
     }
 }
