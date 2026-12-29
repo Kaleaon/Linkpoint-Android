@@ -200,7 +200,7 @@ enum class DockedToolHostPlacement {
     /** Compact phone (`< 600.dp`): bottom-center docked sheet with 3 vertical detents. */
     BOTTOM_SHEET,
 
-    /** Tablet / wide viewport (`>= 600.dp`): `340.dp` trailing side drawer leaving the 3D center unobstructed. */
+    /** Tablet / wide viewport (`>= 600.dp`): trailing side drawer (`340.dp` standard or up to `720.dp` creative studio) leaving the 3D center unobstructed. */
     TRAILING_SIDE_DRAWER,
 }
 
@@ -214,16 +214,19 @@ data class DockedToolHostLayout(
     val topClearanceDp: Dp,
     val trailingReservedWidthDp: Dp,
     val isShortViewport: Boolean,
+    val widthTier: DockedToolHostWidthTier = DockedToolHostWidthTier.STANDARD_DRAWER,
 )
 
 /**
  * Computes responsive placement, size, and trailing clearance for `world_docked_tool_host`:
  * - Compact phones (`< HUD_COMPACT_PHONE_MAX_WIDTH` / `600.dp`): bottom-center sheet capped at
  *   [HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH] (`560.dp`) and `56%` expanded viewport height.
- * - Tablets and wide viewports (`>= 600.dp`): `340.dp` trailing side drawer docked cleanly below
- *   the top-end HUD control bar, preserving full vertical scrollable height on short landscape
- *   viewports (`< 480.dp`) and exposing [DockedToolHostLayout.trailingReservedWidthDp] so other
- *   HUD slots clear the panel without overlap.
+ * - Tablets and wide viewports (`>= 600.dp`): trailing side drawer docked cleanly below
+ *   the top-end HUD control bar, sized at [drawerWidth] (`340.dp`) for [DockedToolHostWidthTier.STANDARD_DRAWER]
+ *   (or when [preferCompactWidth] is active, e.g. peek-collapsed) and scaling smoothly from
+ *   `384.dp`–`460.dp` on medium tablets (`600.dp..839.dp`) up to `720.dp` on wide tablets/desktops
+ *   (`>= 840.dp`) for [DockedToolHostWidthTier.CREATIVE_STUDIO] while preserving a live 3D viewport
+ *   clearance floor and foldable hinge-safe pane clamping.
  */
 fun computeDockedToolHostLayout(
     viewportWidthDp: Dp,
@@ -233,6 +236,8 @@ fun computeDockedToolHostLayout(
     extraHorizontalPadding: Dp = 0.dp,
     extraBottomPadding: Dp = 0.dp,
     expandedFullWidth: Boolean = false,
+    widthTier: DockedToolHostWidthTier = DockedToolHostWidthTier.STANDARD_DRAWER,
+    preferCompactWidth: Boolean = false,
     drawerWidth: Dp = HUD_DOCKED_SIDE_DRAWER_WIDTH,
     bottomSheetMaxWidth: Dp = HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH,
     edgeMargin: Dp = HUD_DOCKED_SIDE_DRAWER_MARGIN,
@@ -275,6 +280,7 @@ fun computeDockedToolHostLayout(
             topClearanceDp = edgeMargin,
             trailingReservedWidthDp = 0.dp,
             isShortViewport = isShortViewport,
+            widthTier = widthTier,
         )
     }
 
@@ -291,17 +297,33 @@ fun computeDockedToolHostLayout(
     }
     val bottomMargin = edgeMargin + extraBottomPadding
     val horizontalEdge = edgeMargin + extraHorizontalPadding
+    val reservedOverhead = horizontalEdge + gutter
+    val targetDrawerWidth = resolveDockedTrailingDrawerTargetWidthDp(
+        viewportWidthDp = viewportWidthDp,
+        widthTier = widthTier,
+        preferCompactWidth = preferCompactWidth,
+        standardDrawerWidth = drawerWidth,
+    )
+    val maxUnclampedWidth = (viewportWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp)
     val width = if (foldableSafePanes.isBookConstrained) {
         val paneAvailableWidth = (foldableSafePanes.bottomPaneWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp)
         if (expandedFullWidth) {
             paneAvailableWidth
         } else {
-            drawerWidth.coerceAtMost(paneAvailableWidth)
+            targetDrawerWidth.coerceAtMost(paneAvailableWidth)
         }
     } else if (expandedFullWidth) {
-        (viewportWidthDp - horizontalEdge * 2).coerceAtLeast(drawerWidth)
+        maxUnclampedWidth.coerceAtLeast(drawerWidth)
+    } else if (widthTier == DockedToolHostWidthTier.CREATIVE_STUDIO && !preferCompactWidth) {
+        val liveViewportFloor = if (viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH) {
+            HUD_DOCKED_CREATIVE_STUDIO_WIDE_LIVE_VIEWPORT_FLOOR
+        } else {
+            HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR
+        }
+        val liveViewportBudget = (viewportWidthDp - liveViewportFloor - reservedOverhead).coerceAtLeast(0.dp)
+        minOf(targetDrawerWidth, liveViewportBudget, maxUnclampedWidth)
     } else {
-        drawerWidth.coerceAtMost((viewportWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp))
+        targetDrawerWidth.coerceAtMost(maxUnclampedWidth)
     }
     val effectiveHeightDp = if (foldableSafePanes.isTabletopConstrained) {
         foldableSafePanes.bottomPaneHeightDp.coerceAtLeast(0.dp)
@@ -318,7 +340,7 @@ fun computeDockedToolHostLayout(
     } else {
         560.dp
     }
-    val rawTrailingReserved = width + horizontalEdge + gutter
+    val rawTrailingReserved = width + reservedOverhead
     val trailingReserved = if (foldableSafePanes.isBookConstrained) {
         minOf(rawTrailingReserved, foldableSafePanes.bottomPaneWidthDp.coerceAtLeast(0.dp))
     } else {
@@ -331,7 +353,32 @@ fun computeDockedToolHostLayout(
         topClearanceDp = topClearance,
         trailingReservedWidthDp = trailingReserved,
         isShortViewport = isShortViewport,
+        widthTier = widthTier,
     )
+}
+
+private fun resolveDockedTrailingDrawerTargetWidthDp(
+    viewportWidthDp: Dp,
+    widthTier: DockedToolHostWidthTier,
+    preferCompactWidth: Boolean,
+    standardDrawerWidth: Dp,
+): Dp {
+    if (widthTier != DockedToolHostWidthTier.CREATIVE_STUDIO || preferCompactWidth) {
+        return standardDrawerWidth
+    }
+    return if (viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH) {
+        (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_WIDE_WIDTH_FRACTION)
+            .coerceIn(
+                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
+                HUD_DOCKED_CREATIVE_STUDIO_MAX_WIDTH,
+            )
+    } else {
+        (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_WIDTH_FRACTION)
+            .coerceIn(
+                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MIN_WIDTH,
+                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
+            )
+    }
 }
 
 /**

@@ -1148,6 +1148,11 @@ class ShellErgonomicsAndA11yContractTest {
                 "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
         )
         assertTrue(
+            "PressEditorialShell must combine state.look.controlBorderWidth into chromeRuleWidth",
+            Regex("""val\s+chromeRuleWidth\s*=\s*maxOf\([\s\S]*?state\.look\.controlBorderWidth[\s\S]*?\)""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
             "PressEditorialShell compact active tab icon must use cs.primary tint",
             Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
                 .find(pressBody) != null,
@@ -1512,6 +1517,70 @@ class ShellErgonomicsAndA11yContractTest {
                     fadeColor = frostedCs.surfaceContainerHigh,
                     glassEnabled = true,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
+        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
+
+        val pivotNavBarMatch = Regex(
+            """shell_metro_pivot[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.background\b[\s\S]*?bottomBar\s*=""",
+        ).find(metroBody)
+        assertTrue(
+            "MetroPivotShell shell_metro_pivot AdaptiveCompactNavBar must pass overflowFadeColor = cs.background",
+            pivotNavBarMatch != null,
+        )
+
+        val appBarNavBarMatch = Regex(
+            """bottomBar\s*=[\s\S]*?shell_metro_appbar[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.surfaceContainerLow\b""",
+        ).find(metroBody)
+        assertTrue(
+            "MetroPivotShell shell_metro_appbar AdaptiveCompactNavBar must pass overflowFadeColor = cs.surfaceContainerLow",
+            appBarNavBarMatch != null,
+        )
+
+        // Behavioral verification across all Metro palettes and all 64 palettes paired with LayoutPacks.METRO.
+        val metroPaletteKeys = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        for (key in metroPaletteKeys) {
+            val palette = Palettes.byKey(key)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            assertEquals(
+                "Expected Metro palette '$key' background to be pure black",
+                Color(0xFF000000),
+                cs.background,
+            )
+        }
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+            val look = LookResolver.resolve(LayoutPacks.METRO, cs, extra)
+
+            val pivotChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = look.surfaceTreatment,
+                fadeColor = cs.background,
+                glassEnabled = true,
+            )
+            assertTrue(
+                "${palette.key}: Metro pivot overflow chevron must satisfy WCAG_AA_CHROME against cs.background",
+                ColorContrast.contrastRatio(pivotChevronTint, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val appBarChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = look.surfaceTreatment,
+                fadeColor = cs.surfaceContainerLow,
+                glassEnabled = true,
+            )
+            assertTrue(
+                "${palette.key}: Metro compact app bar overflow chevron must satisfy WCAG_AA_CHROME against cs.surfaceContainerLow",
+                ColorContrast.contrastRatio(appBarChevronTint, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

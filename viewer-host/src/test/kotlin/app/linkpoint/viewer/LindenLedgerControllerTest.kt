@@ -7,11 +7,13 @@ import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,8 +110,11 @@ class LindenLedgerControllerTest {
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
 
-        // Switch back to Account A and verify hydration restores Account A's persisted record & guardrails
+        // Switch back to Account A: bindAccount stays lazy until ensureHydrated() is requested
         controller.bindAccount(accountA)
+        controllerScope.advanceUntilIdle()
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
         assertEquals("Vendor A", controller.ledgerEntries.value.first().targetName)
@@ -169,6 +174,7 @@ class LindenLedgerControllerTest {
 
         // Start hydration, then reset before hydration completes so in-flight job is canceled.
         controller.bindAccount(accountA)
+        controller.ensureHydrated()
         assertEquals(guardrailsA, controller.spendGuardrails.value)
         controller.reset()
         controllerScope.advanceUntilIdle()
@@ -199,8 +205,9 @@ class LindenLedgerControllerTest {
         assertTrue(controller.ledgerEntries.value.isEmpty())
         assertEquals(LindenSpendGuardrailConfig(), controller.spendGuardrails.value)
 
-        // Re-binding later still restores durable history and guardrails cleanly.
+        // Re-binding later still restores durable history and guardrails cleanly once hydrated.
         controller.bindAccount(accountA)
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(2, controller.ledgerEntries.value.size)
         assertEquals(guardrailsA, controller.spendGuardrails.value)
@@ -253,6 +260,7 @@ class LindenLedgerControllerTest {
 
         // Active account on deleted custom grid is evicted from memory and disk, canceling in-flight hydration.
         controller.bindAccount(accountCustom)
+        controller.ensureHydrated()
         controller.clearGrid(customGridKey)
         assertTrue(controller.ledgerEntries.value.isEmpty())
         assertTrue(controller.currentSessionNoticeIds.value.isEmpty())
@@ -265,6 +273,7 @@ class LindenLedgerControllerTest {
 
         // Deleting an unrelated custom grid keeps Agni's active in-memory state intact.
         controller.bindAccount(accountAgni)
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
         assertEquals(agniGuardrails, controller.spendGuardrails.value)
@@ -338,5 +347,73 @@ class LindenLedgerControllerTest {
 
         controllerScope.advanceUntilIdle()
         assertTrue(store.loadAll(accountB).isEmpty())
+    }
+
+    @Test
+    fun clearAccountAndAwaitAndClearGridAndAwaitDeleteDiskBeforeReturningOnDelayedDispatcher() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controllerScope = TestScope(dispatcher)
+        val root = tempFolder.newFolder("controller_clear_await")
+        val store = LindenLedgerStore(root)
+        val customGridKey = "craft-grid-abcdef0123456789"
+        val accountCustom = canonicalAccount(customGridKey, '7')
+        val accountAgni = canonicalAccount("agni", '8')
+
+        val controller = LindenLedgerController(
+            store = store,
+            loadGuardrails = { LindenSpendGuardrailConfig() },
+            saveGuardrails = { _, _ -> },
+            scope = controllerScope,
+            ioDispatcher = dispatcher,
+        )
+
+        val notice = PaymentNotice(
+            id = 1L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.randomUUID(),
+            targetName = "Delayed Vendor",
+            isResident = false,
+            amount = 100,
+            timestampMs = 1_700_000_400_000L,
+        )
+
+        controller.bindAccount(accountAgni)
+        controller.onSessionNoticesChanged(accountAgni, listOf(notice))
+        controllerScope.advanceUntilIdle()
+        assertTrue(store.perGridBytesOnDisk().containsKey("agni"))
+
+        var accountClearReturned = false
+        val accountJob = launch {
+            controller.clearAccountAndAwait(accountAgni)
+            accountClearReturned = true
+        }
+        // Before dispatcher runs, clearAccountAndAwait has not returned yet.
+        assertFalse(accountClearReturned)
+        advanceUntilIdle()
+        accountJob.join()
+        assertTrue(accountClearReturned)
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        assertTrue(store.loadAll(accountAgni).isEmpty())
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+
+        // Now verify clearGridAndAwait on custom grid.
+        controller.bindAccount(accountCustom)
+        controller.onSessionNoticesChanged(accountCustom, listOf(notice.copy(id = 2L)))
+        controllerScope.advanceUntilIdle()
+        assertTrue(store.perGridBytesOnDisk().containsKey(customGridKey))
+
+        var gridClearReturned = false
+        val gridJob = launch {
+            controller.clearGridAndAwait(customGridKey)
+            gridClearReturned = true
+        }
+        assertFalse(gridClearReturned)
+        advanceUntilIdle()
+        gridJob.join()
+        assertTrue(gridClearReturned)
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        assertTrue(store.loadAll(accountCustom).isEmpty())
+        assertFalse(store.perGridBytesOnDisk().containsKey(customGridKey))
     }
 }

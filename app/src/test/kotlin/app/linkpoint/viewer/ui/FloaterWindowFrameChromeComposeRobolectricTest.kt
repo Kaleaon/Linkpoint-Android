@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -60,6 +62,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
@@ -86,10 +89,13 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1742,6 +1748,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
         var capturedRootView: View? = null
+        var capturedDensity: Density? = null
 
         composeRule.setContent {
             LinkpointTheme(
@@ -1749,6 +1756,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 layout = LayoutPacks.RULE_RAIL,
             ) {
                 capturedRootView = LocalView.current
+                capturedDensity = LocalDensity.current
                 capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
                     isActive = isFocused,
                     isShaded = isShaded,
@@ -1777,6 +1785,9 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
 
         val rootView = requireNotNull(capturedRootView)
+        val density = requireNotNull(capturedDensity)
+        var focusedExpandedCorners: List<Int>? = null
+        var unfocusedExpandedCorners: List<Int>? = null
         for ((focusedState, shadedState) in listOf(
             true to false,
             false to false,
@@ -1795,6 +1806,35 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_states").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("floater_titlebar_art_deco_states").assertIsDisplayed()
 
+            val frameSamples = captureArtDecoFramePixelSamples(
+                rootView = rootView,
+                tag = "floater_art_deco_frame_art_deco_states",
+                density = density,
+                shaded = shadedState,
+            )
+            val stateLabel = "focused=$focusedState, shaded=$shadedState"
+            frameSamples.cornerPixels.forEachIndexed { index, pixel ->
+                assertNotEquals(
+                    "Art Deco stepped corner bracket #$index ($stateLabel) must differ from interior surface fill",
+                    frameSamples.interiorFill,
+                    pixel,
+                )
+            }
+            frameSamples.perimeterPixels.forEachIndexed { index, pixel ->
+                assertNotEquals(
+                    "Art Deco outer perimeter edge #$index ($stateLabel) must differ from interior surface fill",
+                    frameSamples.interiorFill,
+                    pixel,
+                )
+            }
+            if (!shadedState) {
+                if (focusedState) {
+                    focusedExpandedCorners = frameSamples.cornerPixels
+                } else {
+                    unfocusedExpandedCorners = frameSamples.cornerPixels
+                }
+            }
+
             if (shadedState) {
                 composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertDoesNotExist()
                 composeRule.onNodeWithTag("floater_body_art_deco_states").assertDoesNotExist()
@@ -1804,15 +1844,23 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
                 // Expanded titlebar must not paint a duplicate 2dp bottom rule above ArtDecoRuleHeaderDivider.
                 val titlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_art_deco_states")
-                val midX = titlebarBitmap.width / 2
-                val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
-                assertEquals(
-                    "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
-                    chrome.titleBarBackground.toArgb(),
-                    bottomPx,
-                )
+                try {
+                    val midX = titlebarBitmap.width / 2
+                    val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
+                    assertEquals(
+                        "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
+                        chrome.titleBarBackground.toArgb(),
+                        bottomPx,
+                    )
+                } finally {
+                    titlebarBitmap.recycle()
+                }
             }
         }
+        assertTrue(
+            "Focused expanded Art Deco corner brackets must differ from unfocused expanded state",
+            requireNotNull(focusedExpandedCorners) != requireNotNull(unfocusedExpandedCorners),
+        )
     }
 
     @Test
@@ -3608,6 +3656,119 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun resolveShadedFloaterOuterHeightDp_includesSharpBevelInsetsAcrossAllPackFamilies() {
+        val palette = Palettes.byKey("win95_classic")
+        val genericSharpBevel = LayoutPacks.POLISHED.copy(
+            key = "sharp_bevel_custom",
+            cornerSmall = 0.dp,
+            cornerMedium = 0.dp,
+            look = LayoutPacks.POLISHED.look.copy(card = CardStyle.BEVEL),
+        )
+        val cases = listOf(
+            LayoutPacks.WIN95 to 8.dp,
+            LayoutPacks.WINAMP to 2.5.dp,
+            genericSharpBevel to 4.dp,
+            LayoutPacks.POLISHED to 0.dp,
+            LayoutPacks.SKEUOMORPH to 0.dp,
+            LayoutPacks.MAC_AQUA to 0.dp,
+        )
+        for ((layout, expectedDelta) in cases) {
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout),
+                extra = buildLinkpointExtraColors(palette, layout),
+            )
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+            val expectedBase = maxOf(chrome.titleBarHeight, look.densityTokens.minTouchTarget)
+            val actualOuter = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
+            assertEquals(
+                "${layout.key} shaded outer height delta mismatch",
+                (expectedBase + expectedDelta).value,
+                actualOuter.value,
+                0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun shadedFloaterClampingMatchesRenderedOuterHeightAcrossSharpBevelAndStandardPacks() {
+        val viewportHeight = 800
+        val packConfigs = listOf(
+            LayoutPacks.WIN95 to "win95_classic",
+            LayoutPacks.WINAMP to "ink",
+            LayoutPacks.POLISHED to "ink",
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var capturedOuterHeightDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    val outerHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
+                    capturedOuterHeightDp = outerHeightDp
+                    val clampedRect = LayoutPackStateController.enforceFloaterRect(
+                        rect = LpRect(20, viewportHeight, 380, 220),
+                        viewport = LpViewport(1280, viewportHeight),
+                        shaded = true,
+                        headerHeightDp = outerHeightDp.value.roundToInt().coerceAtLeast(1),
+                    )
+                    Box(modifier = Modifier.size(width = 1280.dp, height = viewportHeight.dp)) {
+                        FloaterWindowFrame(
+                            panelId = "shaded_bottom_clamp",
+                            title = "Inventory",
+                            rect = clampedRect,
+                            viewport = LpViewport(1280, viewportHeight),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((layout, paletteKey) in packConfigs) {
+            composeRule.runOnIdle {
+                activeLayout = layout
+                activePaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val outerBounds = composeRule.onNodeWithTag("desktop_floater_shaded_bottom_clamp")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val renderedHeight = (outerBounds.bottom - outerBounds.top).value
+            assertEquals(
+                "${layout.key} shaded rendered outer height must match resolveShadedFloaterOuterHeightDp",
+                capturedOuterHeightDp.value,
+                renderedHeight,
+                0.5f,
+            )
+            assertEquals(
+                "${layout.key} bottom-clamped shaded floater must sit flush at viewport bottom",
+                viewportHeight.toFloat(),
+                outerBounds.bottom.value,
+                0.5f,
+            )
+        }
+    }
+
+    @Test
     fun sharpBevelFloatersInsetTitlebarAndBodyWithoutStackedTitlebarBevelAcrossWin95AndWinamp() {
         val packConfigs = listOf(
             Triple(LayoutPacks.WIN95, "win95_classic", 4.dp),
@@ -3855,6 +4016,179 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun beveledFloaterResizeHandlesSuppressFlatInteractiveBordersWhileFlatThemesKeepThem() {
+        data class ThemeExpectation(
+            val layout: app.linkpoint.viewer.theme.LayoutPack,
+            val paletteKey: String,
+            val expectFlatBorder: Boolean,
+        )
+
+        val cases = listOf(
+            ThemeExpectation(LayoutPacks.WIN95, "win95_classic", expectFlatBorder = false),
+            ThemeExpectation(LayoutPacks.WINAMP, "ink", expectFlatBorder = false),
+            ThemeExpectation(LayoutPacks.SKEUOMORPH, "midcentury", expectFlatBorder = false),
+            ThemeExpectation(LayoutPacks.POLISHED, "ink", expectFlatBorder = true),
+        )
+        var activeLayout by mutableStateOf(cases.first().layout)
+        var activePaletteKey by mutableStateOf(cases.first().paletteKey)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 220))
+        var capturedStateTokens: ThemedControlStateTokens? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    capturedStateTokens = rememberThemedControlStateTokens()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF202428)),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "resize_border_guard",
+                            title = "Inventory",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { updated -> floaterRect = updated },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Resize Border Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        fun maxChannelDelta(a: Int, b: Int): Int {
+            val dr = kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b))
+            val dg = kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b))
+            val db = kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
+            return maxOf(dr, dg, db)
+        }
+
+        val handleSpecs = listOf(
+            "floater_resize_right_resize_border_guard" to Offset(64f, 0f),
+            "floater_resize_resize_border_guard" to Offset(48f, 48f),
+        )
+
+        for (case in cases) {
+            composeRule.runOnIdle {
+                activeLayout = case.layout
+                activePaletteKey = case.paletteKey
+                floaterRect = LpRect(40, 40, 380, 220)
+            }
+            composeRule.waitForIdle()
+            val stateTokens = requireNotNull(capturedStateTokens)
+
+            for ((handleTag, dragDelta) in handleSpecs) {
+                val handleNode = composeRule.onNodeWithTag(handleTag, useUnmergedTree = true)
+                val idleBitmap = captureNodeBitmap(rootView, handleTag)
+                val sampleX = if (handleTag.startsWith("floater_resize_right_")) {
+                    idleBitmap.width - 1
+                } else {
+                    idleBitmap.width / 2
+                }
+                val sampleY = if (handleTag.startsWith("floater_resize_right_")) {
+                    idleBitmap.height / 2
+                } else {
+                    idleBitmap.height - 1
+                }
+                val idleEdgePx = idleBitmap.getPixel(sampleX, sampleY)
+
+                // Hover: verify overlay is attached with expected drawBorder flag and rendered edge pixel.
+                val _ = handleNode.performMouseInput { enter(center) }
+                composeRule.waitForIdle()
+                val hoverDrawBorderFlags = collectInteractiveOverlayDrawBorderFlags(handleNode.fetchSemanticsNode())
+                assertEquals(
+                    "${case.layout.key} $handleTag hover must attach one interactive state overlay",
+                    1,
+                    hoverDrawBorderFlags.size,
+                )
+                assertEquals(
+                    "${case.layout.key} $handleTag hover drawBorder mismatch",
+                    case.expectFlatBorder,
+                    hoverDrawBorderFlags.single(),
+                )
+                val hoveredBitmap = captureNodeBitmap(rootView, handleTag)
+                val hoveredEdgePx = hoveredBitmap.getPixel(sampleX, sampleY)
+                val expectedOverlayOnlyArgb = stateTokens.hoveredSurfaceOverlayColor
+                    .compositeOver(Color(idleEdgePx))
+                    .toArgb()
+                val hoverDeltaFromOverlayOnly = maxChannelDelta(hoveredEdgePx, expectedOverlayOnlyArgb)
+                if (case.expectFlatBorder) {
+                    assertTrue(
+                        "${case.layout.key} $handleTag hover must stroke flat border over handle edge (delta=$hoverDeltaFromOverlayOnly)",
+                        hoverDeltaFromOverlayOnly > 10,
+                    )
+                } else {
+                    assertTrue(
+                        "${case.layout.key} $handleTag hover must not stroke flat border over handle edge (delta=$hoverDeltaFromOverlayOnly)",
+                        hoverDeltaFromOverlayOnly <= 3,
+                    )
+                }
+                val _ = handleNode.performMouseInput { exit() }
+                composeRule.waitForIdle()
+
+                // Active resize drag: verify overlay is attached with expected drawBorder flag.
+                val _ = handleNode.performTouchInput {
+                    down(center)
+                    moveBy(dragDelta)
+                }
+                composeRule.waitForIdle()
+                val dragDrawBorderFlags = collectInteractiveOverlayDrawBorderFlags(handleNode.fetchSemanticsNode())
+                assertEquals(
+                    "${case.layout.key} $handleTag resize drag must attach one interactive state overlay",
+                    1,
+                    dragDrawBorderFlags.size,
+                )
+                assertEquals(
+                    "${case.layout.key} $handleTag resize drag drawBorder mismatch",
+                    case.expectFlatBorder,
+                    dragDrawBorderFlags.single(),
+                )
+                val _ = handleNode.performTouchInput { up() }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    private fun collectInteractiveOverlayDrawBorderFlags(
+        hostNode: SemanticsNode,
+    ): List<Boolean?> = hostNode.layoutInfo.getModifierInfo().mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" }
+            ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) capturedDrawBorder else null
+    }
+
+    @Test
     fun sharpBevelFloaterAccountsForFrameInsetInCaptionCollapseAndPreservesSkeuomorphRoundedBevel() {
         val palette = Palettes.byKey("win95_classic")
         val win95Look = LookResolver.resolve(
@@ -4015,5 +4349,65 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private data class ArtDecoFramePixelSamples(
+        val topLeftCorner: Int,
+        val topRightCorner: Int,
+        val bottomLeftCorner: Int,
+        val bottomRightCorner: Int,
+        val topPerimeter: Int,
+        val bottomPerimeter: Int,
+        val leftPerimeter: Int,
+        val rightPerimeter: Int,
+        val interiorFill: Int,
+    ) {
+        val cornerPixels: List<Int>
+            get() = listOf(topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner)
+
+        val perimeterPixels: List<Int>
+            get() = listOf(topPerimeter, bottomPerimeter, leftPerimeter, rightPerimeter)
+    }
+
+    private fun captureArtDecoFramePixelSamples(
+        rootView: View,
+        tag: String,
+        density: Density,
+        shaded: Boolean,
+    ): ArtDecoFramePixelSamples {
+        val bitmap = captureNodeBitmap(rootView, tag)
+        return try {
+            with(density) {
+                val w = bitmap.width.toFloat()
+                val h = bitmap.height.toFloat()
+                val bracketPx = 1.5.dp.toPx().coerceIn(1f, 2.dp.toPx())
+                val halfBracket = bracketPx / 2f
+                val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)
+                val outerLen = 10.dp.toPx().coerceAtMost(maxCornerSpan)
+                val insetPx = 3.dp.toPx().coerceAtMost(maxCornerSpan * 0.45f)
+                val armOffset = (halfBracket + minOf(outerLen * 0.5f, insetPx.coerceAtLeast(1f)))
+                    .roundToInt()
+                    .coerceIn(1, (bitmap.width / 2 - 1).coerceAtLeast(1))
+                val topEdgeY = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.height - 1)
+                val bottomEdgeY = (bitmap.height - 1 - topEdgeY).coerceIn(0, bitmap.height - 1)
+                val leftEdgeX = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.width - 1)
+                val rightEdgeX = (bitmap.width - 1 - leftEdgeX).coerceIn(0, bitmap.width - 1)
+                val interiorY = if (shaded) bitmap.height / 2 else (bitmap.height * 3) / 4
+
+                ArtDecoFramePixelSamples(
+                    topLeftCorner = bitmap.getPixel(armOffset, topEdgeY),
+                    topRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, topEdgeY),
+                    bottomLeftCorner = bitmap.getPixel(armOffset, bottomEdgeY),
+                    bottomRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, bottomEdgeY),
+                    topPerimeter = bitmap.getPixel(bitmap.width / 2, topEdgeY),
+                    bottomPerimeter = bitmap.getPixel(bitmap.width / 2, bottomEdgeY),
+                    leftPerimeter = bitmap.getPixel(leftEdgeX, bitmap.height / 2),
+                    rightPerimeter = bitmap.getPixel(rightEdgeX, bitmap.height / 2),
+                    interiorFill = bitmap.getPixel(bitmap.width / 2, interiorY),
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 }

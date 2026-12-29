@@ -939,6 +939,199 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun activeWorldToolClassifiesCreativeStudioWidthTierSeparatelyFromStandardHudDrawers() {
+        val creativeTools = setOf(
+            ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.BODY_SHAPE,
+            ActiveWorldTool.EEP_EDITOR,
+            ActiveWorldTool.OUTFITS,
+        )
+        for (tool in creativeTools) {
+            assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, tool.presentationMode)
+            assertEquals(
+                "$tool must use CREATIVE_STUDIO width tier",
+                DockedToolHostWidthTier.CREATIVE_STUDIO,
+                tool.dockedWidthTier,
+            )
+        }
+        val standardHudDrawers = listOf(
+            ActiveWorldTool.QUICK_PREFS,
+            ActiveWorldTool.AO,
+            ActiveWorldTool.PHOTOTOOLS,
+            ActiveWorldTool.POSER,
+            ActiveWorldTool.PLACES,
+            ActiveWorldTool.ANIMATION_EXPLORER,
+            ActiveWorldTool.TERRAIN_SCULPT,
+            ActiveWorldTool.SCRIPT_DEBUG,
+        )
+        for (tool in standardHudDrawers) {
+            assertEquals(
+                "$tool must remain on STANDARD_DRAWER width tier",
+                DockedToolHostWidthTier.STANDARD_DRAWER,
+                tool.dockedWidthTier,
+            )
+        }
+    }
+
+    @Test
+    fun computeDockedToolHostLayoutScalesCreativeStudioAcrossTabletAndDesktopTiersWithLiveViewportFloor() {
+        // Phone (< 600.dp): creative editors remain on BOTTOM_SHEET with zero trailing reserve.
+        val phoneCreative = computeDockedToolHostLayout(
+            viewportWidthDp = 412.dp,
+            viewportHeightDp = 915.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertEquals(DockedToolHostPlacement.BOTTOM_SHEET, phoneCreative.placement)
+        assertEquals(388.dp, phoneCreative.widthDp)
+        assertEquals(0.dp, phoneCreative.trailingReservedWidthDp)
+        assertEquals(DockedToolHostWidthTier.CREATIVE_STUDIO, phoneCreative.widthTier)
+
+        // Medium tablets (600.dp..839.dp): scale between 384.dp and 460.dp so OutfitLookbookSheet
+        // clears its 320.dp two-column inner width floor while preserving a live 3D viewport floor.
+        val medium600 = computeDockedToolHostLayout(
+            viewportWidthDp = 600.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, medium600.placement)
+        assertEquals(384.dp, medium600.widthDp)
+        assertEquals(404.dp, medium600.trailingReservedWidthDp)
+        assertTrue(
+            "600.dp medium tablet must preserve >= ${HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR} live viewport",
+            600.dp - medium600.trailingReservedWidthDp >= HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR,
+        )
+
+        val medium700 = computeDockedToolHostLayout(
+            viewportWidthDp = 700.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertTrue(
+            "700.dp medium tablet width (${medium700.widthDp}) must be in 384.dp..460.dp",
+            medium700.widthDp in HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MIN_WIDTH..HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
+        )
+        assertTrue(
+            "700.dp medium tablet inner content width (${medium700.widthDp - 32.dp}) must clear 320.dp two-column floor",
+            medium700.widthDp - 32.dp >= 320.dp,
+        )
+
+        // Wide tablets & desktop (>= 840.dp): scale smoothly up to 720.dp ceiling without discontinuities.
+        val widthsToCheck = listOf(600.dp, 700.dp, 839.dp, 840.dp, 1024.dp, 1280.dp, 1440.dp, 1600.dp)
+        var prevWidth = 0.dp
+        var prevLiveSpan = 0.dp
+        for (vw in widthsToCheck) {
+            val layout = computeDockedToolHostLayout(
+                viewportWidthDp = vw,
+                viewportHeightDp = 800.dp,
+                hudTopClearance = 66.dp,
+                widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+            )
+            assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, layout.placement)
+            assertTrue("Creative studio width (${layout.widthDp}) must grow monotonically at $vw", layout.widthDp >= prevWidth)
+            assertTrue("Creative studio width (${layout.widthDp}) must not exceed 720.dp at $vw", layout.widthDp <= HUD_DOCKED_CREATIVE_STUDIO_MAX_WIDTH)
+            val liveSpan = vw - layout.trailingReservedWidthDp
+            assertTrue("Live 3D viewport span ($liveSpan) must grow monotonically at $vw", liveSpan >= prevLiveSpan)
+            val expectedFloor = if (vw >= HUD_DESKTOP_MIN_WIDTH) {
+                HUD_DOCKED_CREATIVE_STUDIO_WIDE_LIVE_VIEWPORT_FLOOR
+            } else {
+                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR
+            }
+            assertTrue("Live 3D viewport span ($liveSpan) must respect floor ($expectedFloor) at $vw", liveSpan >= expectedFloor)
+            prevWidth = layout.widthDp
+            prevLiveSpan = liveSpan
+        }
+
+        // Acceptance criterion: 1280.dp tablet renders at 640.dp..720.dp with >= 500.dp unobstructed live viewport.
+        val tablet1280 = computeDockedToolHostLayout(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertTrue(
+            "1280.dp creative studio width (${tablet1280.widthDp}) must be in 640.dp..720.dp",
+            tablet1280.widthDp in 640.dp..720.dp,
+        )
+        assertTrue(
+            "1280.dp creative studio must leave >= 500.dp unobstructed live 3D viewport (got ${1280.dp - tablet1280.trailingReservedWidthDp})",
+            1280.dp - tablet1280.trailingReservedWidthDp >= 500.dp,
+        )
+
+        // Desktop ceiling: 1440.dp caps cleanly at 720.dp.
+        val desktop1440 = computeDockedToolHostLayout(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertEquals(HUD_DOCKED_CREATIVE_STUDIO_MAX_WIDTH, desktop1440.widthDp)
+
+        // Compact/peek override shrinks creative studio back to 340.dp so user can inspect full 3D scene.
+        val peekCompact1280 = computeDockedToolHostLayout(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+            preferCompactWidth = true,
+        )
+        assertEquals(HUD_DOCKED_SIDE_DRAWER_WIDTH, peekCompact1280.widthDp)
+        assertEquals(360.dp, peekCompact1280.trailingReservedWidthDp)
+
+        // Surrounding HUD slots clear the wider creative-studio trailing panel without overlap or collapse.
+        val topStartWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = 1280.dp,
+            topStartEndPadding = tablet1280.trailingReservedWidthDp,
+        )
+        assertTrue("Top-start available width ($topStartWidth) must stay usable", topStartWidth >= HUD_PERF_OVERLAY_MIN_WIDTH)
+        assertTrue(
+            "Top-start overlay must clear creative studio trailing panel",
+            8.dp + topStartWidth <= 1280.dp - tablet1280.trailingReservedWidthDp,
+        )
+        val bannerLayout = computeTopBannerSlotLayout(
+            viewportWidthDp = 1280.dp,
+            minimapVisible = false,
+            minimapWidthDp = 0.dp,
+            trailingOcclusionWidthDp = tablet1280.trailingReservedWidthDp,
+        )
+        assertEquals(tablet1280.trailingReservedWidthDp, bannerLayout.endPaddingDp)
+        assertTrue("Top banner must retain usable clear span", bannerLayout.maxWidthDp >= HUD_TOP_BANNER_MIN_CLEAR_SPAN)
+        val cameraHudPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            hudBottomClearance = 62.dp,
+            trailingDrawerClearance = tablet1280.trailingReservedWidthDp,
+        )
+        assertEquals(tablet1280.trailingReservedWidthDp, cameraHudPlacement.panelEndPaddingDp)
+        val macroBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            bottomPaddingDp = 62.dp,
+            trailingDrawerClearance = tablet1280.trailingReservedWidthDp,
+        )
+        assertTrue(
+            "Macro strip right (${macroBounds.right}) must clear creative studio trailing panel (${1280f - tablet1280.trailingReservedWidthDp.value})",
+            macroBounds.right <= 1280f - tablet1280.trailingReservedWidthDp.value + 0.5f,
+        )
+
+        // Large extra horizontal padding clamps studio width while preserving the live viewport floor.
+        val padded600 = computeDockedToolHostLayout(
+            viewportWidthDp = 600.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+            extraHorizontalPadding = 40.dp,
+            widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+        )
+        assertTrue(
+            "Extra horizontal padding must still preserve live viewport floor on 600.dp",
+            600.dp - padded600.trailingReservedWidthDp >= HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR,
+        )
+    }
+
+    @Test
     fun computeDockedToolHostLayoutPreservesScrollableHeightOnShortLandscapeViewportsAndBannerClearance() {
         // Landscape phone: wide (>= 600.dp) but short (< 480.dp), with tall Top-Start perf overlay (186.dp).
         val landscape = computeDockedToolHostLayout(
@@ -3385,6 +3578,383 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun computeMinimapAndBannerClearanceUsesScaleAwareAndMultiRowFallbacksPreMeasurement() {
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 78.dp
+        val scale140 = 1.4f
+
+        // 1. 1.4x scaled movement pad on trailing edge (D-pad, joystick, and auto-hidden reveal button).
+        val (_, expectedDpadFallback140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val dpadScaledClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = false,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            movementPadScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedDpadFallback140 + HUD_SLOT_VERTICAL_GUTTER,
+            dpadScaledClearance.bottomReservedForMinimap,
+        )
+
+        val (_, expectedRevealFallback140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val autoHiddenScaledClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = false,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            movementPadScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedRevealFallback140 + HUD_SLOT_VERTICAL_GUTTER,
+            autoHiddenScaledClearance.bottomReservedForMinimap,
+        )
+
+        // 2. 1.4x scaled action cluster on trailing edge with multi-row flying + worn HUD state.
+        val expectedFlyingWornActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = false,
+            postureExpanded = false,
+            actionClusterScale = scale140,
+        )
+        assertTrue(
+            "Multi-row scaled action fallback ($expectedFlyingWornActionHeight) must exceed legacy 48.dp",
+            expectedFlyingWornActionHeight > 48.dp,
+        )
+        val flyingWornClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedFlyingWornActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            flyingWornClearance.bottomReservedForMinimap,
+        )
+
+        // 3. hudAdjustActive + worn HUD on narrow stack adds extra pan/adjust rows.
+        val expectedHudAdjustActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = true,
+            hudAdjustActive = true,
+            postureExpanded = false,
+            actionClusterScale = scale140,
+        )
+        val hudAdjustClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            hasWornHud = true,
+            hudAdjustActive = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedHudAdjustActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            hudAdjustClearance.bottomReservedForMinimap,
+        )
+
+        // 4. postureExpanded adds vertical/sit rows when provided.
+        val expectedPostureHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = false,
+            hudAdjustActive = false,
+            postureExpanded = true,
+            actionClusterScale = scale140,
+        )
+        val postureExpandedClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            postureExpanded = true,
+        )
+        assertEquals(
+            hudBottomClearance + expectedPostureHeight + HUD_SLOT_VERTICAL_GUTTER,
+            postureExpandedClearance.bottomReservedForMinimap,
+        )
+
+        // 5. Landscape phone collapses minimap to a pill when scaled multi-row action cluster leaves tight vertical room.
+        val landscapeClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 844.dp,
+            viewportMaxHeightDp = 390.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        val expectedLandscapeActionHeight = computeActionClusterFallbackHeightDp(
+            compactActionRows = false,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            actionClusterScale = scale140,
+        )
+        assertEquals(
+            hudBottomClearance + expectedLandscapeActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            landscapeClearance.bottomReservedForMinimap,
+        )
+        assertTrue(
+            "Tight landscape viewport with 1.4x flying+worn-HUD action cluster must collapse minimap to a pill",
+            landscapeClearance.minimapBudget.collapsedToPill,
+        )
+
+        // 6. OneHandedHudMode.RIGHT_THUMB at 0dp measured heights reserves both scaled pad + scaled multi-row action cluster.
+        val scaledJoystickDiameter = computeJoystickDiameter(
+            viewportWidthDp = 390.dp,
+            viewportHeightDp = 844.dp,
+            scale = scale140,
+        )
+        val (_, expectedRightThumbPad140) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = scaledJoystickDiameter,
+            isTabletViewport = false,
+            movementPadScale = scale140,
+        )
+        val expectedRightThumbAction140 = computeActionClusterFallbackHeightDp(
+            compactActionRows = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = true,
+            actionClusterScale = scale140,
+        )
+        val rightThumbScaledPreMeasure = computeMinimapAndBannerClearance(
+            viewportWidthDp = 390.dp,
+            viewportMaxHeightDp = 844.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = scaledJoystickDiameter,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+            movementPadScale = scale140,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+            hudAdjustActive = true,
+        )
+        val expectedRightThumbBottom = hudBottomClearance +
+            (expectedRightThumbPad140 + expectedRightThumbAction140 + HUD_SLOT_VERTICAL_GUTTER) +
+            HUD_SLOT_VERTICAL_GUTTER
+        assertEquals(
+            expectedRightThumbBottom.value,
+            rightThumbScaledPreMeasure.bottomReservedForMinimap.value,
+            0.01f,
+        )
+        val rightThumbMinimapBottom =
+            rightThumbScaledPreMeasure.minimapTopClearance + rightThumbScaledPreMeasure.minimapBudget.totalHeightDp
+        val rightThumbStackTop =
+            844.dp - hudBottomClearance - expectedRightThumbPad140 - expectedRightThumbAction140 - HUD_SLOT_VERTICAL_GUTTER
+        assertTrue(
+            "Pre-measurement RIGHT_THUMB minimap ($rightThumbMinimapBottom) must clear scaled thumb stack top ($rightThumbStackTop)",
+            rightThumbMinimapBottom <= rightThumbStackTop - HUD_SLOT_VERTICAL_GUTTER ||
+                rightThumbScaledPreMeasure.minimapBudget.collapsedToPill,
+        )
+
+        // 7. Measured post-layout height still wins via maxOf when larger than scaled fallback.
+        val largerMeasuredActionHeight = expectedFlyingWornActionHeight + 40.dp
+        val measuredWinsClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 412.dp,
+            viewportMaxHeightDp = 915.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = largerMeasuredActionHeight,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            actionClusterScale = scale140,
+            isFlying = true,
+            hasWornHud = true,
+        )
+        assertEquals(
+            hudBottomClearance + largerMeasuredActionHeight + HUD_SLOT_VERTICAL_GUTTER,
+            measuredWinsClearance.bottomReservedForMinimap,
+        )
+    }
+
+    @Test
     fun oneHandedDockedBottomCenterBandClearsStackedThumbDockAndUtilityRailAcrossPhones() {
         val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp, 412.dp to 915.dp)
         val hudBottomClearance = 78.dp
@@ -4449,6 +5019,13 @@ class WorldHudCoordinatorTest {
                     expandedFullWidth = true,
                     foldableSafePanes = panes,
                 )
+                val creativeStudio = computeDockedToolHostLayout(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    hudTopClearance = 66.dp,
+                    widthTier = DockedToolHostWidthTier.CREATIVE_STUDIO,
+                    foldableSafePanes = panes,
+                )
                 val maxAllowedInPane = panes.bottomPaneWidthDp - HUD_DOCKED_SIDE_DRAWER_MARGIN * 2
                 assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, standard.placement)
                 assertTrue(
@@ -4459,6 +5036,11 @@ class WorldHudCoordinatorTest {
                     "Expanded Places drawer ($widthDp $direction) width=${expandedPlaces.widthDp} must fit inside trailing pane ($maxAllowedInPane)",
                     expandedPlaces.widthDp <= maxAllowedInPane,
                 )
+                assertEquals(
+                    "Creative studio ($widthDp $direction) must clamp cleanly to bottomPaneWidthDp - horizontalEdge * 2 in BOOK posture",
+                    maxAllowedInPane,
+                    creativeStudio.widthDp,
+                )
                 assertTrue(
                     "trailingReservedWidthDp (${standard.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp}) so endEdgePadding never lands on the hinge",
                     standard.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
@@ -4466,6 +5048,10 @@ class WorldHudCoordinatorTest {
                 assertTrue(
                     "Expanded Places trailingReservedWidthDp (${expandedPlaces.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp})",
                     expandedPlaces.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
+                )
+                assertTrue(
+                    "Creative studio trailingReservedWidthDp (${creativeStudio.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp})",
+                    creativeStudio.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
                 )
             }
         }

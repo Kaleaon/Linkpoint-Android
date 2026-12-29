@@ -3,21 +3,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,35 +16,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -451,147 +428,5 @@ internal fun WorldWornHudSheet(
                 onClose = onDismiss,
             )
         }
-    }
-}
-
-@Composable
-internal fun WorldToolsTeleportHistoryPanel(
-    entries: List<TeleportHistoryEntry>,
-    canTeleport: Boolean,
-    rlvaBlocked: Boolean,
-    isOffline: Boolean,
-    onBack: () -> Unit,
-    onClose: () -> Unit,
-    onTeleport: (TeleportHistoryEntry) -> Unit,
-    onOpenFullHistory: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedToolPanel(
-        title = stringResource(R.string.world_tools_teleport_history_title),
-        accentColor = cs.primary,
-        onClose = onClose,
-        closeTestTag = "world_tools_close_button",
-        closeContentDescription = stringResource(R.string.world_tools_close_cd),
-        scrollableBody = true,
-        embeddedInSheet = true,
-        modifier = modifier.testTag("world_tools_teleport_history_panel"),
-    ) {
-        ThemedFlowActionRow(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = onBack,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_tools_teleport_history_back"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.world_tools_teleport_history_back))
-            }
-            ThemedButton(
-                onClick = onOpenFullHistory,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_tools_open_full_places_history"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.World.Compass,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.world_tools_teleport_history_open_full))
-            }
-        }
-
-        if (rlvaBlocked) {
-            Text(
-                text = stringResource(R.string.world_tools_teleport_history_rlva_blocked),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier.testTag("world_tools_teleport_history_rlva_notice"),
-            )
-        } else if (isOffline) {
-            Text(
-                text = stringResource(R.string.world_area_search_teleport_disconnected),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_tools_teleport_history_offline_notice"),
-            )
-        }
-
-        if (entries.isEmpty()) {
-            Text(
-                text = stringResource(R.string.world_places_empty_history),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                    .testTag("world_tools_teleport_history_empty"),
-            )
-        } else {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            Column(
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                for ((index, entry) in entries.withIndex()) {
-                    ThemedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("world_tools_teleport_history_row_$index"),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                            ) {
-                                Text(
-                                    text = entry.regionName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = entry.coordinatesLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                            ThemedButton(
-                                onClick = { onTeleport(entry) },
-                                enabled = canTeleport,
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_tools_teleport_history_go_$index"),
-                            ) {
-                                Text(stringResource(R.string.world_area_search_action_teleport))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
     }
 }

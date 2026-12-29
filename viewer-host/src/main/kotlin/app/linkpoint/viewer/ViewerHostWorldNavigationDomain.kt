@@ -60,6 +60,7 @@ interface ViewerHostWorldNavigationDomain {
     val joystickHorizontalMode: MutableStateFlow<app.linkpoint.viewer.data.JoystickHorizontalMode>
     val thumbstickPlacement: MutableStateFlow<app.linkpoint.viewer.data.ThumbstickPlacement>
     val hopItineraryStore: app.linkpoint.viewer.data.HopItineraryStore
+    val shoppingWishlistStore: app.linkpoint.viewer.data.ShoppingWishlistStore
     val hopItineraryController: HopItineraryController
     val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator
     val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?>
@@ -281,6 +282,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
         }
     private val incomingCallRingtone get() = runtime.incomingCallRingtone
     private val navigationRequestSeq get() = runtime.navigationRequestSeq
+    private val persistenceIoDispatcher get() = runtime.persistenceIoDispatcher
     private val prefs get() = runtime.prefs
     private val resourcesReleased get() = runtime.resourcesReleased
     private var retainedGrid get() = runtime.retainedGrid
@@ -440,6 +442,8 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
 
+    override val shoppingWishlistStore = ShoppingWishlistStore(app).also { runtime.shoppingWishlistStoreRef = it }
+
     override val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,
         activeGridScopeProvider = { with(host) { prefs.resolveGridScope(activeGridCacheKey.value) } },
@@ -473,6 +477,8 @@ internal class ViewerHostWorldNavigationDomainImpl(
             }
         },
         cancelActiveTeleport = { with(host) { session.cancelTeleportSession() } },
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
     )
 
     /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */

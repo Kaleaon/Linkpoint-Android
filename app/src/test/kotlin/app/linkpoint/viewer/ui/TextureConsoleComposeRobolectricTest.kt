@@ -287,9 +287,15 @@ class TextureConsoleComposeRobolectricTest {
         }
 
         val look = requireNotNull(observedLook)
-        assertEquals(CutCornerShape(4.dp), look.chipShape)
+        val expectedCyberpunkCompactChamfer = CutCornerShape(
+            topStart = 0.dp,
+            topEnd = 4.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 4.dp,
+        )
+        assertEquals(expectedCyberpunkCompactChamfer, look.chipShape)
         assertEquals(CutCornerShape(4.dp), look.progressTrackShape)
-        assertEquals(CutCornerShape(4.dp), look.badgeShape)
+        assertEquals(expectedCyberpunkCompactChamfer, look.badgeShape)
         assertTrue(look.highContrast)
         assertEquals(2.dp, look.controlBorderWidth)
 

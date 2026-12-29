@@ -10,6 +10,14 @@ import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.data.HopItineraryReducer
 import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.HopItineraryStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,7 +27,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HopItineraryStoreAndControllerTest {
 
     @get:Rule
@@ -690,5 +704,314 @@ class HopItineraryStoreAndControllerTest {
         assertFalse(controller.restoreStop(deletedStop))
         assertTrue(controller.state.value.itineraries.isEmpty())
         assertTrue(store.load(accountB).itineraries.isEmpty())
+    }
+
+    @Test
+    fun reducerReplaceAndStartItineraryReplacesCaseInsensitiveMatchCapsStopsAndActivates() {
+        val existingMatch = HopItinerary(
+            id = "old-buy",
+            name = "shopping buy tour",
+            stops = listOf(HopItineraryStop(id = "old-s1", title = "Old", regionName = "OldSim")),
+            createdAtMs = 100L,
+            updatedAtMs = 100L,
+        )
+        val unrelated = HopItinerary(
+            id = "other",
+            name = "Gallery Walk",
+            stops = emptyList(),
+            createdAtMs = 150L,
+            updatedAtMs = 150L,
+        )
+        val base = HopItinerarySnapshot(
+            itineraries = listOf(existingMatch, unrelated),
+            activeItineraryId = "old-buy",
+            activePaused = true,
+        )
+        val manyStops = (1..(HopItineraryReducer.MAX_STOPS_PER_ITINERARY + 5)).map { idx ->
+            HopItineraryStop(id = "s-$idx", title = "Stop $idx", regionName = "Region$idx")
+        }
+
+        val (next, created) = HopItineraryReducer.replaceAndStartItinerary(
+            snapshot = base,
+            name = "  Shopping Buy Tour  ",
+            stops = manyStops,
+            nowMs = 500L,
+            id = "new-buy",
+        )
+
+        assertEquals("new-buy", created.id)
+        assertEquals("Shopping Buy Tour", created.name)
+        assertEquals(HopItineraryReducer.MAX_STOPS_PER_ITINERARY, created.stops.size)
+        assertEquals(listOf("new-buy", "other"), next.itineraries.map { it.id })
+        assertEquals("new-buy", next.activeItineraryId)
+        assertFalse(next.activePaused)
+    }
+
+    @Test
+    fun controllerReplaceAndStartItineraryResetsHudAndActiveStopAndPersistsOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = CountingHopItineraryStore(tempFolder.newFolder("hop_replace_start"))
+        var now = 50_000L
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val scope = "agni_${"c".repeat(64)}"
+        controller.bindAccount(scope)
+        advanceUntilIdle()
+
+        val old = controller.createItinerary("shopping buy tour")
+        val _ = controller.addStop(
+            old.id,
+            HopItineraryStop(id = "cross-1", title = "OSGrid Plaza", regionName = "Wright Plaza", gridScope = "hg.osgrid.org:80"),
+        )
+        controller.startItinerary(old.id)
+        controller.toggleHudCollapsed()
+        assertTrue(controller.teleportToNextStop())
+        assertTrue(controller.state.value.hudCollapsed)
+        assertNotNull(controller.state.value.pendingCrossGridStop)
+        advanceUntilIdle()
+
+        store.resetCounts()
+        val replacement = controller.replaceAndStartItinerary(
+            name = "Shopping Buy Tour",
+            stops = listOf(
+                HopItineraryStop(id = "new-1", title = "Shop 1", regionName = "Fameshed", gridScope = "secondlife"),
+                HopItineraryStop(id = "new-2", title = "Shop 2", regionName = "Uber", gridScope = "secondlife"),
+            ),
+        )
+
+        assertEquals(0, store.saveCount.get())
+        assertEquals(replacement.id, controller.state.value.activeItineraryId)
+        assertFalse(controller.state.value.activePaused)
+        assertFalse(controller.state.value.hudCollapsed)
+        assertNull(controller.state.value.activeTargetStopId)
+        assertNull(controller.state.value.pendingCrossGridStop)
+        assertEquals(listOf(replacement.id), controller.state.value.itineraries.map { it.id })
+
+        advanceUntilIdle()
+        assertEquals(1, store.saveCount.get())
+        val persisted = store.load(scope)
+        assertEquals(replacement.id, persisted.activeItineraryId)
+        assertEquals(2, persisted.itineraries.single().stops.size)
+    }
+
+    @Test
+    fun asyncPersistenceRunsOffCallerThreadCoalescesSavesFlushesPreLoginToursAndDropsQueuedSavesOnClear() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = CountingHopItineraryStore(tempFolder.newFolder("hop_async_lifecycle"))
+        val accountScope = "agni_${"d".repeat(64)}"
+        var now = 60_000L
+
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+
+        // Stage a pre-login tour while unbound.
+        val staged = controller.importTourWithResult(
+            DecodedHopTour(
+                name = "Staged Pre-Login Tour",
+                stops = listOf(HopItineraryStop(id = "p1", title = "Pre Stop", regionName = "PreRegion")),
+            ),
+        )
+        assertTrue(staged.stagedForNextLogin)
+        assertEquals(0, store.saveCount.get())
+
+        // bindAccount dispatches load off caller thread; staged pre-login tour flushes on completion.
+        controller.bindAccount(accountScope)
+        assertEquals(0, store.loadCount.get())
+        assertEquals(0, store.saveCount.get())
+
+        advanceUntilIdle()
+        assertEquals(1, store.loadCount.get())
+        assertEquals(1, store.saveCount.get())
+        assertEquals(listOf("Staged Pre-Login Tour"), controller.state.value.itineraries.map { it.name })
+        assertEquals(listOf("Staged Pre-Login Tour"), store.load(accountScope).itineraries.map { it.name })
+
+        // Rapid mutations update state immediately and coalesce into a single background save.
+        store.resetCounts()
+        val tour = controller.createItinerary("Coalesced Tour")
+        val _ = controller.addStop(tour.id, HopItineraryStop(id = "s1", title = "Stop 1", regionName = "R1"))
+        val _ = controller.addStop(tour.id, HopItineraryStop(id = "s2", title = "Stop 2", regionName = "R2"))
+        controller.startItinerary(tour.id)
+        assertEquals(0, store.saveCount.get())
+        assertEquals(2, controller.state.value.activeItinerary!!.stops.size)
+
+        advanceUntilIdle()
+        assertEquals(1, store.saveCount.get())
+        assertEquals(2, store.load(accountScope).itineraries.first { it.id == tour.id }.stops.size)
+
+        // clearAccount drops queued saves before deleting on disk.
+        store.resetCounts()
+        controller.renameItinerary(tour.id, "Dropped Rename")
+        controller.clearAccount(accountScope)
+        assertEquals(0, store.saveCount.get())
+        assertEquals(0, store.clearAccountCount.get())
+        assertFalse(controller.isAccountBound)
+
+        advanceUntilIdle()
+        assertEquals(0, store.saveCount.get())
+        assertEquals(1, store.clearAccountCount.get())
+        assertTrue(store.load(accountScope).itineraries.isEmpty())
+
+        // clearGrid drops queued saves for that grid before purging on disk.
+        controller.bindAccount(accountScope)
+        advanceUntilIdle()
+        store.resetCounts()
+        val _ = controller.createItinerary("Dropped Grid Tour")
+        controller.clearGrid("agni")
+        assertEquals(0, store.saveCount.get())
+        assertEquals(0, store.clearGridCount.get())
+
+        advanceUntilIdle()
+        assertEquals(0, store.saveCount.get())
+        assertEquals(1, store.clearGridCount.get())
+        assertTrue(store.load(accountScope).itineraries.isEmpty())
+    }
+
+    @Test
+    fun asyncBindAccountIgnoresStaleHydrationAndDoesNotOverwriteLocalMutations() {
+        val accountA = "agni_${"e".repeat(64)}"
+        val accountB = "agni_${"f".repeat(64)}"
+        val dir = tempFolder.newFolder("hop_async_stale")
+        val seedStore = HopItineraryStore(dir)
+        seedStore.save(
+            accountA,
+            HopItinerarySnapshot(
+                itineraries = listOf(HopItinerary(id = "a1", name = "Account A Tour", stops = emptyList())),
+            ),
+        )
+        seedStore.save(
+            accountB,
+            HopItinerarySnapshot(
+                itineraries = listOf(HopItinerary(id = "b1", name = "Account B Disk Tour", stops = emptyList())),
+            ),
+        )
+
+        val loadAStarted = CountDownLatch(1)
+        val allowLoadAFinish = CountDownLatch(1)
+        val loadBStarted = CountDownLatch(1)
+        val allowLoadBFinish = CountDownLatch(1)
+        val loadBDone = CountDownLatch(1)
+        val callerThread = Thread.currentThread().name
+
+        val gatedStore = CountingHopItineraryStore(
+            storageDir = dir,
+            onLoad = { scope ->
+                if (scope == accountA) {
+                    loadAStarted.countDown()
+                    val _ = allowLoadAFinish.await(5, TimeUnit.SECONDS)
+                } else if (scope == accountB) {
+                    loadBStarted.countDown()
+                    val _ = allowLoadBFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+            onLoadFinished = { scope ->
+                if (scope == accountB) {
+                    loadBDone.countDown()
+                }
+            },
+        )
+
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "hop-io-test") }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val ioScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val controller = HopItineraryController(
+                store = gatedStore,
+                activeGridScopeProvider = { "agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+
+            controller.bindAccount(accountA)
+            controller.ensureHydrated()
+            assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
+
+            // Switch to account B while account A's hydration is still running.
+            controller.bindAccount(accountB)
+            controller.ensureHydrated()
+            allowLoadAFinish.countDown()
+
+            // Wait for load(B) to start, apply a local edit before it finishes, then release load(B).
+            assertTrue(loadBStarted.await(5, TimeUnit.SECONDS))
+            val localTour = controller.createItinerary("Fresh Local Tour")
+            allowLoadBFinish.countDown()
+            assertTrue(loadBDone.await(5, TimeUnit.SECONDS))
+
+            val drainLatch = CountDownLatch(1)
+            executor.execute { drainLatch.countDown() }
+            assertTrue(drainLatch.await(5, TimeUnit.SECONDS))
+
+            assertEquals(listOf(localTour.id), controller.state.value.itineraries.map { it.id })
+            assertTrue(gatedStore.ioThreads.isNotEmpty())
+            assertTrue(gatedStore.ioThreads.all { it != callerThread })
+        } finally {
+            ioScope.cancel()
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    private class CountingHopItineraryStore(
+        storageDir: File,
+        private val onLoad: (String) -> Unit = {},
+        private val onLoadFinished: (String) -> Unit = {},
+    ) : HopItineraryStore(storageDir) {
+        val loadCount = AtomicInteger(0)
+        val saveCount = AtomicInteger(0)
+        val clearAccountCount = AtomicInteger(0)
+        val clearGridCount = AtomicInteger(0)
+        val ioThreads = CopyOnWriteArrayList<String>()
+
+        fun resetCounts() {
+            loadCount.set(0)
+            saveCount.set(0)
+            clearAccountCount.set(0)
+            clearGridCount.set(0)
+            ioThreads.clear()
+        }
+
+        override fun load(accountScope: String): HopItinerarySnapshot {
+            val _ = loadCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            onLoad(accountScope)
+            return try {
+                super.load(accountScope)
+            } finally {
+                onLoadFinished(accountScope)
+            }
+        }
+
+        override fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
+            val _ = saveCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.save(accountScope, snapshot)
+        }
+
+        override fun clearAccount(accountScope: String) {
+            val _ = clearAccountCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.clearAccount(accountScope)
+        }
+
+        override fun clearGrid(gridCacheKey: String) {
+            val _ = clearGridCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.clearGrid(gridCacheKey)
+        }
     }
 }

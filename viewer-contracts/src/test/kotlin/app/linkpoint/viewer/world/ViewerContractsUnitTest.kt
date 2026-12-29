@@ -25,6 +25,15 @@ class ViewerContractsUnitTest {
         assertEquals(RenderSettingBounds.MIN_LOD_FACTOR, RenderSettingBounds.clampLodFactor(0.1f), 0.001f)
         assertEquals(RenderSettingBounds.MAX_LOD_FACTOR, RenderSettingBounds.clampLodFactor(5.0f), 0.001f)
 
+        assertEquals(RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED, RenderSettingBounds.clampMaxAvatarComplexity(-10))
+        assertEquals(RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED, RenderSettingBounds.clampMaxAvatarComplexity(0))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(1))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(10_000))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(15_000))
+        assertEquals(120_000, RenderSettingBounds.clampMaxAvatarComplexity(120_000))
+        assertEquals(RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(350_000))
+        assertEquals(RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(500_000))
+
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-10))
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-1))
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED, RenderSettingBounds.clampMaxNonImpostorAvatars(0))
@@ -65,6 +74,27 @@ class ViewerContractsUnitTest {
         assertEquals(original, decoded.single())
         assertEquals(18, decoded.single().snapshot.maxNonImpostorAvatars)
         assertTrue(SavedGraphicsPresetCodec.decode("not valid json").isEmpty())
+
+        val unlimitedPreset = original.copy(
+            name = "Unlimited ARC",
+            snapshot = original.snapshot.copy(maxAvatarComplexity = RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED),
+        )
+        val minArcPreset = original.copy(
+            name = "Min ARC",
+            snapshot = original.snapshot.copy(maxAvatarComplexity = RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY),
+        )
+        val roundTrippedBounds = SavedGraphicsPresetCodec.decode(
+            SavedGraphicsPresetCodec.encode(listOf(unlimitedPreset, minArcPreset)),
+        )
+        assertEquals(2, roundTrippedBounds.size)
+        assertEquals(
+            RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED,
+            roundTrippedBounds[0].snapshot.maxAvatarComplexity,
+        )
+        assertEquals(
+            RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY,
+            roundTrippedBounds[1].snapshot.maxAvatarComplexity,
+        )
     }
 
     @Test
@@ -146,6 +176,55 @@ class ViewerContractsUnitTest {
         assertEquals(DeviceTier.STANDARD, standard.deviceTier)
         assertTrue(constrained.totalJvmHeapCacheBytes < standard.totalJvmHeapCacheBytes)
         assertTrue(constrained.totalGpuGeometryCacheBytes < standard.totalGpuGeometryCacheBytes)
+    }
+
+    @Test
+    fun memoryBudgetProfileIncludesOrmRepackCacheAndStaysWithin55PercentCeiling() {
+        val mib = 1024L * 1024L
+        val gib = 1024L * mib
+        val cases = listOf(
+            Triple(128L * mib, 2L * gib, true),
+            Triple(192L * mib, 2L * gib, false),
+            Triple(256L * mib, 3L * gib, false),
+            Triple(384L * mib, 4L * gib, false),
+            Triple(448L * mib, 6L * gib, false),
+        )
+        for ((expectedEffectiveHeap, ramBytes, isLowRam) in cases) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * mib,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                isLowRamDevice = isLowRam,
+                deviceTier = if (ramBytes <= 4L * gib) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+            )
+            val expectedSum = profile.textureDecodedCacheBytes +
+                profile.textureMipCacheBytes +
+                profile.textureStagedRawBytes +
+                profile.meshRawCacheBytes +
+                profile.meshDecodedCacheBytes +
+                profile.meshPhysicsCacheBytes +
+                profile.materialCacheBytes +
+                profile.sculptCacheBytes +
+                profile.animCacheBytes +
+                profile.legacyMaterialCacheBytes +
+                profile.backgroundPendingWriteBytes +
+                profile.soundRawCacheBytes +
+                profile.soundPcmCacheBytes +
+                profile.coilMemoryCacheBytes +
+                profile.mapTileCacheBytes +
+                profile.localTextureCacheBytes +
+                profile.localMeshCacheBytes +
+                profile.sharedTexturePoolBytes +
+                profile.sharedGeometryPoolBytes +
+                profile.splitSpecularPackCacheBytes +
+                profile.splitTransmissionThicknessPackCacheBytes +
+                profile.ormRepackPackCacheBytes
+            assertEquals(expectedSum, profile.totalJvmHeapCacheBytes)
+            assertTrue(
+                "Total JVM heap cache (${profile.totalJvmHeapCacheBytes}) must be <= 55% of $expectedEffectiveHeap",
+                profile.totalJvmHeapCacheBytes <= (expectedEffectiveHeap * 55L) / 100L,
+            )
+        }
     }
 
     @Test

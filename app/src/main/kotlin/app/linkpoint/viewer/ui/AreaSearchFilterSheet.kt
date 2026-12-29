@@ -289,6 +289,8 @@ internal fun AreaSearchFilterSheet(
     onApply: (AreaSearchFilterDraft) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
+    canShowNearby: Boolean = true,
+    canShowHoverText: Boolean = true,
 ) {
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
 
@@ -363,7 +365,8 @@ internal fun AreaSearchFilterSheet(
                         .testTag("area_filter_objects"),
                 )
                 ThemedChip(
-                    selected = includeAvatars,
+                    selected = includeAvatars && canShowNearby,
+                    enabled = canShowNearby,
                     onClick = onToggleIncludeAvatars,
                     label = { Text(stringResource(R.string.world_area_search_avatars)) },
                     modifier = Modifier
@@ -371,7 +374,8 @@ internal fun AreaSearchFilterSheet(
                         .testTag("area_filter_avatars"),
                 )
                 ThemedChip(
-                    selected = onlyHoverText,
+                    selected = canShowHoverText && onlyHoverText,
+                    enabled = canShowHoverText,
                     onClick = onToggleOnlyHoverText,
                     label = { Text(stringResource(R.string.world_area_search_hover_text)) },
                     modifier = Modifier

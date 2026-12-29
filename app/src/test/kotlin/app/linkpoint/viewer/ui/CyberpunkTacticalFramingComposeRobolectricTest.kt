@@ -65,16 +65,17 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetrySegments
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
-import app.linkpoint.viewer.ui.components.themedChromeSurfaceFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -292,10 +293,10 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                         "CYBERPUNK look.viewportOverlayBorder must remain non-null for ${targetPalette.key}",
                         look.viewportOverlayBorder,
                     )
-                    assertEquals(CutCornerShape(8.dp), rootStyle.shape)
+                    assertEquals(cyberpunkChamferShape(8.dp), rootStyle.shape)
                     assertEquals(8.dp, rootStyle.chamferSize)
                     assertFalse(rootStyle.showChevronNotches)
-                    assertEquals(CutCornerShape(6.dp), headerStyle.shape)
+                    assertEquals(cyberpunkChamferShape(6.dp), headerStyle.shape)
                     assertEquals(6.dp, headerStyle.chamferSize)
                     assertNull(
                         "CYBERPUNK TouchCockpitHeader must suppress viewportOverlayBorder (${targetPalette.key})",
@@ -664,14 +665,15 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
     fun unifiedChamferedContainerFrameResolverAlignsCyberpunkAndPreservesSiblingChromes() {
         val fallbackBorder = BorderStroke(1.dp, Color(0xFF00F0FF))
 
-        // Cyberpunk: 8.dp root chamfer, 6.dp header chamfer with border suppressed, 5.dp split toggle chamfer
+        // Cyberpunk: 8.dp asymmetric root chamfer, 6.dp asymmetric header chamfer with border suppressed,
+        // 5.dp asymmetric split toggle chamfer
         val cyberRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.CYBERPUNK)
-        assertEquals(CutCornerShape(8.dp), cyberRoot.shape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberRoot.shape)
         assertEquals(8.dp, cyberRoot.chamferSize)
         assertFalse(cyberRoot.showChevronNotches)
         assertEquals(
             ChamferedContainerFrameStyle(
-                shape = CutCornerShape(8.dp),
+                shape = cyberpunkChamferShape(8.dp),
                 chamferSize = 8.dp,
                 border = null,
                 showChevronNotches = false,
@@ -687,15 +689,15 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             navChrome = NavChrome.CYBERPUNK,
             fallbackBorder = fallbackBorder,
         )
-        assertEquals(CutCornerShape(6.dp), cyberHeader.shape)
+        assertEquals(cyberpunkChamferShape(6.dp), cyberHeader.shape)
         assertEquals(6.dp, cyberHeader.chamferSize)
         assertNull("CYBERPUNK TouchCockpitHeader must suppress fallbackBorder", cyberHeader.border)
 
         val cyberToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.CYBERPUNK)
-        assertEquals(CutCornerShape(5.dp), cyberToggle.shape)
+        assertEquals(cyberpunkChamferShape(5.dp), cyberToggle.shape)
         assertEquals(5.dp, cyberToggle.chamferSize)
         assertNull(cyberToggle.border)
-        assertEquals(CutCornerShape(5.dp), resolveNonWorldSplitToggleShape(navChrome = NavChrome.CYBERPUNK))
+        assertEquals(cyberpunkChamferShape(5.dp), resolveNonWorldSplitToggleShape(navChrome = NavChrome.CYBERPUNK))
 
         // Stargate: 6.dp root chamfer, rectangular header with border suppressed, 5.dp split toggle chamfer
         val stargateRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
@@ -1003,15 +1005,16 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     ColorContrast.contrastRatio(cyberColors.tick, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
 
-                val framedModifier = Modifier.themedChromeSurfaceFrame(
+                val framedModifier = Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.CYBERPUNK,
                     colorScheme = cyberCs,
                     containerColor = bg,
                     showChevronNotches = showTopTicks,
                     showTopEdgeTicks = showTopTicks,
+                    includeCyberpunkCornerTicks = true,
                 )
                 assertNotEquals(
-                    "Expected themedChromeSurfaceFrame to attach draw modifier for CYBERPUNK ${palette.key}/$label",
+                    "Expected chromeSurfaceFrame to attach draw modifier for CYBERPUNK ${palette.key}/$label",
                     Modifier,
                     framedModifier,
                 )
@@ -1045,12 +1048,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     ColorContrast.WCAG_AA_CHROME,
             )
             assertNotEquals(
-                "Expected themedChromeSurfaceFrame to attach draw modifier for STARGATE ${palette.key}",
+                "Expected chromeSurfaceFrame to attach draw modifier for STARGATE ${palette.key}",
                 Modifier,
-                Modifier.themedChromeSurfaceFrame(
+                Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = stargateCs,
                     containerColor = stargateCs.surfaceContainerLow,
+                    includeCyberpunkCornerTicks = true,
                 ),
             )
         }
@@ -1078,12 +1082,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             assertEquals("Expected preserved surfaceBorder for ${pack.key}", sampleBorder, spec.surfaceBorder)
             val baseModifier = Modifier
             assertSame(
-                "Expected themedChromeSurfaceFrame to be a no-op for ${pack.key}",
+                "Expected chromeSurfaceFrame to be a no-op for ${pack.key}",
                 baseModifier,
-                baseModifier.themedChromeSurfaceFrame(
+                baseModifier.chromeSurfaceFrame(
                     pack = pack,
                     colorScheme = cs,
                     containerColor = cs.surfaceContainerLow,
+                    includeCyberpunkCornerTicks = true,
                 ),
             )
         }

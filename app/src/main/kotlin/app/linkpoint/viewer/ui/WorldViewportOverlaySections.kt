@@ -509,6 +509,11 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !showSnapshotPreview &&
         !isHidingCaptureOverlaysForSnapshot &&
         (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+    val effectiveDockedWidthTier = if (camControlsExpanded) {
+        DockedToolHostWidthTier.STANDARD_DRAWER
+    } else {
+        activeTool.dockedWidthTier
+    }
     val dockedHostLayout = computeDockedToolHostLayout(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
@@ -517,6 +522,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         extraHorizontalPadding = extraHudPadH,
         extraBottomPadding = extraHudPadBottom,
         expandedFullWidth = activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded,
+        widthTier = effectiveDockedWidthTier,
+        preferCompactWidth = dockedDetent == DockedViewportDetent.PEEK,
         foldableSafePanes = foldableSafePanes,
     )
     val dockedTrailingDrawerActive = dockedViewportHostActive &&
@@ -882,6 +889,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
     )
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val showHopItineraryHud = !zenMode &&
+        !base.showArPassthroughHud &&
         !base.effectiveOneHandedMode.isActive &&
         !base.anyBottomSheetExpanded &&
         hudVisibility.showHopItinerary &&
@@ -925,6 +933,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
     } else {
         0.dp
     }
+    val hasWornHud = displayedHud != null && rlvaCanShowHud
     val topBannerActiveInDefaultSlot = base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive
     val minimapClearance = computeMinimapAndBannerClearance(
         viewportWidthDp = base.maxWidth,
@@ -970,6 +979,13 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         densityTokens = macroDesktop.minimapDensityTokens,
         leadingOcclusionWidthDp = perfLagLeadingOcclusionWidthDp,
         topStripHeightDp = macroDesktop.minimapTopStripHeightDp,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
         8.dp + base.extraHudPadTop
@@ -1009,7 +1025,10 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         !base.effectiveOneHandedMode.isActive &&
         activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
     val placement = macroDesktop.desktopCameraHudPlacement
-    val showDesktopCameraHudContent = placement != null && desktopCameraHudVisible && !base.effectiveOneHandedMode.isActive
+    val showDesktopCameraHudContent = placement != null &&
+        desktopCameraHudVisible &&
+        !base.showArPassthroughHud &&
+        !base.effectiveOneHandedMode.isActive
     val showMacroStripContent = macroDesktop.showMacroStrip && !base.effectiveOneHandedMode.isActive
     val desktopTaskbarOnlyObstacles = if (placement != null && !hasDesktopTaskbar && !hud2dEditLayoutMode) {
         val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale)
@@ -1159,6 +1178,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         hudBottomClearance = base.hudBottomClearance,
         bottomCenterClearance = base.stackedHudBottomClearance,
         anyBottomSheetExpanded = base.anyBottomSheetExpanded,
+        showArPassthroughHud = base.showArPassthroughHud,
         protectedTopEndBounds = base.protectedTopEndBounds,
         imeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
         minimapClearance = minimapClusters.minimapClearance,
@@ -1763,7 +1783,7 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
     SyncHoistedDesktopCameraHudBridge(
         bridge = desktopCameraHudOverlayBridge,
         hoistActive = hoistDesktopCameraHud,
-        visible = !zenMode && minimapClusters.showDesktopCameraHudContent && placement != null,
+        visible = !zenMode && !base.showArPassthroughHud && minimapClusters.showDesktopCameraHudContent && placement != null,
         camMode = camMode,
         placement = placement,
         resolvedBounds = hoistedResolvedBounds,

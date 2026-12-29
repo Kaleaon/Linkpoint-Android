@@ -94,6 +94,9 @@ internal fun ViewerSession.createAppearanceBakeCoordinator(): AppearanceBakeCoor
     },
     awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
     onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
+    onInvalidateLegacyBakeCache = { regionGeneration ->
+        invalidateLegacyBakeCache(regionGeneration = regionGeneration, cancelPendingWaits = true)
+    },
 )
 
 internal fun ViewerSession.createAvatarHealthCoordinator(): AvatarHealthCoordinator = AvatarHealthCoordinator(
@@ -157,11 +160,14 @@ internal fun ViewerSession.createLslBridgeController(): LslClientBridgeControlle
     },
 )
 
-internal fun ViewerSession.createSettingsAssetFetcher(): SettingsAssetFetcher = SettingsAssetFetcher(
+internal fun ViewerSession.createSettingsAssetFetcher(
+    maxCachedBytes: Long? = null,
+): SettingsAssetFetcher = SettingsAssetFetcher(
     http = http,
     scope = scope,
     capability = { _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } },
     diskCache = assetDiskCache,
+    maxCachedBytes = maxCachedBytes ?: SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES,
 )
 
 internal fun ViewerSession.createVoiceController(): VoiceController = VoiceController(

@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -762,83 +763,88 @@ internal fun Messages(
                         ),
                     )
                 }
-                AdaptiveHeaderActionBar(
-                    contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                    horizontalSpacing = 2.dp,
-                    leadingAction = {
-                        ThemedIconButton(
-                            onClick = { chatNavigationState.clearActiveImPeer() },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
-                        }
-                    },
-                    title = {
-                        val imContactSetState by host.contactSetState.collectAsStateWithLifecycle()
-                        val imKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
-                        ImHeaderTitleWithContactContext(id, visibleOpenName, imContactSetState, imKnownNames, blocked)
-                    },
-                    primaryAction = AdaptiveActionItem(
-                        label = stringResource(R.string.chat_inline_search_open_cd),
-                        onClick = { imSearchState.toggle() },
-                        testTag = "im_search_button",
-                        inlineContent = {
-                            TranscriptSearchHeaderButton(
-                                isOpen = imSearchState.isOpen,
-                                onClick = { imSearchState.toggle() },
-                                testTag = "im_search_button",
+                ResponsiveReadingChromeContainer {
+                    AdaptiveHeaderActionBar(
+                        modifier = Modifier.testTag("im_thread_header"),
+                        contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                        horizontalSpacing = 2.dp,
+                        leadingAction = {
+                            ThemedIconButton(
+                                onClick = { chatNavigationState.clearActiveImPeer() },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
+                            }
+                        },
+                        title = {
+                            val imContactSetState by host.contactSetState.collectAsStateWithLifecycle()
+                            val imKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                            ImHeaderTitleWithContactContext(id, visibleOpenName, imContactSetState, imKnownNames, blocked)
+                        },
+                        primaryAction = AdaptiveActionItem(
+                            label = stringResource(R.string.chat_inline_search_open_cd),
+                            onClick = { imSearchState.toggle() },
+                            testTag = "im_search_button",
+                            inlineContent = {
+                                TranscriptSearchHeaderButton(
+                                    isOpen = imSearchState.isOpen,
+                                    onClick = { imSearchState.toggle() },
+                                    testTag = "im_search_button",
+                                )
+                            },
+                        ),
+                        secondaryActions = imSecondaryHeaderActions,
+                        overflowExpanded = showImOverflowMenu,
+                        onOverflowExpandedChange = { showImOverflowMenu = it },
+                        overflowButtonTestTag = "im_header_more_button",
+                        overflowMenuTestTag = "im_header_more_menu",
+                        alwaysOverflowActions = { dismiss ->
+                            ImHeaderOverflowMenuItems(
+                                host = host,
+                                imAiThreadKey = imAiThreadKey,
+                                onDismiss = dismiss,
+                                imAutoTranslate = imAutoTranslate,
+                                detectedSourceLang = detectedSourceLang,
+                                targetLang = targetLang,
+                                onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
+                                onOpenFullLog = onOpenFullLog,
+                                openName = openName,
+                                onCloseThread = { closeImThread(id) },
+                                showBlockAction = id != me,
+                                isConnected = isConnected,
+                                blocked = blocked,
+                                onToggleBlock = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { imError = it },
+                                    ) {
+                                        if (blocked) {
+                                            host.session.unmuteEntity(id, openName)
+                                        } else {
+                                            host.session.muteEntity(id, openName, isObject = false)
+                                        }
+                                    }
+                                },
+                                showAddToConference = id != me && isConnected,
+                                onAddToConference = { showEscalateConferenceSheet = true },
                             )
                         },
-                    ),
-                    secondaryActions = imSecondaryHeaderActions,
-                    overflowExpanded = showImOverflowMenu,
-                    onOverflowExpandedChange = { showImOverflowMenu = it },
-                    overflowButtonTestTag = "im_header_more_button",
-                    overflowMenuTestTag = "im_header_more_menu",
-                    alwaysOverflowActions = { dismiss ->
-                        ImHeaderOverflowMenuItems(
-                            host = host,
-                            imAiThreadKey = imAiThreadKey,
-                            onDismiss = dismiss,
-                            imAutoTranslate = imAutoTranslate,
-                            detectedSourceLang = detectedSourceLang,
-                            targetLang = targetLang,
-                            onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
-                            onOpenFullLog = onOpenFullLog,
-                            openName = openName,
-                            onCloseThread = { closeImThread(id) },
-                            showBlockAction = id != me,
-                            isConnected = isConnected,
-                            blocked = blocked,
-                            onToggleBlock = {
-                                val _ = runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { imError = it },
-                                ) {
-                                    if (blocked) {
-                                        host.session.unmuteEntity(id, openName)
-                                    } else {
-                                        host.session.muteEntity(id, openName, isObject = false)
-                                    }
-                                }
-                            },
-                            showAddToConference = id != me && isConnected,
-                            onAddToConference = { showEscalateConferenceSheet = true },
-                        )
-                    },
-                )
+                    )
+                }
                 ChatVoiceCallFeedbackBanner(
                     controller = imCallController,
                     canRetry = sid != null,
                     testTag = "im_voice_call_feedback_banner",
                 )
-                LinkpointInlineStatusBanner(
-                    feedback = imShareFeedback,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
-                    onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
-                    testTag = "im_share_feedback_banner",
-                )
+                ResponsiveReadingChromeContainer {
+                    LinkpointInlineStatusBanner(
+                        feedback = imShareFeedback,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                        onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
+                        testTag = "im_share_feedback_banner",
+                    )
+                }
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
                 val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
                 val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
@@ -1004,14 +1010,16 @@ internal fun Messages(
                     onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
                 )
                 if (peerIsTyping) {
-                    Text(
-                        text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
-                            .testTag("im_typing_indicator"),
-                    )
+                    ResponsiveReadingChromeContainer {
+                        Text(
+                            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                                .testTag("im_typing_indicator"),
+                        )
+                    }
                 }
                 ImChatComposerSection(
                     host = host,
